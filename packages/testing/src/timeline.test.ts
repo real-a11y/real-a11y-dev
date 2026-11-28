@@ -2124,7 +2124,12 @@ describe("recordTimeline interactions", () => {
       );
       pw.value += ch;
       pw.dispatchEvent(
-        new InputEvent("input", { bubbles: true, composed: true, data: ch }),
+        new InputEvent("input", {
+          bubbles: true,
+          composed: true,
+          data: ch,
+          inputType: "insertText",
+        }),
       );
       await tick();
     }
@@ -2197,6 +2202,35 @@ describe("recordTimeline interactions", () => {
       focus     combobox "Expiry month" {expanded=false}
       press     Tab
     `);
+  });
+
+  it("prints no type line for a checkbox toggled in a closed shadow root, and one for typing under any host", async () => {
+    const main = await page(
+      `<x-prefs id="prefs"></x-prefs><div id="card" role="group" tabindex="0" aria-label="Card"></div>`,
+    );
+    const prefs = byId("prefs").attachShadow({ mode: "closed" });
+    prefs.innerHTML = `<label><input type="checkbox" id="c"> Emails</label>`;
+    const card = byId("card").attachShadow({ mode: "closed" });
+    card.innerHTML = `<input id="n" aria-label="Note">`;
+    await tick();
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    const box = prefs.getElementById("c") as HTMLInputElement;
+    box.checked = !box.checked;
+    // As a checkbox's toggle sends it: composed, and no edit's inputType.
+    box.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    await tick();
+    card.getElementById("n")!.dispatchEvent(
+      new InputEvent("input", {
+        bubbles: true,
+        composed: true,
+        inputType: "insertText",
+      }),
+    );
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`type      group "Card"`);
   });
 
   it("reads a fallback role list as the role it resolves to", async () => {

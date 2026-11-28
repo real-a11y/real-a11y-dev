@@ -357,13 +357,16 @@ export function typesText(element: Element): boolean {
 
 /**
  * Is `event` typing into `target`: an `input`, or a `beforeinput`, which an
- * editor that applies the text itself cancels, aimed at a field. Or at a
- * field the recorder can't see ({@link unseenField}): typing in a closed
- * shadow root arrives aimed at its host.
+ * editor that applies the text itself cancels, aimed at a field. Or aimed at
+ * anything else with an edit's `inputType` (`insertText`, never the text):
+ * typing in a closed shadow root arrives aimed at its host, while a checkbox
+ * or a `<select>` there sends an `input` with none.
  */
 function typedInto(event: Event, target: Element): boolean {
   if (event.type !== "input" && event.type !== "beforeinput") return false;
-  return typesText(target) || unseenField(target);
+  if (typesText(target)) return true;
+  const { inputType } = event as Partial<InputEvent>;
+  return typeof inputType === "string" && inputType !== "";
 }
 
 /** Does `Enter` in `element` type a line break: a `<textarea>` or an

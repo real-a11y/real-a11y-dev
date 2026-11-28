@@ -292,4 +292,28 @@ test.describe("recordTimeline in a browser", () => {
     );
     expect(text).toMatch(/^click {5}/);
   });
+
+  test("prints no type line for a checkbox clicked in a closed shadow root", async ({
+    page,
+  }) => {
+    await open(page, `<main><x-prefs id="prefs"></x-prefs></main>`);
+    await page.evaluate(() => {
+      const w = window as unknown as TimelinePage;
+      const root = document.getElementById("prefs")!.attachShadow({
+        mode: "closed",
+      });
+      root.innerHTML = `<label><input type="checkbox" id="c"> Emails</label>`;
+      w.timeline = w.recordTimeline(document.querySelector("main")!, {
+        interactions: true,
+        focus: false,
+      });
+    });
+    // A pointer on the host lands on the checkbox's label in its root.
+    await page.click("#prefs");
+    const text = await page.evaluate(
+      () => (window as unknown as TimelinePage).timeline.stop().text,
+    );
+    expect(text).toMatch(/^click {5}/);
+    expect(text).not.toContain("type");
+  });
 });
