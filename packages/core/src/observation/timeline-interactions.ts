@@ -19,7 +19,7 @@ import { extractDomTree, getElementRefs } from "../extraction/dom-extractor.js";
 import { renderingParent } from "../extraction/flat-tree.js";
 import { isFocusable } from "../extraction/focusability.js";
 import { NAMED_WIDGET_ROLES } from "../extraction/name-spacing.js";
-import { getImplicitRole } from "../extraction/role-map.js";
+import { getExplicitRole, getImplicitRole } from "../extraction/role-map.js";
 import { isSensitiveField } from "../extraction/sensitivity.js";
 import {
   holdsTypedText,
@@ -306,7 +306,8 @@ const TEXT_ROLES: ReadonlySet<string> = new Set([
 function unseenField(element: Element): boolean {
   const tag = safeTagName(element);
   if (NATIVE_CONTROLS.has(tag)) return false;
-  const role = safeGetAttribute(element, "role")?.trim().toLowerCase();
+  // As the role map resolves it, so `role="foo button"` is a button.
+  const role = getExplicitRole(element);
   if (role && TEXT_ROLES.has(role)) return true;
   const focusable = isFocusable(element);
   const widget =
@@ -383,6 +384,23 @@ export function pressOf(
  *  it, since a click line is one step from a type line. */
 const STRICT_CLIMB = { climb: true, strict: true } as const;
 
+/**
+ * `stop` without an `invalid` the field's constraints computed from its
+ * value: named at its first keystroke, a field reads invalid for what was
+ * typed so far, so the line would hang on the first character typed. An
+ * `aria-invalid` the page wrote stays.
+ */
+function withoutTypedValidity(
+  stop: Omit<A11yInfo, "value">,
+  field: Element,
+): Omit<A11yInfo, "value"> {
+  if (!("invalid" in stop.states)) return stop;
+  const authored = safeGetAttribute(field, "aria-invalid")?.trim();
+  if (authored && authored !== "false") return stop;
+  const { invalid: _invalid, ...states } = stop.states;
+  return { ...stop, states };
+}
+
 /** A sensitive field's stop with no more than its role and name. */
 function roleAndName(stop: Omit<A11yInfo, "value">): Omit<A11yInfo, "value"> {
   return { ...stop, description: "", states: {}, properties: {} };
@@ -419,7 +437,9 @@ export function interactionOf(
   if (event.type !== "input" || !typesText(target)) return null;
   if (typing?.el === target) return typing;
   const { stop, hidden } = nodeStop(root, target, { strict: true });
-  const named = isSensitiveField(target) ? roleAndName(stop) : stop;
+  const named = isSensitiveField(target)
+    ? roleAndName(stop)
+    : withoutTypedValidity(stop, target);
   return { event: { kind: "type", target: named, hidden }, el: target };
 }
 

@@ -2028,6 +2028,59 @@ describe("recordTimeline interactions", () => {
     );
   });
 
+  it("never prints a constraint's invalid state on a type line, read from what was typed", async () => {
+    const main = await page(
+      `<label>Email <input type="email" id="e" required></label><label>Code <input id="c" pattern="[0-9]+"></label>`,
+    );
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    await typeInto(byId<HTMLInputElement>("e"), "sam@example.com");
+    await typeInto(byId<HTMLInputElement>("c"), "x42");
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      type      textbox "Email" {required}
+      type      textbox "Code"
+    `);
+  });
+
+  it("reads a fallback role list as the role it resolves to", async () => {
+    const main = await page(
+      `<x-btn id="b" role="foo button" tabindex="0">Go</x-btn>`,
+    );
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    byId("b").focus();
+    press("Enter");
+    press(" ");
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      press     Enter
+      press     Space
+    `);
+  });
+
+  it("never prints a clicked option a sensitive field in a shadow root controls", async () => {
+    const main = await page(
+      `<x-cb id="host"><div role="option" id="o3">03</div></x-cb>`,
+    );
+    byId("host").attachShadow({ mode: "open" }).innerHTML =
+      `<input role="combobox" aria-label="Month" autocomplete="cc-exp-month" aria-controls="lb" aria-expanded="true">` +
+      `<div role="listbox" id="lb" aria-label="Months"><slot></slot></div>`;
+    await tick();
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    byId("o3").click();
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(
+      `click     option "[redacted]"`,
+    );
+  });
+
   it("records interactions alone with focus and announcements off", async () => {
     const main = await page(`<button id="b">Save</button>`);
     const timeline = recordTimeline(main, {
