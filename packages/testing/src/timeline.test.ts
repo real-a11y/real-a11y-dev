@@ -1883,6 +1883,40 @@ describe("recordTimeline interactions", () => {
     `);
   });
 
+  it("prints Space and Enter on a focusable custom element with a widget role", async () => {
+    const main = await page(`
+      <mat-expansion-panel-header id="h" role="button" tabindex="0" aria-expanded="false">Details</mat-expansion-panel-header>
+      <my-toggle id="t" role="switch" tabindex="0" aria-checked="false">Dark</my-toggle>
+      <div id="host" role="button"></div>`);
+    const shadow = byId("host").attachShadow({ mode: "closed" });
+    shadow.innerHTML = `<input type="password" id="pw" aria-label="PIN">`;
+    await tick();
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    for (const id of ["h", "t"]) {
+      byId(id).focus();
+      press("Enter");
+      press(" ");
+    }
+    // A host that can't take focus still counts as a closed root's field.
+    for (const key of [" ", "Enter"]) {
+      shadow
+        .getElementById("pw")!
+        .dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, composed: true }),
+        );
+    }
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      press     Enter
+      press     Space
+      press     Enter
+      press     Space
+    `);
+  });
+
   it("prints no Space or Enter typed into a closed shadow root on a built-in host", async () => {
     const main = await page(`<div id="host"></div>`);
     const shadow = byId("host").attachShadow({ mode: "closed" });

@@ -289,25 +289,27 @@ const TEXT_ROLES: ReadonlySet<string> = new Set([
 
 /**
  * Could `element` be taking typed text the recorder can't see? A custom
- * editor with a text role (not a native control), a custom element with no open shadow root, or
- * any element that can't take focus: a keydown inside a closed shadow root
- * reaches the document aimed at its host, so
- * the field it was typed into, password or not, is out of sight. Counted
- * as a field, so its `Space` and `Enter` print nothing (ADR-0001).
+ * editor with a text role; a custom element with no open shadow root and no
+ * widget role; or an element that can't take focus: a keydown goes to the
+ * focused element, so one aimed at an element that can't take focus came out
+ * of a closed shadow root, where the field it was typed into, password or
+ * not, is out of sight. Counted as a field, so its `Space` and `Enter` print
+ * nothing (ADR-0001). Never a native control, whatever role it carries: its
+ * tag says what a key types into it. Nor a widget that takes focus, such as
+ * an Angular `<mat-expansion-panel-header role="button" tabindex="0">`: its
+ * role says the keys activate it.
  */
 function unseenField(element: Element): boolean {
   const tag = safeTagName(element);
-  // A native control's tag already says what a key types there: an
-  // `<input role="combobox">` takes no line break, a `<button>` no text.
   if (NATIVE_CONTROLS.has(tag)) return false;
   const role = safeGetAttribute(element, "role")?.trim().toLowerCase();
   if (role && TEXT_ROLES.has(role)) return true;
+  const focusable = isFocusable(element);
+  const widget =
+    role && (NAMED_WIDGET_ROLES.has(role) || CLICKED_ITEM_ROLES.has(role));
+  if (widget && focusable) return false;
   if (tag.includes("-") && !safeShadowRoot(element)) return true;
-  // A real `keydown` goes to the focused element, so one aimed at an element
-  // that can't take focus was retargeted out of a closed shadow root, on a
-  // built-in host (`<div>`, `<section>`) as on a custom one. `<body>` and
-  // `<html>` are focus resting nowhere.
-  return tag !== "body" && tag !== "html" && !isFocusable(element);
+  return tag !== "body" && tag !== "html" && !focusable;
 }
 
 /**
