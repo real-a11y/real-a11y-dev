@@ -11,7 +11,6 @@ import {
   safeParentElement,
   safeParentNode,
 } from "../extraction/clobber-safe.js";
-import { isEditable } from "../extraction/editing.js";
 import {
   isRenderedInFlatTree,
   renderingParent,
@@ -19,6 +18,7 @@ import {
 import { liveRegionLevel } from "../extraction/overlay-scope.js";
 import { pageText } from "../extraction/page-text.js";
 import { getImplicitRole, isSubtreeHidden } from "../extraction/role-map.js";
+import { holdsTypedText } from "../extraction/strict-mode.js";
 
 /** Is `element` inside `node`, across shadow roots and slots? */
 export function holds(node: Node, element: Element): boolean {
@@ -306,14 +306,14 @@ export function heardAt(
 /**
  * The text a region's announcement carries. In strict mode (ADR-0001),
  * `[redacted]` whole when any of it comes from inside a rich-text editor (a
- * `contenteditable` region), as a name that would carry what a user typed
- * there reads.
+ * `contenteditable` region, or a `designMode` document, which is one editor
+ * whole), as a name that would carry what a user typed there reads.
  */
 export function announcedText(read: RegionRead, strict: boolean): string {
   if (!strict) return read.text;
   for (const node of read.from.keys()) {
     const parent = safeParentElement(node);
-    if (parent && isEditable(parent)) return "[redacted]";
+    if (parent && holdsTypedText(parent)) return "[redacted]";
   }
   return read.text;
 }
