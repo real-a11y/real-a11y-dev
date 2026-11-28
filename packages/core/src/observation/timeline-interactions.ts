@@ -20,7 +20,10 @@ import { isFocusable } from "../extraction/focusability.js";
 import { NAMED_WIDGET_ROLES } from "../extraction/name-spacing.js";
 import { getImplicitRole } from "../extraction/role-map.js";
 import { isSensitiveField } from "../extraction/sensitivity.js";
-import { holdsTypedText } from "../extraction/strict-mode.js";
+import {
+  holdsTypedText,
+  withholdsChoiceItem,
+} from "../extraction/strict-mode.js";
 import { asStop } from "../query/tab-sequence.js";
 import type { A11yInfo, ExtractionResult, SemanticNode } from "../types.js";
 
@@ -96,6 +99,24 @@ function exposed(tree: ExtractionResult, id: string): boolean {
 }
 
 /**
+ * What a click on `element` names, and its node id: what it activates
+ * ({@link activated}), or null when the DOM view doesn't hold that, and the
+ * click names `element` itself.
+ */
+function clicked(
+  root: Element,
+  element: Element,
+  kept: Map<string, SemanticNode>,
+  dom: ExtractionResult,
+): [Element, string] | null {
+  const target = activated(root, element, kept);
+  const targetId = target && getElementRefs().findId(target);
+  return target && targetId && dom.nodes.has(targetId)
+    ? [target, targetId]
+    : null;
+}
+
+/**
  * `element`, which the root holds, as the tab order singles it out. One the
  * a11y view folds away (a `<div tabindex="-1">` with no name) falls back to
  * the DOM view's node. With `climb`, it names what a click on `element`
@@ -131,14 +152,15 @@ export function nodeStop(
     undefined,
     dom.source,
   ).nodes;
-  const target = climb ? activated(root, element, kept) : element;
-  const climbed = target && refs.findId(target);
-  const targetId = climbed && dom.nodes.has(climbed) ? climbed : id;
+  const [namedEl, targetId] = (climb && clicked(root, element, kept, dom)) || [
+    element,
+    id,
+  ];
   const named = kept.get(targetId) ?? dom.nodes.get(targetId) ?? node;
   // Singling a node out says what it is, so a sensitive field's choice is
   // withheld here as the tab order withholds it (ADR-0001). The line never
   // prints a value, and an event carries none either.
-  const { value: _value, ...stop } = asStop(named).a11y;
+  const { value: _value, ...stop } = asStop(choiceMarked(named, namedEl)).a11y;
   // What is named decides: a click on a button's `aria-hidden` icon is a
   // click on the button.
   const reachable =
@@ -178,6 +200,28 @@ function activated(
     el = el === root ? null : renderingParent(el);
   }
   return null;
+}
+
+/**
+ * `node`, read from `element`, marked `choiceWithheld` exactly when a
+ * sensitive field's choice would show in its name. The extraction marks only
+ * a node that can take focus, since the tab order singles out nothing else,
+ * but a click singles out an option that can't (a native `<option>`, one in
+ * an `aria-activedescendant` popup). And strict mode's wider rule, which
+ * withholds an option in any choice field, is set aside for an option: a
+ * line names an ordinary list's option whether or not it takes focus.
+ */
+function choiceMarked(node: SemanticNode, element: Element): SemanticNode {
+  const { role, choiceWithheld } = node.a11y;
+  const withheld =
+    withholdsChoiceItem(element, role, false) ||
+    (choiceWithheld === true && role !== "option");
+  if (withheld === (choiceWithheld === true)) return node;
+  const { choiceWithheld: _mark, ...a11y } = node.a11y;
+  return {
+    ...node,
+    a11y: withheld ? { ...a11y, choiceWithheld: true } : a11y,
+  };
 }
 
 /** The element an event was aimed at, inside open shadow roots, or null when

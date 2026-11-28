@@ -1816,6 +1816,52 @@ describe("recordTimeline interactions", () => {
     `);
   });
 
+  it("never prints a sensitive field's clicked option, focusable or not", async () => {
+    const main = await page(`
+      <label>Card expiry month
+        <input role="combobox" autocomplete="cc-exp-month" aria-controls="lb" aria-expanded="true"></label>
+      <ul role="listbox" id="lb">
+        <li role="option" id="o5">05</li>
+        <li role="option" id="o6" tabindex="-1">06</li>
+      </ul>
+      <label>Card expiry year
+        <select autocomplete="cc-exp-year" size="3"><option>2027</option><option id="y28">2028</option></select></label>`);
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    for (const id of ["o5", "o6", "y28"]) byId(id).click();
+    await tick();
+    const { text } = timeline.stop();
+    expect(text).toMatchInlineSnapshot(`
+      "click     option "[redacted]"
+      click     option "[redacted]"
+      click     option "[redacted]""
+    `);
+    for (const secret of ["05", "06", "2028"]) {
+      expect(text).not.toContain(secret);
+    }
+  });
+
+  it("prints an ordinary list's clicked option by name, focusable or not", async () => {
+    const main = await page(`
+      <ul role="listbox" aria-label="City">
+        <li role="option" id="p">Paris</li>
+        <li role="option" id="r" tabindex="-1">Rome</li>
+      </ul>`);
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    byId("p").click();
+    byId("r").click();
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      click     option "Paris"
+      click     option "Rome"
+    `);
+  });
+
   it("prints Enter on a combobox input, and Space and Enter on a combobox button", async () => {
     const main = await page(
       `<input id="cb" role="combobox" aria-label="Fruit" aria-expanded="true" aria-controls="lb"><ul role="listbox" id="lb"><li role="option">Apple</li></ul><button id="sel" role="combobox" aria-label="Size">M</button><div id="ed" role="combobox" tabindex="0" aria-label="Tags"></div>`,
