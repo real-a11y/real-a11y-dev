@@ -2081,6 +2081,53 @@ describe("recordTimeline interactions", () => {
     );
   });
 
+  it("names a click on a web component's slotted label by the button around the slot", async () => {
+    const main = await page(`<x-button id="host">Save changes</x-button>`);
+    const shadow = byId("host").attachShadow({ mode: "open" });
+    shadow.innerHTML = `<button><slot></slot></button>`;
+    await tick();
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    // A pointer on slotted text is aimed at the slot, its flat-tree parent.
+    shadow
+      .querySelector("slot")!
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true }),
+      );
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(
+      `click     button "Save changes"`,
+    );
+  });
+
+  it("prints a Tab before the move a page's own capture listener makes", async () => {
+    const main = await page(
+      `<button id="a">First</button><button id="b">Last</button>`,
+    );
+    // A focus trap that wraps Tab from the last button, registered first.
+    const trap = (event: Event) => {
+      if ((event as KeyboardEvent).key !== "Tab") return;
+      event.preventDefault();
+      byId("a").focus();
+    };
+    document.addEventListener("keydown", trap, true);
+    try {
+      byId("b").focus();
+      const timeline = recordTimeline(main, { interactions: true });
+      press("Tab");
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(`
+        focus     button "Last"
+        press     Tab
+        focus     button "First"
+      `);
+    } finally {
+      document.removeEventListener("keydown", trap, true);
+    }
+  });
+
   it("records interactions alone with focus and announcements off", async () => {
     const main = await page(`<button id="b">Save</button>`);
     const timeline = recordTimeline(main, {

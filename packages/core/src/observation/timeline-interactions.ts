@@ -41,6 +41,33 @@ import { hiddenAbove } from "./timeline-regions.js";
  *  document in the capture phase, so the page's own listeners can't hide it. */
 export const INTERACTION_TYPES = ["click", "keydown", "input"] as const;
 
+/**
+ * Add or remove the interaction listeners on `target`, a document or an
+ * open shadow root, in the capture phase, through the prototype's methods,
+ * which a named element can't shadow. With the document goes its window's
+ * capture phase, which runs ahead of every listener on the document,
+ * whenever the page registered it: a focus trap's capture `keydown` would
+ * otherwise move focus before the recorder hears the Tab. The window's own
+ * methods there: jsdom refuses the prototype's on a window, and no named
+ * element shadows what the window's prototype chain holds.
+ */
+export function listenForActs(
+  doc: Document,
+  target: EventTarget,
+  listener: EventListener,
+  add: boolean,
+): void {
+  const method = add
+    ? EventTarget.prototype.addEventListener
+    : EventTarget.prototype.removeEventListener;
+  const win = target === doc ? doc.defaultView : null;
+  for (const type of INTERACTION_TYPES) {
+    method.call(target, type, listener, true);
+    if (add) win?.addEventListener(type, listener, true);
+    else win?.removeEventListener(type, listener, true);
+  }
+}
+
 /** A node as a line names it: its a11y facet without its value, and whether
  *  assistive tech can reach it. */
 export interface Named {
@@ -380,6 +407,19 @@ export function pressOf(
   return { kind: "press", key: name, modifiers };
 }
 
+/** What renders `element`, if it is a `<slot>`: a pointer on text slotted
+ *  into a component is aimed at the slot, which the DOM view passes
+ *  through, so the click names what is around it. */
+function unslotted(element: Element, root: Element): Element {
+  let el = element;
+  while (el !== root && safeTagName(el) === "slot") {
+    const parent = renderingParent(el);
+    if (!parent) break;
+    el = parent;
+  }
+  return el;
+}
+
 /** How a click names what it activates: the user's own typing never names
  *  it, since a click line is one step from a type line. */
 const STRICT_CLIMB = { climb: true, strict: true } as const;
@@ -431,7 +471,8 @@ export function interactionOf(
   }
   if (!target || !inRoot(target)) return null;
   if (event.type === "click") {
-    const { stop, hidden } = nodeStop(root, target, STRICT_CLIMB);
+    const from = unslotted(target, root);
+    const { stop, hidden } = nodeStop(root, from, STRICT_CLIMB);
     return { event: { kind: "click", target: stop, hidden }, el: target };
   }
   if (event.type !== "input" || !typesText(target)) return null;

@@ -18,8 +18,8 @@ import {
 } from "./timeline-events.js";
 import {
   type FocusLine,
-  INTERACTION_TYPES,
   interactionOf,
+  listenForActs,
   nodeStop,
   type NotedAct,
   placeAct,
@@ -142,7 +142,7 @@ class TimelineRecorder {
         ? { characterData: true, attributes: true }
         : {}),
     });
-    if (options.interactions) this.listenForActs(this.doc, this.addListener);
+    if (options.interactions) this.listenForActs(this.doc, true);
     if (options.focus) {
       this.listen(this.doc, this.addListener);
       // Where focus starts. Nothing read yet counts as `(none)`, so a start
@@ -172,7 +172,7 @@ class TimelineRecorder {
       this.observer.disconnect();
       for (const target of [this.doc, ...this.shadowRoots]) {
         this.listen(target, this.removeListener);
-        this.listenForActs(target, this.removeListener);
+        this.listenForActs(target, false);
       }
       // Kept when a call `onEvents` was handed stopped it first.
       this.done ??= Object.freeze([...this.events]);
@@ -222,16 +222,10 @@ class TimelineRecorder {
     }
   }
 
-  /** Add or remove the interaction listeners: the document's alone, since
-   *  an event's composed path reaches into the open shadow roots it crossed. */
-  private listenForActs(
-    target: EventTarget,
-    method: typeof EventTarget.prototype.addEventListener,
-  ): void {
-    for (const type of INTERACTION_TYPES) {
-      method.call(target, type, this.onInteraction, true);
-    }
-  }
+  /** Add or remove the interaction listeners on `target`, and the window's
+   *  with the document's ({@link listenForActs}). */
+  private readonly listenForActs = (target: EventTarget, add: boolean) =>
+    listenForActs(this.doc, target, this.onInteraction, add);
 
   /** Note an interaction at this point among the page's changes, named as
    *  it happened: what a click removes is gone by the time the block
@@ -293,7 +287,7 @@ class TimelineRecorder {
     this.shadowRoots.add(root);
     this.listen(root, this.addListener);
     // An `input` a script sends in it without `composed` stops there.
-    if (this.options.interactions) this.listenForActs(root, this.addListener);
+    if (this.options.interactions) this.listenForActs(root, true);
   }
 
   /** Is `element` in the root, and the root on the page? A region in a root
