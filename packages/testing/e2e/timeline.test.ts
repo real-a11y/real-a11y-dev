@@ -323,4 +323,28 @@ test.describe("recordTimeline in a browser", () => {
     expect(text).toMatch(/^click {5}/);
     expect(text).not.toContain("type");
   });
+
+  test("reads a focused radio's focus line once the run is over, though a cancelled click on another radio unchecked it for a while", async ({
+    page,
+  }) => {
+    await open(
+      page,
+      `<main><fieldset><legend>Plan</legend><label><input type="radio" name="p" id="a" checked> Basic</label><label><input type="radio" name="p" id="b"> Pro</label></fieldset></main>`,
+    );
+    const [first, checked] = await page.evaluate(async () => {
+      const w = window as unknown as TimelinePage;
+      const a = document.getElementById("a") as HTMLInputElement;
+      const b = document.getElementById("b") as HTMLInputElement;
+      b.addEventListener("click", (e) => e.preventDefault());
+      const timeline = w.recordTimeline(document.querySelector("main")!, {
+        interactions: true,
+      });
+      a.focus();
+      b.click();
+      await new Promise((resolve) => setTimeout(resolve));
+      return [timeline.stop().text.split("\n")[0], a.checked];
+    });
+    expect(checked).toBe(true);
+    expect(first).toBe(`focus     radio "Basic" {checked}`);
+  });
 });
