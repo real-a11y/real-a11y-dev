@@ -1816,6 +1816,27 @@ describe("recordTimeline interactions", () => {
     `);
   });
 
+  it("prints Enter on a combobox input, and Space and Enter on a combobox button", async () => {
+    const main = await page(
+      `<input id="cb" role="combobox" aria-label="Fruit" aria-expanded="true" aria-controls="lb"><ul role="listbox" id="lb"><li role="option">Apple</li></ul><button id="sel" role="combobox" aria-label="Size">M</button><div id="ed" role="combobox" tabindex="0" aria-label="Tags"></div>`,
+    );
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    for (const id of ["cb", "sel", "ed"]) {
+      byId(id).focus();
+      press(" ");
+      press("Enter");
+    }
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      press     Enter
+      press     Space
+      press     Enter
+    `);
+  });
+
   it("prints no Space or Enter typed into a closed shadow root on a built-in host", async () => {
     const main = await page(`<div id="host"></div>`);
     const shadow = byId("host").attachShadow({ mode: "closed" });

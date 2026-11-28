@@ -227,6 +227,14 @@ function breaksLines(element: Element): boolean {
   );
 }
 
+/** Native controls, whose tag decides what a key types in them. */
+const NATIVE_CONTROLS: ReadonlySet<string> = new Set([
+  "input",
+  "textarea",
+  "select",
+  "button",
+]);
+
 /** Roles of an element a script may type text into without
  *  `contenteditable`, as a custom editor does. */
 const TEXT_ROLES: ReadonlySet<string> = new Set([
@@ -237,16 +245,19 @@ const TEXT_ROLES: ReadonlySet<string> = new Set([
 
 /**
  * Could `element` be taking typed text the recorder can't see? A custom
- * editor with a text role, a custom element with no open shadow root, or
+ * editor with a text role (not a native control), a custom element with no open shadow root, or
  * any element that can't take focus: a keydown inside a closed shadow root
  * reaches the document aimed at its host, so
  * the field it was typed into, password or not, is out of sight. Counted
  * as a field, so its `Space` and `Enter` print nothing (ADR-0001).
  */
 function unseenField(element: Element): boolean {
+  const tag = safeTagName(element);
+  // A native control's tag already says what a key types there: an
+  // `<input role="combobox">` takes no line break, a `<button>` no text.
+  if (NATIVE_CONTROLS.has(tag)) return false;
   const role = safeGetAttribute(element, "role")?.trim().toLowerCase();
   if (role && TEXT_ROLES.has(role)) return true;
-  const tag = safeTagName(element);
   if (tag.includes("-") && !safeShadowRoot(element)) return true;
   // A real `keydown` goes to the focused element, so one aimed at an element
   // that can't take focus was retargeted out of a closed shadow root, on a
