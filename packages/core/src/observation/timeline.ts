@@ -35,6 +35,7 @@ import {
 } from "./timeline-interactions.js";
 import {
   announcedRead,
+  announcedText,
   audibleRead,
   gains,
   heardAt,
@@ -139,9 +140,12 @@ class TimelineRecorder {
   constructor(
     private readonly root: Element,
     private readonly options: Required<
-      Pick<TimelineOptions, "focus" | "announcements" | "interactions">
+      Pick<
+        TimelineOptions,
+        "focus" | "announcements" | "interactions" | "redactInput"
+      >
     > &
-      Pick<TimelineOptions, "onEvents" | "redactInput">,
+      Pick<TimelineOptions, "onEvents">,
   ) {
     this.doc = safeOwnerDocument(root);
     if (options.announcements) this.readBaseline();
@@ -701,7 +705,7 @@ class TimelineRecorder {
     return {
       kind: "announce",
       role: getImplicitRole(region),
-      text: now.text,
+      text: announcedText(now, this.options.redactInput),
       live: level,
     };
   }
