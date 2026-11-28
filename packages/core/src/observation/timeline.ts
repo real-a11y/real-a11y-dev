@@ -18,6 +18,8 @@ import {
 } from "./timeline-events.js";
 import {
   type FocusLine,
+  focusSettled,
+  type Named,
   interactionOf,
   listenForActs,
   nodeStop,
@@ -105,6 +107,10 @@ class TimelineRecorder {
   private moves: Move[] = [];
   /** The interactions among them. */
   private acts: Noted[] = [];
+  /** The focused node as read at an interaction after a move in the block,
+   *  and how many moves had been noted: the focus line before it shows it as
+   *  it was then, not after the interaction's handler ran. */
+  private focusReads: { n: number; el: Element; named: Named }[] = [];
   /** Counts the page's changes for an interaction, so that noting one
    *  leaves `observer`'s records, and so where its blocks end, alone. */
   private readonly counter: MutationObserver;
@@ -113,8 +119,9 @@ class TimelineRecorder {
   /** Where in the block the regions were last read, and what they said. */
   private lastRead: Mark | undefined;
   private readonly typing = new TypingRun();
-  /** Interaction events already noted. */
-  private readonly heard = new WeakSet<Event>();
+  /** Interaction events already noted, each with the outermost target that
+   *  heard it. */
+  private readonly heard = new WeakMap<Event, EventTarget | null>();
   /** A settle is queued for the end of this synchronous block. */
   private scheduled = false;
   /** Focus has left one element for another and not arrived yet. */
@@ -249,10 +256,14 @@ class TimelineRecorder {
    *  it happened: what a click removes is gone by the time the block
    *  settles. */
   private readonly onInteraction = (event: Event): void => {
-    // Once: a composed event reaches a shadow root's listener and then the
-    // document's.
-    if (this.done || this.heard.has(event)) return;
-    this.heard.add(event);
+    // Once per dispatch: a composed event reaches the window's listener, the
+    // document's and a shadow root's. The first to hear it hears it first in
+    // each of its dispatches, so the same event sent again is another.
+    const first = this.heard.get(event);
+    if (this.done || (first !== undefined && first !== event.currentTarget)) {
+      return;
+    }
+    this.heard.set(event, event.currentTarget);
     // Counted, not taken: the block ends where it would have without it.
     const k = (this.counted += this.counter.takeRecords().length);
     const last = this.typing.reusable(k);
@@ -261,6 +272,7 @@ class TimelineRecorder {
     const noted = { ...act, k, n: this.moves.length, said: this.saidNow(k) };
     this.typing.last = act.event.kind === "type" ? noted : null;
     this.acts.push(noted);
+    this.readFocus();
     // A block that changed the page, or moved focus, settles as it would
     // have; one that did neither has only its interactions to settle.
     void Promise.resolve().then(() => {
@@ -391,14 +403,18 @@ class TimelineRecorder {
     this.records = [];
     this.moves = [];
     this.acts = [];
+    const reads = this.focusReads;
+    this.focusReads = [];
     this.counted = 0;
     this.lastRead = undefined;
     // Between two elements, focus is read once it arrives.
-    let line: FocusLine | null = null;
-    const change =
+    let line: FocusLine | null =
       this.options.focus && !this.leaving
-        ? this.focusChange((line = this.focusSettled(records, moves)).at)
+        ? this.focusLine(records, moves)
         : null;
+    // The read at the first interaction after the line's move, if any.
+    const early = line ? reads.find(({ n }) => n >= line!.moves) : undefined;
+    const change = line ? this.focusChange(line.at, early) : null;
     if (!change) line = null;
     const at = moves.map((move) => move.at);
     const placed = acts.map((act) => ({ ...act, at: placeAct(act, at, line) }));
@@ -420,59 +436,42 @@ class TimelineRecorder {
 
   // ─── focus ─────────────────────────────────────────────────────────────────
 
-  /**
-   * Where in the block focus came to rest on what the event names: the first
-   * of the moves, and records that removed the element focus was on (jsdom
-   * fires no event for that), after which it named nothing else. Without
-   * one, the end of the block.
-   */
-  private focusSettled(records: MutationRecord[], moves: Move[]): FocusLine {
-    // Where, the element, and how many moves had been noted by then.
-    const changes: [at: number, to: Element | null, moves: number][] = [];
-    let current = this.focused;
-    let next = 0;
-    const moveTo = (i: number): void => {
-      while (next < moves.length && moves[next]!.at <= i) {
-        current = moves[next]!.to;
-        changes.push([2 * moves[next]!.at, current, ++next]);
-      }
-    };
-    records.forEach((record, i) => {
-      moveTo(i);
-      if (current && this.removes(record, current)) {
-        current = null;
-        changes.push([2 * i + 1, null, next]);
-      }
-    });
-    moveTo(Infinity);
-    const element = resolveFocusedElement(this.doc);
-    const named = element && this.inRoot(element) ? element : null;
-    const line = { at: 2 * records.length, moves: moves.length };
-    for (let i = changes.length; i-- && changes[i]![1] === named;) {
-      [line.at, , line.moves] = changes[i]!;
+  /** Read the focused node at an interaction, once per move the block made
+   *  before it ({@link focusReads}). */
+  private readFocus(): void {
+    const n = this.moves.length;
+    if (!this.options.focus || !n || this.focusReads.at(-1)?.n === n) return;
+    const el = resolveFocusedElement(this.doc);
+    if (el && this.inRoot(el)) {
+      this.focusReads.push({ n, el, named: nodeStop(this.root, el) });
     }
-    return line;
   }
 
-  /** Did this record take `element` out of the document with it? */
-  private removes(record: MutationRecord, element: Element): boolean {
-    if (record.type !== "childList") return false;
-    for (const node of record.removedNodes) {
-      if (holds(node, element)) return true;
-    }
-    return false;
+  /** Where in the block focus came to rest on what it rests on now
+   *  ({@link focusSettled}). */
+  private focusLine(records: MutationRecord[], moves: Move[]): FocusLine {
+    const element = resolveFocusedElement(this.doc);
+    const named = element && this.inRoot(element) ? element : null;
+    return focusSettled(records, moves, this.focused, named);
   }
 
   /** A focus event, if focus now rests somewhere other than the last event
    *  named. */
-  private focusChange(at: number): Pending | null {
+  private focusChange(
+    at: number,
+    early?: { el: Element; named: Named },
+  ): Pending | null {
     const element = resolveFocusedElement(this.doc);
     // Same element as last read: no move, and no extraction to find that out.
     if (element === this.seen) return null;
     this.seen = element;
     this.listenInside(element);
     const named =
-      element && this.inRoot(element) ? nodeStop(this.root, element) : null;
+      early?.el === element
+        ? early.named
+        : element && this.inRoot(element)
+          ? nodeStop(this.root, element)
+          : null;
     const target = named === null ? null : element;
     if (target === this.focused) return null;
     this.focused = target;
@@ -722,7 +721,7 @@ class TimelineRecorder {
  *   `aria-live="off"` takes in what it shows silently.
  * - With `{ interactions: true }`, **press**, **click** and **type** events
  *   say what the user did: a key that types no text, a `click` the page
- *   received, and typing into a field, collapsed to one event per field and
+ *   received, and typing into a field, one event per run of typing in it,
  *   naming the field, never the characters (ADR-0001). Each is placed among
  *   the page's changes as a focus move is.
  * - Events follow the order the page made its changes. What one synchronous

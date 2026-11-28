@@ -1722,13 +1722,17 @@ describe("recordTimeline interactions", () => {
       interactions: true,
       focus: false,
     });
-    await typeInto(byId<HTMLInputElement>("q"), "typedsecret");
-    byId("q").click();
+    // The whole value there at the first input, as a paste or autofill
+    // leaves it, so a name read from the value would hold it.
+    const q = byId<HTMLInputElement>("q");
+    q.value = "typedsecret";
+    q.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    q.click();
     await tick();
-    const { text } = timeline.stop();
-    expect(text).not.toContain("typedsecret");
-    expect(text).toMatch(/^type {6}textbox/);
-    expect(text).toMatch(/\nclick {5}textbox/);
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      type      textbox "[redacted]"
+      click     textbox "[redacted]"
+    `);
   });
 
   it("prints a Tab before its move though focus moved earlier in the same block", async () => {
@@ -1748,7 +1752,7 @@ describe("recordTimeline interactions", () => {
 
   it("prints no Enter that types a line break, in a textarea or an editor", async () => {
     const main = await page(
-      `<label>Notes <textarea id="t"></textarea></label><label>Name <input id="n"></label>`,
+      `<label>Notes <textarea id="t"></textarea></label><label>Name <input id="n"></label><div id="ed" contenteditable="true" aria-label="Story"></div>`,
     );
     const t = byId<HTMLTextAreaElement>("t");
     t.focus();
@@ -1759,6 +1763,8 @@ describe("recordTimeline interactions", () => {
     await typeInto(t as unknown as HTMLInputElement, "line1");
     press("Enter");
     await typeInto(t as unknown as HTMLInputElement, "line2");
+    byId("ed").focus();
+    press("Enter");
     byId("n").focus();
     press("Enter"); // a one-line field submits
     await tick();
@@ -2128,6 +2134,71 @@ describe("recordTimeline interactions", () => {
     expect(text).not.toContain("hunter2");
   });
 
+  it("reads a focus line before the interaction after it in one run, not after its handler", async () => {
+    const main = await page(
+      `<button id="play">Play</button><label>Name <input id="n" required value="Sam"></label>`,
+    );
+    const play = byId("play");
+    play.addEventListener("click", () => {
+      play.textContent = "Pause";
+    });
+    const n = byId<HTMLInputElement>("n");
+    n.addEventListener("input", () => {
+      n.setAttribute("aria-invalid", n.value ? "false" : "true");
+    });
+    const timeline = recordTimeline(main, { interactions: true });
+    play.focus();
+    play.click();
+    await tick();
+    // As user-event's \`clear()\` does: focus, then empty the field, in one run.
+    n.focus();
+    n.value = "";
+    n.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      focus     button "Play"
+      click     button "Play"
+      focus     textbox "Name" {required}
+      type      textbox "Name" {required}
+    `);
+  });
+
+  it("records each dispatch of one event object", async () => {
+    const main = await page(`<button id="b">Menu</button>`);
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    byId("b").focus();
+    const down = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+    });
+    for (let i = 0; i < 3; i++) byId("b").dispatchEvent(down);
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      press     ArrowDown
+      press     ArrowDown
+      press     ArrowDown
+    `);
+  });
+
+  it("never counts the keys that move through a sensitive field's choices", async () => {
+    const main = await page(
+      `<label>Expiry month <select id="m" autocomplete="cc-exp-month"><option>01</option><option>02</option><option>03</option></select></label><button>Pay</button>`,
+    );
+    const timeline = recordTimeline(main, { interactions: true });
+    byId("m").focus();
+    for (const key of ["ArrowDown", "ArrowDown", "End", "Home", "Tab"]) {
+      press(key);
+    }
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      focus     combobox "Expiry month" {expanded=false}
+      press     Tab
+    `);
+  });
+
   it("reads a fallback role list as the role it resolves to", async () => {
     const main = await page(
       `<x-btn id="b" role="foo button" tabindex="0">Go</x-btn>`,
@@ -2339,14 +2410,30 @@ describe("recordTimeline interactions", () => {
 
   it("stops listening for interactions once stopped", async () => {
     const main = await page(`<button id="b">Save</button>`);
-    const timeline = recordTimeline(main, {
-      interactions: true,
-      focus: false,
-    });
-    const box = timeline.stop();
-    byId("b").click();
-    await tick();
-    expect(timeline.stop()).toBe(box);
-    expect(box).toMatchInlineSnapshot(`(nothing recorded)`);
+    const types = ["click", "keydown", "beforeinput", "input"];
+    const add = vi.spyOn(EventTarget.prototype, "addEventListener");
+    const remove = vi.spyOn(EventTarget.prototype, "removeEventListener");
+    const calls = (spy: typeof add) =>
+      spy.mock.calls.flatMap(([type, listener], i) =>
+        types.includes(type) ? [[spy.mock.contexts[i], type, listener]] : [],
+      );
+    try {
+      const timeline = recordTimeline(main, {
+        interactions: true,
+        focus: false,
+      });
+      const added = calls(add);
+      // The document's and the window's, one each per type.
+      expect(added).toHaveLength(8);
+      const box = timeline.stop();
+      expect(calls(remove)).toEqual(expect.arrayContaining(added));
+      byId("b").click();
+      await tick();
+      expect(timeline.stop()).toBe(box);
+      expect(box).toMatchInlineSnapshot(`(nothing recorded)`);
+    } finally {
+      add.mockRestore();
+      remove.mockRestore();
+    }
   });
 });

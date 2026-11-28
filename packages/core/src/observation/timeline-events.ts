@@ -79,11 +79,11 @@ export interface TimelinePressEvent {
 export interface TimelineClickEvent {
   kind: "click";
   /**
-   * What was clicked, named as a focus event names a stop: the nearest node
-   * the a11y tree keeps, from the event's target up (a click on a button's
-   * icon names the button), or the target's DOM-view node, such as
-   * `generic`, when none does. No value, and a sensitive field's choice
-   * withheld.
+   * What was clicked, named as a focus event names a stop: what the click
+   * activates, the nearest element from the event's target up that takes
+   * focus or is an item such as an option (a click on a button's icon names
+   * the button), or else the target's own node, such as `generic` for an
+   * empty `<i>`. No value, and a sensitive field's choice withheld.
    */
   target: Omit<A11yInfo, "value">;
   /** Assistive tech can't reach the element clicked. */
@@ -120,7 +120,9 @@ export type TimelineInteractionEvent =
 /**
  * One thing a keyboard and screen-reader user met, or did, in order. The
  * field-value gates have run: no field's value, no sensitive field's chosen
- * option, and no typed character. A user's `redact` patterns have not;
+ * option, and no typed character in a press, click or type event. A focus
+ * event's name is read without strict mode, so a name built from typed text
+ * can still hold it. A user's `redact` patterns have not;
  * `serializeTimeline` applies them, and a caller that hands events on itself
  * must too.
  *

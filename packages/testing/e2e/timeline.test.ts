@@ -16,7 +16,7 @@ const dist = path.resolve(
 interface TimelinePage {
   recordTimeline(
     root: Element,
-    options?: { interactions?: boolean },
+    options?: { interactions?: boolean; focus?: boolean },
   ): { stop(): { text: string } };
   timeline: { stop(): { text: string } };
 }
@@ -270,5 +270,26 @@ test.describe("recordTimeline in a browser", () => {
       ].join("\n"),
     );
     expect(text).not.toContain("hi there");
+  });
+
+  test("names a click on a form that holds a control named nodeType", async ({
+    page,
+  }) => {
+    await open(
+      page,
+      `<main><form aria-label="Search" style="padding:40px"><input name="nodeType" aria-label="Kind"></form></main>`,
+    );
+    await page.evaluate(() => {
+      const w = window as unknown as TimelinePage;
+      w.timeline = w.recordTimeline(document.querySelector("main")!, {
+        interactions: true,
+        focus: false,
+      });
+    });
+    await page.click("form", { position: { x: 5, y: 5 } });
+    const text = await page.evaluate(
+      () => (window as unknown as TimelinePage).timeline.stop().text,
+    );
+    expect(text).toMatch(/^click {5}/);
   });
 });

@@ -11,7 +11,7 @@ import { boxSnapshot, type A11ySnapshotBox } from "./snapshot-box.js";
 
 export interface RecordTimelineOptions {
   /**
-   * Redact matching substrings from focused nodes' names and from announced
+   * Redact matching substrings from the names lines print and from announced
    * text, as the other snapshots redact names.
    */
   redact?: RegExp[];

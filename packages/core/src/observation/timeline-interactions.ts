@@ -37,7 +37,7 @@ import {
   type TimelinePressEvent,
   unreached,
 } from "./timeline-events.js";
-import { hiddenAbove } from "./timeline-regions.js";
+import { hiddenAbove, holds } from "./timeline-regions.js";
 
 /** The events an interaction is read from, each listened to on the
  *  document in the capture phase, so the page's own listeners can't hide it. */
@@ -124,6 +124,53 @@ export function placeAct(
     moves[act.n - 1] === act.k &&
     (line?.at !== at || act.n >= line.moves);
   return at + (after ? 0.25 : -0.25);
+}
+
+/**
+ * Where in the block focus came to rest on `named`, what it rests on now: the
+ * first of the moves, and records that removed the element focus was on
+ * (jsdom fires no event for that), after which it named nothing else.
+ * Without one, the end of the block. `from` is where the last focus event
+ * left it.
+ */
+export function focusSettled(
+  records: readonly MutationRecord[],
+  moves: readonly { at: number; to: Element | null }[],
+  from: Element | null,
+  named: Element | null,
+): FocusLine {
+  // Where, the element, and how many moves had been noted by then.
+  const changes: [at: number, to: Element | null, moves: number][] = [];
+  let current = from;
+  let next = 0;
+  const moveTo = (i: number): void => {
+    while (next < moves.length && moves[next]!.at <= i) {
+      current = moves[next]!.to;
+      changes.push([2 * moves[next]!.at, current, ++next]);
+    }
+  };
+  records.forEach((record, i) => {
+    moveTo(i);
+    if (current && removes(record, current)) {
+      current = null;
+      changes.push([2 * i + 1, null, next]);
+    }
+  });
+  moveTo(Infinity);
+  const line = { at: 2 * records.length, moves: moves.length };
+  for (let i = changes.length; i-- && changes[i]![1] === named;) {
+    [line.at, , line.moves] = changes[i]!;
+  }
+  return line;
+}
+
+/** Did this record take `element` out of the document with it? */
+function removes(record: MutationRecord, element: Element): boolean {
+  if (record.type !== "childList") return false;
+  for (const node of record.removedNodes) {
+    if (holds(node, element)) return true;
+  }
+  return false;
 }
 
 /** Is the node `id`, and everything above it, exposed to assistive tech? */
@@ -267,10 +314,17 @@ function choiceMarked(node: SemanticNode, element: Element): SemanticNode {
 /** The element an event was aimed at, inside open shadow roots, or null when
  *  it was the document or the window. */
 function targetOf(event: Event): Element | null {
-  const first = event.composedPath()[0] ?? event.target;
-  if (!first || typeof (first as Node).nodeType !== "number") return null;
-  const node = first as Node;
-  return safeNodeType(node) === Node.ELEMENT_NODE
+  const node = (event.composedPath()[0] ?? event.target) as Node | null;
+  if (!node) return null;
+  // Through the getter: a form's control named `nodeType` shadows the
+  // form's own. It throws on a window, the one target that is no node.
+  let type: number;
+  try {
+    type = safeNodeType(node);
+  } catch {
+    return null;
+  }
+  return type === Node.ELEMENT_NODE
     ? (node as Element)
     : safeParentElement(node);
 }
@@ -369,6 +423,17 @@ function unseenField(element: Element): boolean {
  * "longer than one character": a synthetic `keydown` can carry any string as
  * its key, and a word a test typed must not pass for a key's name.
  */
+/** Does `key` move through a sensitive field's choices or text? How far
+ *  it moved is the choice: three `ArrowDown`s in a card's expiry month are
+ *  March. */
+function movesInSensitive(key: string, target: Element): boolean {
+  return NAVIGATION_KEY.test(key) && isSensitiveField(target);
+}
+
+/** Keys that move through a field's choices or text. */
+const NAVIGATION_KEY =
+  /^(?:Arrow(?:Up|Down|Left|Right)|Home|End|Page(?:Up|Down))$/;
+
 const NAMED_KEY =
   /^(?:Enter|Tab|Escape|Backspace|Delete|Insert|Home|End|PageUp|PageDown|ContextMenu|Arrow(?:Up|Down|Left|Right)|F(?:[1-9]|1\d|2[0-4]))$/;
 
@@ -400,6 +465,7 @@ function keyName(
     return [...key].length === 1 ? key.toUpperCase() : null;
   }
   if (key === "Enter") return target && breaksLines(target) ? null : key;
+  if (target && movesInSensitive(key, target)) return null;
   if (NAMED_KEY.test(key)) return key;
   if (key !== " ") return null;
   return target && (typesText(target) || unseenField(target)) ? null : "Space";
