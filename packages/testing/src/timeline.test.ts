@@ -1865,6 +1865,28 @@ describe("recordTimeline interactions", () => {
     `);
   });
 
+  it("names a field afresh when the page changed it before more typing in a later block", async () => {
+    const main = await page(
+      `<label>Code <input id="c"></label><p role="status" id="s"></p>`,
+    );
+    const c = byId<HTMLInputElement>("c");
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    c.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await tick();
+    c.setAttribute("aria-invalid", "true");
+    byId("s").textContent = "Invalid code";
+    c.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      type      textbox "Code"
+      announce  status "Invalid code"
+      type      textbox "Code" {invalid}
+    `);
+  });
+
   it("keeps an announcement a rejected interaction's handler made", async () => {
     document.body.innerHTML = `<aside><input type="checkbox" id="f" aria-label="Filters"></aside><main><p role="status" id="s"></p></main>`;
     await tick();

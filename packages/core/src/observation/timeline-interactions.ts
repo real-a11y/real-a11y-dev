@@ -370,13 +370,14 @@ export class TypingRun {
   /**
    * The last type interaction, if its name still holds before record `k`:
    * nothing changed the page since it in its block, or it came from an
-   * earlier block whose events left its field the last typed into. A change
+   * earlier block whose events left its field the last typed into and
+   * nothing has changed the page yet in this one. A change
    * between two inputs in one block, such as a validation's `aria-invalid`,
    * names the field afresh.
    */
   reusable(k: number): Act | null {
     const last = this.last;
-    return last && (last.k < 0 || last.k === k) ? last : null;
+    return last && (last.k === k || (last.k < 0 && k === 0)) ? last : null;
   }
 
   /** Is `event`, naming `el`, handed over? Called for each, in order. */
