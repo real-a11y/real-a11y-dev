@@ -2044,6 +2044,22 @@ describe("recordTimeline interactions", () => {
     `);
   });
 
+  it("reads an authored aria-invalid as the extractor does: a token that defers to validity hides it, any other prints", async () => {
+    const main = await page(
+      `<label>Code <input id="c" pattern="[0-9]+" aria-invalid="undefined"></label><label>Pin <input id="p" pattern="[0-9]+" aria-invalid=" false"></label>`,
+    );
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    await typeInto(byId<HTMLInputElement>("c"), "x42");
+    await typeInto(byId<HTMLInputElement>("p"), "x42");
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      type      textbox "Code"
+      type      textbox "Pin" {invalid}
+    `);
+  });
+
   it("reads a fallback role list as the role it resolves to", async () => {
     const main = await page(
       `<x-btn id="b" role="foo button" tabindex="0">Go</x-btn>`,
@@ -2126,6 +2142,83 @@ describe("recordTimeline interactions", () => {
     } finally {
       document.removeEventListener("keydown", trap, true);
     }
+  });
+
+  it("names a roving-tabindex option it clicks, under the focus line that named it", async () => {
+    const main = await page(
+      `<ul role="listbox" aria-label="Colour"><li role="option" id="red" tabindex="-1">Red</li><li role="option" id="green">Green</li></ul>`,
+    );
+    const timeline = recordTimeline(main, { interactions: true });
+    byId("red").focus();
+    await tick();
+    byId("red").click();
+    byId("green").click();
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      focus     option "Red"
+      click     option "Red"
+      click     option "Green"
+    `);
+  });
+
+  it("records the same announcements with interactions on as off", async () => {
+    const run = async (interactions: boolean): Promise<string> => {
+      const main = await page(
+        `<label>Search <input id="q"></label><p role="status" id="s"></p><button id="b">Go</button>`,
+      );
+      const q = byId<HTMLInputElement>("q");
+      q.addEventListener("keydown", async () => {
+        byId("s").textContent = "Searching…";
+        await null;
+        byId("s").textContent = "2 results";
+      });
+      byId("b").addEventListener("click", () => {
+        queueMicrotask(() => {
+          byId("s").textContent = "Done.";
+        });
+        byId("s").textContent = "Working…";
+      });
+      const timeline = recordTimeline(main, { interactions, focus: false });
+      // One keystroke as user-event sends it: keydown and input in one run.
+      q.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "a", bubbles: true }),
+      );
+      q.value += "a";
+      q.dispatchEvent(new InputEvent("input", { bubbles: true, data: "a" }));
+      await tick();
+      byId("b").click();
+      await tick();
+      return timeline
+        .stop()
+        .text.split("\n")
+        .filter((l) => l.startsWith("announce"))
+        .join("\n");
+    };
+    expect(await run(true)).toBe(await run(false));
+  });
+
+  it("keeps an announcement before a later click in the same run", async () => {
+    const main = await page(
+      `<button id="save">Save</button><button id="menu">Menu</button><p role="status" id="s"></p>`,
+    );
+    byId("save").addEventListener("click", () => {
+      byId("s").textContent = "Saved.";
+    });
+    byId("menu").addEventListener("click", () => {
+      main.classList.add("menu-open");
+    });
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    byId("save").click();
+    byId("menu").click();
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      click     button "Save"
+      announce  status "Saved."
+      click     button "Menu"
+    `);
   });
 
   it("records interactions alone with focus and announcements off", async () => {

@@ -26,13 +26,14 @@ import {
   TypingRun,
 } from "./timeline-interactions.js";
 import {
-  alreadySaid,
   announcedRead,
   audibleRead,
   gains,
+  heardAt,
   heldFrom,
   holds,
   isLive,
+  type Mark,
   regionLevel,
   renderedIn,
   type Said,
@@ -57,12 +58,15 @@ interface Pending {
 /** A focus event: before which record it happened, where in the root focus
  *  went (null while it is leaving, or outside the root), and, if the block
  *  had changed the page by then, what each region said aloud there
- *  ({@link TimelineRecorder.heardAt}). */
+ *  ({@link heardAt}). */
 interface Move {
   at: number;
   to: Element | null;
   said?: Map<Element, Said>;
 }
+
+/** An interaction, and what each region said aloud at it, as at a move. */
+type Noted = NotedAct & { said?: Map<Element, Said> };
 
 class TimelineRecorder {
   // Through the prototypes: a page's `<form name="addEventListener">` shadows
@@ -100,7 +104,14 @@ class TimelineRecorder {
   /** The focus events among those changes. */
   private moves: Move[] = [];
   /** The interactions among them. */
-  private acts: NotedAct[] = [];
+  private acts: Noted[] = [];
+  /** Counts the page's changes for an interaction, so that noting one
+   *  leaves `observer`'s records, and so where its blocks end, alone. */
+  private readonly counter: MutationObserver;
+  /** How many changes the block has made, as `counter` last counted. */
+  private counted = 0;
+  /** Where in the block the regions were last read, and what they said. */
+  private lastRead: Mark | undefined;
   private readonly typing = new TypingRun();
   /** Interaction events already noted. */
   private readonly heard = new WeakSet<Event>();
@@ -135,13 +146,19 @@ class TimelineRecorder {
     // root drops focus too, and no event says so.
     // Every attribute, not just those that make a region: CSS keyed on any
     // of them (`[data-state=open]`) can show a region's text.
-    this.observer.observe(this.doc, {
+    const observed: MutationObserverInit = {
       childList: true,
       subtree: true,
       ...(options.announcements
         ? { characterData: true, attributes: true }
         : {}),
+    };
+    this.observer.observe(this.doc, observed);
+    // Delivered after `observer`, whose settle takes what it holds first.
+    this.counter = new MutationObserver((records) => {
+      this.counted += records.length;
     });
+    this.counter.observe(this.doc, observed);
     if (options.interactions) this.listenForActs(this.doc, true);
     if (options.focus) {
       this.listen(this.doc, this.addListener);
@@ -170,6 +187,7 @@ class TimelineRecorder {
       this.settle();
     } finally {
       this.observer.disconnect();
+      this.counter.disconnect();
       for (const target of [this.doc, ...this.shadowRoots]) {
         this.listen(target, this.removeListener);
         this.listenForActs(target, false);
@@ -235,20 +253,20 @@ class TimelineRecorder {
     // document's.
     if (this.done || this.heard.has(event)) return;
     this.heard.add(event);
-    for (const record of this.observer.takeRecords()) this.records.push(record);
-    const k = this.records.length;
+    // Counted, not taken: the block ends where it would have without it.
+    const k = (this.counted += this.counter.takeRecords().length);
     const last = this.typing.reusable(k);
     const act = interactionOf(event, this.root, (el) => this.inRoot(el), last);
-    // Records taken for nothing still settle with their block: the
-    // observer won't deliver them again.
-    if (!act) {
-      if (k > 0) this.schedule();
-      return;
-    }
-    const noted = { ...act, k, n: this.moves.length };
+    if (!act) return;
+    const noted = { ...act, k, n: this.moves.length, said: this.saidNow(k) };
     this.typing.last = act.event.kind === "type" ? noted : null;
     this.acts.push(noted);
-    this.schedule();
+    // A block that changed the page, or moved focus, settles as it would
+    // have; one that did neither has only its interactions to settle.
+    void Promise.resolve().then(() => {
+      this.counted += this.counter.takeRecords().length;
+      if (!this.scheduled && this.acts.length && !this.counted) this.settle();
+    });
   };
 
   private readonly onFocusIn = (): void => {
@@ -308,34 +326,44 @@ class TimelineRecorder {
       return;
     }
     for (const record of this.observer.takeRecords()) this.records.push(record);
-    this.moves.push({ at: this.records.length, to, said: this.saidNow() });
+    const at = this.records.length;
+    this.moves.push({ at, to, said: this.saidNow(at, this.records) });
     this.typing.last = null;
     this.schedule();
   }
 
   /**
-   * What each region in the root says at a focus move, to place events by
-   * ({@link heardAt}). Read only when the block changed something in or
-   * around the root since the last move's read; otherwise that read stands,
+   * What each region in the root says at a focus move or an interaction,
+   * before change `at`, to place events by ({@link heardAt}). Read only when
+   * the block changed something in or around the root since the last read
+   * (anything, at an interaction); otherwise that read stands,
    * or, with none, the regions still say what they said before the block.
    */
-  private saidNow(): Map<Element, Said> | undefined {
+  private saidNow(
+    at: number,
+    records?: MutationRecord[],
+  ): Map<Element, Said> | undefined {
     if (!this.options.announcements) return undefined;
-    const last = this.moves[this.moves.length - 1];
+    const last = this.lastRead;
     // In the root as rendered, so light-DOM text a slot in the root renders
-    // counts, as it does for the regions that hold it.
-    const fresh = this.records.slice(last?.at ?? 0).some(({ target }) => {
-      const el =
-        safeNodeType(target) === Node.ELEMENT_NODE
-          ? (target as Element)
-          : renderedIn(target);
-      return (el !== null && this.inRoot(el)) || holds(target, this.root);
-    });
+    // counts, as it does for the regions that hold it. At an interaction,
+    // whose records the observer still holds, any change counts.
+    const since = records?.slice(last?.at ?? 0);
+    const fresh = !since
+      ? at > (last?.at ?? 0)
+      : since.some(({ target }) => {
+          const el =
+            safeNodeType(target) === Node.ELEMENT_NODE
+              ? (target as Element)
+              : renderedIn(target);
+          return (el !== null && this.inRoot(el)) || holds(target, this.root);
+        });
     if (!fresh) return last?.said;
     const said = new Map<Element, Said>();
     for (const region of this.regionsWithin(this.root)) {
       if (isLive(regionLevel(region))) said.set(region, audibleRead(region));
     }
+    this.lastRead = { at, said };
     return said;
   }
 
@@ -358,25 +386,31 @@ class TimelineRecorder {
     if (this.done) return;
     const records = this.records;
     for (const record of this.observer.takeRecords()) records.push(record);
-    const moves = this.moves;
-    const acts = this.acts;
+    this.counter.takeRecords();
+    const { moves, acts } = this;
     this.records = [];
     this.moves = [];
     this.acts = [];
-    const pending = this.options.announcements
-      ? this.announcements(records, moves)
-      : [];
+    this.counted = 0;
+    this.lastRead = undefined;
     // Between two elements, focus is read once it arrives.
     let line: FocusLine | null = null;
-    if (this.options.focus && !this.leaving) {
-      line = this.focusSettled(records, moves);
-      const change = this.focusChange(line.at);
-      if (change) pending.push(change);
-      else line = null;
-    }
+    const change =
+      this.options.focus && !this.leaving
+        ? this.focusChange((line = this.focusSettled(records, moves)).at)
+        : null;
+    if (!change) line = null;
     const at = moves.map((move) => move.at);
-    for (const act of acts)
-      pending.push({ ...act, at: placeAct(act, at, line) });
+    const placed = acts.map((act) => ({ ...act, at: placeAct(act, at, line) }));
+    const marks: Mark[] = [
+      ...moves.map((move) => ({ at: 2 * move.at, said: move.said })),
+      ...placed,
+    ].sort((a, b) => a.at - b.at);
+    const pending = this.options.announcements
+      ? this.announcements(records, marks)
+      : [];
+    if (change) pending.push(change);
+    pending.push(...placed);
     // Stable, so events from one record keep the order they were read in.
     pending.sort((a, b) => a.at - b.at);
     const events = pending.filter((p) => this.typing.keeps(p.event, p.el));
@@ -458,50 +492,15 @@ class TimelineRecorder {
    * An announce event for each region the block left showing new text, where
    * the block came to leave it so ({@link heardAt}).
    */
-  private announcements(records: MutationRecord[], moves: Move[]): Pending[] {
+  private announcements(records: MutationRecord[], marks: Mark[]): Pending[] {
     const pending: Pending[] = [];
     for (const [region, positions] of this.collect(records)) {
       const event = this.announcement(region);
       if (event) {
-        pending.push({ at: this.heardAt(region, positions, moves), event });
+        pending.push({ at: heardAt(region, positions, marks), event });
       }
     }
     return pending;
-  }
-
-  /**
-   * Where in the block `region` came to say what it now says: at its last
-   * change, unless it had already said it aloud at a focus move and at every
-   * move after ({@link alreadySaid}). Then at its last change before the
-   * first of those moves, so a change after it that says nothing new, such
-   * as a restyle that shows nothing, an edit under `aria-live="off"`, the
-   * same words re-rendered or an old entry trimmed, can't carry the event past
-   * the move. Words put in a new order after the move are new. And never
-   * before a move at which it had not said it yet, whatever showed it after,
-   * even a change that touched no region, such as a stylesheet's. What a
-   * region said at a move only places an event, and is never recorded: the
-   * block hadn't rendered.
-   */
-  private heardAt(region: Element, positions: number[], moves: Move[]): number {
-    // Read only once a move has something to compare: a block with no focus
-    // move, or none since the region changed, places by its last change.
-    let now: Said | undefined;
-    let first = moves.length;
-    let after = -Infinity;
-    while (first > 0) {
-      const then = moves[first - 1]!.said?.get(region);
-      if (!then) break;
-      now ??= audibleRead(region);
-      if (!alreadySaid(then, now)) {
-        // Just after that move, ahead of the next record.
-        after = 2 * moves[first - 1]!.at + 0.5;
-        break;
-      }
-      first--;
-    }
-    const before = first < moves.length ? 2 * moves[first]!.at : Infinity;
-    const earlier = positions.filter((at) => at < before);
-    return Math.max(after, ...(earlier.length ? earlier : positions));
   }
 
   /**

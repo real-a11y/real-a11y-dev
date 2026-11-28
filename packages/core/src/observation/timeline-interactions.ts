@@ -5,6 +5,7 @@
 // recorder, which places these among the block's changes as it places focus.
 
 import { buildA11yTree } from "../extraction/a11y-extractor.js";
+import { ariaInvalid } from "../extraction/aria-tokens.js";
 import { withReadIndexes } from "../extraction/choice-withholding.js";
 import {
   safeDocumentElement,
@@ -435,8 +436,10 @@ function withoutTypedValidity(
   field: Element,
 ): Omit<A11yInfo, "value"> {
   if (!("invalid" in stop.states)) return stop;
-  const authored = safeGetAttribute(field, "aria-invalid")?.trim();
-  if (authored && authored !== "false") return stop;
+  // As the extractor reads it: an authored token decides, not validity.
+  if (ariaInvalid(safeGetAttribute(field, "aria-invalid")) !== null) {
+    return stop;
+  }
   const { invalid: _invalid, ...states } = stop.states;
   return { ...stop, states };
 }
