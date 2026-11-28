@@ -149,4 +149,34 @@ test.describe("recordTimeline in a browser", () => {
     );
     expect(text).not.toContain("hunter2");
   });
+
+  test("prints a native Enter on a combobox button before the click it activates", async ({
+    page,
+  }) => {
+    await open(
+      page,
+      `<main><button id="sel" role="combobox" aria-label="Size" aria-expanded="false">M</button></main>`,
+    );
+    await page.evaluate(() => {
+      const w = window as unknown as TimelinePage;
+      document.getElementById("sel")!.focus();
+      w.timeline = w.recordTimeline(document.querySelector("main")!, {
+        interactions: true,
+      });
+    });
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    const text = await page.evaluate(
+      () => (window as unknown as TimelinePage).timeline.stop().text,
+    );
+    expect(text).toBe(
+      [
+        `focus     combobox "Size" {expanded=false}`,
+        `press     Enter`,
+        `click     combobox "Size" {expanded=false}`,
+        `press     Space`,
+        `click     combobox "Size" {expanded=false}`,
+      ].join("\n"),
+    );
+  });
 });
