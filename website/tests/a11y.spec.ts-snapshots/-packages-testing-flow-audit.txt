@@ -812,7 +812,7 @@ main
         code "user-event"
         text "'s"
         code "clear()"
-        text "makes, shows the node as it was at that interaction too, not after its handler ran. A native checkbox or radio is the exception: the browser toggles it before any listener runs, so its click line shows the state the click gives it, even when a listener cancels the click."
+        text "makes, shows the node as it was at that interaction too, not after its handler ran. A native checkbox or radio is the exception: the browser toggles it before any listener runs, so its click line shows the state the click gives it, even when a listener cancels the click, and a focus line in the same run as its click is read once the run is over."
         code "fireEvent.change"
         text "sends no"
         code "input"

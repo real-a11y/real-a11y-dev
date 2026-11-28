@@ -2233,6 +2233,44 @@ describe("recordTimeline interactions", () => {
     expect(timeline.stop()).toMatchInlineSnapshot(`type      group "Card"`);
   });
 
+  it("reads a checkbox's focus line, when its click is in the same run, once the click is over", async () => {
+    const main = await page(
+      `<label><input type="checkbox" id="c"> Subscribe</label>`,
+    );
+    const c = byId<HTMLInputElement>("c");
+    c.addEventListener("click", (e) => e.preventDefault());
+    const timeline = recordTimeline(main, { interactions: true });
+    c.focus();
+    c.click();
+    await tick();
+    expect(c.checked).toBe(false);
+    expect(timeline.stop().text.split("\n")[0]).toBe(
+      `focus     checkbox "Subscribe" {checked=false}`,
+    );
+  });
+
+  it("records one event object sent again from a shadow root to the light DOM", async () => {
+    const main = await page(
+      `<x-panel id="host"></x-panel><button id="b">Light</button>`,
+    );
+    const shadow = byId("host").attachShadow({ mode: "open" });
+    shadow.innerHTML = `<button id="in">Inner</button>`;
+    const inner = shadow.getElementById("in")!;
+    const timeline = recordTimeline(main, { interactions: true });
+    // Focus has been in the root, so the recorder listens there.
+    inner.focus();
+    await tick();
+    const click = new MouseEvent("click", { bubbles: true });
+    inner.dispatchEvent(click); // not composed: it stops at the root
+    byId("b").dispatchEvent(click);
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      focus     button "Inner"
+      click     button "Inner"
+      click     button "Light"
+    `);
+  });
+
   it("reads a fallback role list as the role it resolves to", async () => {
     const main = await page(
       `<x-btn id="b" role="foo button" tabindex="0">Go</x-btn>`,

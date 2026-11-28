@@ -3,7 +3,11 @@
 // announce, as events in the order the page made them. It runs in the page
 // on every surface; `serialize`'s `serializeTimeline` writes the lines.
 
-import { safeNodeType, safeOwnerDocument } from "../extraction/clobber-safe.js";
+import {
+  safeDefaultView,
+  safeNodeType,
+  safeOwnerDocument,
+} from "../extraction/clobber-safe.js";
 import { resolveFocusedElement } from "../extraction/dom-extractor.js";
 import { renderingParent } from "../extraction/flat-tree.js";
 import { getImplicitRole } from "../extraction/role-map.js";
@@ -20,11 +24,13 @@ import {
   type FocusLine,
   focusSettled,
   type Named,
+  heardFurtherOut,
   interactionOf,
   listenForActs,
   nodeStop,
   type NotedAct,
   placeAct,
+  togglesOnClick,
   TypingRun,
 } from "./timeline-interactions.js";
 import {
@@ -119,9 +125,6 @@ class TimelineRecorder {
   /** Where in the block the regions were last read, and what they said. */
   private lastRead: Mark | undefined;
   private readonly typing = new TypingRun();
-  /** Interaction events already noted, each with the outermost target that
-   *  heard it. */
-  private readonly heard = new WeakMap<Event, EventTarget | null>();
   /** A settle is queued for the end of this synchronous block. */
   private scheduled = false;
   /** Focus has left one element for another and not arrived yet. */
@@ -247,6 +250,12 @@ class TimelineRecorder {
     }
   }
 
+  /** Is `target` one the interaction listeners are on? */
+  private readonly listened = (target: EventTarget): boolean =>
+    target === this.doc ||
+    target === safeDefaultView(this.doc) ||
+    this.shadowRoots.has(target as ShadowRoot);
+
   /** Add or remove the interaction listeners on `target`, and the window's
    *  with the document's ({@link listenForActs}). */
   private readonly listenForActs = (target: EventTarget, add: boolean) =>
@@ -257,13 +266,8 @@ class TimelineRecorder {
    *  settles. */
   private readonly onInteraction = (event: Event): void => {
     // Once per dispatch: a composed event reaches the window's listener, the
-    // document's and a shadow root's. The first to hear it hears it first in
-    // each of its dispatches, so the same event sent again is another.
-    const first = this.heard.get(event);
-    if (this.done || (first !== undefined && first !== event.currentTarget)) {
-      return;
-    }
-    this.heard.set(event, event.currentTarget);
+    // document's and a shadow root's, and the outermost hears it.
+    if (this.done || heardFurtherOut(event, this.listened)) return;
     // Counted, not taken: the block ends where it would have without it.
     const k = (this.counted += this.counter.takeRecords().length);
     const last = this.typing.reusable(k);
@@ -272,7 +276,7 @@ class TimelineRecorder {
     const noted = { ...act, k, n: this.moves.length, said: this.saidNow(k) };
     this.typing.last = act.event.kind === "type" ? noted : null;
     this.acts.push(noted);
-    this.readFocus();
+    if (!togglesOnClick(event)) this.readFocus();
     // A block that changed the page, or moved focus, settles as it would
     // have; one that did neither has only its interactions to settle.
     void Promise.resolve().then(() => {

@@ -77,6 +77,35 @@ export function listenForActs(
   }
 }
 
+/**
+ * Will a listener further out on `event`'s path than this one, one
+ * `listened` says the recorder has, hear it in this dispatch? Capture runs
+ * from the outside in, so that one heard it first. Read from the path of
+ * this dispatch: the same event sent again, from wherever, is another.
+ */
+export function heardFurtherOut(
+  event: Event,
+  listened: (target: EventTarget) => boolean,
+): boolean {
+  const path = event.composedPath();
+  const at = path.indexOf(event.currentTarget!);
+  return at >= 0 && path.slice(at + 1).some(listened);
+}
+
+/**
+ * Is `event` a click on a native checkbox or radio? The browser toggles it
+ * before any listener runs, and puts it back if the click is cancelled, so
+ * what it shows then is no state it had: a focus line is read once the
+ * block settles instead.
+ */
+export function togglesOnClick(event: Event): boolean {
+  if (event.type !== "click") return false;
+  const target = targetOf(event);
+  if (!target || safeTagName(target) !== "input") return false;
+  const type = (target as HTMLInputElement).type;
+  return type === "checkbox" || type === "radio";
+}
+
 /** A node as a line names it: its a11y facet without its value, and whether
  *  assistive tech can reach it. */
 export interface Named {
