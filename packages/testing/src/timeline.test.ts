@@ -1816,6 +1816,26 @@ describe("recordTimeline interactions", () => {
     `);
   });
 
+  it("prints no Space or Enter typed into a closed shadow root on a built-in host", async () => {
+    const main = await page(`<div id="host"></div>`);
+    const shadow = byId("host").attachShadow({ mode: "closed" });
+    shadow.innerHTML = `<label>Passphrase <input type="password" id="pw"></label>`;
+    await tick();
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    for (const key of ["c", "o", " ", "h", "Enter", "Escape"]) {
+      shadow
+        .getElementById("pw")!
+        .dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, composed: true }),
+        );
+    }
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`press     Escape`);
+  });
+
   it("names a field afresh when the page changed it between two inputs in one block", async () => {
     const main = await page(
       `<label>Code <input id="c"></label><p role="status" id="s"></p>`,

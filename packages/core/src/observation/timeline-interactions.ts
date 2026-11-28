@@ -237,15 +237,22 @@ const TEXT_ROLES: ReadonlySet<string> = new Set([
 
 /**
  * Could `element` be taking typed text the recorder can't see? A custom
- * editor with a text role, or a custom element with no open shadow root:
- * a keydown inside a closed one reaches the document aimed at its host, so
+ * editor with a text role, a custom element with no open shadow root, or
+ * any element that can't take focus: a keydown inside a closed shadow root
+ * reaches the document aimed at its host, so
  * the field it was typed into, password or not, is out of sight. Counted
  * as a field, so its `Space` and `Enter` print nothing (ADR-0001).
  */
 function unseenField(element: Element): boolean {
   const role = safeGetAttribute(element, "role")?.trim().toLowerCase();
   if (role && TEXT_ROLES.has(role)) return true;
-  return safeTagName(element).includes("-") && !safeShadowRoot(element);
+  const tag = safeTagName(element);
+  if (tag.includes("-") && !safeShadowRoot(element)) return true;
+  // A real `keydown` goes to the focused element, so one aimed at an element
+  // that can't take focus was retargeted out of a closed shadow root, on a
+  // built-in host (`<div>`, `<section>`) as on a custom one. `<body>` and
+  // `<html>` are focus resting nowhere.
+  return tag !== "body" && tag !== "html" && !isFocusable(element);
 }
 
 /**
