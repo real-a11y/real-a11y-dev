@@ -2952,6 +2952,33 @@ describe("in-page actions — type", () => {
     expect(el.textContent).toBe("original"); // not clobbered
   });
 
+  it("respects a beforeinput the document cancels for an editor inside a shadow root", () => {
+    // Composed, the event reaches a listener on the document, which can now
+    // consume it as it would a person's typing: the write is then the
+    // listener's to make, not ours.
+    document.body.innerHTML = `<div id="host"></div>`;
+    const shadow = document
+      .getElementById("host")!
+      .attachShadow({ mode: "open" });
+    shadow.innerHTML = `<div contenteditable="true">original</div>`;
+    const el = shadow.firstElementChild as HTMLElement;
+    const heard: string[] = [];
+    const cancel = (e: Event): void => {
+      heard.push(e.type);
+      if (e.type === "beforeinput") e.preventDefault();
+    };
+    document.addEventListener("beforeinput", cancel);
+    document.addEventListener("input", cancel);
+    try {
+      expect(on(pageType, el, "typed")).toEqual({ ok: true });
+    } finally {
+      document.removeEventListener("beforeinput", cancel);
+      document.removeEventListener("input", cancel);
+    }
+    expect(heard).toEqual(["beforeinput"]);
+    expect(el.textContent).toBe("original");
+  });
+
   it("writes contenteditable when nothing handled beforeinput", () => {
     const el = document.createElement("div");
     el.setAttribute("contenteditable", "true");

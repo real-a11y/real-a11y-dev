@@ -382,4 +382,34 @@ describe("parity with core's ActionDispatcher", () => {
       );
     }
   });
+
+  it("leaves an editor in a shadow root alone when the document cancels its beforeinput, as core does", () => {
+    function cancelled(act: (el: HTMLElement) => void): string {
+      document.body.innerHTML = `<div id="host"></div>`;
+      const shadow = document
+        .getElementById("host")!
+        .attachShadow({ mode: "open" });
+      shadow.innerHTML = `<div contenteditable="true">original</div>`;
+      const el = shadow.firstElementChild as HTMLElement;
+      const cancel = (e: Event): void => e.preventDefault();
+      document.addEventListener("beforeinput", cancel);
+      try {
+        act(el);
+      } finally {
+        document.removeEventListener("beforeinput", cancel);
+      }
+      return el.textContent ?? "";
+    }
+    const viaCore = cancelled((el) => {
+      const refs = new ElementRefMap();
+      refs.set("n1", el);
+      new ActionDispatcher(refs).dispatch({
+        nodeId: "n1",
+        action: "type",
+        payload: { value: "typed" },
+      });
+    });
+    expect(viaCore).toBe("original");
+    expect(cancelled((el) => on(pageType, el, "typed"))).toBe(viaCore);
+  });
 });
