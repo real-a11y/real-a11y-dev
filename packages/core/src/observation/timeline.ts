@@ -141,7 +141,7 @@ class TimelineRecorder {
     private readonly options: Required<
       Pick<TimelineOptions, "focus" | "announcements" | "interactions">
     > &
-      Pick<TimelineOptions, "onEvents">,
+      Pick<TimelineOptions, "onEvents" | "redactInput">,
   ) {
     this.doc = safeOwnerDocument(root);
     if (options.announcements) this.readBaseline();
@@ -447,8 +447,14 @@ class TimelineRecorder {
     if (!this.options.focus || !n || this.focusReads.at(-1)?.n === n) return;
     const el = resolveFocusedElement(this.doc);
     if (el && this.inRoot(el) && !togglesOnClick(el)) {
-      this.focusReads.push({ n, el, named: nodeStop(this.root, el) });
+      this.focusReads.push({ n, el, named: this.focusNamed(el) });
     }
+  }
+
+  /** The focused `element` as a focus line names it: strict mode's
+   *  `[redacted]` for a name built from typed text, with `redactInput`. */
+  private focusNamed(element: Element): Named {
+    return nodeStop(this.root, element, { strict: this.options.redactInput });
   }
 
   /** Where in the block focus came to rest on what it rests on now
@@ -474,7 +480,7 @@ class TimelineRecorder {
       early?.el === element
         ? early.named
         : element && this.inRoot(element)
-          ? nodeStop(this.root, element)
+          ? this.focusNamed(element)
           : null;
     const target = named === null ? null : element;
     if (target === this.focused) return null;
@@ -750,6 +756,8 @@ export function startTimeline(
   const { onEvents } = options;
   const recorder = new TimelineRecorder(root, {
     ...{ focus, announcements, interactions, onEvents },
+    // Any truthy value: a privacy switch never fails open.
+    redactInput: Boolean(options.redactInput),
   });
   return { stop: () => recorder.stop() };
 }
