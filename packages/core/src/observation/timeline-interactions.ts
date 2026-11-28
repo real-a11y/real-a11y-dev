@@ -5,6 +5,7 @@
 // recorder, which places these among the block's changes as it places focus.
 
 import { buildA11yTree } from "../extraction/a11y-extractor.js";
+import { withReadIndexes } from "../extraction/choice-withholding.js";
 import {
   safeDocumentElement,
   safeGetAttribute,
@@ -160,7 +161,10 @@ export function nodeStop(
   // Singling a node out says what it is, so a sensitive field's choice is
   // withheld here as the tab order withholds it (ADR-0001). The line never
   // prints a value, and an event carries none either.
-  const { value: _value, ...stop } = asStop(choiceMarked(named, namedEl)).a11y;
+  // Read with the extraction's indexes, so a field in another tree scope
+  // than its popup counts as it does for the tab order.
+  const marked = withReadIndexes(root, () => choiceMarked(named, namedEl));
+  const { value: _value, ...stop } = asStop(marked).a11y;
   // What is named decides: a click on a button's `aria-hidden` icon is a
   // click on the button.
   const reachable =

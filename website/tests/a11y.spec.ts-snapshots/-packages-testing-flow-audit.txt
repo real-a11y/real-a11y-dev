@@ -702,7 +702,15 @@ main
         code "searchbox"
         text "or"
         code "combobox"
-        text "role, a custom element whose shadow root is closed, and any element that can't take focus, which a key reaches only from inside a closed shadow root. A closed shadow root on a built-in element that takes focus itself, such as"
+        text "role, a custom element with no open shadow root (its root may be closed), unless it takes focus and has a widget role such as"
+        code "button"
+        text ","
+        code "switch"
+        text ","
+        code "tab"
+        text "or"
+        code "option"
+        text ", and any element that can't take focus, which a key reaches only from inside a closed shadow root. A closed shadow root on a built-in element that takes focus itself, such as"
         code "<div tabindex="0">"
         text ", is out of reach: a"
         code "Space"
@@ -743,7 +751,9 @@ main
         code "generic"
         text ". A click on a"
         code "<label>"
-        text "prints two lines, because the page receives two clicks: the label's, then its control's."
+        text "prints two lines, because the page receives two clicks: the label's, then its control's. A clicked option of a sensitive field's list, such as a card's expiry month, prints"
+        code "option "[redacted]""
+        text ", as the tab order prints a focused one, whether or not it can take focus. An ordinary list's option prints its name."
     listitem
       paragraph
         strong
@@ -845,7 +855,9 @@ main
       strong
         text "An interaction a script sends inside a shadow root without"
         code "composed: true"
-      text "never reaches the document, so it is recorded only in an open shadow root focus has been in."
+      text "never reaches the document, so it is recorded only in an open shadow root focus has been in, while focus is recorded too: with"
+      code "{ focus: false }"
+      text "the recorder never learns which shadow roots focus visited."
       code "flow().type()"
       text "sends its"
       code "input"

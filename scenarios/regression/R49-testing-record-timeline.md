@@ -48,7 +48,8 @@ From the packed tarball in a scratch Vitest project (`environment: "jsdom"`,
    `fireEvent.click(#n)`, `await tick()`. Focus `#pw`, and for each
    character of `"hunter2"` dispatch a `keydown` with it as the key, append
    it to the value and dispatch an `input` with it as `data`, with an
-   `await tick()` after each. Stop. Then run step 1 again unchanged
+   `await tick()` after each. Stop. Then run step 7's actions again from a
+   fresh mount, recording with no options
 
 ## Expected
 
@@ -82,8 +83,15 @@ From the packed tarball in a scratch Vitest project (`environment: "jsdom"`,
   type      textbox "Password"
   ```
   One `type` line for seven keystrokes, and no `press` line for any of them.
-  Step 1 run again without the option prints the same five lines as before:
-  interactions are off by default
+  Run again with no options, the same actions print only:
+  ```
+  focus     button "Delete draft"
+  focus     button "New draft"
+  announce  status "Saved."
+  focus     textbox "Password"
+  ```
+  Interactions are off by default. A `press`, `click` or `type` line here
+  means a release turned them on
 
 ## Why this exists
 
