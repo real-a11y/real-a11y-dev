@@ -2130,6 +2130,8 @@ describe("recordTimeline interactions", () => {
         throw new DOMException("Blocked a frame", "SecurityError");
       },
     };
+    // Vitest's environment defines its own; put it back as it was.
+    const own = Object.getOwnPropertyDescriptor(document, "defaultView");
     Object.defineProperty(document, "defaultView", {
       configurable: true,
       get: () => foreign,
@@ -2147,7 +2149,8 @@ describe("recordTimeline interactions", () => {
       await tick();
       expect(timeline.stop()).toMatchInlineSnapshot(`click     button "Save"`);
     } finally {
-      delete (document as { defaultView?: unknown }).defaultView;
+      if (own) Object.defineProperty(document, "defaultView", own);
+      else delete (document as { defaultView?: unknown }).defaultView;
     }
   });
 
