@@ -2248,6 +2248,25 @@ describe("recordTimeline interactions", () => {
     );
   });
 
+  it("reads a checkbox's focus line once the run is over, though its click handler sends another click", async () => {
+    const main = await page(
+      `<label><input type="checkbox" id="c"> Subscribe</label><button id="log">Log</button>`,
+    );
+    const c = byId<HTMLInputElement>("c");
+    c.addEventListener("click", (e) => {
+      byId("log").click();
+      e.preventDefault();
+    });
+    const timeline = recordTimeline(main, { interactions: true });
+    c.focus();
+    c.click();
+    await tick();
+    expect(c.checked).toBe(false);
+    expect(timeline.stop().text.split("\n")[0]).toBe(
+      `focus     checkbox "Subscribe" {checked=false}`,
+    );
+  });
+
   it("records one event object sent again from a shadow root to the light DOM", async () => {
     const main = await page(
       `<x-panel id="host"></x-panel><button id="b">Light</button>`,

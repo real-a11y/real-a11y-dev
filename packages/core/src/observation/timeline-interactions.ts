@@ -93,16 +93,14 @@ export function heardFurtherOut(
 }
 
 /**
- * Is `event` a click on a native checkbox or radio? The browser toggles it
- * before any listener runs, and puts it back if the click is cancelled, so
- * what it shows then is no state it had: a focus line is read once the
- * block settles instead.
+ * Is `element` a native checkbox or radio? A click on it, or any click while
+ * its own is being dispatched, finds it toggled already, and put back if
+ * that click is cancelled, so what it shows then is no state it had: its
+ * focus line is read once the block settles instead.
  */
-export function togglesOnClick(event: Event): boolean {
-  if (event.type !== "click") return false;
-  const target = targetOf(event);
-  if (!target || safeTagName(target) !== "input") return false;
-  const type = (target as HTMLInputElement).type;
+export function togglesOnClick(element: Element): boolean {
+  if (safeTagName(element) !== "input") return false;
+  const type = (element as HTMLInputElement).type;
   return type === "checkbox" || type === "radio";
 }
 

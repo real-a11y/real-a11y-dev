@@ -276,7 +276,7 @@ class TimelineRecorder {
     const noted = { ...act, k, n: this.moves.length, said: this.saidNow(k) };
     this.typing.last = act.event.kind === "type" ? noted : null;
     this.acts.push(noted);
-    if (!togglesOnClick(event)) this.readFocus();
+    this.readFocus();
     // A block that changed the page, or moved focus, settles as it would
     // have; one that did neither has only its interactions to settle.
     void Promise.resolve().then(() => {
@@ -446,7 +446,7 @@ class TimelineRecorder {
     const n = this.moves.length;
     if (!this.options.focus || !n || this.focusReads.at(-1)?.n === n) return;
     const el = resolveFocusedElement(this.doc);
-    if (el && this.inRoot(el)) {
+    if (el && this.inRoot(el) && !togglesOnClick(el)) {
       this.focusReads.push({ n, el, named: nodeStop(this.root, el) });
     }
   }
