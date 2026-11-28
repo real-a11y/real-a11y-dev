@@ -231,4 +231,44 @@ test.describe("recordTimeline in a browser", () => {
       ].join("\n"),
     );
   });
+
+  test("records typing an editor applies itself from a cancelled beforeinput, and never what was typed", async ({
+    page,
+  }) => {
+    await open(
+      page,
+      `<main><div id="ed" contenteditable="true" role="textbox" aria-label="Message"></div></main>`,
+    );
+    await page.evaluate(() => {
+      const w = window as unknown as TimelinePage & { model: string[] };
+      w.model = [];
+      document.getElementById("ed")!.addEventListener("beforeinput", (e) => {
+        e.preventDefault();
+        w.model.push((e as InputEvent).data ?? "\\n");
+      });
+      w.timeline = w.recordTimeline(document.querySelector("main")!, {
+        interactions: true,
+      });
+    });
+    await page.click("#ed");
+    await page.keyboard.type("hi there");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("more");
+    await page.keyboard.press("Tab");
+    const [text, model] = await page.evaluate(() => {
+      const w = window as unknown as TimelinePage & { model: string[] };
+      return [w.timeline.stop().text, w.model.join("")];
+    });
+    expect(model).toBe("hi there\\nmore");
+    expect(text).toBe(
+      [
+        `focus     textbox "Message"`,
+        `click     textbox "Message"`,
+        `type      textbox "Message"`,
+        `press     Tab`,
+        `focus     (none)`,
+      ].join("\n"),
+    );
+    expect(text).not.toContain("hi there");
+  });
 });

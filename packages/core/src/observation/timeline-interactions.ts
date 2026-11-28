@@ -41,7 +41,14 @@ import { hiddenAbove } from "./timeline-regions.js";
 
 /** The events an interaction is read from, each listened to on the
  *  document in the capture phase, so the page's own listeners can't hide it. */
-export const INTERACTION_TYPES = ["click", "keydown", "input"] as const;
+// `beforeinput` too: an editor that applies typing itself cancels it, and
+// no `input` follows. Neither's `data` is ever read (ADR-0001).
+export const INTERACTION_TYPES = [
+  "click",
+  "keydown",
+  "beforeinput",
+  "input",
+] as const;
 
 /**
  * Add or remove the interaction listeners on `target`, a document or an
@@ -294,6 +301,17 @@ export function typesText(element: Element): boolean {
   return holdsTypedText(element);
 }
 
+/**
+ * Is `event` typing into `target`: an `input`, or a `beforeinput`, which an
+ * editor that applies the text itself cancels, aimed at a field. Or at a
+ * field the recorder can't see ({@link unseenField}): typing in a closed
+ * shadow root arrives aimed at its host.
+ */
+function typedInto(event: Event, target: Element): boolean {
+  if (event.type !== "input" && event.type !== "beforeinput") return false;
+  return typesText(target) || unseenField(target);
+}
+
 /** Does `Enter` in `element` type a line break: a `<textarea>` or an
  *  editor, but not a one-line field, where it submits? */
 function breaksLines(element: Element): boolean {
@@ -479,7 +497,7 @@ export function interactionOf(
     const { stop, hidden } = nodeStop(root, from, STRICT_CLIMB);
     return { event: { kind: "click", target: stop, hidden }, el: target };
   }
-  if (event.type !== "input" || !typesText(target)) return null;
+  if (!typedInto(event, target)) return null;
   if (typing?.el === target) return typing;
   const { stop, hidden } = nodeStop(root, target, { strict: true });
   const named = isSensitiveField(target)

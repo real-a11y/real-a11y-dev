@@ -2060,6 +2060,74 @@ describe("recordTimeline interactions", () => {
     `);
   });
 
+  it("records typing an editor applies itself, from a cancelled beforeinput, and never its data", async () => {
+    const main = await page(
+      `<div id="ed" contenteditable="true" role="textbox" aria-label="Message"></div><button id="b">Send</button>`,
+    );
+    const ed = byId("ed");
+    const model: string[] = [];
+    ed.addEventListener("beforeinput", (e) => {
+      e.preventDefault();
+      model.push((e as InputEvent).data ?? "\n");
+    });
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    for (const ch of "secret") {
+      press(ch);
+      ed.dispatchEvent(
+        new InputEvent("beforeinput", {
+          bubbles: true,
+          cancelable: true,
+          data: ch,
+          inputType: "insertText",
+        }),
+      );
+      await tick();
+    }
+    byId("b").click();
+    await tick();
+    const text = timeline.stop().text;
+    expect(model.join("")).toBe("secret");
+    expect(text).toBe(
+      ['type      textbox "Message"', 'click     button "Send"'].join("\n"),
+    );
+    expect(text).not.toContain("secret");
+  });
+
+  it("records typing in a closed shadow root as typing into its host, and never what was typed", async () => {
+    const main = await page(
+      `<x-login id="host" aria-label="Sign in"></x-login>`,
+    );
+    const shadow = byId("host").attachShadow({ mode: "closed" });
+    shadow.innerHTML = `<label>Passphrase <input type="password" id="pw"></label>`;
+    await tick();
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    const pw = shadow.getElementById("pw") as HTMLInputElement;
+    for (const ch of "hunter2") {
+      pw.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: ch,
+          bubbles: true,
+          composed: true,
+        }),
+      );
+      pw.value += ch;
+      pw.dispatchEvent(
+        new InputEvent("input", { bubbles: true, composed: true, data: ch }),
+      );
+      await tick();
+    }
+    const text = timeline.stop().text;
+    expect(text).toMatch(/^type {6}\S/);
+    expect(text.split("\n")).toHaveLength(1);
+    expect(text).not.toContain("hunter2");
+  });
+
   it("reads a fallback role list as the role it resolves to", async () => {
     const main = await page(
       `<x-btn id="b" role="foo button" tabindex="0">Go</x-btn>`,
