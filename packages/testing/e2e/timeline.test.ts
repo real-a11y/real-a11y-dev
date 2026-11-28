@@ -179,4 +179,56 @@ test.describe("recordTimeline in a browser", () => {
       ].join("\n"),
     );
   });
+
+  test("records with a cross-origin frame named defaultView on the page", async ({
+    page,
+  }) => {
+    // Sandboxed without allow-same-origin: an opaque, so foreign, origin.
+    await open(
+      page,
+      `<main><button id="b">Save</button></main>
+      <iframe name="defaultView" sandbox srcdoc="<p>ad</p>"></iframe>`,
+    );
+    const text = await page.evaluate(async () => {
+      const w = window as unknown as TimelinePage;
+      const plain = w.recordTimeline(document.querySelector("main")!);
+      const first = plain.stop().text;
+      const timeline = w.recordTimeline(document.querySelector("main")!, {
+        interactions: true,
+      });
+      document.getElementById("b")!.click();
+      await new Promise((resolve) => setTimeout(resolve));
+      return [first, timeline.stop().text];
+    });
+    expect(text).toEqual(["(nothing recorded)", `click     button "Save"`]);
+  });
+
+  test("names a pointer click on a web component's slotted label by the button around it", async ({
+    page,
+  }) => {
+    await open(
+      page,
+      `<main><x-button id="host">Save changes</x-button></main>`,
+    );
+    await page.evaluate(() => {
+      const w = window as unknown as TimelinePage;
+      const shadow = document.getElementById("host")!.attachShadow({
+        mode: "open",
+      });
+      shadow.innerHTML = `<button><slot></slot></button>`;
+      w.timeline = w.recordTimeline(document.querySelector("main")!, {
+        interactions: true,
+      });
+    });
+    await page.getByText("Save changes").click();
+    const text = await page.evaluate(
+      () => (window as unknown as TimelinePage).timeline.stop().text,
+    );
+    expect(text).toBe(
+      [
+        `focus     button "Save changes"`,
+        `click     button "Save changes"`,
+      ].join("\n"),
+    );
+  });
 });

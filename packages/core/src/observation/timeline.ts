@@ -190,7 +190,7 @@ class TimelineRecorder {
       this.counter.disconnect();
       for (const target of [this.doc, ...this.shadowRoots]) {
         this.listen(target, this.removeListener);
-        this.listenForActs(target, false);
+        if (this.options.interactions) this.listenForActs(target, false);
       }
       // Kept when a call `onEvents` was handed stopped it first.
       this.done ??= Object.freeze([...this.events]);

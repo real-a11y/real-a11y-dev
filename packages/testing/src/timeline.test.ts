@@ -2118,6 +2118,39 @@ describe("recordTimeline interactions", () => {
     );
   });
 
+  it("listens on the document's own window when a named frame shadows defaultView", async () => {
+    const main = await page(`<button id="b">Save</button>`);
+    // As a cross-origin frame named `defaultView` does: the named property
+    // wins, and its window throws on use.
+    const foreign = {
+      addEventListener: () => {
+        throw new DOMException("Blocked a frame", "SecurityError");
+      },
+      removeEventListener: () => {
+        throw new DOMException("Blocked a frame", "SecurityError");
+      },
+    };
+    Object.defineProperty(document, "defaultView", {
+      configurable: true,
+      get: () => foreign,
+    });
+    try {
+      const plain = recordTimeline(main);
+      byId("b").focus();
+      await tick();
+      expect(plain.stop()).toMatchInlineSnapshot(`focus     button "Save"`);
+      const timeline = recordTimeline(main, {
+        interactions: true,
+        focus: false,
+      });
+      byId("b").click();
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(`click     button "Save"`);
+    } finally {
+      delete (document as { defaultView?: unknown }).defaultView;
+    }
+  });
+
   it("prints a Tab before the move a page's own capture listener makes", async () => {
     const main = await page(
       `<button id="a">First</button><button id="b">Last</button>`,

@@ -9,6 +9,7 @@ import { ariaInvalid } from "../extraction/aria-tokens.js";
 import { withReadIndexes } from "../extraction/choice-withholding.js";
 import {
   safeDocumentElement,
+  safeDefaultView,
   safeGetAttribute,
   safeNodeType,
   safeOwnerDocument,
@@ -61,11 +62,11 @@ export function listenForActs(
   const method = add
     ? EventTarget.prototype.addEventListener
     : EventTarget.prototype.removeEventListener;
-  const win = target === doc ? doc.defaultView : null;
+  // Through the getter: a frame named `defaultView` shadows the document's.
+  const win = target === doc ? safeDefaultView(doc) : null;
   for (const type of INTERACTION_TYPES) {
     method.call(target, type, listener, true);
-    if (add) win?.addEventListener(type, listener, true);
-    else win?.removeEventListener(type, listener, true);
+    if (win) method.call(win, type, listener, true);
   }
 }
 
