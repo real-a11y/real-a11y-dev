@@ -512,7 +512,9 @@ Replace a text field's value (role is usually `textbox`, `searchbox`, or
 `combobox`), then print the tree diff — a combobox popping its options, an
 inline validation error appearing. The value is written through the element's
 own prototype setter plus `input`/`change` events, so framework-controlled
-inputs (React et al.) register it.
+inputs (React et al.) register it. As a browser's own, `input` is composed and
+`change` is not, so the page's listeners on the document hear typing into a
+field inside a shadow root.
 
 ```sh
 real-a11y type http://localhost:3000 --role textbox --name "Email" --text you@example.com

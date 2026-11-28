@@ -1273,7 +1273,7 @@ export function pageType(this: Element, text: string): Marker {
     const descriptor = Object.getOwnPropertyDescriptor(proto, "value");
     if (descriptor && descriptor.set) descriptor.set.call(el, text);
     else el.value = text;
-    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
     return { ok: true };
   }
@@ -1294,12 +1294,14 @@ export function pageType(this: Element, text: string): Marker {
     // over that selection: Chromium blanks an `inputType` it doesn't know,
     // and the spec's `deleteContent` is one of them.
     const clearing = text === "";
-    const init: InputEventInit = {
+    // The `input` that follows an unhandled `beforeinput` says the same.
+    const typed: InputEventInit = {
       bubbles: true,
-      cancelable: true,
+      composed: true,
       inputType: clearing ? "deleteContentBackward" : "insertText",
       data: clearing ? null : text,
     };
+    const init: InputEventInit = { ...typed, cancelable: true };
     if (clearing) {
       const doc = editable.ownerDocument;
       const range = doc.createRange();
@@ -1327,13 +1329,7 @@ export function pageType(this: Element, text: string): Marker {
     );
     if (notHandled) {
       editable.textContent = text;
-      editable.dispatchEvent(
-        new InputEvent("input", {
-          bubbles: true,
-          inputType: init.inputType,
-          data: init.data,
-        }),
-      );
+      editable.dispatchEvent(new InputEvent("input", typed));
     }
     return { ok: true };
   }

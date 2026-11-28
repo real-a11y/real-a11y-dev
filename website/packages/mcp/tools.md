@@ -495,7 +495,7 @@ An agent calls this to open the dialog it is about to audit, expand a disclosure
 
 _Acts on the page · replaces the field's value · the result never echoes the text._
 
-Set the value of the matched text field (role is usually `textbox`, `searchbox`, or `combobox`). The value is applied through the prototype value setter with `input`/`change` events, so framework-controlled inputs (React et al.) register it — and it **replaces** the field's current value rather than appending.
+Set the value of the matched text field (role is usually `textbox`, `searchbox`, or `combobox`). The value is applied through the prototype value setter with `input`/`change` events, so framework-controlled inputs (React et al.) register it. As a browser's own, `input` is composed and `change` is not, so the page's listeners on the document hear typing into a field inside a shadow root. It **replaces** the field's current value rather than appending.
 
 Additional parameter:
 

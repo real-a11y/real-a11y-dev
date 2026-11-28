@@ -209,7 +209,9 @@ export function pageType(this: Element, text: string): PageActionMarker {
     const descriptor = Object.getOwnPropertyDescriptor(proto, "value");
     if (descriptor && descriptor.set) descriptor.set.call(el, text);
     else el.value = text;
-    el.dispatchEvent(new Event("input", { bubbles: true }));
+    // `input` is composed, as the platform's own is and as core's is;
+    // `change` is not, natively or here.
+    el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
     return { ok: true };
   }
@@ -226,6 +228,7 @@ export function pageType(this: Element, text: string): PageActionMarker {
       new InputEvent("beforeinput", {
         bubbles: true,
         cancelable: true,
+        composed: true,
         inputType: "insertText",
         data: text,
       }),
@@ -235,6 +238,7 @@ export function pageType(this: Element, text: string): PageActionMarker {
       editable.dispatchEvent(
         new InputEvent("input", {
           bubbles: true,
+          composed: true,
           inputType: "insertText",
           data: text,
         }),

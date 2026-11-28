@@ -2898,6 +2898,40 @@ describe("in-page actions — type", () => {
     expect(seen).toEqual(["input", "change"]);
   });
 
+  it("composes input and beforeinput, as a browser does, and not change", () => {
+    // Only a composed event leaves a shadow root, so the page's listeners on
+    // the document hear this typing into a field inside one as they would
+    // a person's.
+    for (const markup of [
+      `<input>`,
+      `<textarea></textarea>`,
+      `<div contenteditable="true"></div>`,
+      `<div contenteditable="true">clear me</div>`,
+    ]) {
+      document.body.innerHTML = `<div id="host"></div>`;
+      const shadow = document
+        .getElementById("host")!
+        .attachShadow({ mode: "open" });
+      shadow.innerHTML = markup;
+      const el = shadow.firstElementChild as HTMLElement;
+      const heard: string[] = [];
+      const listener = (e: Event): void => {
+        heard.push(e.type);
+      };
+      const types = ["beforeinput", "input", "change"];
+      for (const type of types) document.addEventListener(type, listener);
+      try {
+        const text = markup.includes("clear me") ? "" : "typed";
+        expect(on(pageType, el, text), markup).toEqual({ ok: true });
+      } finally {
+        for (const type of types) document.removeEventListener(type, listener);
+      }
+      expect(heard, markup).toEqual(
+        markup.startsWith("<div") ? ["beforeinput", "input"] : ["input"],
+      );
+    }
+  });
+
   it("gives a model-driven editor a cancelable beforeinput and respects it", () => {
     // Regression: this path used to write `textContent` unconditionally.
     // ProseMirror/Lexical/Draft consume `beforeinput`, insert into their own

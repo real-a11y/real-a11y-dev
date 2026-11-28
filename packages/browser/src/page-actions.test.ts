@@ -332,4 +332,54 @@ describe("parity with core's ActionDispatcher", () => {
     expect(pageSeen).toEqual(coreSeen);
     expect(pageEl.value).toBe(coreEl.value);
   });
+
+  it("composes the same typing events, so a document hears them from a shadow root", () => {
+    // `input` and `beforeinput` are composed natively and `change` is not.
+    // A field inside an open shadow root shows the difference: only a
+    // composed event leaves the root and reaches the document.
+    function typed(markup: string, act: (el: HTMLElement) => void): string[] {
+      document.body.innerHTML = `<div id="host"></div>`;
+      const shadow = document
+        .getElementById("host")!
+        .attachShadow({ mode: "open" });
+      shadow.innerHTML = markup;
+      const el = shadow.firstElementChild as HTMLElement;
+      const heard: string[] = [];
+      const types = ["beforeinput", "input", "change"];
+      const listener = (event: Event): void => {
+        heard.push(event.type);
+      };
+      for (const type of types) document.addEventListener(type, listener);
+      try {
+        act(el);
+      } finally {
+        for (const type of types) document.removeEventListener(type, listener);
+      }
+      return heard;
+    }
+    const viaCore = (el: HTMLElement): void => {
+      const refs = new ElementRefMap();
+      refs.set("n1", el);
+      new ActionDispatcher(refs).dispatch({
+        nodeId: "n1",
+        action: "type",
+        payload: { value: "shared" },
+      });
+    };
+    const viaPage = (el: HTMLElement): void => {
+      on(pageType, el, "shared");
+    };
+
+    for (const markup of [
+      `<input>`,
+      `<textarea></textarea>`,
+      `<div contenteditable="true"></div>`,
+    ]) {
+      const core = typed(markup, viaCore);
+      expect(typed(markup, viaPage), markup).toEqual(core);
+      expect(core, markup).toEqual(
+        markup.startsWith("<div") ? ["beforeinput", "input"] : ["input"],
+      );
+    }
+  });
 });
