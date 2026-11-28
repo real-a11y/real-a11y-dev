@@ -392,6 +392,9 @@ export function typesText(element: Element): boolean {
 function typedInto(event: Event, target: Element): boolean {
   if (event.type !== "input" && event.type !== "beforeinput") return false;
   if (typesText(target)) return true;
+  // A native control it sees, a slider or a `<select>`, takes no typing,
+  // whatever event `fireEvent.input` sends it.
+  if (NATIVE_CONTROLS.has(safeTagName(target))) return false;
   // An `InputEvent`, even one a test sent with no `inputType`: a toggle
   // sends a plain `Event`, which has none.
   return typeof (event as Partial<InputEvent>).inputType === "string";

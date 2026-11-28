@@ -818,7 +818,9 @@ main
         code "fireEvent.input"
         text "and"
         code "user-event"
-        text "do."
+        text "do, on a text field. A slider,"
+        code "<select>"
+        text "or other native control that isn't one prints none, whatever event it gets."
   paragraph
     strong "What the lines never hold."
     text "No typed character reaches a line or a recorded event, in a password field or any other: no character key, nothing from an"

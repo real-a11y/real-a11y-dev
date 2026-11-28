@@ -2289,6 +2289,25 @@ describe("recordTimeline interactions", () => {
     `);
   });
 
+  it("prints no type line for a slider or select that fireEvent.input changes", async () => {
+    const main = await page(
+      `<label>Volume <input type="range" id="v"></label><label>Size <select id="s"><option>S</option><option>M</option></select></label>`,
+    );
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    // As fireEvent.input sends it: an InputEvent, with no inputType.
+    const v = byId<HTMLInputElement>("v");
+    v.value = "40";
+    v.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    const s = byId<HTMLSelectElement>("s");
+    s.value = "M";
+    s.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`(nothing recorded)`);
+  });
+
   it("reads a fallback role list as the role it resolves to", async () => {
     const main = await page(
       `<x-btn id="b" role="foo button" tabindex="0">Go</x-btn>`,
