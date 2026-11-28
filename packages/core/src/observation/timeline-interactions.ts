@@ -387,15 +387,16 @@ export function typesText(element: Element): boolean {
 /**
  * Is `event` typing into `target`: an `input`, or a `beforeinput`, which an
  * editor that applies the text itself cancels, aimed at a field. Or aimed at
- * anything else with an edit's `inputType` (`insertText`, never the text):
- * typing in a closed shadow root arrives aimed at its host, while a checkbox
- * or a `<select>` there sends an `input` with none.
+ * anything else as an `InputEvent`, which an edit sends (its `inputType`,
+ * never the text): typing in a closed shadow root arrives aimed at its host,
+ * while a checkbox or a `<select>` there sends a plain `Event`.
  */
 function typedInto(event: Event, target: Element): boolean {
   if (event.type !== "input" && event.type !== "beforeinput") return false;
   if (typesText(target)) return true;
-  const { inputType } = event as Partial<InputEvent>;
-  return typeof inputType === "string" && inputType !== "";
+  // An `InputEvent`, even one a test sent with no `inputType`: a toggle
+  // sends a plain `Event`, which has none.
+  return typeof (event as Partial<InputEvent>).inputType === "string";
 }
 
 /** Does `Enter` in `element` type a line break: a `<textarea>` or an

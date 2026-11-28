@@ -2222,13 +2222,12 @@ describe("recordTimeline interactions", () => {
     // As a checkbox's toggle sends it: composed, and no edit's inputType.
     box.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
     await tick();
-    card.getElementById("n")!.dispatchEvent(
-      new InputEvent("input", {
-        bubbles: true,
-        composed: true,
-        inputType: "insertText",
-      }),
-    );
+    // As a test sends it, with no inputType: an InputEvent all the same.
+    card
+      .getElementById("n")!
+      .dispatchEvent(
+        new InputEvent("input", { bubbles: true, composed: true }),
+      );
     await tick();
     expect(timeline.stop()).toMatchInlineSnapshot(`type      group "Card"`);
   });

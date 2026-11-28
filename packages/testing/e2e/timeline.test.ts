@@ -303,6 +303,8 @@ test.describe("recordTimeline in a browser", () => {
         mode: "closed",
       });
       root.innerHTML = `<label><input type="checkbox" id="c"> Emails</label>`;
+      (window as unknown as { box: HTMLInputElement }).box =
+        root.getElementById("c") as HTMLInputElement;
       w.timeline = w.recordTimeline(document.querySelector("main")!, {
         interactions: true,
         focus: false,
@@ -313,6 +315,11 @@ test.describe("recordTimeline in a browser", () => {
     const text = await page.evaluate(
       () => (window as unknown as TimelinePage).timeline.stop().text,
     );
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { box: HTMLInputElement }).box.checked,
+      ),
+    ).toBe(true);
     expect(text).toMatch(/^click {5}/);
     expect(text).not.toContain("type");
   });
