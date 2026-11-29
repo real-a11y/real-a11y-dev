@@ -79,6 +79,8 @@
           "subpath": ".",
           "types": [
             "RealA11yPreviewAnnotations",
+            "TimelinePayload",
+            "TimelineStatus",
             "TreeMode",
             "TreeUpdatePayload"
           ],
@@ -86,6 +88,7 @@
             "ADDON_ID",
             "EVENTS",
             "PANEL_ID",
+            "TIMELINE_PANEL_ID",
             "realA11y"
           ]
         },
