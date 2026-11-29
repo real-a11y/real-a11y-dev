@@ -1382,3 +1382,1167 @@ describe("recordTimeline options", () => {
     expect(box).toMatchInlineSnapshot(`focus     button "Delete draft"`);
   });
 });
+
+describe("recordTimeline interactions", () => {
+  /** A key as a browser sends it: a `keydown` at the focused element. */
+  function press(key: string, init: KeyboardEventInit = {}): void {
+    const target = document.activeElement ?? document.body;
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        ...init,
+      }),
+    );
+  }
+
+  /** A pointer click as a browser and `user-event` make one: the press
+   *  focuses what can take focus from the target up, then, a task later,
+   *  the release clicks. */
+  async function pointerClick(el: HTMLElement): Promise<void> {
+    const init = { bubbles: true, cancelable: true, composed: true };
+    el.dispatchEvent(new MouseEvent("pointerdown", init));
+    el.dispatchEvent(new MouseEvent("mousedown", init));
+    el.closest<HTMLElement>("button, a[href], input, [tabindex]")?.focus();
+    await tick();
+    el.dispatchEvent(new MouseEvent("pointerup", init));
+    el.dispatchEvent(new MouseEvent("mouseup", init));
+    el.click();
+  }
+
+  /** Typing as a browser does it: a `keydown`, the value written, then an
+   *  `input` carrying the character, for each one. */
+  async function typeInto(el: HTMLInputElement, text: string): Promise<void> {
+    for (const ch of text) {
+      press(ch);
+      el.dispatchEvent(
+        new InputEvent("beforeinput", { bubbles: true, data: ch }),
+      );
+      el.value += ch;
+      el.dispatchEvent(
+        new InputEvent("input", {
+          bubbles: true,
+          data: ch,
+          inputType: "insertText",
+        }),
+      );
+      await tick();
+    }
+  }
+
+  /** The markup, then a tick: the writes queue the observer's delivery. */
+  async function page(html: string): Promise<HTMLElement> {
+    document.body.innerHTML = `<main>${html}</main>`;
+    await tick();
+    return document.querySelector("main")!;
+  }
+
+  it("records none unless asked, so a timeline from before reads the same", async () => {
+    const main = await page(`<button id="a">A</button>`);
+    const timeline = recordTimeline(main);
+    await pointerClick(byId("a"));
+    press("Escape");
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`focus     button "A"`);
+  });
+
+  it("prints a Tab before the focus move it makes", async () => {
+    const main = await page(
+      `<button id="a">A</button><button id="b">B</button>`,
+    );
+    byId("a").focus();
+    const timeline = recordTimeline(main, { interactions: true });
+    // jsdom has no default action for Tab: the move is the one a browser
+    // makes once the keydown is through.
+    press("Tab");
+    byId("b").focus();
+    await tick();
+    press("Tab", { shiftKey: true });
+    byId("a").focus();
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      focus     button "A"
+      press     Tab
+      focus     button "B"
+      press     Shift+Tab
+      focus     button "A"
+    `);
+  });
+
+  it("prints a pointer click after the focus its press moved, and before what its handler announced", async () => {
+    const main = await page(
+      `<button id="a">A</button><button id="b">Save</button><p role="status" id="s"></p>`,
+    );
+    byId("a").focus();
+    byId("b").addEventListener("click", () => {
+      byId("s").textContent = "Saved.";
+    });
+    const timeline = recordTimeline(main, { interactions: true });
+    await pointerClick(byId("b"));
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      focus     button "A"
+      focus     button "Save"
+      click     button "Save"
+      announce  status "Saved."
+    `);
+  });
+
+  it("prints a scripted click with no focus move, as fireEvent sends it", async () => {
+    const main = await page(
+      `<button id="a">A</button><button id="b">Save</button><p role="status" id="s"></p>`,
+    );
+    byId("a").focus();
+    byId("b").addEventListener("click", () => {
+      byId("s").textContent = "Saved.";
+    });
+    const timeline = recordTimeline(main, { interactions: true });
+    byId("b").click();
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      focus     button "A"
+      click     button "Save"
+      announce  status "Saved."
+    `);
+  });
+
+  it("names a click as it happened, though its handler removed what was clicked", async () => {
+    const main = await page(
+      `<ul><li>Draft <button id="d"><svg aria-hidden="true"></svg><span id="icon">Delete draft</span></button></li></ul><p role="status" id="s"></p>`,
+    );
+    byId("d").addEventListener("click", () => {
+      byId("d").closest("li")!.remove();
+      byId("s").textContent = "Draft deleted.";
+    });
+    const timeline = recordTimeline(main, { interactions: true });
+    await pointerClick(byId("icon"));
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      focus     button "Delete draft"
+      click     button "Delete draft"
+      focus     (none)
+      announce  status "Draft deleted."
+    `);
+  });
+
+  it("names a click on what the tree folds away as generic, and leaves out one outside the root", async () => {
+    document.body.innerHTML = `<aside><button id="out">Out</button></aside><main><div id="d"></div></main>`;
+    await tick();
+    const timeline = recordTimeline(document.querySelector("main")!, {
+      interactions: true,
+    });
+    byId("d").click();
+    byId("out").click();
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`click     generic`);
+  });
+
+  it("prints Escape, the announcement it caused and the focus it returned, in order", async () => {
+    const main = await page(
+      `<button id="open">Filters</button><div role="dialog" aria-label="Filters" id="dlg"><button id="close">Close</button></div><p role="status" id="s"></p>`,
+    );
+    byId("close").focus();
+    byId("dlg").addEventListener("keydown", (event) => {
+      if ((event as KeyboardEvent).key !== "Escape") return;
+      byId("dlg").hidden = true;
+      byId("s").textContent = "Filters closed.";
+      byId("open").focus();
+    });
+    const timeline = recordTimeline(main, { interactions: true });
+    press("Escape");
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      focus     button "Close"
+      press     Escape
+      announce  status "Filters closed."
+      focus     button "Filters"
+    `);
+  });
+
+  it("prints one line for typing into a field, broken by what comes between", async () => {
+    const main = await page(`<label>Email <input id="e"></label>`);
+    const e = byId<HTMLInputElement>("e");
+    e.focus();
+    const timeline = recordTimeline(main, { interactions: true });
+    await typeInto(e, "sam@exa");
+    press("Backspace");
+    e.value = e.value.slice(0, -1);
+    e.dispatchEvent(
+      new InputEvent("input", {
+        bubbles: true,
+        inputType: "deleteContentBackward",
+      }),
+    );
+    await tick();
+    await typeInto(e, "ample.com");
+    press("Enter");
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      focus     textbox "Email"
+      type      textbox "Email"
+      press     Backspace
+      type      textbox "Email"
+      press     Enter
+    `);
+  });
+
+  it("prints a line for every press of a repeated key", async () => {
+    const main = await page(`<button id="a">A</button>`);
+    byId("a").focus();
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    for (let i = 0; i < 3; i++) press("ArrowDown", { repeat: i > 0 });
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      press     ArrowDown
+      press     ArrowDown
+      press     ArrowDown
+    `);
+  });
+
+  it("prints a shortcut, and Space outside a field, but no key that types a character", async () => {
+    const main = await page(
+      `<button id="b">Play</button><label>Note <input id="n"></label>`,
+    );
+    byId("b").focus();
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    press(" ");
+    press("j");
+    byId("n").focus();
+    press(" ");
+    press("a", { ctrlKey: true });
+    press("a", { ctrlKey: true, altKey: true }); // AltGr types a character
+    press("€", { ctrlKey: true, altKey: true });
+    press("Shift", { shiftKey: true });
+    press("hunter2"); // a synthetic keydown's key is any string
+    press("Process", { isComposing: true });
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      press     Space
+      press     Ctrl+A
+    `);
+  });
+
+  it("never prints a typed character, a pasted one or a password, nor carries one in an event", async () => {
+    const main = await page(`
+      <label>Note <input id="note"></label>
+      <label>Password <input type="password" id="pw" aria-describedby="hint" required></label>
+      <p id="hint">At least 12 characters</p>
+      <div contenteditable="true" role="textbox" aria-label="Message" id="ed"></div>`);
+    const timeline = recordTimeline(main, { interactions: true });
+    byId("note").focus();
+    await typeInto(byId<HTMLInputElement>("note"), "zqx");
+    byId("pw").focus();
+    await typeInto(byId<HTMLInputElement>("pw"), "hunter2!");
+    const pasted = new Event("paste", { bubbles: true });
+    Object.defineProperty(pasted, "clipboardData", {
+      value: { getData: () => "pasted-secret" },
+    });
+    byId("pw").dispatchEvent(pasted);
+    byId("ed").focus();
+    press("w");
+    byId("ed").textContent = "wvk";
+    byId("ed").dispatchEvent(
+      new InputEvent("input", { bubbles: true, data: "wvk" }),
+    );
+    await tick();
+    const { text } = timeline.stop();
+    expect(text).toMatchInlineSnapshot(`
+      "focus     textbox "Note"
+      type      textbox "Note"
+      focus     textbox "Password" {required, description="At least 12 characters"}
+      type      textbox "Password"
+      focus     textbox "Message"
+      type      textbox "Message""
+    `);
+    for (const secret of ["zqx", "hunter2", "pasted-secret", "wvk"]) {
+      expect(text).not.toContain(secret);
+    }
+  });
+
+  it("names a click inside an open shadow root by what was clicked there", async () => {
+    const main = await page(`<x-toolbar id="host"></x-toolbar>`);
+    const shadow = byId("host").attachShadow({ mode: "open" });
+    shadow.innerHTML = `<button id="inner">Bold</button>`;
+    await tick();
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    shadow.getElementById("inner")!.click();
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`click     button "Bold"`);
+  });
+
+  it("redacts names in click and type lines as in focus lines", async () => {
+    const main = await page(
+      `<button id="b">Pay order 12345</button><label>Order 12345 note <input id="n"></label>`,
+    );
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+      redact: [/\d{5}/],
+    });
+    byId("b").click();
+    await tick();
+    await typeInto(byId<HTMLInputElement>("n"), "ok");
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      click     button "Pay order [REDACTED]"
+      type      textbox "Order [REDACTED] note"
+    `);
+  });
+
+  it("names a click on a button's hidden icon as the button, reachable", async () => {
+    const main = await page(
+      `<button id="b"><svg id="icon" aria-hidden="true"></svg> Delete</button>`,
+    );
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    byId("icon").dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true }),
+    );
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`click     button "Delete"`);
+  });
+
+  it("never names a field by what was typed into it, through aria-labelledby", async () => {
+    const main = await page(
+      `<span id="lb">Qty</span><input id="q" aria-labelledby="lb q">`,
+    );
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    // The whole value there at the first input, as a paste or autofill
+    // leaves it, so a name read from the value would hold it.
+    const q = byId<HTMLInputElement>("q");
+    q.value = "typedsecret";
+    q.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    q.click();
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      type      textbox "[redacted]"
+      click     textbox "[redacted]"
+    `);
+  });
+
+  it("prints a Tab before its move though focus moved earlier in the same block", async () => {
+    const main = await page(
+      `<button id="a">A</button><button id="b">B</button>`,
+    );
+    const timeline = recordTimeline(main, { interactions: true });
+    byId("a").focus();
+    press("Tab");
+    byId("b").focus();
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      press     Tab
+      focus     button "B"
+    `);
+  });
+
+  it("prints no Enter that types a line break, in a textarea or an editor", async () => {
+    const main = await page(
+      `<label>Notes <textarea id="t"></textarea></label><label>Name <input id="n"></label><div id="ed" contenteditable="true" aria-label="Story"></div>`,
+    );
+    const t = byId<HTMLTextAreaElement>("t");
+    t.focus();
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    await typeInto(t as unknown as HTMLInputElement, "line1");
+    press("Enter");
+    await typeInto(t as unknown as HTMLInputElement, "line2");
+    byId("ed").focus();
+    press("Enter");
+    byId("n").focus();
+    press("Enter"); // a one-line field submits
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      type      textbox "Notes"
+      press     Enter
+    `);
+  });
+
+  it("prints no Space or Enter typed where it can't see the field: a closed shadow root, or a scripted textbox", async () => {
+    const main = await page(
+      `<x-login id="host"></x-login><div role="textbox" tabindex="0" aria-label="Draft" id="draft"></div>`,
+    );
+    const shadow = byId("host").attachShadow({ mode: "closed" });
+    shadow.innerHTML = `<label>Passphrase <input type="password" id="pw"></label><textarea></textarea>`;
+    await tick();
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    const inside = (key: string) =>
+      shadow
+        .getElementById("pw")!
+        .dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, composed: true }),
+        );
+    inside(" ");
+    inside("Enter");
+    byId("draft").focus();
+    press(" ");
+    press("Enter");
+    press("Escape");
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`press     Escape`);
+  });
+
+  it("names a field afresh once something else came between two inputs in one block", async () => {
+    const main = await page(
+      `<label>Code <input id="c"></label><button id="b">Check</button>`,
+    );
+    const c = byId<HTMLInputElement>("c");
+    c.addEventListener("input", () => c.setAttribute("aria-invalid", "true"));
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    c.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    byId("b").click();
+    c.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      type      textbox "Code"
+      click     button "Check"
+      type      textbox "Code" {invalid}
+    `);
+  });
+
+  it("never prints a sensitive field's clicked option, focusable or not", async () => {
+    const main = await page(`
+      <label>Card expiry month
+        <input role="combobox" autocomplete="cc-exp-month" aria-controls="lb" aria-expanded="true"></label>
+      <ul role="listbox" id="lb">
+        <li role="option" id="o5">05</li>
+        <li role="option" id="o6" tabindex="-1">06</li>
+      </ul>
+      <label>Card expiry year
+        <select autocomplete="cc-exp-year" size="3"><option>2027</option><option id="y28">2028</option></select></label>`);
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    for (const id of ["o5", "o6", "y28"]) byId(id).click();
+    await tick();
+    const { text } = timeline.stop();
+    expect(text).toMatchInlineSnapshot(`
+      "click     option "[redacted]"
+      click     option "[redacted]"
+      click     option "[redacted]""
+    `);
+    for (const secret of ["05", "06", "2028"]) {
+      expect(text).not.toContain(secret);
+    }
+  });
+
+  it("prints an ordinary list's clicked option by name, focusable or not", async () => {
+    const main = await page(`
+      <ul role="listbox" aria-label="City">
+        <li role="option" id="p">Paris</li>
+        <li role="option" id="r" tabindex="-1">Rome</li>
+      </ul>`);
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    byId("p").click();
+    byId("r").click();
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      click     option "Paris"
+      click     option "Rome"
+    `);
+  });
+
+  it("prints Enter on a combobox input, and Space and Enter on a combobox button", async () => {
+    const main = await page(
+      `<input id="cb" role="combobox" aria-label="Fruit" aria-expanded="true" aria-controls="lb"><ul role="listbox" id="lb"><li role="option">Apple</li></ul><button id="sel" role="combobox" aria-label="Size">M</button><div id="ed" role="combobox" tabindex="0" aria-label="Tags"></div>`,
+    );
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    for (const id of ["cb", "sel", "ed"]) {
+      byId(id).focus();
+      press(" ");
+      press("Enter");
+    }
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      press     Enter
+      press     Space
+      press     Enter
+    `);
+  });
+
+  it("prints Space and Enter on a focusable custom element with a widget role", async () => {
+    const main = await page(`
+      <mat-expansion-panel-header id="h" role="button" tabindex="0" aria-expanded="false">Details</mat-expansion-panel-header>
+      <my-toggle id="t" role="switch" tabindex="0" aria-checked="false">Dark</my-toggle>
+      <div id="host" role="button"></div>`);
+    const shadow = byId("host").attachShadow({ mode: "closed" });
+    shadow.innerHTML = `<input type="password" id="pw" aria-label="PIN">`;
+    await tick();
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    for (const id of ["h", "t"]) {
+      byId(id).focus();
+      press("Enter");
+      press(" ");
+    }
+    // A host that can't take focus still counts as a closed root's field.
+    for (const key of [" ", "Enter"]) {
+      shadow
+        .getElementById("pw")!
+        .dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, composed: true }),
+        );
+    }
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      press     Enter
+      press     Space
+      press     Enter
+      press     Space
+    `);
+  });
+
+  it("prints no Space or Enter typed into a closed shadow root on a built-in host", async () => {
+    const main = await page(`<div id="host"></div>`);
+    const shadow = byId("host").attachShadow({ mode: "closed" });
+    shadow.innerHTML = `<label>Passphrase <input type="password" id="pw"></label>`;
+    await tick();
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    for (const key of ["c", "o", " ", "h", "Enter", "Escape"]) {
+      shadow
+        .getElementById("pw")!
+        .dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, composed: true }),
+        );
+    }
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`press     Escape`);
+  });
+
+  it("names a field afresh when the page changed it between two inputs in one block", async () => {
+    const main = await page(
+      `<label>Code <input id="c"></label><p role="status" id="s"></p>`,
+    );
+    const c = byId<HTMLInputElement>("c");
+    c.addEventListener(
+      "input",
+      () => {
+        c.setAttribute("aria-invalid", "true");
+        byId("s").textContent = "Invalid code";
+      },
+      { once: true },
+    );
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    c.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    c.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      type      textbox "Code"
+      announce  status "Invalid code"
+      type      textbox "Code" {invalid}
+    `);
+  });
+
+  it("records an input a script sends in an open shadow root without composed, once focus is there", async () => {
+    const main = await page(`<x-field id="host"></x-field>`);
+    const shadow = byId("host").attachShadow({ mode: "open" });
+    shadow.innerHTML = `<label>Email <input id="e"></label><button id="b">Go</button>`;
+    await tick();
+    const timeline = recordTimeline(main, { interactions: true });
+    const e = shadow.getElementById("e") as HTMLInputElement;
+    e.focus();
+    await tick();
+    e.value = "x";
+    // As the Flow API's dispatcher sends it: it never leaves the shadow root.
+    e.dispatchEvent(new Event("input", { bubbles: true }));
+    // A composed one reaches both listeners, and is recorded once.
+    shadow.getElementById("b")!.click();
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      focus     textbox "Email"
+      type      textbox "Email"
+      click     button "Go"
+    `);
+  });
+
+  it("names a field afresh when the page changed it before more typing in a later block", async () => {
+    const main = await page(
+      `<label>Code <input id="c"></label><p role="status" id="s"></p>`,
+    );
+    const c = byId<HTMLInputElement>("c");
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    c.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await tick();
+    c.setAttribute("aria-invalid", "true");
+    byId("s").textContent = "Invalid code";
+    c.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      type      textbox "Code"
+      announce  status "Invalid code"
+      type      textbox "Code" {invalid}
+    `);
+  });
+
+  it("keeps an announcement a rejected interaction's handler made", async () => {
+    document.body.innerHTML = `<aside><input type="checkbox" id="f" aria-label="Filters"></aside><main><p role="status" id="s"></p></main>`;
+    await tick();
+    byId("f").addEventListener("click", () => {
+      byId("s").textContent = "Filters enabled.";
+    });
+    const timeline = recordTimeline(document.querySelector("main")!, {
+      interactions: true,
+    });
+    // Outside the root, and a checkbox's `input` types nothing: neither is
+    // an interaction, but the block it ran in still settles.
+    byId("f").click();
+    await tick();
+    byId("s").textContent = "";
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(
+      `announce  status "Filters enabled."`,
+    );
+  });
+
+  it("never prints a constraint's invalid state on a type line, read from what was typed", async () => {
+    const main = await page(
+      `<label>Email <input type="email" id="e" required></label><label>Code <input id="c" pattern="[0-9]+"></label>`,
+    );
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    await typeInto(byId<HTMLInputElement>("e"), "sam@example.com");
+    await typeInto(byId<HTMLInputElement>("c"), "x42");
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      type      textbox "Email" {required}
+      type      textbox "Code"
+    `);
+  });
+
+  it("reads an authored aria-invalid as the extractor does: a token that defers to validity hides it, any other prints", async () => {
+    const main = await page(
+      `<label>Code <input id="c" pattern="[0-9]+" aria-invalid="undefined"></label><label>Pin <input id="p" pattern="[0-9]+" aria-invalid=" false"></label>`,
+    );
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    await typeInto(byId<HTMLInputElement>("c"), "x42");
+    await typeInto(byId<HTMLInputElement>("p"), "x42");
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      type      textbox "Code"
+      type      textbox "Pin" {invalid}
+    `);
+  });
+
+  it("records typing an editor applies itself, from a cancelled beforeinput, and never its data", async () => {
+    const main = await page(
+      `<div id="ed" contenteditable="true" role="textbox" aria-label="Message"></div><button id="b">Send</button>`,
+    );
+    const ed = byId("ed");
+    const model: string[] = [];
+    ed.addEventListener("beforeinput", (e) => {
+      e.preventDefault();
+      model.push((e as InputEvent).data ?? "\n");
+    });
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    for (const ch of "secret") {
+      press(ch);
+      ed.dispatchEvent(
+        new InputEvent("beforeinput", {
+          bubbles: true,
+          cancelable: true,
+          data: ch,
+          inputType: "insertText",
+        }),
+      );
+      await tick();
+    }
+    byId("b").click();
+    await tick();
+    const text = timeline.stop().text;
+    expect(model.join("")).toBe("secret");
+    expect(text).toBe(
+      ['type      textbox "Message"', 'click     button "Send"'].join("\n"),
+    );
+    expect(text).not.toContain("secret");
+  });
+
+  it("records typing in a closed shadow root as typing into its host, and never what was typed", async () => {
+    const main = await page(
+      `<x-login id="host" aria-label="Sign in"></x-login>`,
+    );
+    const shadow = byId("host").attachShadow({ mode: "closed" });
+    shadow.innerHTML = `<label>Passphrase <input type="password" id="pw"></label>`;
+    await tick();
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    const pw = shadow.getElementById("pw") as HTMLInputElement;
+    for (const ch of "hunter2") {
+      pw.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: ch,
+          bubbles: true,
+          composed: true,
+        }),
+      );
+      pw.value += ch;
+      pw.dispatchEvent(
+        new InputEvent("input", {
+          bubbles: true,
+          composed: true,
+          data: ch,
+          inputType: "insertText",
+        }),
+      );
+      await tick();
+    }
+    const text = timeline.stop().text;
+    expect(text).toMatch(/^type {6}\S/);
+    expect(text.split("\n")).toHaveLength(1);
+    expect(text).not.toContain("hunter2");
+  });
+
+  it("reads a focus line before the interaction after it in one run, not after its handler", async () => {
+    const main = await page(
+      `<button id="play">Play</button><label>Name <input id="n" required value="Sam"></label>`,
+    );
+    const play = byId("play");
+    play.addEventListener("click", () => {
+      play.textContent = "Pause";
+    });
+    const n = byId<HTMLInputElement>("n");
+    n.addEventListener("input", () => {
+      n.setAttribute("aria-invalid", n.value ? "false" : "true");
+    });
+    const timeline = recordTimeline(main, { interactions: true });
+    play.focus();
+    play.click();
+    await tick();
+    // As user-event's \`clear()\` does: focus, then empty the field, in one run.
+    n.focus();
+    n.value = "";
+    n.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      focus     button "Play"
+      click     button "Play"
+      focus     textbox "Name" {required}
+      type      textbox "Name" {required}
+    `);
+  });
+
+  it("records each dispatch of one event object", async () => {
+    const main = await page(`<button id="b">Menu</button>`);
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    byId("b").focus();
+    const down = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+    });
+    for (let i = 0; i < 3; i++) byId("b").dispatchEvent(down);
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      press     ArrowDown
+      press     ArrowDown
+      press     ArrowDown
+    `);
+  });
+
+  it("never counts the keys that move through a sensitive field's choices", async () => {
+    const main = await page(
+      `<label>Expiry month <select id="m" autocomplete="cc-exp-month"><option>01</option><option>02</option><option>03</option></select></label><button>Pay</button>`,
+    );
+    const timeline = recordTimeline(main, { interactions: true });
+    byId("m").focus();
+    for (const key of ["ArrowDown", "ArrowDown", "End", "Home", "Tab"]) {
+      press(key);
+    }
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      focus     combobox "Expiry month" {expanded=false}
+      press     Tab
+    `);
+  });
+
+  it("prints no type line for a checkbox toggled in a closed shadow root, and one for typing under any host", async () => {
+    const main = await page(
+      `<x-prefs id="prefs"></x-prefs><div id="card" role="group" tabindex="0" aria-label="Card"></div>`,
+    );
+    const prefs = byId("prefs").attachShadow({ mode: "closed" });
+    prefs.innerHTML = `<label><input type="checkbox" id="c"> Emails</label>`;
+    const card = byId("card").attachShadow({ mode: "closed" });
+    card.innerHTML = `<input id="n" aria-label="Note">`;
+    await tick();
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    const box = prefs.getElementById("c") as HTMLInputElement;
+    box.checked = !box.checked;
+    // As a checkbox's toggle sends it: composed, and no edit's inputType.
+    box.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    await tick();
+    // As a test sends it, with no inputType: an InputEvent all the same.
+    card
+      .getElementById("n")!
+      .dispatchEvent(
+        new InputEvent("input", { bubbles: true, composed: true }),
+      );
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`type      group "Card"`);
+  });
+
+  it("reads a checkbox's focus line, when its click is in the same run, once the click is over", async () => {
+    const main = await page(
+      `<label><input type="checkbox" id="c"> Subscribe</label>`,
+    );
+    const c = byId<HTMLInputElement>("c");
+    c.addEventListener("click", (e) => e.preventDefault());
+    const timeline = recordTimeline(main, { interactions: true });
+    c.focus();
+    c.click();
+    await tick();
+    expect(c.checked).toBe(false);
+    expect(timeline.stop().text.split("\n")[0]).toBe(
+      `focus     checkbox "Subscribe" {checked=false}`,
+    );
+  });
+
+  it("reads a checkbox's focus line once the run is over, though its click handler sends another click", async () => {
+    const main = await page(
+      `<label><input type="checkbox" id="c"> Subscribe</label><button id="log">Log</button>`,
+    );
+    const c = byId<HTMLInputElement>("c");
+    c.addEventListener("click", (e) => {
+      byId("log").click();
+      e.preventDefault();
+    });
+    const timeline = recordTimeline(main, { interactions: true });
+    c.focus();
+    c.click();
+    await tick();
+    expect(c.checked).toBe(false);
+    expect(timeline.stop().text.split("\n")[0]).toBe(
+      `focus     checkbox "Subscribe" {checked=false}`,
+    );
+  });
+
+  it("records one event object sent again from a shadow root to the light DOM", async () => {
+    const main = await page(
+      `<x-panel id="host"></x-panel><button id="b">Light</button>`,
+    );
+    const shadow = byId("host").attachShadow({ mode: "open" });
+    shadow.innerHTML = `<button id="in">Inner</button>`;
+    const inner = shadow.getElementById("in")!;
+    const timeline = recordTimeline(main, { interactions: true });
+    // Focus has been in the root, so the recorder listens there.
+    inner.focus();
+    await tick();
+    const click = new MouseEvent("click", { bubbles: true });
+    inner.dispatchEvent(click); // not composed: it stops at the root
+    byId("b").dispatchEvent(click);
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      focus     button "Inner"
+      click     button "Inner"
+      click     button "Light"
+    `);
+  });
+
+  it("prints no type line for a slider or select that fireEvent.input changes", async () => {
+    const main = await page(
+      `<label>Volume <input type="range" id="v"></label><label>Size <select id="s"><option>S</option><option>M</option></select></label>`,
+    );
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    // As fireEvent.input sends it: an InputEvent, with no inputType.
+    const v = byId<HTMLInputElement>("v");
+    v.value = "40";
+    v.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    const s = byId<HTMLSelectElement>("s");
+    s.value = "M";
+    s.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`(nothing recorded)`);
+  });
+
+  it("reads a fallback role list as the role it resolves to", async () => {
+    const main = await page(
+      `<x-btn id="b" role="foo button" tabindex="0">Go</x-btn>`,
+    );
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    byId("b").focus();
+    press("Enter");
+    press(" ");
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      press     Enter
+      press     Space
+    `);
+  });
+
+  it("never prints a clicked option a sensitive field in a shadow root controls", async () => {
+    const main = await page(
+      `<x-cb id="host"><div role="option" id="o3">03</div></x-cb>`,
+    );
+    byId("host").attachShadow({ mode: "open" }).innerHTML =
+      `<input role="combobox" aria-label="Month" autocomplete="cc-exp-month" aria-controls="lb" aria-expanded="true">` +
+      `<div role="listbox" id="lb" aria-label="Months"><slot></slot></div>`;
+    await tick();
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    byId("o3").click();
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(
+      `click     option "[redacted]"`,
+    );
+  });
+
+  it("names a click on a web component's slotted label by the button around the slot", async () => {
+    const main = await page(`<x-button id="host">Save changes</x-button>`);
+    const shadow = byId("host").attachShadow({ mode: "open" });
+    shadow.innerHTML = `<button><slot></slot></button>`;
+    await tick();
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    // A pointer on slotted text is aimed at the slot, its flat-tree parent.
+    shadow
+      .querySelector("slot")!
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true }),
+      );
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(
+      `click     button "Save changes"`,
+    );
+  });
+
+  it("listens on the document's own window when a named frame shadows defaultView", async () => {
+    const main = await page(`<button id="b">Save</button>`);
+    // As a cross-origin frame named `defaultView` does: the named property
+    // wins, and its window throws on use.
+    const foreign = {
+      addEventListener: () => {
+        throw new DOMException("Blocked a frame", "SecurityError");
+      },
+      removeEventListener: () => {
+        throw new DOMException("Blocked a frame", "SecurityError");
+      },
+    };
+    // Vitest's environment defines its own; put it back as it was.
+    const own = Object.getOwnPropertyDescriptor(document, "defaultView");
+    Object.defineProperty(document, "defaultView", {
+      configurable: true,
+      get: () => foreign,
+    });
+    try {
+      const plain = recordTimeline(main);
+      byId("b").focus();
+      await tick();
+      expect(plain.stop()).toMatchInlineSnapshot(`focus     button "Save"`);
+      const timeline = recordTimeline(main, {
+        interactions: true,
+        focus: false,
+      });
+      byId("b").click();
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(`click     button "Save"`);
+    } finally {
+      if (own) Object.defineProperty(document, "defaultView", own);
+      else delete (document as { defaultView?: unknown }).defaultView;
+    }
+  });
+
+  it("prints a Tab before the move a page's own capture listener makes", async () => {
+    const main = await page(
+      `<button id="a">First</button><button id="b">Last</button>`,
+    );
+    // A focus trap that wraps Tab from the last button, registered first.
+    const trap = (event: Event) => {
+      if ((event as KeyboardEvent).key !== "Tab") return;
+      event.preventDefault();
+      byId("a").focus();
+    };
+    document.addEventListener("keydown", trap, true);
+    try {
+      byId("b").focus();
+      const timeline = recordTimeline(main, { interactions: true });
+      press("Tab");
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(`
+        focus     button "Last"
+        press     Tab
+        focus     button "First"
+      `);
+    } finally {
+      document.removeEventListener("keydown", trap, true);
+    }
+  });
+
+  it("names a roving-tabindex option it clicks, under the focus line that named it", async () => {
+    const main = await page(
+      `<ul role="listbox" aria-label="Colour"><li role="option" id="red" tabindex="-1">Red</li><li role="option" id="green">Green</li></ul>`,
+    );
+    const timeline = recordTimeline(main, { interactions: true });
+    byId("red").focus();
+    await tick();
+    byId("red").click();
+    byId("green").click();
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      focus     option "Red"
+      click     option "Red"
+      click     option "Green"
+    `);
+  });
+
+  it("records the same announcements with interactions on as off", async () => {
+    const run = async (interactions: boolean): Promise<string> => {
+      const main = await page(
+        `<label>Search <input id="q"></label><p role="status" id="s"></p><button id="b">Go</button>`,
+      );
+      const q = byId<HTMLInputElement>("q");
+      q.addEventListener("keydown", async () => {
+        byId("s").textContent = "Searching…";
+        await null;
+        byId("s").textContent = "2 results";
+      });
+      byId("b").addEventListener("click", () => {
+        queueMicrotask(() => {
+          byId("s").textContent = "Done.";
+        });
+        byId("s").textContent = "Working…";
+      });
+      const timeline = recordTimeline(main, { interactions, focus: false });
+      // One keystroke as user-event sends it: keydown and input in one run.
+      q.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "a", bubbles: true }),
+      );
+      q.value += "a";
+      q.dispatchEvent(new InputEvent("input", { bubbles: true, data: "a" }));
+      await tick();
+      byId("b").click();
+      await tick();
+      return timeline
+        .stop()
+        .text.split("\n")
+        .filter((l) => l.startsWith("announce"))
+        .join("\n");
+    };
+    expect(await run(true)).toBe(await run(false));
+  });
+
+  it("keeps an announcement before a later click in the same run", async () => {
+    const main = await page(
+      `<button id="save">Save</button><button id="menu">Menu</button><p role="status" id="s"></p>`,
+    );
+    byId("save").addEventListener("click", () => {
+      byId("s").textContent = "Saved.";
+    });
+    byId("menu").addEventListener("click", () => {
+      main.classList.add("menu-open");
+    });
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+    });
+    byId("save").click();
+    byId("menu").click();
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      click     button "Save"
+      announce  status "Saved."
+      click     button "Menu"
+    `);
+  });
+
+  it("records interactions alone with focus and announcements off", async () => {
+    const main = await page(`<button id="b">Save</button>`);
+    const timeline = recordTimeline(main, {
+      interactions: true,
+      focus: false,
+      announcements: false,
+    });
+    await pointerClick(byId("b"));
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`click     button "Save"`);
+  });
+
+  it("stops listening for interactions once stopped", async () => {
+    const main = await page(`<button id="b">Save</button>`);
+    const types = ["click", "keydown", "beforeinput", "input"];
+    const add = vi.spyOn(EventTarget.prototype, "addEventListener");
+    const remove = vi.spyOn(EventTarget.prototype, "removeEventListener");
+    const calls = (spy: typeof add) =>
+      spy.mock.calls.flatMap(([type, listener], i) =>
+        types.includes(type) ? [[spy.mock.contexts[i], type, listener]] : [],
+      );
+    try {
+      const timeline = recordTimeline(main, {
+        interactions: true,
+        focus: false,
+      });
+      const added = calls(add);
+      // The document's and the window's, one each per type.
+      expect(added).toHaveLength(8);
+      const box = timeline.stop();
+      expect(calls(remove)).toEqual(expect.arrayContaining(added));
+      byId("b").click();
+      await tick();
+      expect(timeline.stop()).toBe(box);
+      expect(box).toMatchInlineSnapshot(`(nothing recorded)`);
+    } finally {
+      add.mockRestore();
+      remove.mockRestore();
+    }
+  });
+});
