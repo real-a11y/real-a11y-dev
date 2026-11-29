@@ -4,7 +4,7 @@
  *
  * The timeline view's recorder (ADR-0002), packaged to be injected into a
  * page only while a timeline records. It is NOT in the page bundle: there it
- * would add about 3.9 kB gzipped to every audited page for a view most calls
+ * would add about 6.4 kB gzipped to every audited page for a view most calls
  * never use. It carries its own copy of `core`, so a page that has both
  * bundles holds two copies of it, which `realmSingleton` allows.
  *

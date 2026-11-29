@@ -162,7 +162,7 @@ and with `interactions` the clicks, keys and typing that caused them, in the
 order the page made them. That order exists only in the page, so it is
 recorded there: by `core`'s `startTimeline`, the same recorder
 `@real-a11y-dev/testing`'s `recordTimeline` runs in jsdom. It is **not** in the
-page-bundle — there it would add about 3.9 kB gzipped to every audited page for
+page-bundle — there it would add about 6.4 kB gzipped to every audited page for
 a view most calls never use. It is a second IIFE,
 `dist/timeline-bundle.iife.global.js` (`window.__realA11yTimeline__`, exports
 `start` and `stop`, pinned by `src/timeline-bundle.test.ts`), injected only

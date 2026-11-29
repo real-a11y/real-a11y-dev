@@ -2,7 +2,7 @@
 /**
  * The timeline bundle (ADR-0002): its export surface, pinned next to who
  * calls it as the page bundle's is, and what `start` / `stop` do in a page.
- * The page bundle must not carry the recorder: that is the 3.9 kB of every
+ * The page bundle must not carry the recorder: that is the 6.4 kB of every
  * audited page ADR-0002 decided against.
  */
 import { afterEach, describe, expect, it } from "vitest";
