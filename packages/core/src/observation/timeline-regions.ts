@@ -20,6 +20,14 @@ import { pageText } from "../extraction/page-text.js";
 import { getImplicitRole, isSubtreeHidden } from "../extraction/role-map.js";
 import { holdsTypedText } from "../extraction/strict-mode.js";
 
+/** Is `element` `root`, or rendered inside it? */
+export function rendersIn(root: Element, element: Element): boolean {
+  for (let el: Element | null = element; el; el = renderingParent(el)) {
+    if (el === root) return true;
+  }
+  return false;
+}
+
 /** Is `element` inside `node`, across shadow roots and slots? */
 export function holds(node: Node, element: Element): boolean {
   if (safeContains(node, element)) return true;

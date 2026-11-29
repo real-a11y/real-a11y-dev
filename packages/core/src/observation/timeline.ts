@@ -45,6 +45,7 @@ import {
   type Mark,
   regionLevel,
   renderedIn,
+  rendersIn,
   type Said,
 } from "./timeline-regions.js";
 
@@ -139,12 +140,7 @@ class TimelineRecorder {
 
   constructor(
     private readonly root: Element,
-    private readonly options: Required<
-      Pick<
-        TimelineOptions,
-        "focus" | "announcements" | "interactions" | "redactInput"
-      >
-    > &
+    private readonly options: Required<Omit<TimelineOptions, "onEvents">> &
       Pick<TimelineOptions, "onEvents">,
   ) {
     this.doc = safeOwnerDocument(root);
@@ -457,9 +453,8 @@ class TimelineRecorder {
 
   /** The focused `element` as a focus line names it: strict mode's
    *  `[redacted]` for a name built from typed text, with `redactInput`. */
-  private focusNamed(element: Element): Named {
-    return nodeStop(this.root, element, { strict: this.options.redactInput });
-  }
+  private readonly focusNamed = (el: Element): Named =>
+    nodeStop(this.root, el, { strict: this.options.redactInput });
 
   /** Where in the block focus came to rest on what it rests on now
    *  ({@link focusSettled}). */
@@ -652,10 +647,7 @@ class TimelineRecorder {
 
   /** Is `element` the root, or rendered inside it? */
   private inRoot(element: Element): boolean {
-    for (let el: Element | null = element; el; el = renderingParent(el)) {
-      if (el === this.root) return true;
-    }
-    return false;
+    return rendersIn(this.root, element);
   }
 
   /**
