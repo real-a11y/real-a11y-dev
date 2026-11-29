@@ -4,6 +4,24 @@
 import { Channel } from "storybook/internal/channels";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// The real recorder, with a switch to make its `stop()` throw.
+const recorder = vi.hoisted(() => ({ stopThrows: false }));
+vi.mock("@real-a11y-dev/core", async (importOriginal) => {
+  const core = await importOriginal<typeof import("@real-a11y-dev/core")>();
+  return {
+    ...core,
+    startTimeline: (...args: Parameters<typeof core.startTimeline>) => {
+      const recording = core.startTimeline(...args);
+      return {
+        stop() {
+          if (recorder.stopThrows) throw new Error("stop failed");
+          return recording.stop();
+        },
+      };
+    },
+  };
+});
+
 import { EVENTS, type TimelinePayload } from "./constants.js";
 import { isTestEnvironment, wireTimeline } from "./preview-timeline.js";
 
@@ -38,6 +56,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  recorder.stopThrows = false;
   unwire();
   vi.unstubAllGlobals();
   document.body.innerHTML = "";
@@ -123,6 +142,30 @@ describe("wireTimeline", () => {
     expect(last()).toMatchObject({
       status: "errored",
       lines: ['focus     button "Save"'],
+    });
+  });
+
+  it("keeps the lines it sent when the recorder can't stop", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing");
+    (document.getElementById("save") as HTMLButtonElement).focus();
+    await settle();
+    recorder.stopThrows = true;
+    phase("played");
+    expect(last()).toMatchObject({
+      status: "played",
+      lines: ['focus     button "Save"'],
+    });
+  });
+
+  it("names the story it rendered, play function or not", () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    // The first story the preview opens comes with no `storyChanged`.
+    channel.emit("storyRendered", "button--primary");
+    expect(last()).toEqual({
+      storyId: "button--primary",
+      status: "idle",
+      lines: [],
     });
   });
 

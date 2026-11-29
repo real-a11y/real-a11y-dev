@@ -258,12 +258,13 @@ The timeline comes as a `TimelinePayload`:
 ```ts
 import { EVENTS, type TimelinePayload } from "@real-a11y-dev/storybook-addon";
 
-channel.emit(EVENTS.REQUEST_TIMELINE);
+// Listen first: the preview answers the request at once.
 channel.on(EVENTS.TIMELINE_UPDATED, (payload: TimelinePayload) => {
   console.log(payload.storyId); // the story it is of
   console.log(payload.status);  // "idle" | "recording" | "played" | "errored" | "aborted"
   console.log(payload.lines);   // ['focus     button "Save"', …]
 });
+channel.emit(EVENTS.REQUEST_TIMELINE);
 ```
 
 `TREE_UPDATED` is de-duplicated: the preview compares each extraction against the

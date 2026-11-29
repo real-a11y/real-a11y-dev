@@ -78,12 +78,14 @@ function linesOf(events: readonly TimelineEvent[]): string[] {
   return events.length ? serializeTimeline(events).split("\n") : [];
 }
 
-/** Stops `recording`; its events, or none if stopping it threw. */
-function stopQuietly(recording: TimelineRecording): readonly TimelineEvent[] {
+/** Stops `recording`; its events, or null if stopping it threw. */
+function stopQuietly(
+  recording: TimelineRecording,
+): readonly TimelineEvent[] | null {
   try {
     return recording.stop();
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -137,8 +139,8 @@ export function wireTimeline(
     if (wanted) channel.emit(EVENTS.TIMELINE_UPDATED, payload);
   }
 
-  /** Stops the run being recorded; its events, or none if there was none. */
-  function stopRun(): readonly TimelineEvent[] {
+  /** Stops the run being recorded; its events, or null if it can't say. */
+  function stopRun(): readonly TimelineEvent[] | null {
     const current = run;
     run = null;
     return current ? stopQuietly(current.recording) : [];
@@ -163,13 +165,20 @@ export function wireTimeline(
     } else if (
       run &&
       phase in PLAY_ENDS &&
-      // Another render's phases (a docs page renders several stories) don't
-      // end this one's play function.
+      // Only an end phase is checked against the render: a play function
+      // ending on a docs page that renders several stories doesn't end this
+      // one's. Storybook keeps a render's id when it remounts for a rerun,
+      // so a play function stopped earlier that ends late, while its rerun
+      // plays, still ends the rerun's timeline — as it sets the phase the
+      // Interactions panel shows for the rerun.
       change.renderId === run.renderId
     ) {
       // `stop()` returns every event, including any in a block that hadn't
-      // settled yet: the lines are rebuilt from it rather than from the runs.
-      update({ status: PLAY_ENDS[phase]!, lines: linesOf(stopRun()) });
+      // settled yet, so the lines are rebuilt from it; if it throws, the
+      // lines already sent stay.
+      const events = stopRun();
+      const lines = events ? linesOf(events) : payload.lines;
+      update({ status: PLAY_ENDS[phase]!, lines });
     }
   }
 
@@ -180,6 +189,13 @@ export function wireTimeline(
       (storyId: string) => {
         stopRun();
         update({ storyId: storyId ?? null, status: "idle", lines: [] });
+      },
+    ],
+    [
+      // The first story the preview opens comes with no `storyChanged`.
+      "storyRendered",
+      (storyId: string) => {
+        if (payload.storyId === null && storyId) update({ storyId });
       },
     ],
     [

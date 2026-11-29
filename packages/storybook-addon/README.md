@@ -57,6 +57,7 @@ A second tab, **Semantic Timeline**, lists what a keyboard or screen-reader user
 
 ```
 focus     textbox "Display name"
+click     textbox "Display name"
 type      textbox "Display name"
 press     Tab
 focus     button "Save"

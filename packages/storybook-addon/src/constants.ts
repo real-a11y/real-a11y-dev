@@ -50,7 +50,7 @@ export type TimelineStatus =
 
 /** Payload sent from preview → manager with the story's timeline. */
 export interface TimelinePayload {
-  /** The story the timeline is of; null before the preview has rendered one. */
+  /** The story the timeline is of; null until the preview has rendered one. */
   storyId: string | null;
   status: TimelineStatus;
   /**

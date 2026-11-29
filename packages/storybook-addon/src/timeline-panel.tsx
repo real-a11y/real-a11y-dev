@@ -5,7 +5,8 @@
  * made them. The preview records it (`preview-timeline.ts`); this shows it.
  *
  * Plain React, without the tree's Preact panel or its stylesheet: a list of
- * lines needs neither, and the manager bundle stays as it was.
+ * lines needs neither. It adds only its own code to the manager bundle; the
+ * recorder and the line format stay in the preview.
  */
 import * as React from "react";
 import { useEffect, useRef, useState } from "react";
