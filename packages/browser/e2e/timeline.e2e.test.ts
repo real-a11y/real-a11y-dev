@@ -138,6 +138,11 @@ describe("BrowserSession.startTimeline", () => {
     await page.waitForFunction(
       () => document.activeElement?.tagName === "BUTTON",
     );
+    // Out of the page through the binding as each block settles, not only
+    // at stop(), which reads the page's own list.
+    await expect
+      .poll(() => timeline.events().map((e) => e.kind))
+      .toEqual(["focus", "type", "press", "focus"]);
     const { events } = await timeline.stop();
     expect(JSON.stringify(events)).not.toContain("secret");
     expect(serializeTimeline(events)).toBe(

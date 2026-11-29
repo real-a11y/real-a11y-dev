@@ -539,6 +539,25 @@ describe("startTimeline({ redactInput }) and a list's options", () => {
     expect(JSON.stringify(events)).not.toMatch(/Elm/);
   });
 
+  it("withholds a clicked option that can't take focus in strict mode", async () => {
+    // No tabindex: the extraction marks only a node that can take focus, so
+    // the click line has to find the option itself.
+    document.body.innerHTML = `<main><ul role="listbox" aria-label="Shipping">
+      <li role="option" id="opt">Overnight to 12 Elm St</li>
+    </ul></main>`;
+    const recording = startTimeline(document.querySelector("main")!, {
+      interactions: true,
+      redactInput: true,
+    });
+    byId("opt").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await tick();
+    const events = recording.stop();
+    expect(events).toMatchObject([
+      { kind: "click", target: { role: "option", name: "[redacted]" } },
+    ]);
+    expect(JSON.stringify(events)).not.toMatch(/Elm/);
+  });
+
   it("names an ordinary option without strict mode", async () => {
     document.body.innerHTML = html;
     const recording = startTimeline(document.querySelector("main")!, {
