@@ -210,26 +210,45 @@ function cleanEvent(
   event: TimelineEvent,
   redact: RegExp[] | undefined,
 ): TimelineEvent {
-  if (event.kind === "announce") {
-    return {
-      ...event,
-      role: clean(event.role, undefined),
-      text: clean(event.text, redact),
-    };
+  switch (event.kind) {
+    case "announce":
+      return {
+        ...event,
+        role: clean(event.role, undefined),
+        text: clean(event.text, redact),
+      };
+    case "focus":
+      return event.stop
+        ? { ...event, stop: cleanStop(event.stop, redact) }
+        : event;
+    // Recorded only with `interactions`, which `timeline start` doesn't
+    // turn on yet; cleaned all the same, so nothing reaches JSON uncleaned.
+    case "click":
+    case "type":
+      return { ...event, target: cleanStop(event.target, redact) };
+    case "press":
+      // A key's name is vocabulary, as a role is: never redacted.
+      return { ...event, key: clean(event.key, undefined) };
   }
-  if (!event.stop) return event;
+}
+
+/** A named node, as a line would print it: the `redact` patterns on its
+ *  text, every string made safe to print. */
+function cleanStop<T extends FocusStop>(
+  stop: T,
+  redact: RegExp[] | undefined,
+): T {
   return {
-    ...event,
-    stop: {
-      ...event.stop,
-      role: clean(event.stop.role, undefined),
-      name: clean(event.stop.name, redact),
-      description: clean(event.stop.description, redact),
-      states: cleanValues(event.stop.states, redact),
-      properties: cleanValues(event.stop.properties, redact),
-    },
+    ...stop,
+    role: clean(stop.role, undefined),
+    name: clean(stop.name, redact),
+    description: clean(stop.description, redact),
+    states: cleanValues(stop.states, redact),
+    properties: cleanValues(stop.properties, redact),
   };
 }
+
+type FocusStop = NonNullable<Extract<TimelineEvent, { kind: "focus" }>["stop"]>;
 
 /** The line that says a navigation ended the recording. */
 function navigationNote(url: string): string {

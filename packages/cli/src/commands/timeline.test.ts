@@ -222,6 +222,38 @@ describe("runTimelineOnSession", () => {
     expect(page.navigated).toBe(false);
   });
 
+  it("cleans a click, type or press event in JSON as a focus event is cleaned", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "real-a11y-timeline-unit-"));
+    const config = join(dir, "a11y.config.json");
+    writeFileSync(config, JSON.stringify({ redact: ["Draft \\d+"] }));
+    const { session, started } = fakeSession({
+      events: [
+        { kind: "press", key: "Tab\u001b[2J", modifiers: ["Shift"] },
+        { kind: "click", target: FOCUS.stop, hidden: false },
+        { kind: "type", target: FOCUS.stop, hidden: false },
+      ],
+    });
+    const withConfig = { session: "s", quiet: true, config };
+    await runTimelineOnSession(session, ["start", URL], withConfig);
+    // `timeline start` records no interactions of its own accord.
+    expect(started[0].interactions).toBeUndefined();
+    const out = captureStdout();
+    try {
+      await runTimelineOnSession(session, ["stop"], {
+        ...withConfig,
+        format: "json",
+      });
+    } finally {
+      out.restore();
+    }
+    expect(out.text()).not.toContain("Draft 12");
+    expect(out.text()).not.toContain("\u001b");
+    const [press, click, type] = JSON.parse(out.text()).pages[0].events;
+    expect(press).toMatchObject({ key: "Tab\\u{1B}[2J", modifiers: ["Shift"] });
+    expect(click.target).toMatchObject({ role: "button", name: "[REDACTED]" });
+    expect(type.target).toMatchObject({ role: "button", name: "[REDACTED]" });
+  });
+
   it("refuses strict output of a recording that wasn't strict, printing nothing", async () => {
     const { session } = fakeSession();
     await runTimelineOnSession(session, ["start", URL], flags);
