@@ -1,0 +1,204 @@
+// The Semantic Timeline panel's preview half, against core's real recorder
+// and Storybook's real channel: the phases below are the ones Storybook's
+// `StoryRender` emits around a play function.
+import { Channel } from "storybook/internal/channels";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { EVENTS, type TimelinePayload } from "./constants.js";
+import { isTestEnvironment, wireTimeline } from "./preview-timeline.js";
+
+/** Lets the recorder's block settle: it reads at the microtask checkpoint. */
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+let channel: Channel;
+let sent: TimelinePayload[];
+let unwire: () => void;
+
+/** What Storybook emits as a render enters `newPhase`. */
+function phase(newPhase: string, renderId = 1, storyId = "form--default") {
+  channel.emit("storyRenderPhaseChanged", { newPhase, renderId, storyId });
+}
+
+/** The last timeline the manager was sent. */
+const last = () => sent.at(-1);
+
+beforeEach(() => {
+  document.body.innerHTML = `
+    <div id="storybook-root">
+      <label>Name <input id="name"></label>
+      <button id="save">Save</button>
+      <div role="status" id="status"></div>
+    </div>`;
+  channel = new Channel({});
+  sent = [];
+  channel.on(EVENTS.TIMELINE_UPDATED, (payload: TimelinePayload) =>
+    sent.push(payload),
+  );
+  unwire = wireTimeline(channel);
+});
+
+afterEach(() => {
+  unwire();
+  vi.unstubAllGlobals();
+  document.body.innerHTML = "";
+});
+
+/** A play function: type a name, click Save, and the page says it saved. */
+async function play() {
+  const name = document.getElementById("name") as HTMLInputElement;
+  const save = document.getElementById("save") as HTMLButtonElement;
+  name.focus();
+  name.value = "Ada Lovelace";
+  name.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  await settle();
+  save.focus();
+  save.click();
+  document.getElementById("status")!.textContent = "Saved";
+  await settle();
+}
+
+describe("wireTimeline", () => {
+  it("records a play function and sends its lines to a panel that asked", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    expect(last()).toEqual({ storyId: null, status: "idle", lines: [] });
+
+    phase("playing");
+    expect(last()?.status).toBe("recording");
+    await play();
+    phase("played");
+
+    expect(last()).toEqual({
+      storyId: "form--default",
+      status: "played",
+      lines: [
+        'focus     textbox "Name"',
+        'type      textbox "Name"',
+        'focus     button "Save"',
+        'click     button "Save"',
+        'announce  status "Saved"',
+      ],
+    });
+  });
+
+  it("never sends what was typed", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing");
+    await play();
+    phase("played");
+    expect(JSON.stringify(sent)).not.toContain("Ada");
+  });
+
+  it("sends each run as it settles, while the play function still runs", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing");
+    (document.getElementById("save") as HTMLButtonElement).focus();
+    await settle();
+    expect(last()).toMatchObject({
+      status: "recording",
+      lines: ['focus     button "Save"'],
+    });
+  });
+
+  it("records while the panel is hidden, and sends it when the panel asks", async () => {
+    phase("playing");
+    await play();
+    phase("played");
+    expect(sent).toEqual([]);
+
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    expect(last()?.status).toBe("played");
+    expect(last()?.lines).toHaveLength(5);
+
+    channel.emit(EVENTS.STOP_TIMELINE);
+    phase("playing");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("keeps the lines up to the error when the play function throws", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing");
+    (document.getElementById("save") as HTMLButtonElement).focus();
+    await settle();
+    phase("errored");
+    expect(last()).toMatchObject({
+      status: "errored",
+      lines: ['focus     button "Save"'],
+    });
+  });
+
+  it("says a play function that was stopped was aborted", () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing");
+    phase("aborted");
+    expect(last()?.status).toBe("aborted");
+  });
+
+  it("starts a fresh timeline when the play function runs again", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing");
+    await play();
+    phase("played");
+
+    // A rerun from the Interactions panel: the same render, remounted.
+    (document.activeElement as HTMLElement).blur();
+    phase("playing");
+    expect(last()).toMatchObject({ status: "recording", lines: [] });
+    (document.getElementById("save") as HTMLButtonElement).focus();
+    await settle();
+    phase("played");
+    expect(last()?.lines).toEqual(['focus     button "Save"']);
+  });
+
+  it("isn't ended by another render's phases", () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing", 1);
+    phase("played", 2);
+    expect(last()?.status).toBe("recording");
+    phase("played", 1);
+    expect(last()?.status).toBe("played");
+  });
+
+  it("starts over, with nothing, when the story changes", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing");
+    await play();
+    channel.emit("storyChanged", "form--empty");
+    expect(last()).toEqual({
+      storyId: "form--empty",
+      status: "idle",
+      lines: [],
+    });
+    // The play function the change cut off ends nothing now.
+    phase("played");
+    expect(last()?.status).toBe("idle");
+  });
+
+  it("records nothing under a test runner", async () => {
+    vi.stubGlobal("__vitest_browser__", true);
+    expect(isTestEnvironment()).toBe(true);
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing");
+    await play();
+    phase("played");
+    expect(last()).toMatchObject({ status: "idle", lines: [] });
+  });
+
+  it("removes its listeners, and stops recording, on cleanup", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing");
+    unwire();
+    const count = sent.length;
+    await play();
+    phase("played");
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    expect(sent).toHaveLength(count);
+    for (const event of [
+      "storyRenderPhaseChanged",
+      "storyChanged",
+      EVENTS.REQUEST_TIMELINE,
+      EVENTS.STOP_TIMELINE,
+    ]) {
+      expect(channel.listeners(event) ?? []).toHaveLength(0);
+    }
+  });
+});

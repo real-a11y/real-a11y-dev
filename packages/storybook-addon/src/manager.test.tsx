@@ -11,7 +11,7 @@ import {
   afterEach,
 } from "vitest";
 
-import { EVENTS, PANEL_ID } from "./constants.js";
+import { EVENTS, PANEL_ID, TIMELINE_PANEL_ID } from "./constants.js";
 
 // In-memory stand-ins for the manager channel, the panels Storybook registers,
 // the manager's addon state, and the ResizeObserver the panel reads its own
@@ -215,6 +215,13 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+});
+
+describe("registration", () => {
+  // `timeline-panel.test.tsx` tests what the second panel shows.
+  it("registers the tree panel and the Semantic Timeline panel", () => {
+    expect([...sb.panels.keys()]).toEqual([PANEL_ID, TIMELINE_PANEL_ID]);
+  });
 });
 
 describe("panel visibility", () => {

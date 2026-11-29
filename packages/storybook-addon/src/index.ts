@@ -10,7 +10,10 @@
 export {
   ADDON_ID,
   PANEL_ID,
+  TIMELINE_PANEL_ID,
   EVENTS,
+  type TimelinePayload,
+  type TimelineStatus,
   type TreeMode,
   type TreeUpdatePayload,
 } from "./constants.js";
