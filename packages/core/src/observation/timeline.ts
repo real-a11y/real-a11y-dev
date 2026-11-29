@@ -271,7 +271,8 @@ class TimelineRecorder {
     // Counted, not taken: the block ends where it would have without it.
     const k = (this.counted += this.counter.takeRecords().length);
     const last = this.typing.reusable(k);
-    const act = interactionOf(event, this.root, (el) => this.inRoot(el), last);
+    const strict = this.options.redactInput;
+    const act = interactionOf(event, this.root, last, strict);
     if (!act) return;
     const noted = { ...act, k, n: this.moves.length, said: this.saidNow(k) };
     this.typing.last = act.event.kind === "type" ? noted : null;
@@ -454,7 +455,7 @@ class TimelineRecorder {
   /** The focused `element` as a focus line names it: strict mode's
    *  `[redacted]` for a name built from typed text, with `redactInput`. */
   private readonly focusNamed = (el: Element): Named =>
-    nodeStop(this.root, el, { strict: this.options.redactInput });
+    nodeStop(this.root, el, { redactInput: this.options.redactInput });
 
   /** Where in the block focus came to rest on what it rests on now
    *  ({@link focusSettled}). */
@@ -646,9 +647,8 @@ class TimelineRecorder {
   }
 
   /** Is `element` the root, or rendered inside it? */
-  private inRoot(element: Element): boolean {
-    return rendersIn(this.root, element);
-  }
+  private readonly inRoot = (element: Element): boolean =>
+    rendersIn(this.root, element);
 
   /**
    * The regions' texts at the start, those switched off included: only text

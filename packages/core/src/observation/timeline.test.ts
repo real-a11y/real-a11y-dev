@@ -513,6 +513,48 @@ describe("startTimeline({ redactInput, interactions })", () => {
   });
 });
 
+describe("startTimeline({ redactInput }) and a list's options", () => {
+  // Strict mode withholds the option of any choice field, not only a
+  // sensitive one, as a strict tab order does: which option holds focus, or
+  // was clicked, says which choice is made.
+  const html = `<main><ul role="listbox" aria-label="Shipping">
+    <li role="option" tabindex="0" id="opt">Overnight to 12 Elm St</li>
+  </ul></main>`;
+
+  it("withholds a focused or clicked option's name in strict mode", async () => {
+    document.body.innerHTML = html;
+    const recording = startTimeline(document.querySelector("main")!, {
+      interactions: true,
+      redactInput: true,
+    });
+    byId("opt").focus();
+    await tick();
+    byId("opt").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await tick();
+    const events = recording.stop();
+    expect(events).toMatchObject([
+      { kind: "focus", stop: { role: "option", name: "[redacted]" } },
+      { kind: "click", target: { role: "option", name: "[redacted]" } },
+    ]);
+    expect(JSON.stringify(events)).not.toMatch(/Elm/);
+  });
+
+  it("names an ordinary option without strict mode", async () => {
+    document.body.innerHTML = html;
+    const recording = startTimeline(document.querySelector("main")!, {
+      interactions: true,
+    });
+    byId("opt").focus();
+    await tick();
+    byId("opt").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await tick();
+    expect(recording.stop()).toMatchObject([
+      { kind: "focus", stop: { name: "Overnight to 12 Elm St" } },
+      { kind: "click", target: { name: "Overnight to 12 Elm St" } },
+    ]);
+  });
+});
+
 describe("startTimeline({ redactInput }) and live regions", () => {
   // A live region whose text a user types: a chat composer marked live, or
   // an editor inside a `log`. Strict mode keeps what was typed in the page.

@@ -120,6 +120,36 @@ describe("BrowserSession.startTimeline", () => {
     );
   });
 
+  it("streams a real keystroke and typing out, never what was typed", async () => {
+    await session.open(
+      dataUrl(
+        `<!doctype html><meta charset="utf-8"><main><label>Email <input id="e"></label><button>Go</button></main>`,
+      ),
+    );
+    const timeline = await session.startTimeline({
+      root: "main",
+      interactions: true,
+    });
+    const page = (session as unknown as { page: import("playwright").Page })
+      .page;
+    await page.focus("#e");
+    await page.keyboard.type("me@secret.test");
+    await page.keyboard.press("Tab");
+    await page.waitForFunction(
+      () => document.activeElement?.tagName === "BUTTON",
+    );
+    const { events } = await timeline.stop();
+    expect(JSON.stringify(events)).not.toContain("secret");
+    expect(serializeTimeline(events)).toBe(
+      [
+        'focus     textbox "Email"',
+        'type      textbox "Email"',
+        "press     Tab",
+        'focus     button "Go"',
+      ].join("\n"),
+    );
+  });
+
   it("keeps what came before a navigation, and says the document changed", async () => {
     await session.open(`${origin}/link`);
     const streamed: number[] = [];

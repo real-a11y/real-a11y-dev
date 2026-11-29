@@ -37,7 +37,7 @@ import {
   type TimelinePressEvent,
   unreached,
 } from "./timeline-events.js";
-import { hiddenAbove, holds } from "./timeline-regions.js";
+import { hiddenAbove, holds, rendersIn } from "./timeline-regions.js";
 
 /** The events an interaction is read from, each listened to on the
  *  document in the capture phase, so the page's own listeners can't hide it. */
@@ -237,11 +237,15 @@ function clicked(
  * nothing there: inside `aria-hidden`, `inert` or hidden content, above the
  * root as well as in it, or somewhere the tree doesn't walk at all (jsdom
  * lets a `hidden` element take focus).
+ *
+ * `strict` reads the name as a strict tree does. `redactInput`, the user's
+ * strict mode, implies it and also keeps strict mode's wider rule for a
+ * list's option ({@link choiceMarked}).
  */
 export function nodeStop(
   root: Element,
   element: Element,
-  { climb = false, strict = false } = {},
+  { climb = false, strict = false, redactInput = false } = {},
 ): Named {
   // Partial, so the root is read as it is: never widened to a portaled
   // overlay or narrowed to a modal, which would make what counts as inside
@@ -249,7 +253,7 @@ export function nodeStop(
   const dom = extractDomTree(root, {
     nodes: new Map(),
     includeFocused: false,
-    redactInput: strict,
+    redactInput: strict || redactInput,
   });
   const refs = getElementRefs();
   const id = refs.findId(element);
@@ -273,7 +277,9 @@ export function nodeStop(
   // prints a value, and an event carries none either.
   // Read with the extraction's indexes, so a field in another tree scope
   // than its popup counts as it does for the tab order.
-  const marked = withReadIndexes(root, () => choiceMarked(named, namedEl));
+  const marked = withReadIndexes(root, () =>
+    choiceMarked(named, namedEl, redactInput),
+  );
   const { value: _value, ...stop } = asStop(marked).a11y;
   // What is named decides: a click on a button's `aria-hidden` icon is a
   // click on the button.
@@ -321,15 +327,21 @@ function activated(
  * sensitive field's choice would show in its name. The extraction marks only
  * a node that can take focus, since the tab order singles out nothing else,
  * but a click singles out an option that can't (a native `<option>`, one in
- * an `aria-activedescendant` popup). And strict mode's wider rule, which
- * withholds an option in any choice field, is set aside for an option: a
- * line names an ordinary list's option whether or not it takes focus.
+ * an `aria-activedescendant` popup). Strict mode's wider rule, which
+ * withholds an option in any choice field, is set aside for an option when
+ * a line is only read strictly: a line names an ordinary list's option
+ * whether or not it takes focus. Under `redactInput`, the user's strict
+ * mode, it holds, as it does in a strict tab order.
  */
-function choiceMarked(node: SemanticNode, element: Element): SemanticNode {
+function choiceMarked(
+  node: SemanticNode,
+  element: Element,
+  redactInput: boolean,
+): SemanticNode {
   const { role, choiceWithheld } = node.a11y;
   const withheld =
-    withholdsChoiceItem(element, role, false) ||
-    (choiceWithheld === true && role !== "option");
+    withholdsChoiceItem(element, role, redactInput) ||
+    (choiceWithheld === true && (redactInput || role !== "option"));
   if (withheld === (choiceWithheld === true)) return node;
   const { choiceWithheld: _mark, ...a11y } = node.a11y;
   return {
@@ -569,17 +581,19 @@ function roleAndName(stop: Omit<A11yInfo, "value">): Omit<A11yInfo, "value"> {
 }
 
 /**
- * The interaction `event` is, aimed at something `inRoot` holds, or null.
+ * The interaction `event` is, aimed at something `root` renders, or null.
  * A press with focus resting nowhere (on `<body>`) counts, as a `(none)`
  * focus line does. `typing` is the last field typed into and how it was
- * named, reused while the same field takes more text.
+ * named, reused while the same field takes more text. `redactInput` is the
+ * user's strict mode ({@link nodeStop}).
  */
 export function interactionOf(
   event: Event,
   root: Element,
-  inRoot: (element: Element) => boolean,
   typing: Act | null,
+  redactInput = false,
 ): Act | null {
+  const inRoot = (element: Element) => rendersIn(root, element);
   const target = targetOf(event);
   if (event.type === "keydown") {
     const doc = safeOwnerDocument(root);
@@ -594,12 +608,18 @@ export function interactionOf(
   if (!target || !inRoot(target)) return null;
   if (event.type === "click") {
     const from = unslotted(target, root);
-    const { stop, hidden } = nodeStop(root, from, STRICT_CLIMB);
+    const { stop, hidden } = nodeStop(root, from, {
+      ...STRICT_CLIMB,
+      redactInput,
+    });
     return { event: { kind: "click", target: stop, hidden }, el: target };
   }
   if (!typedInto(event, target)) return null;
   if (typing?.el === target) return typing;
-  const { stop, hidden } = nodeStop(root, target, { strict: true });
+  const { stop, hidden } = nodeStop(root, target, {
+    strict: true,
+    redactInput,
+  });
   const named = isSensitiveField(target)
     ? roleAndName(stop)
     : withoutTypedValidity(stop, target);
