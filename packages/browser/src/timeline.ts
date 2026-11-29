@@ -1,6 +1,7 @@
 /**
  * Record the timeline view (ADR-0002) in a live Chromium page: focus moves
- * and live-region announcements, in the order the page made them.
+ * and live-region announcements, and with `interactions` what the user did,
+ * in the order the page made them.
  *
  * The recorder runs IN the page, the second DOM holdout after the tab order:
  * the order exists only there. It is a bundle of its own
@@ -19,7 +20,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import type { TimelineEvent } from "@real-a11y-dev/core";
+import type { TimelineEvent, TimelineModifier } from "@real-a11y-dev/core";
 
 import type { CDPSession, Page } from "playwright";
 
@@ -79,8 +80,16 @@ export interface PageTimelineOptions {
   /** Record live-region announcements. Default `true`. */
   announcements?: boolean;
   /**
+   * Record what the user did to the page: clicks, keys that type no text,
+   * and typing into a field (never what was typed). Default `false`, as in
+   * `startTimeline`. A click or type line names its target strictly either
+   * way, so a name built from typed text never reaches one.
+   */
+  interactions?: boolean;
+  /**
    * Strict mode (ADR-0001): a focused node's name that would carry what a
-   * user typed reads `[redacted]` whole. Any truthy value turns it on.
+   * user typed reads `[redacted]` whole, and so does a live region's text
+   * that comes from inside an editor. Any truthy value turns it on.
    */
   redactInput?: boolean;
   /**
@@ -215,6 +224,28 @@ function asFocus(value: Record<string, unknown>): TimelineEvent | null {
   return stop ? { kind: "focus", stop, hidden: value.hidden } : null;
 }
 
+/** The modifiers a press line prints, in its order. */
+const MODIFIERS: readonly TimelineModifier[] = ["Ctrl", "Alt", "Shift", "Meta"];
+
+function asPress(value: Record<string, unknown>): TimelineEvent | null {
+  const { key, modifiers } = value;
+  if (typeof key !== "string" || !Array.isArray(modifiers)) return null;
+  // Each a known modifier, once, in the line's order: a page can't put text
+  // of its own on a press line through them.
+  const held = MODIFIERS.filter((m) => modifiers.includes(m));
+  if (held.length !== modifiers.length) return null;
+  return { kind: "press", key, modifiers: held };
+}
+
+function asTargeted(
+  kind: "click" | "type",
+  value: Record<string, unknown>,
+): TimelineEvent | null {
+  if (typeof value.hidden !== "boolean") return null;
+  const target = asStop(value.target);
+  return target ? { kind, target, hidden: value.hidden } : null;
+}
+
 /**
  * `value` if it has the shape of a timeline event, else `null`. What leaves
  * the page is the page's to write, so nothing is trusted into Node that a
@@ -222,9 +253,19 @@ function asFocus(value: Record<string, unknown>): TimelineEvent | null {
  */
 export function asTimelineEvent(value: unknown): TimelineEvent | null {
   if (!isRecord(value)) return null;
-  if (value.kind === "announce") return asAnnounce(value);
-  if (value.kind === "focus") return asFocus(value);
-  return null;
+  switch (value.kind) {
+    case "announce":
+      return asAnnounce(value);
+    case "focus":
+      return asFocus(value);
+    case "press":
+      return asPress(value);
+    case "click":
+    case "type":
+      return asTargeted(value.kind, value);
+    default:
+      return null;
+  }
 }
 
 /** The events of `raw` that are events, in order. */
@@ -336,6 +377,7 @@ class Recording {
       binding: this.binding,
       focus: this.options.focus,
       announcements: this.options.announcements,
+      interactions: Boolean(this.options.interactions),
       redactInput: Boolean(this.options.redactInput),
     });
   }

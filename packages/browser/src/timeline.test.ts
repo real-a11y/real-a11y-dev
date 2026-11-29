@@ -33,6 +33,7 @@ interface Started {
   token: string;
   binding: string;
   selector: string;
+  interactions: boolean;
   redactInput: boolean;
 }
 
@@ -110,6 +111,15 @@ describe("startPageTimeline", () => {
     expect(fake.client.send).toHaveBeenCalledWith("Runtime.addBinding", {
       name: binding,
     });
+  });
+
+  it("passes interactions through, off unless asked", async () => {
+    const off = fakePage();
+    await startPageTimeline(off.page);
+    expect(off.started().interactions).toBe(false);
+    const on = fakePage();
+    await startPageTimeline(on.page, { interactions: true });
+    expect(on.started().interactions).toBe(true);
   });
 
   it("streams each run out, and hands it to onEvents", async () => {
@@ -356,6 +366,35 @@ describe("asTimelineEvent", () => {
     ).toEqual({ kind: "focus", stop: null, hidden: true });
   });
 
+  it("takes a press, click and type event", () => {
+    const target = { ...FOCUS.stop, value: "hunter2", extra: "x" };
+    expect(
+      asTimelineEvent({ kind: "press", key: "Tab", modifiers: ["Shift"] }),
+    ).toEqual({ kind: "press", key: "Tab", modifiers: ["Shift"] });
+    for (const kind of ["click", "type"] as const) {
+      expect(asTimelineEvent({ kind, target, hidden: false })).toEqual({
+        kind,
+        target: FOCUS.stop,
+        hidden: false,
+      });
+    }
+  });
+
+  it("puts a press's modifiers in the line's order, and only known ones", () => {
+    expect(
+      asTimelineEvent({
+        kind: "press",
+        key: "A",
+        modifiers: ["Shift", "Ctrl"],
+      }),
+    ).toEqual({ kind: "press", key: "A", modifiers: ["Ctrl", "Shift"] });
+    for (const modifiers of [["Hyper"], ["Ctrl", "Ctrl"], "Ctrl", [1]]) {
+      expect(
+        asTimelineEvent({ kind: "press", key: "A", modifiers }),
+      ).toBeNull();
+    }
+  });
+
   it("rejects what isn't an event", () => {
     for (const bad of [
       null,
@@ -364,6 +403,9 @@ describe("asTimelineEvent", () => {
       { kind: "announce", role: "status", text: "x", live: "off" },
       { kind: "focus", stop: null },
       { kind: "focus", stop: { role: "button" }, hidden: false },
+      { kind: "press", modifiers: [] },
+      { kind: "click", target: null, hidden: false },
+      { kind: "type", target: FOCUS.stop },
     ]) {
       expect(asTimelineEvent(bad)).toBeNull();
     }

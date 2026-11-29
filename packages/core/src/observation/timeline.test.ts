@@ -471,6 +471,48 @@ describe("startTimeline({ redactInput })", () => {
   });
 });
 
+describe("startTimeline({ redactInput, interactions })", () => {
+  // With interactions on, a focus move that an interaction follows in the
+  // same block is named when the interaction is read, not after: that read
+  // has to be strict too. A click's target is read strictly either way.
+  const html = `<main><div contenteditable="true"><a href="#" id="a">my secret draft</a></div></main>`;
+
+  it("withholds typed text from a focus line read at an interaction, and from a click", async () => {
+    document.body.innerHTML = html;
+    const recording = startTimeline(document.querySelector("main")!, {
+      interactions: true,
+      redactInput: true,
+    });
+    const a = byId("a");
+    a.focus();
+    a.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    a.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await tick();
+    const events = recording.stop();
+    expect(events.map((e) => e.kind)).toEqual(["focus", "press", "click"]);
+    expect(JSON.stringify(events)).not.toMatch(/secret|draft/);
+  });
+
+  it("names the focus line from its text without strict mode, and still the click strictly", async () => {
+    document.body.innerHTML = html;
+    const recording = startTimeline(document.querySelector("main")!, {
+      interactions: true,
+    });
+    const a = byId("a");
+    a.focus();
+    a.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    a.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await tick();
+    const [focus, , click] = recording.stop();
+    expect(focus).toMatchObject({ stop: { name: "my secret draft" } });
+    expect(JSON.stringify(click)).not.toMatch(/secret|draft/);
+  });
+});
+
 describe("startTimeline({ redactInput }) and live regions", () => {
   // A live region whose text a user types: a chat composer marked live, or
   // an editor inside a `log`. Strict mode keeps what was typed in the page.

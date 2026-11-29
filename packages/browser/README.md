@@ -157,8 +157,9 @@ gone rather than guarded.
 
 ## The timeline bundle
 
-The timeline view (ADR-0002) lists focus moves and live-region announcements in
-the order the page made them. That order exists only in the page, so it is
+The timeline view (ADR-0002) lists focus moves and live-region announcements,
+and with `interactions` the clicks, keys and typing that caused them, in the
+order the page made them. That order exists only in the page, so it is
 recorded there: by `core`'s `startTimeline`, the same recorder
 `@real-a11y-dev/testing`'s `recordTimeline` runs in jsdom. It is **not** in the
 page-bundle — there it would add about 3.9 kB gzipped to every audited page for
@@ -177,7 +178,8 @@ import { serializeTimeline } from "@real-a11y-dev/serialize";
 
 const timeline = await startPageTimeline(page, {
   root: "main", // CSS selector, default "body"
-  redactInput: false, // strict mode (ADR-0001) for focus names
+  interactions: false, // clicks, keys that type no text, typing (never what was typed)
+  redactInput: false, // strict mode (ADR-0001) for focus names and editor text
   onEvents: (run) => {}, // optional: each run of events as it leaves the page
 });
 await page.getByRole("button", { name: "Delete draft" }).click();

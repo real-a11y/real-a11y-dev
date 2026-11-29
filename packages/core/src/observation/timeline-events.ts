@@ -121,8 +121,9 @@ export type TimelineInteractionEvent =
  * One thing a keyboard and screen-reader user met, or did, in order. The
  * field-value gates have run: no field's value, no sensitive field's chosen
  * option, and no typed character in a press, click or type event. A focus
- * event's name is read without strict mode, so a name built from typed text
- * can still hold it. A user's `redact` patterns have not;
+ * event's name is read without strict mode unless `redactInput` asks for
+ * it, so a name built from typed text can still hold it; a click or type
+ * event's target is always read strictly. A user's `redact` patterns have not;
  * `serializeTimeline` applies them, and a caller that hands events on itself
  * must too.
  *
@@ -158,7 +159,8 @@ export interface TimelineOptions {
   onEvents?: (events: readonly TimelineEvent[]) => void;
   /**
    * Strict mode (ADR-0001's `redactInput`): no rich-text editor content in
-   * any event. The focused node is named as a strict tree names it, so a
+   * any event. A click or type event's target is read strictly either way,
+   * since its line sits one step from what was typed. The focused node is named as a strict tree names it, so a
    * name that would carry what a user typed reads `[redacted]` whole, and so
    * does a live region's text when any of it comes from inside an editor (a
    * `contenteditable` region). Announced text never carries a field's value

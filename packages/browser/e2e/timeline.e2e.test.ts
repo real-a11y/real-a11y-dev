@@ -94,6 +94,32 @@ describe("BrowserSession.startTimeline", () => {
     );
   });
 
+  it("streams interactions out when asked, through the same checks", async () => {
+    await session.open(dataUrl(DRAFTS));
+    const timeline = await session.startTimeline({
+      root: "main",
+      interactions: true,
+    });
+    const page = (session as unknown as { page: import("playwright").Page })
+      .page;
+    await page.click("#del");
+    await page.waitForFunction(
+      () => document.getElementById("status")!.textContent === "Draft deleted.",
+    );
+    // Out of the page through the binding already, not only at stop().
+    expect(timeline.events().some((e) => e.kind === "click")).toBe(true);
+    expect(serializeTimeline((await timeline.stop()).events)).toBe(
+      [
+        'focus     button "Delete draft"',
+        'click     button "Delete draft"',
+        'announce  status "Deleting…"',
+        "focus     (none)",
+        'focus     button "New draft"',
+        'announce  status "Draft deleted."',
+      ].join("\n"),
+    );
+  });
+
   it("keeps what came before a navigation, and says the document changed", async () => {
     await session.open(`${origin}/link`);
     const streamed: number[] = [];

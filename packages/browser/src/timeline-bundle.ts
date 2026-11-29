@@ -39,7 +39,9 @@ export interface InPageTimelineOptions {
   binding?: string;
   focus?: boolean;
   announcements?: boolean;
-  /** Strict mode (ADR-0001), for focus names. */
+  /** Record clicks, keys that type no text, and typing. Default false. */
+  interactions?: boolean;
+  /** Strict mode (ADR-0001), for focus names and editor text. */
   redactInput?: boolean;
 }
 
@@ -95,6 +97,7 @@ export function start(options: InPageTimelineOptions): void {
   const recording = startTimeline(root, {
     focus: options.focus,
     announcements: options.announcements,
+    interactions: options.interactions,
     redactInput: options.redactInput,
     ...(send
       ? {
