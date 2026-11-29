@@ -48,6 +48,8 @@ describe("start / stop", () => {
     document.getElementById("b")!.focus();
     document.getElementById("s")!.textContent = "Saved.";
     await tick();
+    // First, before any run: which document took the start.
+    expect(JSON.parse(sent.shift()!)).toEqual({ token: "t", started: true });
     const streamed = sent.flatMap((p) => {
       const parsed = JSON.parse(p) as { token: string; events: unknown[] };
       expect(parsed.token).toBe("t");

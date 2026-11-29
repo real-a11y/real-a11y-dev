@@ -107,6 +107,10 @@ export function start(options: InPageTimelineOptions): void {
       : {}),
   });
   active = { token, recording };
+  // Says which document took the start, on the same CDP session as the
+  // navigations Node sees, and ahead of every run: `onEvents` is first
+  // called after `startTimeline` returns.
+  send?.(JSON.stringify({ token, started: true }));
 }
 
 /**

@@ -39,7 +39,10 @@ interface Started {
 
 /** A page whose `evaluate` runs the function here, against a fake
  *  `__realA11yTimeline__`, and a CDP session whose events a test emits. */
-function fakePage(stopResult: (token: string) => unknown = () => []) {
+function fakePage(
+  stopResult: (token: string) => unknown = () => [],
+  { navigateOnStart = false } = {},
+) {
   const client = Object.assign(new EventEmitter(), {
     // As Chromium does, `addBinding` puts a global function on the page.
     send: vi.fn(async (method: string, params?: { name?: string }) => {
@@ -55,7 +58,18 @@ function fakePage(stopResult: (token: string) => unknown = () => []) {
   let evaluateError: Error | undefined;
   g.__realA11yTimeline__ = {
     start: (opts: Started) => {
+      // A navigation that committed while the start was on its way: the
+      // start lands in the new document.
+      if (navigateOnStart) {
+        url = "https://example.test/redirected";
+        client.emit("Runtime.executionContextsCleared", {});
+      }
       started = opts;
+      // As the bundle does, once the recorder is running.
+      client.emit("Runtime.bindingCalled", {
+        name: opts.binding,
+        payload: JSON.stringify({ token: opts.token, started: true }),
+      });
     },
     stop: (token: string) => stopResult(token),
   };
@@ -193,6 +207,24 @@ describe("startPageTimeline", () => {
       url: "https://example.test/next",
       truncated: false,
     });
+  });
+
+  it("records in the document a navigation during the start brought in", async () => {
+    const fake = fakePage(() => [FOCUS, ANNOUNCE], { navigateOnStart: true });
+    const runs: unknown[] = [];
+    const timeline = await startPageTimeline(fake.page, {
+      onEvents: (events) => runs.push(events),
+    });
+    // The navigation came before the start: the recording is live.
+    expect(timeline.ended()).toBeNull();
+    fake.send([FOCUS]);
+    expect(timeline.events()).toEqual([FOCUS]);
+    expect(runs).toEqual([[FOCUS]]);
+    // A navigation after it still ends it.
+    fake.navigate("https://example.test/next");
+    expect(timeline.ended()).toBe("navigated");
+    fake.send([ANNOUNCE]);
+    expect(timeline.events()).toEqual([FOCUS]);
   });
 
   it("trusts the token over a navigation seen while it started", async () => {

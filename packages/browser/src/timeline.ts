@@ -278,8 +278,12 @@ function eventsIn(raw: readonly unknown[]): TimelineEvent[] {
   return events;
 }
 
-/** The events of one binding payload for `token`, or `null` for another's. */
-function eventsOf(payload: string, token: string): TimelineEvent[] | null {
+/** One binding payload for `token`: a run of events, or the recorder
+ *  saying it started; `null` for another's, or for nothing either. */
+function payloadOf(
+  payload: string,
+  token: string,
+): { events: TimelineEvent[] } | "started" | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(payload);
@@ -287,8 +291,15 @@ function eventsOf(payload: string, token: string): TimelineEvent[] | null {
     return null;
   }
   if (!isRecord(parsed) || parsed.token !== token) return null;
-  return Array.isArray(parsed.events) ? eventsIn(parsed.events) : null;
+  if (parsed.started === true) return "started";
+  return Array.isArray(parsed.events)
+    ? { events: eventsIn(parsed.events) }
+    : null;
 }
+
+/** How long `start()` waits for the recorder to say it started, which in
+ *  practice it has before the start's own evaluate returns. */
+const STARTED_WAIT_MS = 1_000;
 
 /** An error from a page whose document went away under the call. */
 function isContextGone(err: unknown): boolean {
@@ -355,6 +366,10 @@ class Recording {
   ended: Exclude<TimelineEnd, "stopped"> | null = null;
   result: Promise<PageTimelineResult> | undefined;
   private readonly maxEvents: number;
+  private onStarted: (() => void) | undefined;
+  private readonly started = new Promise<void>((resolve) => {
+    this.onStarted = resolve;
+  });
 
   constructor(
     private readonly page: Page,
@@ -380,13 +395,31 @@ class Recording {
       interactions: Boolean(this.options.interactions),
       redactInput: Boolean(this.options.redactInput),
     });
+    // Settle which document holds the recorder before handing it over
+    // ({@link onBinding}). Bounded: a start that resolved has sent it.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      this.started,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, STARTED_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
   }
 
   private readonly onBinding = (event: { name: string; payload: string }) => {
-    if (this.ended || this.result || event.name !== this.binding) return;
-    const events = eventsOf(event.payload, this.token);
-    if (!events?.length) return;
-    const kept = this.capped(events, this.streamed.length);
+    if (this.result || event.name !== this.binding) return;
+    const read = payloadOf(event.payload, this.token);
+    if (read === "started") {
+      // CDP reports a session's events in order: a navigation seen before
+      // this came before the start, so the start landed in the document
+      // that navigation brought in, and that document holds the recorder.
+      if (this.ended === "navigated") this.ended = null;
+      this.onStarted?.();
+      return;
+    }
+    if (this.ended || !read?.events.length) return;
+    const kept = this.capped(read.events, this.streamed.length);
     for (const event of kept) this.streamed.push(event);
     if (!kept.length || !this.options.onEvents) return;
     try {
