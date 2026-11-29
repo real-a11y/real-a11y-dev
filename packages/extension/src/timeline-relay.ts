@@ -54,9 +54,25 @@ function stopInTab(tabId: number, session: string): void {
 }
 
 /**
+ * Sessions whose panel's port has closed, newest last. A start for one of
+ * them is not relayed: the panel closed while its Record was on the way, and
+ * the close came in first, on its own channel. Relayed, the start would
+ * leave a recording that no panel owns and no port will stop, in whatever
+ * document the tab shows by then, which is why this is kept here and not in
+ * the page. A session is one Record press, so the newest few are enough.
+ */
+const closedSessions: string[] = [];
+const CLOSED_SESSIONS_KEPT = 16;
+
+function rememberClosed(session: string): void {
+  closedSessions.push(session);
+  if (closedSessions.length > CLOSED_SESSIONS_KEPT) closedSessions.shift();
+}
+
+/**
  * Stop the recording a panel's port names when the port closes. The port
- * says which tab and session once the page has started recording; until
- * then there is nothing to stop.
+ * names its tab and session before the start is sent (`useRecordingPort`),
+ * so a close that comes first still stops it (`closedSessions`).
  */
 function holdRecordingPort(port: chrome.runtime.Port): void {
   if (port.name !== TIMELINE_PORT) return;
@@ -74,7 +90,9 @@ function holdRecordingPort(port: chrome.runtime.Port): void {
     }
   });
   port.onDisconnect.addListener(() => {
-    if (held) stopInTab(held.tabId, held.session);
+    if (!held) return;
+    rememberClosed(held.session);
+    stopInTab(held.tabId, held.session);
   });
 }
 
@@ -90,6 +108,16 @@ function registerTimelineRelay(): void {
     // tab happens to be active.
     if (typeof message.tabId !== "number") {
       sendResponse({ success: false, error: "No tab named" });
+      return false;
+    }
+    if (
+      message.type === "TIMELINE_START" &&
+      closedSessions.includes(message.payload.session)
+    ) {
+      sendResponse({
+        success: false,
+        error: "the recording was stopped before it started",
+      });
       return false;
     }
     chrome.tabs.sendMessage(
