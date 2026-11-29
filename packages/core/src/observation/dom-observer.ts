@@ -453,26 +453,7 @@ export class DomObserver {
     // next refresh comes from whatever else changes, and its watch, with its
     // `input`/`change` listeners, stays on the detached dialog until stop().
     if (safeNodeType(this.toggleScope) === 9 /* DOCUMENT_NODE */) {
-      const doc = this.toggleScope as Document;
-      this.dialogObserver = new MutationObserver((mutations) => {
-        let toggled = false;
-        for (const m of mutations) {
-          const el = m.target as Element;
-          if (!this.isDialogOutsideRoot(el)) continue;
-          this.syncDialogWatch(el);
-          toggled = true;
-        }
-        if (toggled) this.scheduleFull();
-      });
-      this.dialogObserver.observe(doc, {
-        subtree: true,
-        attributes: true,
-        attributeFilter: ["open"],
-      });
-      // One already open reports no change, but is watched the same.
-      for (const dialog of safeQuerySelectorAll(doc, "dialog[open]")) {
-        if (this.isDialogOutsideRoot(dialog)) this.syncDialogWatch(dialog);
-      }
+      this.watchDialogs(this.toggleScope as Document);
     }
 
     // Modal dialogs from React Portal, Vue Teleport, etc. mount into
@@ -491,7 +472,40 @@ export class DomObserver {
     // for portal mounts whose subtree contains an overlay-shaped
     // element. Bounded surface — fires when Radix / Headless UI /
     // Vue Teleport mounts a portal, not on every internal DOM tweak.
-    //
+    this.watchPortals();
+  }
+
+  /**
+   * Watch `doc` for a `<dialog>` outside `root` opening or closing, and watch
+   * the ones already open (see `start()`).
+   */
+  private watchDialogs(doc: Document): void {
+    this.dialogObserver = new MutationObserver((mutations) => {
+      let toggled = false;
+      for (const m of mutations) {
+        const el = m.target as Element;
+        if (!this.isDialogOutsideRoot(el)) continue;
+        this.syncDialogWatch(el);
+        toggled = true;
+      }
+      if (toggled) this.scheduleFull();
+    });
+    this.dialogObserver.observe(doc, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["open"],
+    });
+    // One already open reports no change, but is watched the same.
+    for (const dialog of safeQuerySelectorAll(doc, "dialog[open]")) {
+      if (this.isDialogOutsideRoot(dialog)) this.syncDialogWatch(dialog);
+    }
+  }
+
+  /**
+   * Watch `body`'s own children for portal overlays mounting and unmounting
+   * outside `root`, and watch inside each one that opens (see `start()`).
+   */
+  private watchPortals(): void {
     // The root is the caller's, and may be a <form> whose control shadows
     // `contains`, so both questions about it go through the prototype.
     const body = this.root.ownerDocument?.body;
