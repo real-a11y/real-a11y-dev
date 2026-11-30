@@ -469,11 +469,36 @@ function unseenField(element: Element): boolean {
  * "longer than one character": a synthetic `keydown` can carry any string as
  * its key, and a word a test typed must not pass for a key's name.
  */
-/** Does `key` move through a sensitive field's choices or text? How far
- *  it moved is the choice: three `ArrowDown`s in a card's expiry month are
- *  March. */
-function movesInSensitive(key: string, target: Element): boolean {
-  return NAVIGATION_KEY.test(key) && isSensitiveField(target);
+/** Does `key` move through a sensitive field's choices or text, or, under
+ *  `redactInput`, through what strict mode withholds ({@link strictMoved})?
+ *  How far it moved is the choice: three `ArrowDown`s in a card's expiry
+ *  month are March. */
+function movesWithheld(
+  key: string,
+  target: Element,
+  redactInput: boolean,
+): boolean {
+  if (!NAVIGATION_KEY.test(key)) return false;
+  return isSensitiveField(target) || (redactInput && strictMoved(target));
+}
+
+/** Roles whose choice or value strict mode withholds, so a key that moves
+ *  through them says what it withholds. */
+const STRICT_MOVED_ROLES: ReadonlySet<string> = new Set([
+  "combobox",
+  "listbox",
+  "slider",
+  "spinbutton",
+]);
+
+/** Is `target` a choice field or a value strict mode withholds: a
+ *  `<select>`, listbox or combobox, an option of one, a slider or a
+ *  spinbutton? */
+function strictMoved(target: Element): boolean {
+  const role = getImplicitRole(target);
+  return (
+    STRICT_MOVED_ROLES.has(role) || withholdsChoiceItem(target, role, true)
+  );
 }
 
 /** Keys that move through a field's choices or text. */
@@ -503,6 +528,7 @@ function keyName(
   key: string,
   event: KeyboardEvent,
   target: Element | null,
+  redactInput: boolean,
 ): string | null {
   // Held as a shortcut, a key types nothing wherever it is pressed.
   if (shortcut(event)) {
@@ -511,7 +537,7 @@ function keyName(
     return [...key].length === 1 ? key.toUpperCase() : null;
   }
   if (key === "Enter") return target && breaksLines(target) ? null : key;
-  if (target && movesInSensitive(key, target)) return null;
+  if (target && movesWithheld(key, target, redactInput)) return null;
   if (NAMED_KEY.test(key)) return key;
   if (key !== " ") return null;
   return target && (typesText(target) || unseenField(target)) ? null : "Space";
@@ -523,15 +549,17 @@ function keyName(
  * an `Enter` in a `<textarea>` or an editor (either of them in a field the
  * recorder can't see, {@link unseenField}), a key composing text through an
  * IME, a modifier on its own, or a key the recorder doesn't name
- * ({@link NAMED_KEY}).
+ * ({@link NAMED_KEY}). Under `redactInput`, also a key that moves through a
+ * choice or value strict mode withholds ({@link movesWithheld}).
  */
 export function pressOf(
   event: KeyboardEvent,
   target: Element | null,
+  redactInput = false,
 ): TimelinePressEvent | null {
   const key = event.key;
   if (event.isComposing || typeof key !== "string") return null;
-  const name = keyName(key, event, target);
+  const name = keyName(key, event, target, redactInput);
   if (name === null) return null;
   const modifiers = MODIFIERS.filter(([, flag]) => event[flag] === true).map(
     ([modifier]) => modifier,
@@ -602,7 +630,7 @@ export function interactionOf(
       safeTagName(target) === "body" ||
       target === safeDocumentElement(doc);
     if (!nowhere && !inRoot(target)) return null;
-    const press = pressOf(event as KeyboardEvent, target);
+    const press = pressOf(event as KeyboardEvent, target, redactInput);
     return press && { event: press, el: null };
   }
   if (!target || !inRoot(target)) return null;

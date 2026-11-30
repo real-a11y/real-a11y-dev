@@ -558,6 +558,46 @@ describe("startTimeline({ redactInput }) and a list's options", () => {
     expect(JSON.stringify(events)).not.toMatch(/Elm/);
   });
 
+  it("withholds the keys that move through a choice field in strict mode", async () => {
+    // How far the keys moved is the choice: two ArrowDowns from the first
+    // option of a page anyone can read.
+    document.body.innerHTML = `<main>
+      <select id="sel" aria-label="Shipping"><option>Standard</option><option>Express</option><option>Overnight to 12 Elm St</option></select>
+      <ul role="listbox" aria-label="Speed"><li role="option" tabindex="0" id="o1">Slow</li></ul>
+      <div role="slider" tabindex="0" id="sl" aria-label="Tip" aria-valuenow="10"></div>
+      <button id="b">Next</button>
+    </main>`;
+    const press = (id: string, key: string) =>
+      byId(id).dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true }),
+      );
+    const record = async (redactInput: boolean) => {
+      const recording = startTimeline(document.querySelector("main")!, {
+        focus: false,
+        announcements: false,
+        interactions: true,
+        redactInput,
+      });
+      press("sel", "ArrowDown");
+      press("o1", "ArrowDown");
+      press("sl", "ArrowRight");
+      press("b", "ArrowDown");
+      press("sel", "Tab");
+      await tick();
+      return recording.stop().map((e) => (e.kind === "press" ? e.key : e.kind));
+    };
+    // A key that moves nothing a strict recording hides still prints, and
+    // so does one that leaves the field.
+    expect(await record(true)).toEqual(["ArrowDown", "Tab"]);
+    expect(await record(false)).toEqual([
+      "ArrowDown",
+      "ArrowDown",
+      "ArrowRight",
+      "ArrowDown",
+      "Tab",
+    ]);
+  });
+
   it("names an ordinary option without strict mode", async () => {
     document.body.innerHTML = html;
     const recording = startTimeline(document.querySelector("main")!, {

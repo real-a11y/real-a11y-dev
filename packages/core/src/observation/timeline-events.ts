@@ -159,12 +159,23 @@ export interface TimelineOptions {
   onEvents?: (events: readonly TimelineEvent[]) => void;
   /**
    * Strict mode (ADR-0001's `redactInput`): no rich-text editor content in
-   * any event. A click or type event's target is read strictly either way,
-   * since its line sits one step from what was typed. The focused node is named as a strict tree names it, so a
-   * name that would carry what a user typed reads `[redacted]` whole, and so
-   * does a live region's text when any of it comes from inside an editor (a
-   * `contenteditable` region). Announced text never carries a field's value
-   * either way: only text nodes are read. Default false.
+   * any event, and no choice a strict tab order withholds.
+   *
+   * - A focused node is named as a strict tree names it, so a name that
+   *   would carry what a user typed reads `[redacted]` whole. So does an
+   *   option of any choice field, focused or clicked.
+   * - A click or type event's target is read strictly either way, since its
+   *   line sits one step from what was typed.
+   * - A key that moves through a choice field, an option of one, a slider or
+   *   a spinbutton prints no press line: how far it moved is the choice.
+   * - A live region's text reads `[redacted]` whole when any of it comes from
+   *   inside an editor (a `contenteditable` region or a `designMode`
+   *   document). Otherwise a region's own text is announced as it is, as a
+   *   screen reader would speak it, even when a widget announces its active
+   *   option there. Announced text never carries a field's value either way:
+   *   only text nodes are read.
+   *
+   * Default false.
    */
   redactInput?: boolean;
 }
