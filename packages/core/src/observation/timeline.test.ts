@@ -646,6 +646,71 @@ describe("startTimeline({ redactInput }) and a list's options", () => {
     ]);
   });
 
+  it("prints a move within one option, to a link inside it, in strict mode", async () => {
+    document.body.innerHTML = `<main><ul role="listbox" aria-label="Shipping">
+      <li role="option" tabindex="0" id="opt">Overnight <a href="#" id="more">details</a></li>
+    </ul></main>`;
+    const recording = startTimeline(document.querySelector("main")!, {
+      redactInput: true,
+    });
+    byId("opt").focus();
+    await tick();
+    byId("more").focus();
+    await tick();
+    expect(recording.stop().map((e) => e.kind)).toEqual(["focus", "focus"]);
+  });
+
+  it("holds one line for options a list re-renders under focus, and across aria-owns", async () => {
+    document.body.innerHTML = `<main>
+      <ul role="listbox" aria-label="Shipping" id="list"><li role="option" tabindex="0" id="a">Standard</li></ul>
+      <div role="listbox" aria-label="Speed" aria-owns="s1 s2"></div>
+      <div><span role="option" tabindex="0" id="s1">Slow</span><span role="option" tabindex="-1" id="s2">Fast</span></div>
+      <button id="next">Next</button>
+    </main>`;
+    const recording = startTimeline(document.querySelector("main")!, {
+      redactInput: true,
+    });
+    byId("a").focus();
+    await tick();
+    for (const id of ["b", "c"]) {
+      // A virtualized list swaps its option nodes as focus moves.
+      byId("list").innerHTML =
+        `<li role="option" tabindex="0" id="${id}">Option ${id}</li>`;
+      byId(id).focus();
+      await tick();
+    }
+    byId("s1").focus();
+    await tick();
+    byId("s2").focus();
+    await tick();
+    byId("next").focus();
+    await tick();
+    const names = recording
+      .stop()
+      .map((e) => (e.kind === "focus" ? (e.stop?.name ?? "(none)") : e.kind));
+    expect(names).toEqual(["[redacted]", "[redacted]", "Next"]);
+  });
+
+  it("prints a shortcut in a sensitive field without strict mode", async () => {
+    document.body.innerHTML = `<main><input type="password" id="pw" aria-label="Password"></main>`;
+    const recording = startTimeline(document.querySelector("main")!, {
+      focus: false,
+      announcements: false,
+      interactions: true,
+    });
+    byId("pw").dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Home",
+        ctrlKey: true,
+        bubbles: true,
+      }),
+    );
+    await tick();
+    expect(recording.stop()).toEqual([
+      { kind: "press", key: "Home", modifiers: ["Ctrl"] },
+    ]);
+  });
+
   it("names an ordinary option without strict mode", async () => {
     document.body.innerHTML = html;
     const recording = startTimeline(document.querySelector("main")!, {

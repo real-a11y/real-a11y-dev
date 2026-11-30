@@ -354,6 +354,20 @@ const activeElementGetter = /* @__PURE__ */ capture(() =>
     ? Object.getOwnPropertyDescriptor(Document.prototype, "activeElement")?.get
     : undefined,
 );
+const isConnectedGetter = /* @__PURE__ */ capture(() =>
+  typeof Node !== "undefined"
+    ? Object.getOwnPropertyDescriptor(Node.prototype, "isConnected")?.get
+    : undefined,
+);
+
+/** Clobber-immune `node.isConnected`: a form's control named `isConnected`
+ *  shadows the form's own. */
+export function safeIsConnected(node: Node): boolean {
+  return isConnectedGetter
+    ? isConnectedGetter.call(node) === true
+    : node.isConnected;
+}
+
 const bodyGetter = /* @__PURE__ */ capture(() =>
   typeof Document !== "undefined"
     ? Object.getOwnPropertyDescriptor(Document.prototype, "body")?.get

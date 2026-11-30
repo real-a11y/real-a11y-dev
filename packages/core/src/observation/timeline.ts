@@ -6,6 +6,7 @@
 import {
   safeDefaultView,
   safeNodeType,
+  safeIsConnected,
   safeOwnerDocument,
   safeShadowRoot,
 } from "../extraction/clobber-safe.js";
@@ -30,7 +31,7 @@ import {
   nodeStop,
   type NotedAct,
   placeAct,
-  silentMove,
+  ChoiceRun,
   togglesOnClick,
   TypingRun,
 } from "./timeline-interactions.js";
@@ -89,10 +90,8 @@ class TimelineRecorder {
   private readonly removeListener = EventTarget.prototype.removeEventListener;
   private readonly createTreeWalker = Document.prototype.createTreeWalker;
   private readonly getRootNode = Node.prototype.getRootNode;
-  private readonly isConnected = Object.getOwnPropertyDescriptor(
-    Node.prototype,
-    "isConnected",
-  )!.get!;
+  /** Where focus rests among a choice field's options, under strict mode. */
+  private readonly choices = new ChoiceRun();
   /** Open shadow roots on focus's path. A move within one stops at its host
    *  and never reaches the document, so each is listened to as well. */
   private readonly shadowRoots = new Set<ShadowRoot>();
@@ -326,7 +325,7 @@ class TimelineRecorder {
   /** Is `element` in the root, and the root on the page? A region in a root
    *  the block took off the page is read by nobody. */
   private onPage(element: Element): boolean {
-    return this.inRoot(element) && this.isConnected.call(element) === true;
+    return this.inRoot(element) && safeIsConnected(element);
   }
 
   /**
@@ -481,9 +480,10 @@ class TimelineRecorder {
           ? this.focusNamed(element)
           : null;
     const target = named === null ? null : element;
-    const from = this.focused;
+    const moved = target !== this.focused;
     this.focused = target;
-    if (silentMove(from, target, this.options.redactInput)) return null;
+    if (this.choices.silent(target, moved, this.options.redactInput))
+      return null;
     return {
       at,
       event: {
@@ -641,7 +641,7 @@ class TimelineRecorder {
   private forget(node: Node): void {
     if (safeNodeType(node) !== Node.ELEMENT_NODE) return;
     if (this.onPage(node as Element)) return;
-    if (this.isConnected.call(this.root) && holds(node, this.root)) return;
+    if (safeIsConnected(this.root) && holds(node, this.root)) return;
     this.eachElement(node, (el) => this.forgetRegion(el));
   }
 

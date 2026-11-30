@@ -5,6 +5,7 @@
 // recorder, which places these among the block's changes as it places focus.
 
 import { buildA11yTree } from "../extraction/a11y-extractor.js";
+import { ariaOwner } from "../extraction/aria-owner.js";
 import { ariaInvalid } from "../extraction/aria-tokens.js";
 import { withReadIndexes } from "../extraction/choice-withholding.js";
 import {
@@ -351,33 +352,57 @@ function choiceMarked(
   };
 }
 
-/**
- * Does a focus move from `from` to `to` print no line? Not when focus stays
- * put, and under `redactInput`, not when it moves between options of one
- * choice field (a roving-tabindex listbox): one line per arrow would count
- * the steps from the first option, which is the choice. The move into the
- * field prints, and so does the move out of it.
- */
-export function silentMove(
-  from: Element | null,
-  to: Element | null,
-  redactInput: boolean,
-): boolean {
-  if (from === to) return true;
-  if (!redactInput || !from || !to) return false;
-  const field = choiceFieldOf(from);
-  return field !== null && field === choiceFieldOf(to);
+/** Where an element sits among a choice field's options. */
+interface ChoicePlace {
+  field: Element;
+  option: Element;
 }
 
-/** The listbox or combobox that `element`, an option of a choice field or
- *  inside one, belongs to; null for anything else. */
-function choiceFieldOf(element: Element): Element | null {
-  let inOption = false;
-  for (let el: Element | null = element; el; el = renderingParent(el)) {
+/**
+ * Which focus moves print no line under `redactInput`: one between options
+ * of one choice field (a roving-tabindex listbox), since one line per arrow
+ * would count the steps from the first option, which is the choice. The
+ * move into the field prints, a move within one option (to a link inside
+ * it) prints, and so does the move out. Where focus rested is remembered as
+ * it lands, so a list that re-renders its options under focus is still
+ * known for the one it was.
+ *
+ * @internal The recorder's own. Not a stability promise.
+ */
+export class ChoiceRun {
+  private at: ChoicePlace | null = null;
+
+  /** Does a move to `to` print no line? `moved` is false when focus stayed
+   *  put, which prints nothing either way. */
+  silent(to: Element | null, moved: boolean, redactInput: boolean): boolean {
+    if (!moved) return true;
+    const from = this.at;
+    this.at = redactInput && to ? choicePlace(to) : null;
+    return (
+      this.at !== null &&
+      from !== null &&
+      this.at.field === from.field &&
+      this.at.option !== from.option
+    );
+  }
+}
+
+/** The option of a choice field `element` is or sits in, and its listbox or
+ *  combobox, across `aria-owns` as well as the rendered tree; null for
+ *  anything else. */
+function choicePlace(element: Element): ChoicePlace | null {
+  let option: Element | null = null;
+  for (
+    let el: Element | null = element;
+    el;
+    el = ariaOwner(el) ?? renderingParent(el)
+  ) {
     const role = getImplicitRole(el);
-    if (role === "option") inOption = withholdsChoiceItem(el, role, true);
-    else if (role === "listbox" || role === "combobox") {
-      return inOption ? el : null;
+    if (role === "option" && !option) {
+      if (!withholdsChoiceItem(el, role, true)) return null;
+      option = el;
+    } else if (role === "listbox" || role === "combobox") {
+      return option ? { field: el, option } : null;
     }
   }
   return null;
@@ -566,6 +591,20 @@ function shortcut(event: KeyboardEvent): boolean {
   return !event.altKey && !event.getModifierState?.("AltGraph");
 }
 
+/** The name a press line gives `key` held as a shortcut. Under strict
+ *  mode, `Ctrl+ArrowDown` moves through a list as a plain arrow does, so it
+ *  is withheld as one is; without it, a shortcut prints as ever. */
+function shortcutName(
+  key: string,
+  target: Element | null,
+  redactInput: boolean,
+): string | null {
+  if (redactInput && target && movesWithheld(key, target, true)) return null;
+  if (NAMED_KEY.test(key)) return key;
+  if (key === " ") return "Space";
+  return [...key].length === 1 ? key.toUpperCase() : null;
+}
+
 /** The name a press line gives `key`, or null for one that types, or
  *  could type, a character ({@link pressOf}). */
 function keyName(
@@ -574,15 +613,10 @@ function keyName(
   target: Element | null,
   redactInput: boolean,
 ): string | null {
-  // Before the shortcut test: `Ctrl+ArrowDown` moves through a list too.
-  if (target && movesWithheld(key, target, redactInput)) return null;
   // Held as a shortcut, a key types nothing wherever it is pressed.
-  if (shortcut(event)) {
-    if (NAMED_KEY.test(key)) return key;
-    if (key === " ") return "Space";
-    return [...key].length === 1 ? key.toUpperCase() : null;
-  }
+  if (shortcut(event)) return shortcutName(key, target, redactInput);
   if (key === "Enter") return target && breaksLines(target) ? null : key;
+  if (target && movesWithheld(key, target, redactInput)) return null;
   if (NAMED_KEY.test(key)) return key;
   if (key !== " ") return null;
   return target && (typesText(target) || unseenField(target)) ? null : "Space";
