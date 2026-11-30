@@ -349,6 +349,22 @@ export function safeDocumentElement(doc: Document): Element | null {
     : doc.documentElement;
 }
 
+const defaultViewGetter = /* @__PURE__ */ capture(() =>
+  typeof Document !== "undefined"
+    ? Object.getOwnPropertyDescriptor(Document.prototype, "defaultView")?.get
+    : undefined,
+);
+
+/**
+ * Clobber-immune `doc.defaultView`: a frame named `defaultView` shadows the
+ * document's own, and a cross-origin one's window throws on use.
+ */
+export function safeDefaultView(doc: Document): Window | null {
+  return defaultViewGetter
+    ? (defaultViewGetter.call(doc) as Window | null)
+    : doc.defaultView;
+}
+
 /** Clobber-immune `scope.querySelector(selectors)`, on an element, document or shadow root. */
 export function safeQuerySelector(
   scope: ParentNode,

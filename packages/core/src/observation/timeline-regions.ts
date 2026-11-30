@@ -5,6 +5,7 @@
 import { isAriaHiddenValue } from "../extraction/aria-tokens.js";
 import {
   safeAssignedSlot,
+  safeContains,
   safeGetAttribute,
   safeNodeType,
   safeParentElement,
@@ -17,6 +18,15 @@ import {
 import { liveRegionLevel } from "../extraction/overlay-scope.js";
 import { pageText } from "../extraction/page-text.js";
 import { getImplicitRole, isSubtreeHidden } from "../extraction/role-map.js";
+
+/** Is `element` inside `node`, across shadow roots and slots? */
+export function holds(node: Node, element: Element): boolean {
+  if (safeContains(node, element)) return true;
+  for (let el: Element | null = element; el; el = renderingParent(el)) {
+    if (el === node) return true;
+  }
+  return false;
+}
 
 /**
  * How a live region announces: politely, or interrupting.
@@ -244,4 +254,50 @@ export function renderedIn(node: Node): Element | null {
 
 function dataOf(texts: Text[]): Map<Text, string> {
   return new Map(texts.map((node) => [node, node.data]));
+}
+
+/** Where a move or an interaction sits in its block, and what each region
+ *  said aloud there: the places an announcement is heard by. */
+export interface Mark {
+  at: number;
+  said?: Map<Element, Said>;
+}
+
+/**
+ * Where in the block `region` came to say what it now says: at its last
+ * change, unless it had already said it aloud at a mark, a focus move or an
+ * interaction, and at every mark after ({@link alreadySaid}). Then at its
+ * last change before the first of those marks, so a change after it that
+ * says nothing new, such as a restyle that shows nothing, an edit under
+ * `aria-live="off"`, the same words re-rendered or an old entry trimmed,
+ * can't carry the event past the mark. Words put in a new order after the
+ * mark are new. And never before a mark at which it had not said it yet,
+ * whatever showed it after, even a change that touched no region, such as
+ * a stylesheet's. What a region said at a mark only places an event, and is
+ * never recorded: the block hadn't rendered.
+ */
+export function heardAt(
+  region: Element,
+  positions: number[],
+  marks: Mark[],
+): number {
+  // Read only once a mark has something to compare: a block with none, or
+  // none since the region changed, places by its last change.
+  let now: Said | undefined;
+  let first = marks.length;
+  let after = -Infinity;
+  while (first > 0) {
+    const then = marks[first - 1]!.said?.get(region);
+    if (!then) break;
+    now ??= audibleRead(region);
+    if (!alreadySaid(then, now)) {
+      // Just after that mark, ahead of the next record.
+      after = marks[first - 1]!.at + 0.5;
+      break;
+    }
+    first--;
+  }
+  const before = first < marks.length ? marks[first]!.at : Infinity;
+  const earlier = positions.filter((at) => at < before);
+  return Math.max(after, ...(earlier.length ? earlier : positions));
 }
