@@ -68,7 +68,7 @@ function fakePage(
   let evaluateError: Error | undefined;
   let closeReason: string | undefined;
   const evaluations: unknown[] = [];
-  g.__realA11yTimeline__ = {
+  const api = {
     start: (opts: Started) => {
       // A navigation that committed while the start was on its way: the
       // start lands in the new document.
@@ -85,11 +85,20 @@ function fakePage(
     },
     stop: (token: string) => stopResult(token),
   };
+  g.__realA11yTimeline__ = api;
   const page = {
     context: () => ({ newCDPSession: async () => client }),
     evaluate: async (fn: unknown, arg?: unknown) => {
       if (crashed) throw new Error("page.evaluate: Target crashed");
       evaluations.push(fn);
+      // The one expression that injects and starts: as the page would, put
+      // the (fake) bundle back if it's gone and start with its options.
+      if (typeof fn === "string" && fn.includes("api.start(")) {
+        g.__realA11yTimeline__ ??= api;
+        const opts = /api\.start\((\{.*\})\);\}\)\(\)$/s.exec(fn)?.[1];
+        if (opts) api.start(JSON.parse(opts) as Started);
+        return undefined;
+      }
       // The check found the bundle, then a navigation took it away.
       if (dropBundleAfterCheck && evaluations.length === 3) {
         delete g.__realA11yTimeline__;
@@ -312,11 +321,17 @@ describe("startPageTimeline", () => {
 
   it("starts again, injecting, when a navigation took the bundle after the check", async () => {
     const fake = fakePage(undefined, { dropBundleAfterCheck: true });
-    await startPageTimeline(fake.page);
-    // The last evaluate is the one expression that injects and starts.
+    const t0 = Date.now();
+    const timeline = await startPageTimeline(fake.page);
+    // The last evaluate is the one expression that injects and starts, and
+    // the recorder it started is this recording's: its `started` signal came
+    // back at once, and it streams.
     const last = fake.evaluations.at(-1);
     expect(typeof last).toBe("string");
-    expect(last as string).toContain('"selector":"body"');
+    expect(fake.started().token).toMatch(/^[0-9a-f]{32}$/);
+    expect(Date.now() - t0).toBeLessThan(500);
+    fake.send([FOCUS]);
+    expect(timeline.events()).toEqual([FOCUS]);
   });
 
   it("fails, rather than hangs, when the page crashes during the start", async () => {
