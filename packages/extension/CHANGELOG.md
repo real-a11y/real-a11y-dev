@@ -24,7 +24,7 @@
 - **Internal refactor, no behaviour change.** `classifyTabUrl` in
   `native/capability.ts` reads its blocked schemes from two sets and checks
   `about:` pages and the Web Store in helpers
-  ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
+  ([#756](https://github.com/real-a11y/real-a11y-dev/pull/756)).
 - **A TIMELINE view, next to A11Y and TAB.** Press **● Record**, use the page,
   and the panel lists where focus went and what live regions announced, one
   line each, in the order the page made them: focus dropping to nothing when
