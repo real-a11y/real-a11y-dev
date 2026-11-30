@@ -1,5 +1,5 @@
 ---
-id: R50
+id: R51
 suite: regression
 scenario: "CLI `timeline start` / `stop` — focus moves and announcements between commands on a `--session`, kept across a navigation"
 area: CLI
