@@ -387,16 +387,24 @@ export class ChoiceRun {
   }
 }
 
+/** The next element up from `el`: its `aria-owns` owner, unless that was
+ *  already climbed through, then its rendered parent. */
+function climb(el: Element, seen: Set<Element>): Element | null {
+  const owner = ariaOwner(el);
+  return owner && !seen.has(owner) ? owner : renderingParent(el);
+}
+
 /** The option of a choice field `element` is or sits in, and its listbox or
  *  combobox, across `aria-owns` as well as the rendered tree; null for
  *  anything else. */
 function choicePlace(element: Element): ChoicePlace | null {
   let option: Element | null = null;
-  for (
-    let el: Element | null = element;
-    el;
-    el = ariaOwner(el) ?? renderingParent(el)
-  ) {
+  // An `aria-owns` cycle (a button that owns itself) would climb for ever
+  // and freeze the page: an owner already seen gives way to the rendered
+  // parent, which always ends at the document.
+  const seen = new Set<Element>();
+  for (let el: Element | null = element; el; el = climb(el, seen)) {
+    seen.add(el);
     const role = getImplicitRole(el);
     if (role === "option" && !option) {
       if (!withholdsChoiceItem(el, role, true)) return null;

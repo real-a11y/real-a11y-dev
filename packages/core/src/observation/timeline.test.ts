@@ -691,6 +691,23 @@ describe("startTimeline({ redactInput }) and a list's options", () => {
     expect(names).toEqual(["[redacted]", "[redacted]", "Next"]);
   });
 
+  it("records through an aria-owns cycle in strict mode, rather than climbing for ever", async () => {
+    document.body.innerHTML = `<main>
+      <button id="self" aria-owns="self">Self</button>
+      <span id="x" aria-owns="y"><button id="y" aria-owns="x">Loop</button></span>
+    </main>`;
+    const recording = startTimeline(document.querySelector("main")!, {
+      redactInput: true,
+    });
+    byId("self").focus();
+    await tick();
+    byId("y").focus();
+    await tick();
+    expect(
+      recording.stop().map((e) => e.kind === "focus" && e.stop?.name),
+    ).toEqual(["Self", "Loop"]);
+  }, 5_000);
+
   it("prints a shortcut in a sensitive field without strict mode", async () => {
     document.body.innerHTML = `<main><input type="password" id="pw" aria-label="Password"></main>`;
     const recording = startTimeline(document.querySelector("main")!, {
