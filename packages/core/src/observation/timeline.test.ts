@@ -614,6 +614,51 @@ describe("startTimeline({ redactInput }) and a list's options", () => {
   });
 });
 
+describe("startTimeline in pages that push it", () => {
+  it("records a block that removes more children than the engine's argument limit", async () => {
+    document.body.innerHTML = `<main><div id="big"></div><p role="status" id="s"></p></main>`;
+    const big = byId("big");
+    const children = document.createDocumentFragment();
+    for (let i = 0; i < 150_000; i++)
+      children.appendChild(document.createElement("i"));
+    big.appendChild(children);
+    const recording = startTimeline(document.querySelector("main")!);
+    big.textContent = "";
+    byId("s").textContent = "Cleared.";
+    await tick();
+    expect(recording.stop()).toMatchObject([
+      { kind: "announce", text: "Cleared." },
+    ]);
+  }, 30_000);
+
+  it("announces a region holding an empty editor in strict mode", async () => {
+    document.body.innerHTML = `<main><div role="log"><p id="p"></p><div contenteditable="true"> </div></div></main>`;
+    const recording = startTimeline(document.querySelector("main")!, {
+      redactInput: true,
+    });
+    byId("p").textContent = "Order shipped.";
+    await tick();
+    expect(recording.stop()).toMatchObject([
+      { kind: "announce", text: "Order shipped." },
+    ]);
+  });
+
+  it("withholds an option's label from a focusable element inside it in strict mode", async () => {
+    document.body.innerHTML = `<main><ul role="listbox" aria-label="Shipping"><li role="option"><a href="#" id="l">Overnight to 12 Elm St</a></li></ul></main>`;
+    const recording = startTimeline(document.querySelector("main")!, {
+      interactions: true,
+      redactInput: true,
+    });
+    byId("l").focus();
+    await tick();
+    byId("l").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await tick();
+    const events = recording.stop();
+    expect(events.map((e) => e.kind)).toEqual(["focus", "click"]);
+    expect(JSON.stringify(events)).not.toMatch(/Elm/);
+  });
+});
+
 describe("startTimeline({ redactInput }) and live regions", () => {
   // A live region whose text a user types: a chat composer marked live, or
   // an editor inside a `log`. Strict mode keeps what was typed in the page.

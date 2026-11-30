@@ -19,6 +19,7 @@ import { liveRegionLevel } from "../extraction/overlay-scope.js";
 import { pageText } from "../extraction/page-text.js";
 import { getImplicitRole, isSubtreeHidden } from "../extraction/role-map.js";
 import { holdsTypedText } from "../extraction/strict-mode.js";
+import { trimAscii } from "../utils/ascii-whitespace.js";
 
 /** Is `element` `root`, or rendered inside it? */
 export function rendersIn(root: Element, element: Element): boolean {
@@ -319,7 +320,10 @@ export function heardAt(
  */
 export function announcedText(read: RegionRead, strict: boolean): string {
   if (!strict) return read.text;
-  for (const node of read.from.keys()) {
+  for (const [node, data] of read.from) {
+    // An empty editor has nothing to give, as in a strict name: ASCII white
+    // space alone, not a typed U+00A0.
+    if (!trimAscii(data)) continue;
     const parent = safeParentElement(node);
     if (parent && holdsTypedText(parent)) return "[redacted]";
   }

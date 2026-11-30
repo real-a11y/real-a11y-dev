@@ -431,7 +431,7 @@ class TimelineRecorder {
       ? this.announcements(records, marks)
       : [];
     if (change) pending.push(change);
-    pending.push(...placed);
+    for (const p of placed) pending.push(p);
     // Stable, so events from one record keep the order they were read in.
     pending.sort((a, b) => a.at - b.at);
     const events = pending.filter((p) => this.typing.keeps(p.event, p.el));
@@ -540,7 +540,7 @@ class TimelineRecorder {
         else restyledAt.set(target as Element, [at]);
       } else if (record.type === "childList") {
         this.childList(record, at, touch);
-        removed.push(...record.removedNodes);
+        for (const node of record.removedNodes) removed.push(node);
       }
     }
     // A region moved within the block is still there, holding what it held.

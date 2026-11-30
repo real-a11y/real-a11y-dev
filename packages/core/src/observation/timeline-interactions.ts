@@ -341,6 +341,7 @@ function choiceMarked(
   const { role, choiceWithheld } = node.a11y;
   const withheld =
     withholdsChoiceItem(element, role, redactInput) ||
+    (redactInput && inChoiceOption(element)) ||
     (choiceWithheld === true && (redactInput || role !== "option"));
   if (withheld === (choiceWithheld === true)) return node;
   const { choiceWithheld: _mark, ...a11y } = node.a11y;
@@ -348,6 +349,17 @@ function choiceMarked(
     ...node,
     a11y: withheld ? { ...a11y, choiceWithheld: true } : a11y,
   };
+}
+
+/** Is `element` inside an option of a choice field, such as a link in a
+ *  suggestion list's `<li role="option">`? Named, it says which option. */
+function inChoiceOption(element: Element): boolean {
+  for (let el = renderingParent(element); el; el = renderingParent(el)) {
+    const role = getImplicitRole(el);
+    if (role === "option") return withholdsChoiceItem(el, role, true);
+    if (role === "listbox" || role === "combobox") return false;
+  }
+  return false;
 }
 
 /** The element an event was aimed at, inside open shadow roots, or null when
