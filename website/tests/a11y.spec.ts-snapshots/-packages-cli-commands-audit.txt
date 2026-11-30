@@ -1564,7 +1564,7 @@ main
   button "Copy Code"
   code "focus link "Next page" (a navigation ended the recording: the page moved to http://localhost:3000/next, and the lines above came before it)"
   paragraph
-    text "So does a page that replaces the recorded root without a navigation (a single-page app's route change remounting"
+    text "So does a page that removes or replaces the recorded root without a navigation (a single-page app's route change remounting"
     code "<main>"
     text ", Turbo swapping"
     code "<body>"
