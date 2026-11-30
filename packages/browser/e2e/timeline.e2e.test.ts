@@ -155,6 +155,23 @@ describe("BrowserSession.startTimeline", () => {
     );
   });
 
+  it("stops after a renderer crash, and leaves the session usable", async () => {
+    // Its own session: the crash takes the page with it.
+    const own = new BrowserSession();
+    try {
+      await own.open(dataUrl(DRAFTS));
+      const timeline = await own.startTimeline({ root: "main" });
+      const page = (own as unknown as { page: import("playwright").Page }).page;
+      await page.goto("chrome://crash").catch(() => {});
+      await expect.poll(() => timeline.ended()).toBe("closed");
+      // Settles, though the target answers no CDP call now.
+      expect((await timeline.stop()).end).toBe("closed");
+    } finally {
+      // Not wedged behind the stop in the session's queue.
+      await own.close();
+    }
+  }, 30_000);
+
   it("keeps what came before a navigation, and says the document changed", async () => {
     await session.open(`${origin}/link`);
     const streamed: number[] = [];

@@ -114,7 +114,7 @@ export type TimelineEnd =
   | "stopped"
   /** A navigation replaced the document, and the recorder with it. */
   | "navigated"
-  /** The page closed. */
+  /** The page closed, or its renderer crashed. */
   | "closed";
 
 /** What {@link PageTimeline.stop} returns. */
@@ -301,6 +301,9 @@ function payloadOf(
  *  practice it has before the start's own evaluate returns. */
 const STARTED_WAIT_MS = 1_000;
 
+/** How long cleanup waits for a CDP call before it gives up on the page. */
+const CLEANUP_WAIT_MS = 2_000;
+
 /** An error from a page whose document went away under the call. */
 function isContextGone(err: unknown): boolean {
   const message = err instanceof Error ? err.message : String(err);
@@ -370,6 +373,13 @@ class Recording {
   private readonly started = new Promise<void>((resolve) => {
     this.onStarted = resolve;
   });
+  /** The renderer crashed. A crashed page isn't closed, and CDP calls on
+   *  it never get an answer, so nothing may wait on one after this. */
+  private crashed = false;
+  private onCrashed: ((err: Error) => void) | undefined;
+  private readonly crash = new Promise<never>((_, reject) => {
+    this.onCrashed = reject;
+  });
 
   constructor(
     private readonly page: Page,
@@ -380,9 +390,18 @@ class Recording {
     client.on("Runtime.bindingCalled", this.onBinding);
     client.on("Runtime.executionContextsCleared", this.onCleared);
     page.on("close", this.onClose);
+    page.on("crash", this.onCrash);
+    this.crash.catch(() => {});
   }
 
   async start(): Promise<void> {
+    // Fails at once on a page that crashed before the recording was asked
+    // for, where the CDP calls below would wait for ever.
+    await this.page.evaluate("0");
+    await Promise.race([this.starting(), this.crash]);
+  }
+
+  private async starting(): Promise<void> {
     // `bindingCalled` is reported only to a session with Runtime enabled.
     await this.client.send("Runtime.enable");
     await this.client.send("Runtime.addBinding", { name: this.binding });
@@ -439,6 +458,29 @@ class Recording {
     if (!this.result) this.ended ??= "closed";
   };
 
+  private readonly onCrash = () => {
+    this.crashed = true;
+    if (!this.result) this.ended ??= "closed";
+    this.onCrashed?.(new Error("The page crashed while the timeline started."));
+  };
+
+  /** `call`, settled either way, or given up on: at once when the page has
+   *  crashed, and after {@link CLEANUP_WAIT_MS} when it doesn't answer (one
+   *  that crashed before the recording could see it). Cleanup never waits
+   *  on a target that can't answer. */
+  private async settled(call: () => Promise<unknown>): Promise<void> {
+    if (this.crashed) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      call().catch(() => {}),
+      this.crash.catch(() => {}),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, CLEANUP_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+  }
+
   /** `events`, cut to what fits after `held` events already kept. */
   private capped(events: readonly TimelineEvent[], held: number) {
     const room = Math.max(0, this.maxEvents - held);
@@ -450,10 +492,11 @@ class Recording {
     this.client.off("Runtime.bindingCalled", this.onBinding);
     this.client.off("Runtime.executionContextsCleared", this.onCleared);
     this.page.off("close", this.onClose);
-    await this.client
-      .send("Runtime.removeBinding", { name: this.binding })
-      .catch(() => {});
-    await this.client.detach().catch(() => {});
+    this.page.off("crash", this.onCrash);
+    await this.settled(() =>
+      this.client.send("Runtime.removeBinding", { name: this.binding }),
+    );
+    await this.settled(() => this.client.detach());
   }
 
   /**
@@ -465,7 +508,7 @@ class Recording {
   private async fromPage(): Promise<
     { events: TimelineEvent[] } | { end: Exclude<TimelineEnd, "stopped"> }
   > {
-    if (this.page.isClosed()) return { end: "closed" };
+    if (this.page.isClosed() || this.crashed) return { end: "closed" };
     try {
       const own = await stopInPage(this.page, this.token, this.binding);
       // No recording on this document: it was replaced, even if no event
@@ -474,8 +517,11 @@ class Recording {
         ? { events: this.capped(eventsIn(own), 0) }
         : { end: this.ended ?? "navigated" };
     } catch (err) {
+      // Closed first: a page closed with a reason rejects with that reason,
+      // which reads as nothing else.
+      if (this.page.isClosed() || this.crashed) return { end: "closed" };
       if (!isContextGone(err)) throw err;
-      return { end: this.page.isClosed() ? "closed" : "navigated" };
+      return { end: "navigated" };
     }
   }
 
@@ -523,7 +569,7 @@ class Recording {
   /** After a failed start: stop whatever did start, and take the binding's
    *  global back off the page, as far as the page still answers. */
   async abandon(): Promise<void> {
-    if (!this.page.isClosed()) {
+    if (!this.page.isClosed() && !this.crashed) {
       await stopInPage(this.page, this.token, this.binding).catch(() => {});
     }
     await this.release();

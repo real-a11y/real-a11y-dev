@@ -41,21 +41,32 @@ interface Started {
  *  `__realA11yTimeline__`, and a CDP session whose events a test emits. */
 function fakePage(
   stopResult: (token: string) => unknown = () => [],
-  { navigateOnStart = false } = {},
+  { navigateOnStart = false, crashOn = "" } = {},
 ) {
+  // As a crashed Chromium target does: CDP calls on it never get an answer,
+  // and `page.evaluate` rejects at once.
+  let crashed = false;
+  const never = () => new Promise<never>(() => {});
   const client = Object.assign(new EventEmitter(), {
     // As Chromium does, `addBinding` puts a global function on the page.
     send: vi.fn(async (method: string, params?: { name?: string }) => {
+      if (method === crashOn) crash();
+      if (crashed) return never();
       if (method === "Runtime.addBinding") g[params!.name!] = () => {};
       return {};
     }),
-    detach: vi.fn(async () => {}),
+    detach: vi.fn(async () => (crashed ? never() : undefined)),
   });
   const pageEvents = new EventEmitter();
+  const crash = () => {
+    crashed = true;
+    pageEvents.emit("crash");
+  };
   let started: Started | undefined;
   let url = "https://example.test/";
   let closed = false;
   let evaluateError: Error | undefined;
+  let closeReason: string | undefined;
   g.__realA11yTimeline__ = {
     start: (opts: Started) => {
       // A navigation that committed while the start was on its way: the
@@ -76,6 +87,12 @@ function fakePage(
   const page = {
     context: () => ({ newCDPSession: async () => client }),
     evaluate: async (fn: unknown, arg?: unknown) => {
+      if (crashed) throw new Error("page.evaluate: Target crashed");
+      if (closeReason) {
+        // Closed while this evaluate was in flight.
+        closed = true;
+        throw new Error(`page.evaluate: ${closeReason}`);
+      }
       if (evaluateError) throw evaluateError;
       return typeof fn === "function" ? fn(arg) : undefined;
     },
@@ -101,6 +118,12 @@ function fakePage(
     close: () => {
       closed = true;
       pageEvents.emit("close");
+    },
+    crash,
+    /** Closed with a reason while an evaluate is in flight: it rejects
+     *  with the reason as its message. */
+    closeWithReason: (reason: string) => {
+      closeReason = reason;
     },
     failEvaluate: (err: Error) => {
       evaluateError = err;
@@ -225,6 +248,36 @@ describe("startPageTimeline", () => {
     expect(timeline.ended()).toBe("navigated");
     fake.send([ANNOUNCE]);
     expect(timeline.events()).toEqual([FOCUS]);
+  });
+
+  it("ends at a renderer crash, and stops without waiting on the target", async () => {
+    const fake = fakePage();
+    const timeline = await startPageTimeline(fake.page);
+    fake.send([FOCUS]);
+    fake.crash();
+    expect(timeline.ended()).toBe("closed");
+    const result = await timeline.stop();
+    expect(result).toMatchObject({ end: "closed", events: [FOCUS] });
+  });
+
+  it("fails, rather than hangs, on a page that crashed before the start", async () => {
+    const fake = fakePage();
+    fake.crash();
+    await expect(startPageTimeline(fake.page)).rejects.toThrow(
+      /Target crashed/,
+    );
+  });
+
+  it("fails, rather than hangs, when the page crashes during the start", async () => {
+    const fake = fakePage(undefined, { crashOn: "Runtime.addBinding" });
+    await expect(startPageTimeline(fake.page)).rejects.toThrow(/crashed/);
+  });
+
+  it("reads a page closed with a reason during stop() as closed", async () => {
+    const fake = fakePage();
+    const timeline = await startPageTimeline(fake.page);
+    fake.closeWithReason("Test finished, tearing the tab down");
+    expect((await timeline.stop()).end).toBe("closed");
   });
 
   it("trusts the token over a navigation seen while it started", async () => {
