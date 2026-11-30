@@ -294,7 +294,7 @@ describe("runTimelineOnSession", () => {
     );
   });
 
-  it("says when the page replaced the recorded root", async () => {
+  it("says when the page removed or replaced the recorded root, at stop and at a new start", async () => {
     const { session } = fakeSession({ end: "detached" });
     await runTimelineOnSession(session, ["start", URL], {
       ...flags,
@@ -307,8 +307,14 @@ describe("runTimelineOnSession", () => {
       out.restore();
     }
     expect(out.text().trimEnd().split("\n").at(-1)).toBe(
-      "(the page replaced the recorded root (main) without a navigation, which ended the recording; the lines above came before it)",
+      "(the page removed or replaced the recorded root (main) without a navigation, which ended the recording; the lines above came before it)",
     );
+    // And a start before that stop names the same end, not a closed page.
+    const { session: unread } = fakeSession({ end: "detached" }, "detached");
+    await runTimelineOnSession(unread, ["start", URL], flags);
+    await expect(
+      runTimelineOnSession(unread, ["start", URL], flags),
+    ).rejects.toThrow(/removed or replaced the recorded root/);
   });
 
   it("says in JSON how the recording ended, and never redacts a role", async () => {

@@ -14,7 +14,11 @@
  * both need `--session`.
  */
 
-import type { BrowserSession, PageTimeline } from "@real-a11y-dev/browser";
+import type {
+  BrowserSession,
+  PageTimeline,
+  TimelineEnd,
+} from "@real-a11y-dev/browser";
 import type { TimelineEvent } from "@real-a11y-dev/core";
 import { redactString, serializeTimeline } from "@real-a11y-dev/serialize";
 import { redactUrl, sanitizeText } from "@real-a11y-dev/snapshot";
@@ -47,6 +51,13 @@ interface Held {
 const recordings = new WeakMap<BrowserSession, Held>();
 
 type Subcommand = "start" | "stop";
+
+/** How the page ended a recording, as a sentence ends: "… when the page …". */
+const ENDED: Record<Exclude<TimelineEnd, "stopped">, string> = {
+  navigated: "navigated",
+  closed: "closed or crashed",
+  detached: "removed or replaced the recorded root",
+};
 
 function subcommandOf(positionals: readonly string[]): Subcommand {
   const sub = positionals[0];
@@ -148,7 +159,7 @@ async function startOnSession(
     throw new CliError(
       ended === null
         ? "a timeline is already recording on this session"
-        : `the last timeline on this session ended when the page ${ended === "navigated" ? "navigated" : "closed"}, and hasn't been read yet`,
+        : `the last timeline on this session ended when the page ${ENDED[ended]}, and hasn't been read yet`,
       `read it first: real-a11y timeline stop --session ${sessionName(flags)}`,
     );
   }
@@ -304,7 +315,7 @@ async function stopOnSession(
       : []),
     ...(result.end === "detached"
       ? [
-          `(the page replaced the recorded root (${clean(held.root, undefined)}) without a navigation, which ended the recording; the lines above came before it)`,
+          `(the page removed or replaced the recorded root (${clean(held.root, undefined)}) without a navigation, which ended the recording; the lines above came before it)`,
         ]
       : []),
     ...(result.truncated

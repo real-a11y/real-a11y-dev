@@ -766,7 +766,7 @@ focus     link "Next page"
 (a navigation ended the recording: the page moved to http://localhost:3000/next, and the lines above came before it)
 ```
 
-So does a page that replaces the recorded root without a navigation (a
+So does a page that removes or replaces the recorded root without a navigation (a
 single-page app's route change remounting `<main>`, Turbo swapping `<body>`):
 a recorder on the old element would hear nothing again, so `stop` prints the
 lines from before it and a note naming the root, and JSON says
