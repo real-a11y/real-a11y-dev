@@ -167,7 +167,11 @@ export interface TimelineOptions {
    * - A click or type event's target is read strictly either way, since its
    *   line sits one step from what was typed.
    * - A key that moves through a choice field, an option of one, a slider or
-   *   a spinbutton prints no press line: how far it moved is the choice.
+   *   a spinbutton prints no press line, held with `Ctrl` or not: how far it
+   *   moved is the choice. For the same reason, focus moving between options
+   *   of one choice field (a roving-tabindex listbox) prints one line, for
+   *   the move in; the move out prints as ever. A spinbutton's `PageDown`
+   *   that only scrolls the page is withheld too: strict mode errs that way.
    * - A live region's text reads `[redacted]` whole when any of it comes from
    *   inside an editor (a `contenteditable` region or a `designMode`
    *   document). Otherwise a region's own text is announced as it is, as a

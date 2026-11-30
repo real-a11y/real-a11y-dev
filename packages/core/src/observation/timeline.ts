@@ -7,6 +7,7 @@ import {
   safeDefaultView,
   safeNodeType,
   safeOwnerDocument,
+  safeShadowRoot,
 } from "../extraction/clobber-safe.js";
 import { renderingParent } from "../extraction/flat-tree.js";
 import { getImplicitRole } from "../extraction/role-map.js";
@@ -29,6 +30,7 @@ import {
   nodeStop,
   type NotedAct,
   placeAct,
+  silentMove,
   togglesOnClick,
   TypingRun,
 } from "./timeline-interactions.js";
@@ -90,10 +92,6 @@ class TimelineRecorder {
   private readonly isConnected = Object.getOwnPropertyDescriptor(
     Node.prototype,
     "isConnected",
-  )!.get!;
-  private readonly shadowRoot = Object.getOwnPropertyDescriptor(
-    Element.prototype,
-    "shadowRoot",
   )!.get!;
   /** Open shadow roots on focus's path. A move within one stops at its host
    *  and never reaches the document, so each is listened to as well. */
@@ -307,7 +305,7 @@ class TimelineRecorder {
    */
   private listenInside(element: Element | null): void {
     if (this.done || !element) return;
-    const own = this.shadowRoot.call(element) as ShadowRoot | null;
+    const own = safeShadowRoot(element);
     if (own) this.listenIn(own);
     for (let el = element; ;) {
       const root = this.getRootNode.call(el);
@@ -483,8 +481,9 @@ class TimelineRecorder {
           ? this.focusNamed(element)
           : null;
     const target = named === null ? null : element;
-    if (target === this.focused) return null;
+    const from = this.focused;
     this.focused = target;
+    if (silentMove(from, target, this.options.redactInput)) return null;
     return {
       at,
       event: {
@@ -629,7 +628,7 @@ class TimelineRecorder {
   /** `node`'s open shadow root, if it is an element with one. */
   private shadowOf(node: Node): ShadowRoot | null {
     return safeNodeType(node) === Node.ELEMENT_NODE
-      ? (this.shadowRoot.call(node) as ShadowRoot | null)
+      ? safeShadowRoot(node as Element)
       : null;
   }
 

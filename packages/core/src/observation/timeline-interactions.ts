@@ -351,6 +351,38 @@ function choiceMarked(
   };
 }
 
+/**
+ * Does a focus move from `from` to `to` print no line? Not when focus stays
+ * put, and under `redactInput`, not when it moves between options of one
+ * choice field (a roving-tabindex listbox): one line per arrow would count
+ * the steps from the first option, which is the choice. The move into the
+ * field prints, and so does the move out of it.
+ */
+export function silentMove(
+  from: Element | null,
+  to: Element | null,
+  redactInput: boolean,
+): boolean {
+  if (from === to) return true;
+  if (!redactInput || !from || !to) return false;
+  const field = choiceFieldOf(from);
+  return field !== null && field === choiceFieldOf(to);
+}
+
+/** The listbox or combobox that `element`, an option of a choice field or
+ *  inside one, belongs to; null for anything else. */
+function choiceFieldOf(element: Element): Element | null {
+  let inOption = false;
+  for (let el: Element | null = element; el; el = renderingParent(el)) {
+    const role = getImplicitRole(el);
+    if (role === "option") inOption = withholdsChoiceItem(el, role, true);
+    else if (role === "listbox" || role === "combobox") {
+      return inOption ? el : null;
+    }
+  }
+  return null;
+}
+
 /** Is `element` inside an option of a choice field, such as a link in a
  *  suggestion list's `<li role="option">`? Named, it says which option. */
 function inChoiceOption(element: Element): boolean {
@@ -542,6 +574,8 @@ function keyName(
   target: Element | null,
   redactInput: boolean,
 ): string | null {
+  // Before the shortcut test: `Ctrl+ArrowDown` moves through a list too.
+  if (target && movesWithheld(key, target, redactInput)) return null;
   // Held as a shortcut, a key types nothing wherever it is pressed.
   if (shortcut(event)) {
     if (NAMED_KEY.test(key)) return key;
@@ -549,7 +583,6 @@ function keyName(
     return [...key].length === 1 ? key.toUpperCase() : null;
   }
   if (key === "Enter") return target && breaksLines(target) ? null : key;
-  if (target && movesWithheld(key, target, redactInput)) return null;
   if (NAMED_KEY.test(key)) return key;
   if (key !== " ") return null;
   return target && (typesText(target) || unseenField(target)) ? null : "Space";

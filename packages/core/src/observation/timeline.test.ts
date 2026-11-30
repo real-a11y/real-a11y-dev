@@ -598,6 +598,54 @@ describe("startTimeline({ redactInput }) and a list's options", () => {
     ]);
   });
 
+  it("withholds a key held with Ctrl that moves through a choice field", async () => {
+    document.body.innerHTML = `<main><select id="sel" multiple aria-label="Pick"><option>A</option><option>B</option></select></main>`;
+    const recording = startTimeline(document.querySelector("main")!, {
+      focus: false,
+      announcements: false,
+      interactions: true,
+      redactInput: true,
+    });
+    byId("sel").dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "ArrowDown",
+        ctrlKey: true,
+        bubbles: true,
+      }),
+    );
+    await tick();
+    expect(recording.stop()).toEqual([]);
+  });
+
+  it("prints one focus line for moves through a roving-tabindex listbox in strict mode", async () => {
+    document.body.innerHTML = `<main><ul role="listbox" aria-label="Shipping">
+      <li role="option" tabindex="0" id="a">Standard</li>
+      <li role="option" tabindex="-1" id="b">Express</li>
+      <li role="option" tabindex="-1" id="c">Overnight to 12 Elm St</li>
+    </ul><button id="next">Next</button></main>`;
+    const record = async (redactInput: boolean) => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      const recording = startTimeline(document.querySelector("main")!, {
+        redactInput,
+      });
+      for (const id of ["a", "b", "c", "next"]) {
+        byId(id).focus();
+        await tick();
+      }
+      return recording
+        .stop()
+        .map((e) => (e.kind === "focus" ? (e.stop?.name ?? "(none)") : e.kind));
+    };
+    // In, then out: no line per step.
+    expect(await record(true)).toEqual(["[redacted]", "Next"]);
+    expect(await record(false)).toEqual([
+      "Standard",
+      "Express",
+      "Overnight to 12 Elm St",
+      "Next",
+    ]);
+  });
+
   it("names an ordinary option without strict mode", async () => {
     document.body.innerHTML = html;
     const recording = startTimeline(document.querySelector("main")!, {
