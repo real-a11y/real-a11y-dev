@@ -197,9 +197,9 @@ console.log(serializeTimeline(events, { redact: [/\d+/g] }));
   also holds a block that hadn't settled yet; `end: "closed"` if the page
   closed or its renderer crashed.
 - **A replaced root.** A page that swaps the root without a navigation (Turbo
-  replacing `<body>`, a route change remounting `<main>`) doesn't end the
-  recording: it follows the selector to the element that matches now, and waits
-  while none does.
+  replacing `<body>`, a route change remounting `<main>`) ends the recording:
+  `end: "detached"`, with what came before. Without it, a recorder on the old
+  element would hear nothing again and read as a quiet page.
 - **Redaction.** The field-value gates run in the page. A user's `redact`
   patterns do not: `serializeTimeline` applies them to lines, and a caller that
   hands out events (a `--json` flag, an MCP tool result) applies them itself.

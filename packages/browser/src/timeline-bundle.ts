@@ -33,8 +33,10 @@ export interface InPageTimelineOptions {
   token: string;
   /**
    * A global function, such as one `Runtime.addBinding` installs, to hand
-   * each run of events to, as the JSON of `{ token, events }`. Omitted,
-   * events wait for {@link stop}.
+   * the recording's payloads to, as JSON: `{ token, started: true }` once
+   * it runs, `{ token, events }` for each run, and `{ token, ended:
+   * "detached" }` if the page replaced the root. Omitted, events wait for
+   * {@link stop}.
    */
   binding?: string;
   focus?: boolean;
@@ -83,19 +85,18 @@ function encode(value: unknown): string {
   return `{${out}}`;
 }
 
-/** One recording in this document: what its earlier roots recorded, and
- *  the recorder on the root the selector matches now. */
+/** The one recording in this document, on the root it started on. */
 interface Active {
   token: string;
-  options: InPageTimelineOptions;
   send: ((payload: string) => void) | undefined;
-  /** Events of the roots the page replaced. */
-  earlier: TimelineEvent[];
-  root: Element | null;
-  recording: TimelineRecording | null;
+  recording: TimelineRecording;
+  root: Element;
   /** How many of `recording`'s events have left through `send`. */
   sent: number;
+  /** Watches for the root leaving the document. */
   watch: MutationObserver;
+  /** Its events, once the root left the document and it stopped. */
+  final?: readonly TimelineEvent[];
 }
 
 /** The one recording in this document. */
@@ -139,48 +140,21 @@ function deliver(rec: Active, payload: unknown): void {
   }
 }
 
-/** Start a recorder on `root` for `rec`. */
-function record(rec: Active, root: Element): void {
-  rec.root = root;
-  rec.sent = 0;
-  const { options, token } = rec;
-  rec.recording = startTimeline(root, {
-    focus: options.focus,
-    announcements: options.announcements,
-    interactions: options.interactions,
-    redactInput: options.redactInput,
-    ...(rec.send
-      ? {
-          onEvents: (events: readonly TimelineEvent[]) => {
-            rec.sent += events.length;
-            deliver(rec, { token, events });
-          },
-        }
-      : {}),
-  });
-}
-
-/** Stop `rec`'s recorder, sending what it hadn't sent, and keep its events. */
-function retire(rec: Active): void {
-  const all = rec.recording?.stop() ?? [];
-  const tail = all.slice(rec.sent);
-  if (tail.length) deliver(rec, { token: rec.token, events: tail });
-  for (let i = 0; i < all.length; i++) rec.earlier.push(all[i]!);
-  rec.recording = null;
-  rec.root = null;
-}
-
 /**
  * The page replaced the root without a navigation (Turbo swaps `<body>` on
  * each visit; a route change remounts `<main>`): the recorder bound to the
- * old element would hear nothing again. So the recording follows the
- * selector to whatever it matches now, and waits while it matches nothing.
+ * old element would hear nothing again, and a `stop()` would read as a
+ * quiet page. So the recording ends here, says so through the binding with
+ * what it hadn't sent, and keeps its events for `stop()`.
  */
-function follow(rec: Active): void {
-  if (rec.root && isConnected?.call(rec.root) !== false) return;
-  if (rec.recording) retire(rec);
-  const root = findRoot(rec.options.selector);
-  if (root) record(rec, root);
+function detached(rec: Active): void {
+  if (rec.final || isConnected?.call(rec.root) !== false) return;
+  rec.watch.disconnect();
+  const all = rec.recording.stop();
+  rec.final = all;
+  const tail = all.slice(rec.sent);
+  if (tail.length) deliver(rec, { token: rec.token, events: tail });
+  deliver(rec, { token: rec.token, ended: "detached" });
 }
 
 /** Leaving the document stops the recording, so one restored from the
@@ -211,31 +185,37 @@ export function start(options: InPageTimelineOptions): void {
       `The timeline's binding "${options.binding}" is not on the page.`,
     );
   }
-  const rec: Active = {
-    token: options.token,
-    options,
-    send,
-    earlier: [],
-    root: null,
-    recording: null,
-    sent: 0,
-    watch: new MutationObserver(() => follow(rec)),
-  };
-  record(rec, root);
+  const { token } = options;
+  const rec = { token, send, root, sent: 0 } as Active;
+  rec.recording = startTimeline(root, {
+    focus: options.focus,
+    announcements: options.announcements,
+    interactions: options.interactions,
+    redactInput: options.redactInput,
+    ...(send
+      ? {
+          onEvents: (events: readonly TimelineEvent[]) => {
+            rec.sent += events.length;
+            deliver(rec, { token, events });
+          },
+        }
+      : {}),
+  });
+  rec.watch = new MutationObserver(() => detached(rec));
   rec.watch.observe(document, { childList: true, subtree: true });
   addEventListener("pagehide", onPageHide);
   active = rec;
   // Says which document took the start, on the same CDP session as the
   // navigations Node sees, and ahead of every run: `onEvents` is first
   // called after `startTimeline` returns.
-  deliver(rec, { token: rec.token, started: true });
+  deliver(rec, { token, started: true });
 }
 
 /**
- * Stop the recording `token` names and return every event it recorded,
- * across every root the page put in place, or `null` when this document
- * holds no such recording: a navigation replaced the document it started
- * in, or it was stopped already.
+ * Stop the recording `token` names and return every event it recorded, or
+ * `null` when this document holds no such recording: a navigation replaced
+ * the document it started in, or it was stopped already. A recording whose
+ * root left the document returns what it recorded until then.
  */
 export function stop(token: string): readonly TimelineEvent[] | null {
   if (!active || active.token !== token) return null;
@@ -243,8 +223,5 @@ export function stop(token: string): readonly TimelineEvent[] | null {
   active = undefined;
   rec.watch.disconnect();
   removeEventListener("pagehide", onPageHide);
-  const last = rec.recording?.stop() ?? [];
-  const all = rec.earlier;
-  for (let i = 0; i < last.length; i++) all.push(last[i]!);
-  return all;
+  return rec.final ?? rec.recording.stop();
 }

@@ -66,12 +66,6 @@ export function timelineBundleSource(): string {
   return cachedSource;
 }
 
-/** The bundle as one expression that hoists its global onto `globalThis`,
- *  evaluated over CDP so the page's CSP and Trusted Types can't block it. */
-function bundleExpression(): string {
-  return `(function(){\n${timelineBundleSource()}\n;globalThis.__realA11yTimeline__=__realA11yTimeline__;})()`;
-}
-
 /**
  * How {@link startPageTimeline} records.
  *
@@ -127,7 +121,13 @@ export type TimelineEnd =
   /** A navigation replaced the document, and the recorder with it. */
   | "navigated"
   /** The page closed, or its renderer crashed. */
-  | "closed";
+  | "closed"
+  /**
+   * The page replaced the root element without a navigation (Turbo
+   * swapping `<body>`, a route change remounting `<main>`): the recorder on
+   * the old element would hear nothing again. What came before is kept.
+   */
+  | "detached";
 
 /**
  * What {@link PageTimeline.stop} returns.
@@ -303,7 +303,7 @@ function eventsIn(raw: readonly unknown[]): TimelineEvent[] {
 function payloadOf(
   payload: string,
   token: string,
-): { events: TimelineEvent[] } | "started" | null {
+): { events: TimelineEvent[] } | "started" | "detached" | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(payload);
@@ -312,6 +312,7 @@ function payloadOf(
   }
   if (!isRecord(parsed) || parsed.token !== token) return null;
   if (parsed.started === true) return "started";
+  if (parsed.ended === "detached") return "detached";
   return Array.isArray(parsed.events)
     ? { events: eventsIn(parsed.events) }
     : null;
@@ -335,6 +336,17 @@ function isContextGone(err: unknown): boolean {
   );
 }
 
+/** Marks a start that found no bundle in the page: a navigation brought a
+ *  new document in after the check. */
+const NO_BUNDLE = "__realA11yTimeline_absent__";
+
+/** One expression that injects the bundle if the page lacks it and starts
+ *  the recording, so no navigation can come between the two. Evaluated
+ *  over CDP, so the page's CSP and Trusted Types can't block it. */
+function injectAndStartExpression(start: InPageTimelineOptions): string {
+  return `(function(){var g=globalThis;var api=g.__realA11yTimeline__;if(!api||typeof api.start!=="function"){\n${timelineBundleSource()}\n;g.__realA11yTimeline__=__realA11yTimeline__;api=g.__realA11yTimeline__;}if(!api||typeof api.start!=="function"){throw new Error("The Real A11y timeline bundle did not initialize on this page.");}api.start(${JSON.stringify(start)});})()`;
+}
+
 /** Start the injected recorder in the page; throws what the page threw. */
 async function startInPage(
   page: Page,
@@ -350,17 +362,22 @@ async function startInPage(
           { start?: unknown } | undefined
       )?.start === "function",
   );
-  if (!present) await page.evaluate(bundleExpression());
-  await page.evaluate((opts) => {
-    const api = (globalThis as Record<string, unknown>).__realA11yTimeline__ as
-      { start?: (o: unknown) => void } | undefined;
-    if (!api || typeof api.start !== "function") {
-      throw new Error(
-        "The Real A11y timeline bundle did not initialize on this page.",
-      );
-    }
-    api.start(opts);
-  }, start);
+  if (present) {
+    const started = await page.evaluate(
+      ({ opts, absent }) => {
+        const api = (globalThis as Record<string, unknown>)
+          .__realA11yTimeline__ as { start?: (o: unknown) => void } | undefined;
+        if (!api || typeof api.start !== "function") return absent;
+        api.start(opts);
+        return null;
+      },
+      { opts: start, absent: NO_BUNDLE },
+    );
+    // A navigation came between the check and the start: start again in
+    // the document it brought in, injecting as it goes.
+    if (started !== NO_BUNDLE) return;
+  }
+  await page.evaluate(injectAndStartExpression(start));
 }
 
 /** Stop the recording `token` names in the page: its events, or `null`
@@ -393,6 +410,9 @@ class Recording {
   result: Promise<PageTimelineResult> | undefined;
   /** The page has answered `stop()`: no run arrives after this. */
   private answered = false;
+  /** The page answered the start's first question: until then nothing is
+   *  installed, and a page that doesn't answer needs no cleanup asked. */
+  private answers = false;
   private readonly maxEvents: number;
   private onStarted: (() => void) | undefined;
   private readonly started = new Promise<void>((resolve) => {
@@ -422,7 +442,8 @@ class Recording {
   async start(): Promise<void> {
     // Fails at once on a page that crashed before the recording was asked
     // for, where the CDP calls below would wait for ever.
-    await this.page.evaluate("0");
+    await Promise.race([this.page.evaluate("0"), this.crash]);
+    this.answers = true;
     await Promise.race([this.starting(), this.crash]);
   }
 
@@ -464,6 +485,11 @@ class Recording {
       // that navigation brought in, and that document holds the recorder.
       if (this.ended === "navigated") this.ended = null;
       this.onStarted?.();
+      return;
+    }
+    if (read === "detached") {
+      // After the runs it hadn't sent: the end comes last.
+      this.ended ??= "detached";
       return;
     }
     if (this.ended || !read?.events.length) return;
@@ -521,17 +547,25 @@ class Recording {
     this.client.off("Runtime.bindingCalled", this.onBinding);
     this.client.off("Runtime.executionContextsCleared", this.onCleared);
     this.page.off("close", this.onClose);
-    this.page.off("crash", this.onCrash);
-    await this.settled(() =>
-      this.client.send("Runtime.removeBinding", { name: this.binding }),
-    );
-    if (this.crashed) {
-      // Still asked for, not waited on: a crashed tab answers it only once
-      // it is closed or reloaded, and until then the session stays attached.
-      void this.client.detach().catch(() => {});
-      return;
+    try {
+      // The crash listener stays until the cleanup is done: a renderer that
+      // dies during it ends the wait at once.
+      if (this.answers) {
+        await this.settled(() =>
+          this.client.send("Runtime.removeBinding", { name: this.binding }),
+        );
+      }
+      if (this.crashed || !this.answers) {
+        // Still asked for, not waited on: a crashed tab answers it only once
+        // it is closed or reloaded, and until then the session stays
+        // attached.
+        void this.client.detach().catch(() => {});
+        return;
+      }
+      await this.settled(() => this.client.detach());
+    } finally {
+      this.page.off("crash", this.onCrash);
     }
-    await this.settled(() => this.client.detach());
   }
 
   /**
@@ -548,7 +582,12 @@ class Recording {
   > {
     if (this.page.isClosed() || this.crashed) return { end: "closed" };
     try {
-      const own = await stopInPage(this.page, this.token, this.binding);
+      // Raced against a crash, whatever a Playwright version does with an
+      // evaluate in flight when the renderer dies.
+      const own = await Promise.race([
+        stopInPage(this.page, this.token, this.binding),
+        this.crash,
+      ]);
       // No recording on this document: it was replaced, even if no event
       // said so before the stop.
       return Array.isArray(own)
@@ -582,7 +621,8 @@ class Recording {
       this.answered = true;
       if ("events" in read) {
         events = read.events;
-        end = "stopped";
+        // The page's list, up to where the root left the document.
+        end = this.ended === "detached" ? "detached" : "stopped";
         const tail = events.slice(this.streamed.length);
         // `events()` reads what `stop()` returned, the tail included, before
         // `onEvents` hears of the tail, as on the streaming path. Not
@@ -612,8 +652,11 @@ class Recording {
   /** After a failed start: stop whatever did start, and take the binding's
    *  global back off the main frame, as far as the page still answers. */
   async abandon(): Promise<void> {
-    if (!this.page.isClosed() && !this.crashed) {
-      await stopInPage(this.page, this.token, this.binding).catch(() => {});
+    if (this.answers && !this.page.isClosed() && !this.crashed) {
+      await Promise.race([
+        stopInPage(this.page, this.token, this.binding),
+        this.crash,
+      ]).catch(() => {});
     }
     await this.release();
   }

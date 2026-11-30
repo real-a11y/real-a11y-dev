@@ -123,42 +123,38 @@ describe("pages that work against the recorder", () => {
       return Array.isArray(parsed.events) ? parsed.events : [];
     });
 
-  it("follows a root the page replaces without a navigation", async () => {
-    document.body.innerHTML = `<main id="old"><a href="#" id="one">One</a></main>`;
+  it("ends when the page replaces the root, keeping what came before, and says so", async () => {
+    document.body.innerHTML = `<main id="old"><a href="#" id="one">One</a><p role="status" id="s"></p></main>`;
     const sent = payloads();
     bundle.start({ selector: "main", token: "t", binding: "__send" });
     document.getElementById("one")!.focus();
     await tick();
+    // In the same block as the swap: a run the old recorder hadn't sent.
+    document.getElementById("s")!.textContent = "Leaving.";
     const fresh = document.createElement("main");
-    fresh.innerHTML = `<button id="go">Go</button><p role="status" id="s"></p>`;
+    fresh.innerHTML = `<button id="go">Go</button>`;
     document.getElementById("old")!.replaceWith(fresh);
     await tick();
     document.getElementById("go")!.focus();
-    document.getElementById("s")!.textContent = "Loaded.";
     await tick();
     const all = bundle.stop("t")!;
-    expect(all).toMatchObject([
-      { kind: "focus", stop: { name: "One" } },
-      { kind: "focus", stop: null },
-      { kind: "focus", stop: { role: "button", name: "Go" } },
-      { kind: "announce", text: "Loaded." },
-    ]);
-    // Everything streamed out too, the old root's tail included.
+    // Nothing from the new root: the recording ended at the swap.
+    expect(JSON.stringify(all)).not.toContain("Go");
+    expect(all[0]).toMatchObject({ kind: "focus", stop: { name: "One" } });
+    // Everything it recorded streamed out, then the end, last.
     expect(streamed(sent)).toEqual(JSON.parse(JSON.stringify(all)));
+    expect(JSON.parse(sent.at(-1)!)).toEqual({ token: "t", ended: "detached" });
   });
 
-  it("follows the document's new body under the default root", async () => {
+  it("ends when the page replaces the body under the default root", async () => {
     document.body.innerHTML = `<a href="#" id="one">One</a>`;
-    bundle.start({ selector: "body", token: "t" });
+    const sent = payloads();
+    bundle.start({ selector: "body", token: "t", binding: "__send" });
     const fresh = document.createElement("body");
-    fresh.innerHTML = `<button id="go">Go</button>`;
     document.documentElement.replaceChild(fresh, document.body);
     await tick();
-    document.getElementById("go")!.focus();
-    await tick();
-    expect(bundle.stop("t")).toMatchObject([
-      { kind: "focus", stop: { role: "button", name: "Go" } },
-    ]);
+    expect(JSON.parse(sent.at(-1)!)).toEqual({ token: "t", ended: "detached" });
+    expect(bundle.stop("t")).toEqual([]);
   });
 
   it("streams through a page's own Array.prototype.toJSON, and one that throws", async () => {

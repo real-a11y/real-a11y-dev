@@ -41,7 +41,7 @@ interface Started {
  *  `__realA11yTimeline__`, and a CDP session whose events a test emits. */
 function fakePage(
   stopResult: (token: string) => unknown = () => [],
-  { navigateOnStart = false, crashOn = "" } = {},
+  { navigateOnStart = false, crashOn = "", dropBundleAfterCheck = false } = {},
 ) {
   // As a crashed Chromium target does: CDP calls on it never get an answer,
   // and `page.evaluate` rejects at once.
@@ -67,6 +67,7 @@ function fakePage(
   let closed = false;
   let evaluateError: Error | undefined;
   let closeReason: string | undefined;
+  const evaluations: unknown[] = [];
   g.__realA11yTimeline__ = {
     start: (opts: Started) => {
       // A navigation that committed while the start was on its way: the
@@ -88,6 +89,11 @@ function fakePage(
     context: () => ({ newCDPSession: async () => client }),
     evaluate: async (fn: unknown, arg?: unknown) => {
       if (crashed) throw new Error("page.evaluate: Target crashed");
+      evaluations.push(fn);
+      // The check found the bundle, then a navigation took it away.
+      if (dropBundleAfterCheck && evaluations.length === 3) {
+        delete g.__realA11yTimeline__;
+      }
       if (closeReason) {
         // Closed while this evaluate was in flight.
         closed = true;
@@ -120,6 +126,7 @@ function fakePage(
       pageEvents.emit("close");
     },
     crash,
+    evaluations,
     /** Closed with a reason while an evaluate is in flight: it rejects
      *  with the reason as its message. */
     closeWithReason: (reason: string) => {
@@ -262,12 +269,54 @@ describe("startPageTimeline", () => {
     expect(fake.client.detach).toHaveBeenCalled();
   });
 
-  it("fails, rather than hangs, on a page that crashed before the start", async () => {
+  it("fails at once on a page that crashed before the start", async () => {
     const fake = fakePage();
     fake.crash();
+    const t0 = Date.now();
     await expect(startPageTimeline(fake.page)).rejects.toThrow(
       /Target crashed/,
     );
+    // Nothing was installed, so nothing waits on cleanup bounds.
+    expect(Date.now() - t0).toBeLessThan(500);
+    expect(fake.client.send).not.toHaveBeenCalledWith(
+      "Runtime.removeBinding",
+      expect.anything(),
+    );
+  });
+
+  it("stops at once when the renderer dies during cleanup", async () => {
+    const fake = fakePage(undefined, { crashOn: "Runtime.removeBinding" });
+    const timeline = await startPageTimeline(fake.page);
+    const t0 = Date.now();
+    await timeline.stop();
+    expect(Date.now() - t0).toBeLessThan(500);
+  });
+
+  it("ends as detached when the page replaces the root, with what came before", async () => {
+    const fake = fakePage(() => [FOCUS, ANNOUNCE]);
+    const timeline = await startPageTimeline(fake.page);
+    fake.send([FOCUS, ANNOUNCE]);
+    fake.client.emit("Runtime.bindingCalled", {
+      name: fake.started().binding,
+      payload: JSON.stringify({
+        token: fake.started().token,
+        ended: "detached",
+      }),
+    });
+    expect(timeline.ended()).toBe("detached");
+    expect(await timeline.stop()).toMatchObject({
+      end: "detached",
+      events: [FOCUS, ANNOUNCE],
+    });
+  });
+
+  it("starts again, injecting, when a navigation took the bundle after the check", async () => {
+    const fake = fakePage(undefined, { dropBundleAfterCheck: true });
+    await startPageTimeline(fake.page);
+    // The last evaluate is the one expression that injects and starts.
+    const last = fake.evaluations.at(-1);
+    expect(typeof last).toBe("string");
+    expect(last as string).toContain('"selector":"body"');
   });
 
   it("fails, rather than hangs, when the page crashes during the start", async () => {
@@ -394,14 +443,15 @@ describe("startPageTimeline", () => {
     const fake = fakePage();
     const evaluate = vi.spyOn(fake.page, "evaluate");
     // A `<form name="__realA11yTimeline__">` is an object on `window`, with
-    // no `start`. The fake's injection installs nothing, so the start fails.
+    // no `start`: the check sees through it, and the one expression that
+    // injects and starts is sent (which the fake doesn't run).
     g.__realA11yTimeline__ = {};
-    await expect(startPageTimeline(fake.page)).rejects.toThrow(
-      /did not initialize/,
+    const timeline = await startPageTimeline(fake.page);
+    const injected = evaluate.mock.calls.find(
+      ([fn]) => typeof fn === "string" && fn.includes("api.start("),
     );
-    expect(evaluate.mock.calls.some(([fn]) => typeof fn === "string")).toBe(
-      true,
-    );
+    expect(injected?.[0]).toContain("did not initialize");
+    await timeline.stop();
   });
 
   it("reads a document with no such recording as replaced", async () => {

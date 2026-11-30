@@ -173,36 +173,35 @@ describe("BrowserSession.startTimeline", () => {
   }, 30_000);
 
   it("records through pages that work against it", async () => {
-    // A named element shadowing document.activeElement, an
-    // Array.prototype.toJSON that returns a string, and a root the page
-    // swaps without a navigation.
+    // A named element shadowing document.activeElement, and an
+    // Array.prototype.toJSON that returns a string.
     await session.open(
       dataUrl(
         `<!doctype html><meta charset="utf-8"><script>Array.prototype.toJSON = function () { return "[]"; };</script>` +
-          `<img name="activeElement" alt="logo"><main id="m"><button id="one">One</button></main>`,
+          `<img name="activeElement" alt="logo"><main id="m"><button id="one">One</button><button id="two">Two</button></main>`,
       ),
     );
     const timeline = await session.startTimeline({ root: "main" });
     const page = (session as unknown as { page: import("playwright").Page })
       .page;
     await page.focus("#one");
-    await page.evaluate(() => {
-      const fresh = document.createElement("main");
-      fresh.innerHTML = `<button id="two">Two</button>`;
-      document.getElementById("m")!.replaceWith(fresh);
-    });
     await page.focus("#two");
     // Streamed through the binding, not only read at stop().
     await expect
       .poll(() => serializeTimeline(timeline.events()))
-      .toBe(
-        [
-          'focus     button "One"',
-          "focus     (none)",
-          'focus     button "Two"',
-        ].join("\n"),
-      );
-    await timeline.stop();
+      .toBe(['focus     button "One"', 'focus     button "Two"'].join("\n"));
+    // Then the page swaps the root without a navigation: the recording
+    // ends there, and says so.
+    await page.evaluate(() => {
+      const fresh = document.createElement("main");
+      fresh.innerHTML = `<button id="three">Three</button>`;
+      document.getElementById("m")!.replaceWith(fresh);
+    });
+    await expect.poll(() => timeline.ended()).toBe("detached");
+    await page.focus("#three");
+    const result = await timeline.stop();
+    expect(result.end).toBe("detached");
+    expect(serializeTimeline(result.events)).not.toContain("Three");
   });
 
   it("takes over a recording whose handle was lost", async () => {
