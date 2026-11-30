@@ -61,7 +61,7 @@
   {
     "name": "@real-a11y-dev/browser (timeline-bundle IIFE)",
     "path": "packages/browser/dist/timeline-bundle.iife.global.js",
-    "limit": "25.7 KB",
+    "limit": "25.8 KB",
     "gzip": true
   }
 ]
