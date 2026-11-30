@@ -42,6 +42,27 @@ export interface TabCapability {
 
 const ATTACHABLE: TabCapability = { native: true };
 
+/**
+ * Every browser's own UI scheme, not just Chrome's: the dogfood build loads
+ * unpacked in Chromium forks too, and `edge://settings` is as blocked there as
+ * `chrome://settings` is here.
+ */
+const BROWSER_UI_SCHEMES: ReadonlySet<string> = new Set([
+  "chrome:",
+  "chrome-untrusted:",
+  "devtools:",
+  "edge:",
+  "brave:",
+  "opera:",
+  "vivaldi:",
+]);
+
+/** Another extension's pages, including this one's. */
+const EXTENSION_SCHEMES: ReadonlySet<string> = new Set([
+  "chrome-extension:",
+  "moz-extension:",
+]);
+
 /** The capability a refusal implies, from the reason alone. Used by the panel
  *  for a reason that arrived over messaging, where the URL is not in hand. */
 export function blockedBy(reason: NativeUnavailableReason): TabCapability {
@@ -80,19 +101,7 @@ export function classifyTabUrl(
 
   const scheme = parsed.protocol.toLowerCase();
 
-  if (scheme === "about:") {
-    // `parsed.pathname`, not a slice of the raw url — otherwise `about:blank#x`
-    // and `about:blank?a=1` miss the allow-list and land on `browser-ui`, the
-    // single worst reason to land on (non-retryable, and one where Chrome
-    // blocks the content script too) for a document that is perfectly
-    // attachable.
-    // Chrome itself produces `about:blank#blocked`. Lowercase moves with it,
-    // since pathname preserves case.
-    const rest = parsed.pathname.toLowerCase();
-    return rest === "blank" || rest === "srcdoc"
-      ? ATTACHABLE
-      : blockedBy("browser-ui");
-  }
+  if (scheme === "about:") return classifyAboutUrl(parsed);
   if (scheme === "view-source:") return blockedBy("view-source");
   // `file://` is not blocked outright — it is blocked *by default*. With "Allow
   // access to file URLs" on, the debugger attaches, so refusing unconditionally
@@ -104,31 +113,38 @@ export function classifyTabUrl(
     return opts.fileAccess ? ATTACHABLE : blockedBy("file-url");
   }
 
-  // Every browser's own UI scheme, not just Chrome's: the dogfood build loads
-  // unpacked in Chromium forks too, and `edge://settings` is as blocked there
-  // as `chrome://settings` is here.
-  if (
-    scheme === "chrome:" ||
-    scheme === "chrome-untrusted:" ||
-    scheme === "devtools:" ||
-    scheme === "edge:" ||
-    scheme === "brave:" ||
-    scheme === "opera:" ||
-    scheme === "vivaldi:"
-  ) {
-    return blockedBy("browser-ui");
-  }
-  if (scheme === "chrome-extension:" || scheme === "moz-extension:") {
-    return blockedBy("extension-page");
-  }
-
-  const host = parsed.hostname.toLowerCase();
-  const isWebStore =
-    host === "chromewebstore.google.com" ||
-    (host === "chrome.google.com" && parsed.pathname.startsWith("/webstore"));
-  if (isWebStore) return blockedBy("web-store");
+  if (BROWSER_UI_SCHEMES.has(scheme)) return blockedBy("browser-ui");
+  if (EXTENSION_SCHEMES.has(scheme)) return blockedBy("extension-page");
+  if (isWebStore(parsed)) return blockedBy("web-store");
 
   return ATTACHABLE;
+}
+
+/**
+ * An `about:` URL: `about:blank` and `about:srcdoc` are documents, the rest is
+ * browser UI.
+ *
+ * `parsed.pathname`, not a slice of the raw url — otherwise `about:blank#x`
+ * and `about:blank?a=1` miss the allow-list and land on `browser-ui`, the
+ * single worst reason to land on (non-retryable, and one where Chrome blocks
+ * the content script too) for a document that is perfectly attachable.
+ * Chrome itself produces `about:blank#blocked`. Lowercase moves with it, since
+ * pathname preserves case.
+ */
+function classifyAboutUrl(parsed: URL): TabCapability {
+  const rest = parsed.pathname.toLowerCase();
+  return rest === "blank" || rest === "srcdoc"
+    ? ATTACHABLE
+    : blockedBy("browser-ui");
+}
+
+/** The Chrome Web Store, on its current host and its legacy path. */
+function isWebStore(parsed: URL): boolean {
+  const host = parsed.hostname.toLowerCase();
+  return (
+    host === "chromewebstore.google.com" ||
+    (host === "chrome.google.com" && parsed.pathname.startsWith("/webstore"))
+  );
 }
 
 /**

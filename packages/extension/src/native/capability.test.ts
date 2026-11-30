@@ -40,6 +40,8 @@ describe("classifyTabUrl", () => {
       "devtools://devtools/bundled/inspector.html",
       "edge://settings",
       "brave://settings",
+      "opera://settings",
+      "vivaldi://settings",
     ]) {
       expect(classifyTabUrl(url).reason).toBe("browser-ui");
     }
@@ -53,6 +55,9 @@ describe("classifyTabUrl", () => {
   });
 
   it("blocks extension pages, the Web Store, view-source and file URLs", () => {
+    expect(classifyTabUrl("moz-extension://abc/panel.html").reason).toBe(
+      "extension-page",
+    );
     expect(classifyTabUrl("chrome-extension://abc/panel.html").reason).toBe(
       "extension-page",
     );

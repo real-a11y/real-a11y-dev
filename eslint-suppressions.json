@@ -227,11 +227,6 @@
       "count": 1
     }
   },
-  "packages/extension/src/native/capability.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "packages/extension/src/native/debugger-session.ts": {
     "max-lines-per-function": {
       "count": 3
