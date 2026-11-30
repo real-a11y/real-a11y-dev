@@ -195,7 +195,11 @@ console.log(serializeTimeline(events, { redact: [/\d+/g] }));
   every event that streamed out before. `timeline.ended()` says so before
   `stop()`. On the same document `stop()` returns the page's own list, which
   also holds a block that hadn't settled yet; `end: "closed"` if the page
-  closed.
+  closed or its renderer crashed.
+- **A replaced root.** A page that swaps the root without a navigation (Turbo
+  replacing `<body>`, a route change remounting `<main>`) doesn't end the
+  recording: it follows the selector to the element that matches now, and waits
+  while none does.
 - **Redaction.** The field-value gates run in the page. A user's `redact`
   patterns do not: `serializeTimeline` applies them to lines, and a caller that
   hands out events (a `--json` flag, an MCP tool result) applies them itself.
@@ -204,13 +208,16 @@ console.log(serializeTimeline(events, { redact: [/\d+/g] }));
   (`asTimelineEvent`), and no focus stop carries a `value`. At most
   `maxEvents` (default 10 000) are kept; past it, `truncated`.
 - One recording per document; a second `start` throws until the first stops.
+  Leaving the document (`pagehide`) stops it.
 
 `BrowserSession.startTimeline(options)` is the same call on the session's open
-page, with `stop()` joining the session's queue. It is built for the CLI's
+page, with `stop()` joining the session's queue. The session owns its
+recording: a new `startTimeline`, or `close()`, stops one whose handle was never
+stopped. It is built for the CLI's
 `timeline` command and the MCP's timeline tools, which go through the session,
 and for `@real-a11y-dev/testing`'s Playwright adapter, which takes its `Page`
 straight to `startPageTimeline`. None of them calls it yet; each lands in its own
-change.
+change, and until then the API is `@internal`, not a stability promise.
 
 ## Design
 

@@ -282,6 +282,59 @@ describe("startPageTimeline", () => {
     expect((await timeline.stop()).end).toBe("closed");
   });
 
+  it("keeps a run that arrives while stop() is asking a document that went away", async () => {
+    const fake = fakePage(() => null);
+    const timeline = await startPageTimeline(fake.page);
+    fake.send([FOCUS]);
+    const stopping = timeline.stop();
+    // Left the old document before the navigation, on the wire as stop()
+    // was called.
+    fake.send([ANNOUNCE]);
+    const result = await stopping;
+    expect(result).toMatchObject({
+      end: "navigated",
+      events: [FOCUS, ANNOUNCE],
+    });
+    // And the handle says what the stop found.
+    expect(timeline.ended()).toBe("navigated");
+  });
+
+  it("ends where it first ended: a navigation, then the page closing", async () => {
+    const fake = fakePage(() => null);
+    const timeline = await startPageTimeline(fake.page);
+    fake.navigate("https://example.test/next");
+    fake.close();
+    expect(timeline.ended()).toBe("navigated");
+    expect(await timeline.stop()).toMatchObject({
+      end: "navigated",
+      url: "https://example.test/next",
+    });
+  });
+
+  it("has events() hold the tail by the time onEvents hears of it", async () => {
+    const fake = fakePage(() => [FOCUS, ANNOUNCE]);
+    const seen: number[] = [];
+    const handle: { current?: { events(): readonly unknown[] } } = {};
+    const timeline = await startPageTimeline(fake.page, {
+      onEvents: () => seen.push(handle.current?.events().length ?? -1),
+    });
+    handle.current = timeline;
+    fake.send([FOCUS]);
+    await timeline.stop();
+    expect(seen).toEqual([1, 2]);
+  });
+
+  it("rejects an in-page failure whose stack mentions navigation", async () => {
+    const fake = fakePage();
+    const timeline = await startPageTimeline(fake.page);
+    fake.failEvaluate(
+      new Error(
+        "page.evaluate: Error: boom\n    at onNavigate (https://app.test/navigation-menu.js:1:44)",
+      ),
+    );
+    await expect(timeline.stop()).rejects.toThrow(/boom/);
+  });
+
   it("trusts the token over a navigation seen while it started", async () => {
     // The page navigated as the recorder was being started, and the start
     // landed in the new document: that document holds the recording.

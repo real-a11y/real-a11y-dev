@@ -336,6 +336,8 @@ export class BrowserSession implements A11ySession {
   private emulationKey = "";
   /** Over CDP: whether we created `page` (so `close()` only closes our tab). */
   private ownsPage = false;
+  /** The recording `startTimeline` started, until it is stopped. */
+  private timeline: PageTimeline | undefined;
   /** Serializes every operation so concurrent tool calls can't race the page. */
   private queue: Promise<unknown> = Promise.resolve();
   /**
@@ -582,18 +584,39 @@ export class BrowserSession implements A11ySession {
    * lives in the page's current document; a navigation ends it, keeping
    * what came before. The handle's `stop()` joins this session's queue, so
    * it waits for an action already running.
+   *
+   * The session owns its recording: a new `startTimeline`, or `close()`,
+   * stops one a caller never stopped (whose handle was lost to an error or
+   * an interrupted command), which would otherwise hold the document's one
+   * recording with no way left to stop it.
+   *
+   * @internal Until the CLI and MCP surfaces that use it ship: not a
+   * stability promise.
    */
   async startTimeline(
     options: PageTimelineOptions = {},
   ): Promise<PageTimeline> {
-    const timeline = await this.run(() =>
-      startPageTimeline(this.requirePage(), options),
-    );
+    const timeline = await this.run(async () => {
+      await this.dropTimeline();
+      return startPageTimeline(this.requirePage(), options);
+    });
+    this.timeline = timeline;
     return {
       events: () => timeline.events(),
       ended: () => timeline.ended(),
-      stop: () => this.run(() => timeline.stop()),
+      stop: () =>
+        this.run(() => {
+          if (this.timeline === timeline) this.timeline = undefined;
+          return timeline.stop();
+        }),
     };
+  }
+
+  /** Stop the session's recording, if a caller left one running. */
+  private async dropTimeline(): Promise<void> {
+    const left = this.timeline;
+    this.timeline = undefined;
+    await left?.stop().catch(() => {});
   }
 
   /**
@@ -617,6 +640,7 @@ export class BrowserSession implements A11ySession {
 
   async close(): Promise<void> {
     return this.run(async () => {
+      await this.dropTimeline();
       if (this.opts.cdpEndpoint) {
         // Attached to the user's own browser: close only the tab we created and
         // disconnect — never close their Chrome or their other tabs.

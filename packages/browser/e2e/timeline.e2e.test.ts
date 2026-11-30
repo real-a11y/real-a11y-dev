@@ -12,7 +12,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { BrowserSession } from "@real-a11y-dev/browser";
+import { BrowserSession, startPageTimeline } from "@real-a11y-dev/browser";
 import { serializeTimeline } from "@real-a11y-dev/serialize";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -172,6 +172,47 @@ describe("BrowserSession.startTimeline", () => {
     }
   }, 30_000);
 
+  it("records through pages that work against it", async () => {
+    // A named element shadowing document.activeElement, an
+    // Array.prototype.toJSON that returns a string, and a root the page
+    // swaps without a navigation.
+    await session.open(
+      dataUrl(
+        `<!doctype html><meta charset="utf-8"><script>Array.prototype.toJSON = function () { return "[]"; };</script>` +
+          `<img name="activeElement" alt="logo"><main id="m"><button id="one">One</button></main>`,
+      ),
+    );
+    const timeline = await session.startTimeline({ root: "main" });
+    const page = (session as unknown as { page: import("playwright").Page })
+      .page;
+    await page.focus("#one");
+    await page.evaluate(() => {
+      const fresh = document.createElement("main");
+      fresh.innerHTML = `<button id="two">Two</button>`;
+      document.getElementById("m")!.replaceWith(fresh);
+    });
+    await page.focus("#two");
+    // Streamed through the binding, not only read at stop().
+    await expect
+      .poll(() => serializeTimeline(timeline.events()))
+      .toBe(
+        [
+          'focus     button "One"',
+          "focus     (none)",
+          'focus     button "Two"',
+        ].join("\n"),
+      );
+    await timeline.stop();
+  });
+
+  it("takes over a recording whose handle was lost", async () => {
+    await session.open(dataUrl(DRAFTS));
+    // Never stopped: the handle is dropped.
+    await session.startTimeline({ root: "main" });
+    const again = await session.startTimeline({ root: "main" });
+    expect((await again.stop()).end).toBe("stopped");
+  });
+
   it("keeps what came before a navigation, and says the document changed", async () => {
     await session.open(`${origin}/link`);
     const streamed: number[] = [];
@@ -254,16 +295,23 @@ describe("BrowserSession.startTimeline", () => {
     expect(await record(true)).toBe('focus     button "[redacted]"');
   });
 
-  it("refuses a second recording on one document, and a root that matches nothing", async () => {
+  it("allows one recording per document, and refuses a root that matches nothing", async () => {
     await session.open(dataUrl(`<title>one</title><main></main>`));
     await expect(session.startTimeline({ root: "#nope" })).rejects.toThrow(
       /matched no element/,
     );
-    const first = await session.startTimeline();
-    await expect(session.startTimeline()).rejects.toThrow(/already recording/);
+    const page = (session as unknown as { page: import("playwright").Page })
+      .page;
+    // On the page itself, a second recording is refused until the first
+    // stops.
+    const first = await startPageTimeline(page);
+    await expect(startPageTimeline(page)).rejects.toThrow(/already recording/);
     expect((await first.stop()).end).toBe("stopped");
-    // Stopped, the document can record again.
-    const again = await session.startTimeline();
-    expect((await again.stop()).end).toBe("stopped");
+    // The session owns its recording instead: a second start stops the
+    // first, which still answers with what it recorded.
+    const held = await session.startTimeline();
+    const next = await session.startTimeline();
+    expect((await held.stop()).end).toBe("stopped");
+    expect((await next.stop()).end).toBe("stopped");
   });
 });

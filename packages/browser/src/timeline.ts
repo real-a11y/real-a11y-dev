@@ -10,10 +10,12 @@
  * through a CDP binding (`Runtime.addBinding`), so when a navigation replaces
  * the document, and the recorder with it, what came before is already out.
  *
- * One API for every CDP surface: the CLI's `timeline` command (through
- * `BrowserSession.startTimeline`), and the MCP tools and `testing`'s
- * Playwright adapter, which take a Playwright `Page` straight to
- * {@link startPageTimeline}.
+ * One API for every CDP surface: the CLI's `timeline` command and the MCP
+ * tools go through `BrowserSession.startTimeline`, and `testing`'s
+ * Playwright adapter takes its `Page` straight to {@link startPageTimeline}.
+ *
+ * @internal Until the CLI and MCP surfaces that use it ship, as core's
+ * timeline API is: not a stability promise.
  */
 
 import { randomBytes } from "node:crypto";
@@ -70,7 +72,11 @@ function bundleExpression(): string {
   return `(function(){\n${timelineBundleSource()}\n;globalThis.__realA11yTimeline__=__realA11yTimeline__;})()`;
 }
 
-/** How {@link startPageTimeline} records. */
+/**
+ * How {@link startPageTimeline} records.
+ *
+ * @internal Not a stability promise until the CLI and MCP surfaces ship.
+ */
 export interface PageTimelineOptions {
   /** CSS selector for the root; only what it holds is recorded. Default
    *  `"body"`. */
@@ -96,7 +102,9 @@ export interface PageTimelineOptions {
    * Called in Node with each run of events as it leaves the page, in order:
    * where focus starts, then each block as it settles. For a surface that
    * streams; the CLI needs only {@link PageTimeline.stop}. A throw is
-   * swallowed, so it can't stop the recording.
+   * swallowed, so it can't stop the recording. The first run, where focus
+   * starts, can arrive before `startPageTimeline` has returned the handle,
+   * so a callback can't count on reading it then.
    */
   onEvents?: (events: readonly TimelineEvent[]) => void;
   /**
@@ -108,7 +116,11 @@ export interface PageTimelineOptions {
   maxEvents?: number;
 }
 
-/** How a recording came to end. */
+/**
+ * How a recording came to end.
+ *
+ * @internal Not a stability promise until the CLI and MCP surfaces ship.
+ */
 export type TimelineEnd =
   /** `stop()` ended it, on the document it started in. */
   | "stopped"
@@ -117,7 +129,11 @@ export type TimelineEnd =
   /** The page closed, or its renderer crashed. */
   | "closed";
 
-/** What {@link PageTimeline.stop} returns. */
+/**
+ * What {@link PageTimeline.stop} returns.
+ *
+ * @internal Not a stability promise until the CLI and MCP surfaces ship.
+ */
 export interface PageTimelineResult {
   /**
    * Every event, in order. The field-value gates ran in the page; a user's
@@ -133,7 +149,11 @@ export interface PageTimelineResult {
   truncated: boolean;
 }
 
-/** A running recording, from {@link startPageTimeline}. */
+/**
+ * A running recording, from {@link startPageTimeline}.
+ *
+ * @internal Not a stability promise until the CLI and MCP surfaces ship.
+ */
 export interface PageTimeline {
   /** The events out of the page so far. */
   events(): readonly TimelineEvent[];
@@ -307,7 +327,10 @@ const CLEANUP_WAIT_MS = 2_000;
 /** An error from a page whose document went away under the call. */
 function isContextGone(err: unknown): boolean {
   const message = err instanceof Error ? err.message : String(err);
-  return /Execution context was destroyed|Target (page, context or browser )?(has been )?closed|navigat/i.test(
+  // Not a bare "navigat": Playwright puts the page's own stack text in the
+  // message, so a script named navigation-menu.js would read as one. It
+  // already words every protocol failure of an evaluate as the first.
+  return /Execution context was destroyed|Target (page, context or browser )?(has been )?closed/i.test(
     message,
   );
 }
@@ -368,6 +391,8 @@ class Recording {
   truncated = false;
   ended: Exclude<TimelineEnd, "stopped"> | null = null;
   result: Promise<PageTimelineResult> | undefined;
+  /** The page has answered `stop()`: no run arrives after this. */
+  private answered = false;
   private readonly maxEvents: number;
   private onStarted: (() => void) | undefined;
   private readonly started = new Promise<void>((resolve) => {
@@ -427,7 +452,11 @@ class Recording {
   }
 
   private readonly onBinding = (event: { name: string; payload: string }) => {
-    if (this.result || event.name !== this.binding) return;
+    // Taken until the page has answered the stop, not only until `stop()`
+    // is called: a run on the wire then may have left a document the stop
+    // finds gone, and is in no list but this one. On the same document the
+    // page's list replaces what streamed, so nothing is counted twice.
+    if (this.answered || event.name !== this.binding) return;
     const read = payloadOf(event.payload, this.token);
     if (read === "started") {
       // CDP reports a session's events in order: a navigation seen before
@@ -534,10 +563,9 @@ class Recording {
     }
   }
 
-  /** Hand `onEvents` what it hasn't had: the block `stop()` settled, which
-   *  the page sent as the stream was closing. */
-  private deliverTail(events: readonly TimelineEvent[]): void {
-    const tail = events.slice(this.streamed.length);
+  /** Hand `onEvents` `tail`: what it hasn't had, the block `stop()`
+   *  settled, which the page sent as the stream was closing. */
+  private deliverTail(tail: readonly TimelineEvent[]): void {
     if (!tail.length || !this.options.onEvents) return;
     try {
       this.options.onEvents(tail);
@@ -551,18 +579,24 @@ class Recording {
     let end: TimelineEnd;
     try {
       const read = await this.fromPage();
+      this.answered = true;
       if ("events" in read) {
         events = read.events;
         end = "stopped";
-        this.deliverTail(events);
-        // And `events()` reads what `stop()` returned, the tail included.
-        // Not `splice(…, ...events)`: a spread passes each event as an
-        // argument, and a recording with a raised `maxEvents` can pass the
-        // engine's argument limit.
+        const tail = events.slice(this.streamed.length);
+        // `events()` reads what `stop()` returned, the tail included, before
+        // `onEvents` hears of the tail, as on the streaming path. Not
+        // `splice(…, ...events)`: a spread passes each event as an argument,
+        // and a recording with a raised `maxEvents` can pass the engine's
+        // argument limit.
         this.streamed.length = 0;
         for (const event of events) this.streamed.push(event);
+        this.deliverTail(tail);
       } else {
-        end = read.end;
+        // The first end seen wins, as `ended()` reports it: a page that
+        // navigated and then closed ended at the navigation.
+        end = this.ended ?? read.end;
+        this.ended = end;
       }
     } finally {
       await this.release();
@@ -593,6 +627,8 @@ class Recording {
  * Chromium only (it needs a CDP session). One recording per document: a
  * second start before `stop()` throws. Rejects, having cleaned up, if the
  * root matches nothing or the options record nothing.
+ *
+ * @internal Not a stability promise until the CLI and MCP surfaces ship.
  */
 export async function startPageTimeline(
   page: Page,
