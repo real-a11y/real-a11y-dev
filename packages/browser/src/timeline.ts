@@ -503,7 +503,10 @@ class Recording {
    * The page's own list, if its document is the one the recording started
    * in, or how it ended. Asked even when a navigation was seen: the token
    * says which document holds the recorder, and asking stops it wherever it
-   * is, so none is left listening, and deletes the binding's global.
+   * is, so none is left listening, and deletes the binding's global from
+   * the main frame's main world. `Runtime.addBinding` also puts one in each
+   * child frame and isolated world, which keep it for their document's life:
+   * calling it there is dropped, since no payload from there has the token.
    */
   private async fromPage(): Promise<
     { events: TimelineEvent[] } | { end: Exclude<TimelineEnd, "stopped"> }
@@ -567,7 +570,7 @@ class Recording {
   }
 
   /** After a failed start: stop whatever did start, and take the binding's
-   *  global back off the page, as far as the page still answers. */
+   *  global back off the main frame, as far as the page still answers. */
   async abandon(): Promise<void> {
     if (!this.page.isClosed() && !this.crashed) {
       await stopInPage(this.page, this.token, this.binding).catch(() => {});

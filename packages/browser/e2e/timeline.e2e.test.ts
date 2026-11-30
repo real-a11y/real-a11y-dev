@@ -210,7 +210,8 @@ describe("BrowserSession.startTimeline", () => {
     expect(result.end).toBe("navigated");
     expect(result.url).toBe(`${other}/next`);
     expect(serializeTimeline(result.events)).toMatch(/^focus {5}link "Go"/);
-    // Nothing of the recording is left on the new page.
+    // Nothing of the recording is left in the new page's main frame (a
+    // child frame keeps the binding's global; see `fromPage`).
     expect(
       await page.evaluate(() =>
         Object.keys(globalThis).some((k) =>
