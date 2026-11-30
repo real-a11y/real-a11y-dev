@@ -294,6 +294,23 @@ describe("runTimelineOnSession", () => {
     );
   });
 
+  it("says when the page replaced the recorded root", async () => {
+    const { session } = fakeSession({ end: "detached" });
+    await runTimelineOnSession(session, ["start", URL], {
+      ...flags,
+      root: "main",
+    });
+    const out = captureStdout();
+    try {
+      await runTimelineOnSession(session, ["stop"], flags);
+    } finally {
+      out.restore();
+    }
+    expect(out.text().trimEnd().split("\n").at(-1)).toBe(
+      "(the page replaced the recorded root (main) without a navigation, which ended the recording; the lines above came before it)",
+    );
+  });
+
   it("says in JSON how the recording ended, and never redacts a role", async () => {
     const dir = mkdtempSync(join(tmpdir(), "real-a11y-timeline-unit-"));
     const config = join(dir, "a11y.config.json");

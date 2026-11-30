@@ -52,10 +52,11 @@ export interface PageReport {
    */
   events?: readonly unknown[];
   /**
-   * `timeline stop` — how the recording ended: `"stopped"`, or `"navigated"`
-   * or `"closed"` when the page did it first.
+   * `timeline stop` — how the recording ended: `"stopped"`, or, when the
+   * page did it first, `"navigated"`, `"closed"` (closed or crashed) or
+   * `"detached"` (the recorded root was replaced without a navigation).
    */
-  end?: "stopped" | "navigated" | "closed";
+  end?: "stopped" | "navigated" | "closed" | "detached";
   /** `timeline stop` — events past the recording's cap were dropped. */
   truncated?: boolean;
   /** Page-level failure; other pages still report. */

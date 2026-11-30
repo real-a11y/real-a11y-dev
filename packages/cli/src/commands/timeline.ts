@@ -300,7 +300,12 @@ async function stopOnSession(
   const notes = [
     ...(navigated ? [navigationNote(url)] : []),
     ...(result.end === "closed"
-      ? ["(the page closed, which ended the recording)"]
+      ? ["(the page closed or crashed, which ended the recording)"]
+      : []),
+    ...(result.end === "detached"
+      ? [
+          `(the page replaced the recorded root (${clean(held.root, undefined)}) without a navigation, which ended the recording; the lines above came before it)`,
+        ]
       : []),
     ...(result.truncated
       ? ["(the recording kept its first 10000 events and dropped the rest)"]
