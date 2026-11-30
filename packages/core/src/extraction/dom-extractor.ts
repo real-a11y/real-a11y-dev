@@ -26,13 +26,9 @@ import {
   withReadIndexes,
 } from "./choice-withholding.js";
 import {
-  safeActiveElement,
-  safeBody,
-  safeDocumentElement,
   safeGetAttribute,
   safeNodeType,
   safeOwnerDocument,
-  safeShadowRoot,
   safeTagName,
 } from "./clobber-safe.js";
 import { isEditingHost } from "./editing.js";
@@ -566,22 +562,12 @@ export function getElementRefs(): ElementRefMap {
  */
 export function resolveFocusedElement(doc: Document | null): Element | null {
   if (!doc) return null;
-  // Through the prototypes: a page's named element shadows a document's own
-  // properties, and a form's control its `shadowRoot`.
-  let active: Element | null = safeActiveElement(doc);
-  if (
-    !active ||
-    active === safeBody(doc) ||
-    active === safeDocumentElement(doc)
-  ) {
+  let active: Element | null = doc.activeElement;
+  if (!active || active === doc.body || active === doc.documentElement) {
     return null;
   }
-  for (
-    let inner = safeShadowRoot(active)?.activeElement;
-    inner;
-    inner = safeShadowRoot(active)?.activeElement
-  ) {
-    active = inner;
+  while (active.shadowRoot?.activeElement) {
+    active = active.shadowRoot.activeElement;
   }
   return active;
 }

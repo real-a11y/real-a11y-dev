@@ -4,7 +4,11 @@
 
 import { isAriaHiddenValue } from "../extraction/aria-tokens.js";
 import {
+  safeActiveElement,
   safeAssignedSlot,
+  safeBody,
+  safeDocumentElement,
+  safeShadowRoot,
   safeContains,
   safeGetAttribute,
   safeNodeType,
@@ -20,6 +24,32 @@ import { pageText } from "../extraction/page-text.js";
 import { getImplicitRole, isSubtreeHidden } from "../extraction/role-map.js";
 import { holdsTypedText } from "../extraction/strict-mode.js";
 import { trimAscii } from "../utils/ascii-whitespace.js";
+
+/**
+ * The focused element of `doc`, inside open shadow roots, or null when focus
+ * rests on the body or nowhere. Read through the prototypes, as the
+ * recorder's other reads are: a page's named element shadows a document's
+ * own properties (`<img name="activeElement">` would stand in for every
+ * focus), and a form's control its `shadowRoot`.
+ */
+export function focusedIn(doc: Document): Element | null {
+  let active = safeActiveElement(doc);
+  if (
+    !active ||
+    active === safeBody(doc) ||
+    active === safeDocumentElement(doc)
+  ) {
+    return null;
+  }
+  for (
+    let inner = safeShadowRoot(active)?.activeElement;
+    inner;
+    inner = safeShadowRoot(active)?.activeElement
+  ) {
+    active = inner;
+  }
+  return active;
+}
 
 /** Is `element` `root`, or rendered inside it? */
 export function rendersIn(root: Element, element: Element): boolean {

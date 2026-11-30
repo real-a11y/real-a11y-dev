@@ -8,7 +8,6 @@ import {
   safeNodeType,
   safeOwnerDocument,
 } from "../extraction/clobber-safe.js";
-import { resolveFocusedElement } from "../extraction/dom-extractor.js";
 import { renderingParent } from "../extraction/flat-tree.js";
 import { getImplicitRole } from "../extraction/role-map.js";
 
@@ -47,6 +46,7 @@ import {
   renderedIn,
   rendersIn,
   type Said,
+  focusedIn,
 } from "./timeline-regions.js";
 
 /** Note a change to the regions at a point in their block. */
@@ -288,7 +288,7 @@ class TimelineRecorder {
 
   private readonly onFocusIn = (): void => {
     this.leaving = false;
-    const to = resolveFocusedElement(this.doc);
+    const to = focusedIn(this.doc);
     this.moved(to);
     this.listenInside(to);
   };
@@ -446,7 +446,7 @@ class TimelineRecorder {
   private readFocus(): void {
     const n = this.moves.length;
     if (!this.options.focus || !n || this.focusReads.at(-1)?.n === n) return;
-    const el = resolveFocusedElement(this.doc);
+    const el = focusedIn(this.doc);
     if (el && this.inRoot(el) && !togglesOnClick(el)) {
       this.focusReads.push({ n, el, named: this.focusNamed(el) });
     }
@@ -460,7 +460,7 @@ class TimelineRecorder {
   /** Where in the block focus came to rest on what it rests on now
    *  ({@link focusSettled}). */
   private focusLine(records: MutationRecord[], moves: Move[]): FocusLine {
-    const element = resolveFocusedElement(this.doc);
+    const element = focusedIn(this.doc);
     const named = element && this.inRoot(element) ? element : null;
     return focusSettled(records, moves, this.focused, named);
   }
@@ -471,7 +471,7 @@ class TimelineRecorder {
     at: number,
     early?: { el: Element; named: Named },
   ): Pending | null {
-    const element = resolveFocusedElement(this.doc);
+    const element = focusedIn(this.doc);
     // Same element as last read: no move, and no extraction to find that out.
     if (element === this.seen) return null;
     this.seen = element;
