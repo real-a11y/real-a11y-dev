@@ -1,4 +1,8 @@
-/** The advice differs by element: only `<img>` has an `alt` attribute. */
+/**
+ * The advice differs by element: only `<img>` has an `alt` attribute.
+ *
+ * @internal
+ */
 export function imageAltMessage(tag: string | undefined): string {
   if (!tag)
     return `Image has no accessible name — add alt text, or mark it decorative with alt="".`;

@@ -468,8 +468,7 @@ function imageAltFindings(tree: ExtractionResult, findings: Finding[]): void {
     if (node.a11y.name.trim().length > 0) continue;
     // Contract: report every exposed image with no name. The rule relies on
     // the producers to keep decorative `alt=""` images out of the tree
-    // (HTML-AAM §3.5.57); a `title` does not name an exposed `alt=""` image
-    // (§4.1.10). A focusable image with no name is reported too.
+    // (HTML-AAM §3.5.57). A focusable image with no name is reported too.
     const tag = node.dom?.tagName;
     findings.push({
       rule: "image-alt",
