@@ -12,6 +12,7 @@ import {
   type SemanticNode,
 } from "@real-a11y-dev/core";
 
+import { imageAltMessage } from "./image-alt-message.js";
 import { locate } from "./locate.js";
 import { uniqueInteractiveNamesFindings } from "./unique-names.js";
 
@@ -465,21 +466,17 @@ function imageAltFindings(tree: ExtractionResult, findings: Finding[]): void {
   for (const node of linearize(tree)) {
     if (node.a11y.role !== "img") continue;
     if (node.a11y.name.trim().length > 0) continue;
-    // Decorative images (alt="") map to role presentation and never reach
-    // the a11y tree, so an img-role node with no name is a genuine missing
-    // name. An `alt=""` image that IS exposed got there by being named
-    // (title / aria-label / aria-labelledby — so it has a name and is
-    // skipped above) or by being focusable, and a focusable image with no
-    // name is exactly what this rule should report.
+    // Contract: report every exposed image with no name. The rule relies on
+    // the producers to keep decorative `alt=""` images out of the tree
+    // (HTML-AAM §3.5.57); a `title` does not name an exposed `alt=""` image
+    // (§4.1.10). A focusable image with no name is reported too.
     const tag = node.dom?.tagName;
     findings.push({
       rule: "image-alt",
       severity: "warning",
       role: "img",
       ...(tag ? { tagName: tag } : {}),
-      message: tag
-        ? `Image has no accessible name: <${tag}> — add alt text, or mark it decorative with alt="".`
-        : `Image has no accessible name — add alt text, or mark it decorative with alt="".`,
+      message: imageAltMessage(tag),
       ...locate(node, tree),
     });
   }

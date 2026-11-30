@@ -580,6 +580,52 @@ describe("collectFindings — image-alt", () => {
     const root = mount(`<span role="image" aria-label="Party">🎉</span>`);
     expect(collectFindings(root, ["image-alt"])).toEqual([]);
   });
+
+  // Only <img> has an `alt` attribute, so the advice follows the element.
+  it("keeps the alt advice for an <img>", () => {
+    const root = mount(`<img src="data:,">`);
+    expect(collectFindings(root, ["image-alt"])[0]?.message).toBe(
+      'Image has no accessible name: <img> — add alt text, or mark it decorative with alt="".',
+    );
+  });
+
+  it("advises <title> or aria-label for an unnamed <svg>", () => {
+    const root = mount(
+      `<svg width="10" height="10"><rect width="5" height="5"/></svg>`,
+    );
+    const findings = collectFindings(root, ["image-alt"]);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.message).toBe(
+      'Image has no accessible name: <svg> — add a <title> or aria-label, or aria-hidden="true" if it is decorative.',
+    );
+  });
+
+  it("advises aria-label or aria-labelledby for a role=img on another element", () => {
+    const root = mount(`<span role="img"></span>`);
+    const findings = collectFindings(root, ["image-alt"]);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.message).toBe(
+      'Image has no accessible name: <span> — add aria-label or aria-labelledby, or aria-hidden="true" if it is decorative.',
+    );
+  });
+
+  it("still passes a named <svg> and an aria-hidden <svg>", () => {
+    expect(
+      collectFindings(mount(`<svg><title>T</title><rect/></svg>`), [
+        "image-alt",
+      ]),
+    ).toEqual([]);
+    expect(
+      collectFindings(mount(`<svg aria-label="L"><rect/></svg>`), [
+        "image-alt",
+      ]),
+    ).toEqual([]);
+    expect(
+      collectFindings(mount(`<svg aria-hidden="true"><rect/></svg>`), [
+        "image-alt",
+      ]),
+    ).toEqual([]);
+  });
 });
 
 describe("listByRole", () => {
@@ -807,6 +853,18 @@ describe("collectFindings — locators on a pre-extracted tree", () => {
       source: { producer: "native" },
     };
   }
+
+  it("gives an unnamed svg image on a native tree the svg advice", () => {
+    const tree = nativeTree([
+      nativeNode("ax-dom-12", "img", {
+        tagName: "svg",
+        locator: "body > main > svg:nth-of-type(1)",
+      }),
+    ]);
+    expect(collectFindings(tree, ["image-alt"])[0]?.message).toBe(
+      'Image has no accessible name: <svg> — add a <title> or aria-label, or aria-hidden="true" if it is decorative.',
+    );
+  });
 
   it("uses the locator the producer precomputed", () => {
     const tree = nativeTree([
