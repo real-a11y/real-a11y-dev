@@ -5,6 +5,7 @@
 // recorder, which places these among the block's changes as it places focus.
 
 import { buildA11yTree } from "../extraction/a11y-extractor.js";
+import { ariaOwner } from "../extraction/aria-owner.js";
 import { ariaInvalid } from "../extraction/aria-tokens.js";
 import { withReadIndexes } from "../extraction/choice-withholding.js";
 import {
@@ -37,7 +38,7 @@ import {
   type TimelinePressEvent,
   unreached,
 } from "./timeline-events.js";
-import { hiddenAbove, holds } from "./timeline-regions.js";
+import { hiddenAbove, holds, rendersIn } from "./timeline-regions.js";
 
 /** The events an interaction is read from, each listened to on the
  *  document in the capture phase, so the page's own listeners can't hide it. */
@@ -237,11 +238,15 @@ function clicked(
  * nothing there: inside `aria-hidden`, `inert` or hidden content, above the
  * root as well as in it, or somewhere the tree doesn't walk at all (jsdom
  * lets a `hidden` element take focus).
+ *
+ * `strict` reads the name as a strict tree does. `redactInput`, the user's
+ * strict mode, implies it and also keeps strict mode's wider rule for a
+ * list's option ({@link choiceMarked}).
  */
 export function nodeStop(
   root: Element,
   element: Element,
-  { climb = false, strict = false } = {},
+  { climb = false, strict = false, redactInput = false } = {},
 ): Named {
   // Partial, so the root is read as it is: never widened to a portaled
   // overlay or narrowed to a modal, which would make what counts as inside
@@ -249,7 +254,7 @@ export function nodeStop(
   const dom = extractDomTree(root, {
     nodes: new Map(),
     includeFocused: false,
-    redactInput: strict,
+    redactInput: strict || redactInput,
   });
   const refs = getElementRefs();
   const id = refs.findId(element);
@@ -273,7 +278,9 @@ export function nodeStop(
   // prints a value, and an event carries none either.
   // Read with the extraction's indexes, so a field in another tree scope
   // than its popup counts as it does for the tab order.
-  const marked = withReadIndexes(root, () => choiceMarked(named, namedEl));
+  const marked = withReadIndexes(root, () =>
+    choiceMarked(named, namedEl, redactInput),
+  );
   const { value: _value, ...stop } = asStop(marked).a11y;
   // What is named decides: a click on a button's `aria-hidden` icon is a
   // click on the button.
@@ -321,21 +328,103 @@ function activated(
  * sensitive field's choice would show in its name. The extraction marks only
  * a node that can take focus, since the tab order singles out nothing else,
  * but a click singles out an option that can't (a native `<option>`, one in
- * an `aria-activedescendant` popup). And strict mode's wider rule, which
- * withholds an option in any choice field, is set aside for an option: a
- * line names an ordinary list's option whether or not it takes focus.
+ * an `aria-activedescendant` popup). Strict mode's wider rule, which
+ * withholds an option in any choice field, is set aside for an option when
+ * a line is only read strictly: a line names an ordinary list's option
+ * whether or not it takes focus. Under `redactInput`, the user's strict
+ * mode, it holds, as it does in a strict tab order.
  */
-function choiceMarked(node: SemanticNode, element: Element): SemanticNode {
+function choiceMarked(
+  node: SemanticNode,
+  element: Element,
+  redactInput: boolean,
+): SemanticNode {
   const { role, choiceWithheld } = node.a11y;
   const withheld =
-    withholdsChoiceItem(element, role, false) ||
-    (choiceWithheld === true && role !== "option");
+    withholdsChoiceItem(element, role, redactInput) ||
+    (redactInput && inChoiceOption(element)) ||
+    (choiceWithheld === true && (redactInput || role !== "option"));
   if (withheld === (choiceWithheld === true)) return node;
   const { choiceWithheld: _mark, ...a11y } = node.a11y;
   return {
     ...node,
     a11y: withheld ? { ...a11y, choiceWithheld: true } : a11y,
   };
+}
+
+/** Where an element sits among a choice field's options. */
+interface ChoicePlace {
+  field: Element;
+  option: Element;
+}
+
+/**
+ * Which focus moves print no line under `redactInput`: one between options
+ * of one choice field (a roving-tabindex listbox), since one line per arrow
+ * would count the steps from the first option, which is the choice. The
+ * move into the field prints, a move within one option (to a link inside
+ * it) prints, and so does the move out. Where focus rested is remembered as
+ * it lands, so a list that re-renders its options under focus is still
+ * known for the one it was.
+ *
+ * @internal The recorder's own. Not a stability promise.
+ */
+export class ChoiceRun {
+  private at: ChoicePlace | null = null;
+
+  /** Does a move to `to` print no line? `moved` is false when focus stayed
+   *  put, which prints nothing either way. */
+  silent(to: Element | null, moved: boolean, redactInput: boolean): boolean {
+    if (!moved) return true;
+    const from = this.at;
+    this.at = redactInput && to ? choicePlace(to) : null;
+    return (
+      this.at !== null &&
+      from !== null &&
+      this.at.field === from.field &&
+      this.at.option !== from.option
+    );
+  }
+}
+
+/** The next element up from `el`: its `aria-owns` owner, unless that was
+ *  already climbed through, then its rendered parent. */
+function climb(el: Element, seen: Set<Element>): Element | null {
+  const owner = ariaOwner(el);
+  return owner && !seen.has(owner) ? owner : renderingParent(el);
+}
+
+/** The option of a choice field `element` is or sits in, and its listbox or
+ *  combobox, across `aria-owns` as well as the rendered tree; null for
+ *  anything else. */
+function choicePlace(element: Element): ChoicePlace | null {
+  let option: Element | null = null;
+  // An `aria-owns` cycle (a button that owns itself) would climb for ever
+  // and freeze the page: an owner already seen gives way to the rendered
+  // parent, which always ends at the document.
+  const seen = new Set<Element>();
+  for (let el: Element | null = element; el; el = climb(el, seen)) {
+    seen.add(el);
+    const role = getImplicitRole(el);
+    if (role === "option" && !option) {
+      if (!withholdsChoiceItem(el, role, true)) return null;
+      option = el;
+    } else if (role === "listbox" || role === "combobox") {
+      return option ? { field: el, option } : null;
+    }
+  }
+  return null;
+}
+
+/** Is `element` inside an option of a choice field, such as a link in a
+ *  suggestion list's `<li role="option">`? Named, it says which option. */
+function inChoiceOption(element: Element): boolean {
+  for (let el = renderingParent(element); el; el = renderingParent(el)) {
+    const role = getImplicitRole(el);
+    if (role === "option") return withholdsChoiceItem(el, role, true);
+    if (role === "listbox" || role === "combobox") return false;
+  }
+  return false;
 }
 
 /** The element an event was aimed at, inside open shadow roots, or null when
@@ -457,11 +546,36 @@ function unseenField(element: Element): boolean {
  * "longer than one character": a synthetic `keydown` can carry any string as
  * its key, and a word a test typed must not pass for a key's name.
  */
-/** Does `key` move through a sensitive field's choices or text? How far
- *  it moved is the choice: three `ArrowDown`s in a card's expiry month are
- *  March. */
-function movesInSensitive(key: string, target: Element): boolean {
-  return NAVIGATION_KEY.test(key) && isSensitiveField(target);
+/** Does `key` move through a sensitive field's choices or text, or, under
+ *  `redactInput`, through what strict mode withholds ({@link strictMoved})?
+ *  How far it moved is the choice: three `ArrowDown`s in a card's expiry
+ *  month are March. */
+function movesWithheld(
+  key: string,
+  target: Element,
+  redactInput: boolean,
+): boolean {
+  if (!NAVIGATION_KEY.test(key)) return false;
+  return isSensitiveField(target) || (redactInput && strictMoved(target));
+}
+
+/** Roles whose choice or value strict mode withholds, so a key that moves
+ *  through them says what it withholds. */
+const STRICT_MOVED_ROLES: ReadonlySet<string> = new Set([
+  "combobox",
+  "listbox",
+  "slider",
+  "spinbutton",
+]);
+
+/** Is `target` a choice field or a value strict mode withholds: a
+ *  `<select>`, listbox or combobox, an option of one, a slider or a
+ *  spinbutton? */
+function strictMoved(target: Element): boolean {
+  const role = getImplicitRole(target);
+  return (
+    STRICT_MOVED_ROLES.has(role) || withholdsChoiceItem(target, role, true)
+  );
 }
 
 /** Keys that move through a field's choices or text. */
@@ -485,21 +599,32 @@ function shortcut(event: KeyboardEvent): boolean {
   return !event.altKey && !event.getModifierState?.("AltGraph");
 }
 
+/** The name a press line gives `key` held as a shortcut. Under strict
+ *  mode, `Ctrl+ArrowDown` moves through a list as a plain arrow does, so it
+ *  is withheld as one is; without it, a shortcut prints as ever. */
+function shortcutName(
+  key: string,
+  target: Element | null,
+  redactInput: boolean,
+): string | null {
+  if (redactInput && target && movesWithheld(key, target, true)) return null;
+  if (NAMED_KEY.test(key)) return key;
+  if (key === " ") return "Space";
+  return [...key].length === 1 ? key.toUpperCase() : null;
+}
+
 /** The name a press line gives `key`, or null for one that types, or
  *  could type, a character ({@link pressOf}). */
 function keyName(
   key: string,
   event: KeyboardEvent,
   target: Element | null,
+  redactInput: boolean,
 ): string | null {
   // Held as a shortcut, a key types nothing wherever it is pressed.
-  if (shortcut(event)) {
-    if (NAMED_KEY.test(key)) return key;
-    if (key === " ") return "Space";
-    return [...key].length === 1 ? key.toUpperCase() : null;
-  }
+  if (shortcut(event)) return shortcutName(key, target, redactInput);
   if (key === "Enter") return target && breaksLines(target) ? null : key;
-  if (target && movesInSensitive(key, target)) return null;
+  if (target && movesWithheld(key, target, redactInput)) return null;
   if (NAMED_KEY.test(key)) return key;
   if (key !== " ") return null;
   return target && (typesText(target) || unseenField(target)) ? null : "Space";
@@ -511,15 +636,17 @@ function keyName(
  * an `Enter` in a `<textarea>` or an editor (either of them in a field the
  * recorder can't see, {@link unseenField}), a key composing text through an
  * IME, a modifier on its own, or a key the recorder doesn't name
- * ({@link NAMED_KEY}).
+ * ({@link NAMED_KEY}). Under `redactInput`, also a key that moves through a
+ * choice or value strict mode withholds ({@link movesWithheld}).
  */
 export function pressOf(
   event: KeyboardEvent,
   target: Element | null,
+  redactInput = false,
 ): TimelinePressEvent | null {
   const key = event.key;
   if (event.isComposing || typeof key !== "string") return null;
-  const name = keyName(key, event, target);
+  const name = keyName(key, event, target, redactInput);
   if (name === null) return null;
   const modifiers = MODIFIERS.filter(([, flag]) => event[flag] === true).map(
     ([modifier]) => modifier,
@@ -569,17 +696,19 @@ function roleAndName(stop: Omit<A11yInfo, "value">): Omit<A11yInfo, "value"> {
 }
 
 /**
- * The interaction `event` is, aimed at something `inRoot` holds, or null.
+ * The interaction `event` is, aimed at something `root` renders, or null.
  * A press with focus resting nowhere (on `<body>`) counts, as a `(none)`
  * focus line does. `typing` is the last field typed into and how it was
- * named, reused while the same field takes more text.
+ * named, reused while the same field takes more text. `redactInput` is the
+ * user's strict mode ({@link nodeStop}).
  */
 export function interactionOf(
   event: Event,
   root: Element,
-  inRoot: (element: Element) => boolean,
   typing: Act | null,
+  redactInput = false,
 ): Act | null {
+  const inRoot = (element: Element) => rendersIn(root, element);
   const target = targetOf(event);
   if (event.type === "keydown") {
     const doc = safeOwnerDocument(root);
@@ -588,18 +717,24 @@ export function interactionOf(
       safeTagName(target) === "body" ||
       target === safeDocumentElement(doc);
     if (!nowhere && !inRoot(target)) return null;
-    const press = pressOf(event as KeyboardEvent, target);
+    const press = pressOf(event as KeyboardEvent, target, redactInput);
     return press && { event: press, el: null };
   }
   if (!target || !inRoot(target)) return null;
   if (event.type === "click") {
     const from = unslotted(target, root);
-    const { stop, hidden } = nodeStop(root, from, STRICT_CLIMB);
+    const { stop, hidden } = nodeStop(root, from, {
+      ...STRICT_CLIMB,
+      redactInput,
+    });
     return { event: { kind: "click", target: stop, hidden }, el: target };
   }
   if (!typedInto(event, target)) return null;
   if (typing?.el === target) return typing;
-  const { stop, hidden } = nodeStop(root, target, { strict: true });
+  const { stop, hidden } = nodeStop(root, target, {
+    strict: true,
+    redactInput,
+  });
   const named = isSensitiveField(target)
     ? roleAndName(stop)
     : withoutTypedValidity(stop, target);

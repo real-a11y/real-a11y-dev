@@ -349,6 +349,46 @@ export function safeDocumentElement(doc: Document): Element | null {
     : doc.documentElement;
 }
 
+const activeElementGetter = /* @__PURE__ */ capture(() =>
+  typeof Document !== "undefined"
+    ? Object.getOwnPropertyDescriptor(Document.prototype, "activeElement")?.get
+    : undefined,
+);
+const isConnectedGetter = /* @__PURE__ */ capture(() =>
+  typeof Node !== "undefined"
+    ? Object.getOwnPropertyDescriptor(Node.prototype, "isConnected")?.get
+    : undefined,
+);
+
+/** Clobber-immune `node.isConnected`: a form's control named `isConnected`
+ *  shadows the form's own. */
+export function safeIsConnected(node: Node): boolean {
+  return isConnectedGetter
+    ? isConnectedGetter.call(node) === true
+    : node.isConnected;
+}
+
+const bodyGetter = /* @__PURE__ */ capture(() =>
+  typeof Document !== "undefined"
+    ? Object.getOwnPropertyDescriptor(Document.prototype, "body")?.get
+    : undefined,
+);
+
+/**
+ * Clobber-immune `doc.activeElement`: `<img name="activeElement">` makes a
+ * plain read return the image, and every focus read then names it.
+ */
+export function safeActiveElement(doc: Document): Element | null {
+  return activeElementGetter
+    ? (activeElementGetter.call(doc) as Element | null)
+    : doc.activeElement;
+}
+
+/** Clobber-immune `doc.body`, as {@link safeActiveElement}. */
+export function safeBody(doc: Document): HTMLElement | null {
+  return bodyGetter ? (bodyGetter.call(doc) as HTMLElement | null) : doc.body;
+}
+
 const defaultViewGetter = /* @__PURE__ */ capture(() =>
   typeof Document !== "undefined"
     ? Object.getOwnPropertyDescriptor(Document.prototype, "defaultView")?.get

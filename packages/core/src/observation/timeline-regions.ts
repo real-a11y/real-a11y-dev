@@ -4,7 +4,11 @@
 
 import { isAriaHiddenValue } from "../extraction/aria-tokens.js";
 import {
+  safeActiveElement,
   safeAssignedSlot,
+  safeBody,
+  safeDocumentElement,
+  safeShadowRoot,
   safeContains,
   safeGetAttribute,
   safeNodeType,
@@ -18,6 +22,42 @@ import {
 import { liveRegionLevel } from "../extraction/overlay-scope.js";
 import { pageText } from "../extraction/page-text.js";
 import { getImplicitRole, isSubtreeHidden } from "../extraction/role-map.js";
+import { holdsTypedText } from "../extraction/strict-mode.js";
+import { trimAscii } from "../utils/ascii-whitespace.js";
+
+/**
+ * The focused element of `doc`, inside open shadow roots, or null when focus
+ * rests on the body or nowhere. Read through the prototypes, as the
+ * recorder's other reads are: a page's named element shadows a document's
+ * own properties (`<img name="activeElement">` would stand in for every
+ * focus), and a form's control its `shadowRoot`.
+ */
+export function focusedIn(doc: Document): Element | null {
+  let active = safeActiveElement(doc);
+  if (
+    !active ||
+    active === safeBody(doc) ||
+    active === safeDocumentElement(doc)
+  ) {
+    return null;
+  }
+  for (
+    let inner = safeShadowRoot(active)?.activeElement;
+    inner;
+    inner = safeShadowRoot(active)?.activeElement
+  ) {
+    active = inner;
+  }
+  return active;
+}
+
+/** Is `element` `root`, or rendered inside it? */
+export function rendersIn(root: Element, element: Element): boolean {
+  for (let el: Element | null = element; el; el = renderingParent(el)) {
+    if (el === root) return true;
+  }
+  return false;
+}
 
 /** Is `element` inside `node`, across shadow roots and slots? */
 export function holds(node: Node, element: Element): boolean {
@@ -300,4 +340,22 @@ export function heardAt(
   const before = first < marks.length ? marks[first]!.at : Infinity;
   const earlier = positions.filter((at) => at < before);
   return Math.max(after, ...(earlier.length ? earlier : positions));
+}
+
+/**
+ * The text a region's announcement carries. In strict mode (ADR-0001),
+ * `[redacted]` whole when any of it comes from inside a rich-text editor (a
+ * `contenteditable` region, or a `designMode` document, which is one editor
+ * whole), as a name that would carry what a user typed there reads.
+ */
+export function announcedText(read: RegionRead, strict: boolean): string {
+  if (!strict) return read.text;
+  for (const [node, data] of read.from) {
+    // An empty editor has nothing to give, as in a strict name: ASCII white
+    // space alone, not a typed U+00A0.
+    if (!trimAscii(data)) continue;
+    const parent = safeParentElement(node);
+    if (parent && holdsTypedText(parent)) return "[redacted]";
+  }
+  return read.text;
 }

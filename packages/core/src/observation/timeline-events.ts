@@ -121,8 +121,9 @@ export type TimelineInteractionEvent =
  * One thing a keyboard and screen-reader user met, or did, in order. The
  * field-value gates have run: no field's value, no sensitive field's chosen
  * option, and no typed character in a press, click or type event. A focus
- * event's name is read without strict mode, so a name built from typed text
- * can still hold it. A user's `redact` patterns have not;
+ * event's name is read without strict mode unless `redactInput` asks for
+ * it, so a name built from typed text can still hold it; a click or type
+ * event's target is always read strictly. A user's `redact` patterns have not;
  * `serializeTimeline` applies them, and a caller that hands events on itself
  * must too.
  *
@@ -156,6 +157,31 @@ export interface TimelineOptions {
    * it (ADR-0002).
    */
   onEvents?: (events: readonly TimelineEvent[]) => void;
+  /**
+   * Strict mode (ADR-0001's `redactInput`): no rich-text editor content in
+   * any event, and no choice a strict tab order withholds.
+   *
+   * - A focused node is named as a strict tree names it, so a name that
+   *   would carry what a user typed reads `[redacted]` whole. So does an
+   *   option of any choice field, focused or clicked.
+   * - A click or type event's target is read strictly either way, since its
+   *   line sits one step from what was typed.
+   * - A key that moves through a choice field, an option of one, a slider or
+   *   a spinbutton prints no press line, held with `Ctrl` or not: how far it
+   *   moved is the choice. For the same reason, focus moving between options
+   *   of one choice field (a roving-tabindex listbox) prints one line, for
+   *   the move in; the move out prints as ever. A spinbutton's `PageDown`
+   *   that only scrolls the page is withheld too: strict mode errs that way.
+   * - A live region's text reads `[redacted]` whole when any of it comes from
+   *   inside an editor (a `contenteditable` region or a `designMode`
+   *   document). Otherwise a region's own text is announced as it is, as a
+   *   screen reader would speak it, even when a widget announces its active
+   *   option there. Announced text never carries a field's value either way:
+   *   only text nodes are read.
+   *
+   * Default false.
+   */
+  redactInput?: boolean;
 }
 
 /**

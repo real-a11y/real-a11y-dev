@@ -6,9 +6,10 @@
 import {
   safeDefaultView,
   safeNodeType,
+  safeIsConnected,
   safeOwnerDocument,
+  safeShadowRoot,
 } from "../extraction/clobber-safe.js";
-import { resolveFocusedElement } from "../extraction/dom-extractor.js";
 import { renderingParent } from "../extraction/flat-tree.js";
 import { getImplicitRole } from "../extraction/role-map.js";
 
@@ -30,11 +31,13 @@ import {
   nodeStop,
   type NotedAct,
   placeAct,
+  ChoiceRun,
   togglesOnClick,
   TypingRun,
 } from "./timeline-interactions.js";
 import {
   announcedRead,
+  announcedText,
   audibleRead,
   gains,
   heardAt,
@@ -44,7 +47,9 @@ import {
   type Mark,
   regionLevel,
   renderedIn,
+  rendersIn,
   type Said,
+  focusedIn,
 } from "./timeline-regions.js";
 
 /** Note a change to the regions at a point in their block. */
@@ -85,14 +90,8 @@ class TimelineRecorder {
   private readonly removeListener = EventTarget.prototype.removeEventListener;
   private readonly createTreeWalker = Document.prototype.createTreeWalker;
   private readonly getRootNode = Node.prototype.getRootNode;
-  private readonly isConnected = Object.getOwnPropertyDescriptor(
-    Node.prototype,
-    "isConnected",
-  )!.get!;
-  private readonly shadowRoot = Object.getOwnPropertyDescriptor(
-    Element.prototype,
-    "shadowRoot",
-  )!.get!;
+  /** Where focus rests among a choice field's options, under strict mode. */
+  private readonly choices = new ChoiceRun();
   /** Open shadow roots on focus's path. A move within one stops at its host
    *  and never reaches the document, so each is listened to as well. */
   private readonly shadowRoots = new Set<ShadowRoot>();
@@ -138,9 +137,7 @@ class TimelineRecorder {
 
   constructor(
     private readonly root: Element,
-    private readonly options: Required<
-      Pick<TimelineOptions, "focus" | "announcements" | "interactions">
-    > &
+    private readonly options: Required<Omit<TimelineOptions, "onEvents">> &
       Pick<TimelineOptions, "onEvents">,
   ) {
     this.doc = safeOwnerDocument(root);
@@ -271,7 +268,8 @@ class TimelineRecorder {
     // Counted, not taken: the block ends where it would have without it.
     const k = (this.counted += this.counter.takeRecords().length);
     const last = this.typing.reusable(k);
-    const act = interactionOf(event, this.root, (el) => this.inRoot(el), last);
+    const strict = this.options.redactInput;
+    const act = interactionOf(event, this.root, last, strict);
     if (!act) return;
     const noted = { ...act, k, n: this.moves.length, said: this.saidNow(k) };
     this.typing.last = act.event.kind === "type" ? noted : null;
@@ -287,7 +285,7 @@ class TimelineRecorder {
 
   private readonly onFocusIn = (): void => {
     this.leaving = false;
-    const to = resolveFocusedElement(this.doc);
+    const to = focusedIn(this.doc);
     this.moved(to);
     this.listenInside(to);
   };
@@ -306,7 +304,7 @@ class TimelineRecorder {
    */
   private listenInside(element: Element | null): void {
     if (this.done || !element) return;
-    const own = this.shadowRoot.call(element) as ShadowRoot | null;
+    const own = safeShadowRoot(element);
     if (own) this.listenIn(own);
     for (let el = element; ;) {
       const root = this.getRootNode.call(el);
@@ -327,7 +325,7 @@ class TimelineRecorder {
   /** Is `element` in the root, and the root on the page? A region in a root
    *  the block took off the page is read by nobody. */
   private onPage(element: Element): boolean {
-    return this.inRoot(element) && this.isConnected.call(element) === true;
+    return this.inRoot(element) && safeIsConnected(element);
   }
 
   /**
@@ -430,7 +428,7 @@ class TimelineRecorder {
       ? this.announcements(records, marks)
       : [];
     if (change) pending.push(change);
-    pending.push(...placed);
+    for (const p of placed) pending.push(p);
     // Stable, so events from one record keep the order they were read in.
     pending.sort((a, b) => a.at - b.at);
     const events = pending.filter((p) => this.typing.keeps(p.event, p.el));
@@ -445,16 +443,21 @@ class TimelineRecorder {
   private readFocus(): void {
     const n = this.moves.length;
     if (!this.options.focus || !n || this.focusReads.at(-1)?.n === n) return;
-    const el = resolveFocusedElement(this.doc);
+    const el = focusedIn(this.doc);
     if (el && this.inRoot(el) && !togglesOnClick(el)) {
-      this.focusReads.push({ n, el, named: nodeStop(this.root, el) });
+      this.focusReads.push({ n, el, named: this.focusNamed(el) });
     }
   }
+
+  /** The focused `element` as a focus line names it: strict mode's
+   *  `[redacted]` for a name built from typed text, with `redactInput`. */
+  private readonly focusNamed = (el: Element): Named =>
+    nodeStop(this.root, el, { redactInput: this.options.redactInput });
 
   /** Where in the block focus came to rest on what it rests on now
    *  ({@link focusSettled}). */
   private focusLine(records: MutationRecord[], moves: Move[]): FocusLine {
-    const element = resolveFocusedElement(this.doc);
+    const element = focusedIn(this.doc);
     const named = element && this.inRoot(element) ? element : null;
     return focusSettled(records, moves, this.focused, named);
   }
@@ -465,7 +468,7 @@ class TimelineRecorder {
     at: number,
     early?: { el: Element; named: Named },
   ): Pending | null {
-    const element = resolveFocusedElement(this.doc);
+    const element = focusedIn(this.doc);
     // Same element as last read: no move, and no extraction to find that out.
     if (element === this.seen) return null;
     this.seen = element;
@@ -474,11 +477,13 @@ class TimelineRecorder {
       early?.el === element
         ? early.named
         : element && this.inRoot(element)
-          ? nodeStop(this.root, element)
+          ? this.focusNamed(element)
           : null;
     const target = named === null ? null : element;
-    if (target === this.focused) return null;
+    const moved = target !== this.focused;
     this.focused = target;
+    if (this.choices.silent(target, moved, this.options.redactInput))
+      return null;
     return {
       at,
       event: {
@@ -534,7 +539,7 @@ class TimelineRecorder {
         else restyledAt.set(target as Element, [at]);
       } else if (record.type === "childList") {
         this.childList(record, at, touch);
-        removed.push(...record.removedNodes);
+        for (const node of record.removedNodes) removed.push(node);
       }
     }
     // A region moved within the block is still there, holding what it held.
@@ -623,7 +628,7 @@ class TimelineRecorder {
   /** `node`'s open shadow root, if it is an element with one. */
   private shadowOf(node: Node): ShadowRoot | null {
     return safeNodeType(node) === Node.ELEMENT_NODE
-      ? (this.shadowRoot.call(node) as ShadowRoot | null)
+      ? safeShadowRoot(node as Element)
       : null;
   }
 
@@ -636,17 +641,13 @@ class TimelineRecorder {
   private forget(node: Node): void {
     if (safeNodeType(node) !== Node.ELEMENT_NODE) return;
     if (this.onPage(node as Element)) return;
-    if (this.isConnected.call(this.root) && holds(node, this.root)) return;
+    if (safeIsConnected(this.root) && holds(node, this.root)) return;
     this.eachElement(node, (el) => this.forgetRegion(el));
   }
 
   /** Is `element` the root, or rendered inside it? */
-  private inRoot(element: Element): boolean {
-    for (let el: Element | null = element; el; el = renderingParent(el)) {
-      if (el === this.root) return true;
-    }
-    return false;
-  }
+  private readonly inRoot = (element: Element): boolean =>
+    rendersIn(this.root, element);
 
   /**
    * The regions' texts at the start, those switched off included: only text
@@ -695,7 +696,7 @@ class TimelineRecorder {
     return {
       kind: "announce",
       role: getImplicitRole(region),
-      text: now.text,
+      text: announcedText(now, this.options.redactInput),
       live: level,
     };
   }
@@ -750,6 +751,8 @@ export function startTimeline(
   const { onEvents } = options;
   const recorder = new TimelineRecorder(root, {
     ...{ focus, announcements, interactions, onEvents },
+    // Any truthy value: a privacy switch never fails open.
+    redactInput: Boolean(options.redactInput),
   });
   return { stop: () => recorder.stop() };
 }

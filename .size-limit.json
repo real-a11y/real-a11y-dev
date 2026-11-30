@@ -2,7 +2,7 @@
   {
     "name": "@real-a11y-dev/core (esm)",
     "path": "packages/core/dist/index.js",
-    "limit": "42.4 KB",
+    "limit": "42.9 KB",
     "gzip": true
   },
   {
@@ -29,7 +29,7 @@
   {
     "name": "@real-a11y-dev/testing (esm)",
     "path": "packages/testing/dist/index.js",
-    "limit": "38.8 KB",
+    "limit": "39.3 KB",
     "gzip": true
   },
   {
@@ -56,6 +56,12 @@
     "name": "@real-a11y-dev/browser (page-bundle IIFE)",
     "path": "packages/browser/dist/page-bundle.iife.global.js",
     "limit": "27 KB",
+    "gzip": true
+  },
+  {
+    "name": "@real-a11y-dev/browser (timeline-bundle IIFE)",
+    "path": "packages/browser/dist/timeline-bundle.iife.global.js",
+    "limit": "26.5 KB",
     "gzip": true
   }
 ]
