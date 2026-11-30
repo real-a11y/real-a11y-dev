@@ -110,3 +110,89 @@ describe("start / stop", () => {
     expect(JSON.stringify(bundle.stop("t"))).not.toMatch(/secret/);
   });
 });
+
+describe("pages that work against the recorder", () => {
+  const payloads = () => {
+    const sent: string[] = [];
+    g.__send = (payload: string) => sent.push(payload);
+    return sent;
+  };
+  const streamed = (sent: string[]) =>
+    sent.flatMap((p) => {
+      const parsed = JSON.parse(p) as { events?: unknown };
+      return Array.isArray(parsed.events) ? parsed.events : [];
+    });
+
+  it("follows a root the page replaces without a navigation", async () => {
+    document.body.innerHTML = `<main id="old"><a href="#" id="one">One</a></main>`;
+    const sent = payloads();
+    bundle.start({ selector: "main", token: "t", binding: "__send" });
+    document.getElementById("one")!.focus();
+    await tick();
+    const fresh = document.createElement("main");
+    fresh.innerHTML = `<button id="go">Go</button><p role="status" id="s"></p>`;
+    document.getElementById("old")!.replaceWith(fresh);
+    await tick();
+    document.getElementById("go")!.focus();
+    document.getElementById("s")!.textContent = "Loaded.";
+    await tick();
+    const all = bundle.stop("t")!;
+    expect(all).toMatchObject([
+      { kind: "focus", stop: { name: "One" } },
+      { kind: "focus", stop: null },
+      { kind: "focus", stop: { role: "button", name: "Go" } },
+      { kind: "announce", text: "Loaded." },
+    ]);
+    // Everything streamed out too, the old root's tail included.
+    expect(streamed(sent)).toEqual(JSON.parse(JSON.stringify(all)));
+  });
+
+  it("follows the document's new body under the default root", async () => {
+    document.body.innerHTML = `<a href="#" id="one">One</a>`;
+    bundle.start({ selector: "body", token: "t" });
+    const fresh = document.createElement("body");
+    fresh.innerHTML = `<button id="go">Go</button>`;
+    document.documentElement.replaceChild(fresh, document.body);
+    await tick();
+    document.getElementById("go")!.focus();
+    await tick();
+    expect(bundle.stop("t")).toMatchObject([
+      { kind: "focus", stop: { role: "button", name: "Go" } },
+    ]);
+  });
+
+  it("streams through a page's own Array.prototype.toJSON, and one that throws", async () => {
+    const proto = Array.prototype as unknown as { toJSON?: () => unknown };
+    for (const toJSON of [
+      () => "[as Prototype.js returns it]",
+      () => {
+        throw new Error("page toJSON");
+      },
+    ]) {
+      document.body.innerHTML = `<main><button id="b">Save</button></main>`;
+      const sent = payloads();
+      proto.toJSON = toJSON;
+      try {
+        bundle.start({ selector: "main", token: "t", binding: "__send" });
+        document.getElementById("b")!.focus();
+        await tick();
+        expect(streamed(sent)).toMatchObject([
+          { kind: "focus", stop: { name: "Save" } },
+        ]);
+      } finally {
+        delete proto.toJSON;
+        bundle.stop("t");
+      }
+    }
+  });
+
+  it("stops when the page is hidden, so none is left without an owner", () => {
+    document.body.innerHTML = `<main></main>`;
+    bundle.start({ selector: "main", token: "t" });
+    dispatchEvent(new Event("pagehide"));
+    expect(bundle.stop("t")).toBeNull();
+    // And a new one can start.
+    bundle.start({ selector: "main", token: "u" });
+    expect(bundle.stop("u")).toEqual([]);
+  });
+});

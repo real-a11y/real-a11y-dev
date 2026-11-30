@@ -33,7 +33,7 @@ export interface InPageTimelineOptions {
   token: string;
   /**
    * A global function, such as one `Runtime.addBinding` installs, to hand
-   * each run of events to as `JSON.stringify({ token, events })`. Omitted,
+   * each run of events to, as the JSON of `{ token, events }`. Omitted,
    * events wait for {@link stop}.
    */
   binding?: string;
@@ -45,8 +45,61 @@ export interface InPageTimelineOptions {
   redactInput?: boolean;
 }
 
-/** The one recording in this document, and the token that names it. */
-let active: { token: string; recording: TimelineRecording } | undefined;
+// Captured as the bundle loads, so a page that later patches them can't
+// reach a payload through them (`toJSON` is never asked for at all).
+const stringify = JSON.stringify;
+const keysOf = Object.keys;
+const isArray = Array.isArray;
+const isConnected = Object.getOwnPropertyDescriptor(
+  Node.prototype,
+  "isConnected",
+)?.get as ((this: Node) => boolean) | undefined;
+
+/**
+ * `value` as JSON, written out by hand. `JSON.stringify` asks every object
+ * and array for a `toJSON`, and a page's own `Array.prototype.toJSON` (old
+ * Prototype.js returns a string) would turn every run into a string, or
+ * throw out of the recorder. An event holds only primitives, plain objects
+ * and arrays; a primitive is never asked for `toJSON`.
+ */
+function encode(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    return stringify(value) ?? "null";
+  }
+  let out = "";
+  if (isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      out += (i ? "," : "") + encode(value[i]);
+    }
+    return `[${out}]`;
+  }
+  const record = value as Record<string, unknown>;
+  const keys = keysOf(record);
+  for (let i = 0; i < keys.length; i++) {
+    const item = record[keys[i]!];
+    if (item === undefined || typeof item === "function") continue;
+    out += `${out ? "," : ""}${stringify(keys[i])}:${encode(item)}`;
+  }
+  return `{${out}}`;
+}
+
+/** One recording in this document: what its earlier roots recorded, and
+ *  the recorder on the root the selector matches now. */
+interface Active {
+  token: string;
+  options: InPageTimelineOptions;
+  send: ((payload: string) => void) | undefined;
+  /** Events of the roots the page replaced. */
+  earlier: TimelineEvent[];
+  root: Element | null;
+  recording: TimelineRecording | null;
+  /** How many of `recording`'s events have left through `send`. */
+  sent: number;
+  watch: MutationObserver;
+}
+
+/** The one recording in this document. */
+let active: Active | undefined;
 
 /**
  * The root `selector` names. Through `Document.prototype`, not `document`:
@@ -54,6 +107,15 @@ let active: { token: string; recording: TimelineRecording } | undefined;
  * would be `document.querySelector` (as `BrowserSession.call` explains).
  */
 function resolveRoot(selector: string): Element {
+  const root = findRoot(selector);
+  if (root) return root;
+  throw new Error(
+    `root selector "${selector}" matched no element on the page.`,
+  );
+}
+
+/** The root `selector` names now, or null; throws on an invalid one. */
+function findRoot(selector: string): Element | null {
   const docProto = Document.prototype;
   let root: Element | null;
   try {
@@ -65,10 +127,66 @@ function resolveRoot(selector: string): Element {
   const body = Object.getOwnPropertyDescriptor(docProto, "body")?.get?.call(
     document,
   ) as HTMLElement | null | undefined;
-  if (selector === "body" && body) return body;
-  throw new Error(
-    `root selector "${selector}" matched no element on the page.`,
-  );
+  return selector === "body" && body ? body : null;
+}
+
+/** Hand `payload` to the binding. Never throws into the page. */
+function deliver(rec: Active, payload: unknown): void {
+  try {
+    rec.send?.(encode(payload));
+  } catch {
+    // The page's to break; the recording goes on.
+  }
+}
+
+/** Start a recorder on `root` for `rec`. */
+function record(rec: Active, root: Element): void {
+  rec.root = root;
+  rec.sent = 0;
+  const { options, token } = rec;
+  rec.recording = startTimeline(root, {
+    focus: options.focus,
+    announcements: options.announcements,
+    interactions: options.interactions,
+    redactInput: options.redactInput,
+    ...(rec.send
+      ? {
+          onEvents: (events: readonly TimelineEvent[]) => {
+            rec.sent += events.length;
+            deliver(rec, { token, events });
+          },
+        }
+      : {}),
+  });
+}
+
+/** Stop `rec`'s recorder, sending what it hadn't sent, and keep its events. */
+function retire(rec: Active): void {
+  const all = rec.recording?.stop() ?? [];
+  const tail = all.slice(rec.sent);
+  if (tail.length) deliver(rec, { token: rec.token, events: tail });
+  for (let i = 0; i < all.length; i++) rec.earlier.push(all[i]!);
+  rec.recording = null;
+  rec.root = null;
+}
+
+/**
+ * The page replaced the root without a navigation (Turbo swaps `<body>` on
+ * each visit; a route change remounts `<main>`): the recorder bound to the
+ * old element would hear nothing again. So the recording follows the
+ * selector to whatever it matches now, and waits while it matches nothing.
+ */
+function follow(rec: Active): void {
+  if (rec.root && isConnected?.call(rec.root) !== false) return;
+  if (rec.recording) retire(rec);
+  const root = findRoot(rec.options.selector);
+  if (root) record(rec, root);
+}
+
+/** Leaving the document stops the recording, so one restored from the
+ *  back/forward cache is not left running with no owner. */
+function onPageHide(): void {
+  if (active) stop(active.token);
 }
 
 /**
@@ -93,34 +211,40 @@ export function start(options: InPageTimelineOptions): void {
       `The timeline's binding "${options.binding}" is not on the page.`,
     );
   }
-  const { token } = options;
-  const recording = startTimeline(root, {
-    focus: options.focus,
-    announcements: options.announcements,
-    interactions: options.interactions,
-    redactInput: options.redactInput,
-    ...(send
-      ? {
-          onEvents: (events: readonly TimelineEvent[]) =>
-            send(JSON.stringify({ token, events })),
-        }
-      : {}),
-  });
-  active = { token, recording };
+  const rec: Active = {
+    token: options.token,
+    options,
+    send,
+    earlier: [],
+    root: null,
+    recording: null,
+    sent: 0,
+    watch: new MutationObserver(() => follow(rec)),
+  };
+  record(rec, root);
+  rec.watch.observe(document, { childList: true, subtree: true });
+  addEventListener("pagehide", onPageHide);
+  active = rec;
   // Says which document took the start, on the same CDP session as the
   // navigations Node sees, and ahead of every run: `onEvents` is first
   // called after `startTimeline` returns.
-  send?.(JSON.stringify({ token, started: true }));
+  deliver(rec, { token: rec.token, started: true });
 }
 
 /**
- * Stop the recording `token` names and return every event it recorded, or
- * `null` when this document holds no such recording: a navigation replaced
- * the document it started in, or it was stopped already.
+ * Stop the recording `token` names and return every event it recorded,
+ * across every root the page put in place, or `null` when this document
+ * holds no such recording: a navigation replaced the document it started
+ * in, or it was stopped already.
  */
 export function stop(token: string): readonly TimelineEvent[] | null {
   if (!active || active.token !== token) return null;
-  const { recording } = active;
+  const rec = active;
   active = undefined;
-  return recording.stop();
+  rec.watch.disconnect();
+  removeEventListener("pagehide", onPageHide);
+  const last = rec.recording?.stop() ?? [];
+  const all = rec.earlier;
+  for (let i = 0; i < last.length; i++) all.push(last[i]!);
+  return all;
 }
