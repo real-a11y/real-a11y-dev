@@ -496,6 +496,12 @@ class Recording {
     await this.settled(() =>
       this.client.send("Runtime.removeBinding", { name: this.binding }),
     );
+    if (this.crashed) {
+      // Still asked for, not waited on: a crashed tab answers it only once
+      // it is closed or reloaded, and until then the session stays attached.
+      void this.client.detach().catch(() => {});
+      return;
+    }
     await this.settled(() => this.client.detach());
   }
 

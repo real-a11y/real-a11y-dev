@@ -258,6 +258,8 @@ describe("startPageTimeline", () => {
     expect(timeline.ended()).toBe("closed");
     const result = await timeline.stop();
     expect(result).toMatchObject({ end: "closed", events: [FOCUS] });
+    // The session is still let go, though nothing waits for the answer.
+    expect(fake.client.detach).toHaveBeenCalled();
   });
 
   it("fails, rather than hangs, on a page that crashed before the start", async () => {
