@@ -485,6 +485,29 @@ describe("startTimeline({ redactInput })", () => {
     expect(JSON.stringify(event)).not.toMatch(/secret|draft/);
   });
 
+  it("withholds an inserted editor region's text, and still marks it inserted", async () => {
+    document.body.innerHTML = `<main></main>`;
+    await tick();
+    const main = document.querySelector("main")!;
+    const recording = startTimeline(main, { redactInput: true });
+    main.insertAdjacentHTML(
+      "beforeend",
+      `<div contenteditable="true" aria-live="polite">token 1234 typed</div>`,
+    );
+    await tick();
+    const events = recording.stop();
+    expect(events).toEqual([
+      {
+        kind: "announce",
+        role: "generic",
+        text: "[redacted]",
+        live: "polite",
+        inserted: true,
+      },
+    ]);
+    expect(JSON.stringify(events)).not.toMatch(/1234|token|typed/);
+  });
+
   it("names it from its text without strict mode", async () => {
     document.body.innerHTML = html;
     const recording = startTimeline(document.querySelector("main")!);

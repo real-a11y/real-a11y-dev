@@ -58,6 +58,25 @@ describe("the TIMELINE view's state", () => {
     expect(timelineText(state)).toBe(serializeTimeline(events));
   });
 
+  it("prints {inserted} on a region that arrived holding its text, as recordTimeline does", () => {
+    const arrived: TimelineEvent = {
+      kind: "announce",
+      role: "status",
+      text: "Saved.",
+      live: "polite",
+      inserted: true,
+    };
+    const state = run(...recording(), {
+      type: "events",
+      session: "s1",
+      items: [{ event: arrived }],
+    });
+    expect(state.lines.map((l) => l.text)).toEqual([
+      'announce  status "Saved." {inserted}',
+    ]);
+    expect(timelineText(state)).toBe('announce  status "Saved." {inserted}');
+  });
+
   it("copies (nothing recorded) for a recording with no lines, as recordTimeline does", () => {
     expect(timelineText(run(...recording()))).toBe("(nothing recorded)");
   });

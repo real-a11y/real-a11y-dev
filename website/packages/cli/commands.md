@@ -738,9 +738,17 @@ A **focus** line names the focused element as a Tab stop prints it, with
 `[hidden]` when assistive tech can't reach it; `(none)` means focus fell to the
 page. An **announce** line is the text a live region gained: an element with
 `aria-live`, or a `status`, `alert` or `log`. Its role is named, with
-`{live=…}` when `aria-live` sets a politeness the role doesn't imply. What one
-synchronous run of the page's code does is read once, so text set and cleared
-in it prints nothing.
+`{live=…}` when `aria-live` sets a politeness the role doesn't imply, and
+`{inserted}` when the region was put on the page already holding its message
+(`announce  status "Saved." {inserted}`, or `{live=polite, inserted}` with
+both). Most screen readers don't announce such a region, so write the message
+into one already on the page. An `alert`, announced on arrival, prints no flag,
+nor does a region added to a live container already on the page; under
+`--redact-input` the flag stays and the text is still withheld. The rules are
+`recordTimeline`'s:
+[Recording what happened in between](/packages/testing/flow#recording-what-happened-in-between).
+What one synchronous run of the page's code does is read once, so text set and
+cleared in it prints nothing.
 
 Like [`tabs`](#tabs-url), this is built from the **in-page DOM walk**, for the
 same reason: that order exists only in the page. Chromium's accessibility tree

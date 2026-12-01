@@ -8,7 +8,7 @@ priority: P1
 status: Active
 validFrom: "cli ≥ 0.1.0-beta.15"
 validUntil: ""
-expected: "start prints nothing on stdout; a click between start and stop prints its announcements and focus moves in order, with no producer header; a link that navigates keeps the lines before it and ends with the navigation note (navigated: true in JSON); config redact patterns mask the lines and the JSON events; a strict stop of a lax start prints nothing and exits 2; no --session exits 2"
+expected: "start prints nothing on stdout; a click between start and stop prints its announcements and focus moves in order, with no producer header; a link that navigates keeps the lines before it and ends with the navigation note (navigated: true in JSON); config redact patterns mask the lines and the JSON events; a strict stop of a lax start prints nothing and exits 2; no --session exits 2; a status inserted holding its text prints {inserted}, one written into a status already there doesn't"
 covers:
   - cli.commands.timeline
 notion: "https://app.notion.com/p/4241c354b0b581ae8f5cec7446c08731"
@@ -29,7 +29,12 @@ that holds `<main><h1>Next</h1></main>`:
   <a href="next.html">Next page</a>
   <p role="status" id="status"></p>
 </main>
+<button id="save">Save</button>
 <script>
+  document.getElementById("save").addEventListener("click", () => {
+    document.querySelector("main").insertAdjacentHTML("beforeend", "<p role=status>Saved.</p>");
+    document.getElementById("status").textContent = "Synced.";
+  });
   document.getElementById("del").addEventListener("click", async () => {
     const status = document.getElementById("status");
     status.textContent = "Deleting…";
@@ -58,6 +63,10 @@ With `U=file://$PWD/drafts.html` and `F="--session r50 --allow-file --no-config"
 5. `real-a11y timeline start "$U" $F`, then `real-a11y timeline stop $F --redact-input`
 6. `real-a11y timeline start "$U" --allow-file --no-config` (no `--session`)
 7. `real-a11y session stop r50`, then `real-a11y timeline stop $F`
+8. `real-a11y tree "$U" $F -q` (a fresh page), `real-a11y timeline start "$U" $F`,
+   `real-a11y click "$U" $F --role button --name "Save" -q`,
+   `real-a11y timeline stop $F`. Then all of step 8 again, from `tree`, with
+   `--format json` on `stop`
 
 ## Expected
 
@@ -81,6 +90,15 @@ With `U=file://$PWD/drafts.html` and `F="--session r50 --allow-file --no-config"
 - **6** — exit `2`, stderr `timeline needs --session`
 - **7** — the second command exits `2` with `no session "r50" is running`, and
   `real-a11y session list` shows no `r50`: nothing was launched to find that out
+- **8** — `stop` prints both lines, the inserted status flagged and the one
+  written into a status already there not:
+  ```
+  announce  status "Saved." {inserted}
+  announce  status "Synced."
+  ```
+  In JSON, the first event in `pages[0].events` has `inserted: true` and the
+  second has no `inserted` key. A build before the flag prints the same two
+  lines with no `{inserted}`
 
 ## Why this exists
 
@@ -94,6 +112,11 @@ only at `stop` would print nothing for it.
 Step 4 guards the one path where text leaves without passing through a
 serializer: the events carry page text from before the user's `redact`
 patterns, so `--format json` must apply them itself.
+
+Step 8 exists because the events cross from the page to Node through a
+parser that rebuilds each one from the fields it knows: the first build of
+the flag had the recorder set it and that parser drop it, so the CLI never
+printed it, while every in-page suite passed.
 
 ## Notes
 

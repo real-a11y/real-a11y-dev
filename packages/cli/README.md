@@ -128,6 +128,11 @@ real-a11y timeline stop --session checkout
 The recording lives in the page's document, so a navigation ends it: `stop`
 prints the lines from before it and says where the page went. `--format json`
 gives the events as data, with `a11y.config.json`'s `redact` patterns applied.
+An announce line ends in `{inserted}` when the region was put on the page
+already holding its message (`announce  status "Saved." {inserted}`): most
+screen readers don't announce such a region, so write the message into one
+that is already there. The lines are `recordTimeline`'s; see [Recording what
+happened in between](https://real-a11y.dev/packages/testing/flow#recording-what-happened-in-between).
 
 Local builds audit directly: `real-a11y audit ./dist/index.html` (paths you
 type need no ceremony).
