@@ -1125,6 +1125,19 @@ describe("recordTimeline announcements", () => {
       );
     });
 
+    it("doesn't flag a region inserted inside an alert, which is announced with it", async () => {
+      const main = await emptyMain();
+      const timeline = recordTimeline(main);
+      main.insertAdjacentHTML(
+        "beforeend",
+        `<div role="alert"><p role="status">Saved.</p></div>`,
+      );
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved."`,
+      );
+    });
+
     it("doesn't flag an alert inserted with its text, which is announced", async () => {
       const main = await emptyMain();
       const timeline = recordTimeline(main);

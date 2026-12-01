@@ -52,6 +52,13 @@ import {
 } from "./timeline-regions.js";
 import { RootScope } from "./timeline-scope.js";
 
+/** What a block put on the page: the regions it inserted in the root, and
+ *  any node it added that holds the root, above it. */
+interface Inserted {
+  regions: Set<Element>;
+  above: Element[];
+}
+
 /** Note a change to the regions at a point in their block; `inserted` when
  *  the change put them on the page. */
 type Touch = (regions: Element[], at: number, inserted?: boolean) => void;
@@ -84,7 +91,7 @@ type Noted = NotedAct & { said?: Map<Element, Said> };
 
 class TimelineRecorder {
   // Through the prototypes: a page's `<form name="addEventListener">` shadows
-  // the document's own, and `<img name="getRootNode">` likewise. Read
+  // the document's own, and a form's control named `getRootNode` its. Read
   // here, not at module scope, so importing this package in plain Node, with
   // no DOM, doesn't throw.
   private readonly addListener = EventTarget.prototype.addEventListener;
@@ -506,11 +513,11 @@ class TimelineRecorder {
    */
   private announcements(records: MutationRecord[], marks: Mark[]): Pending[] {
     const pending: Pending[] = [];
-    const inserted = new Set<Element>();
+    const inserted: Inserted = { regions: new Set(), above: [] };
     for (const [region, positions] of this.collect(records, inserted)) {
       const event = this.announcement(
         region,
-        inserted.has(region) && this.arrivedAlone(region, inserted),
+        inserted.regions.has(region) && this.arrivedAlone(region, inserted),
       );
       if (event) {
         pending.push({ at: heardAt(region, positions, marks), event });
@@ -524,25 +531,28 @@ class TimelineRecorder {
    * already on the page around it to announce what was added to it, as a
    * toast container or a `log` does? Walked past the root, since assistive
    * tech knows a container above it all the same. The nearest region around
-   * it decides, skipping those the block inserted too: one that announces
+   * it decides, skipping those the block inserted too, except an `alert`,
+   * which is announced on arrival with all it holds: one that announces
    * does, and one switched off, inserted or not, silences it for the regions
    * beyond. With none, the region arrived alone.
    */
-  private arrivedAlone(region: Element, inserted: Set<Element>): boolean {
+  private arrivedAlone(region: Element, inserted: Inserted): boolean {
     for (let el = renderingParent(region); el; el = renderingParent(el)) {
       const level = regionLevel(el);
       if (level === "off") return true;
-      if (level && !this.isInserted(el, inserted)) return false;
+      if (!level) continue;
+      if (!this.isInserted(el, inserted)) return false;
+      if (getImplicitRole(el) === "alert") return false;
     }
     return true;
   }
 
   /** Did the block insert `el`: a region it put in the root, or anything
    *  in a node it added that holds the root? */
-  private isInserted(el: Element, inserted: Set<Element>): boolean {
+  private isInserted(el: Element, inserted: Inserted): boolean {
     return (
-      inserted.has(el) ||
-      (!this.scope.inRoot(el) && [...inserted].some((node) => holds(node, el)))
+      inserted.regions.has(el) ||
+      (!this.scope.inRoot(el) && inserted.above.some((node) => holds(node, el)))
     );
   }
 
@@ -550,18 +560,18 @@ class TimelineRecorder {
    * Which regions the block changed, and everywhere it did: every region
    * around a change, and every region in what it restyled or inserted.
    * Regions switched off included, so that what they show while off is
-   * known once they turn live. Those in what it inserted go in `inserted`.
+   * known once they turn live. What it inserted goes in `inserted`.
    */
   private collect(
     records: MutationRecord[],
-    inserted: Set<Element>,
+    inserted: Inserted,
   ): Map<Element, number[]> {
     const changed = new Map<Element, number[]>();
     const restyledAt = new Map<Element, number[]>();
     const removed: Node[] = [];
     const touch: Touch = (regions, at, added = false) => {
       for (const region of regions) {
-        if (added) inserted.add(region);
+        if (added) inserted.regions.add(region);
         const positions = changed.get(region);
         if (positions) positions.push(at);
         else changed.set(region, [at]);
@@ -577,7 +587,7 @@ class TimelineRecorder {
         if (positions) positions.push(at);
         else restyledAt.set(target as Element, [at]);
       } else if (record.type === "childList") {
-        this.childList(record, at, touch, inserted);
+        this.childList(record, at, touch, inserted.above);
         for (const node of record.removedNodes) removed.push(node);
       }
     }
@@ -594,13 +604,13 @@ class TimelineRecorder {
    * The regions a child added or removed changes beyond its parent's: those
    * inside an added child, and, for a shadow host's child, which shows
    * through a slot if anywhere, the regions around the slot. An added child
-   * that holds the root goes in `inserted` ({@link isInserted}).
+   * that holds the root goes in `above` ({@link isInserted}).
    */
   private childList(
     record: MutationRecord,
     at: number,
     touch: Touch,
-    inserted: Set<Element>,
+    above: Element[],
   ): void {
     const slots = this.scope.shadowOf(record.target)?.querySelectorAll("slot");
     if (slots && record.removedNodes.length) {
@@ -613,7 +623,7 @@ class TimelineRecorder {
       // `regionsWithin` starts at the node itself.
       if (safeNodeType(node) === Node.ELEMENT_NODE) {
         touch(this.scope.regionsWithin(node as Element), at, true);
-        if (holds(node, this.root)) inserted.add(node as Element);
+        if (holds(node, this.root)) above.push(node as Element);
       }
     }
   }

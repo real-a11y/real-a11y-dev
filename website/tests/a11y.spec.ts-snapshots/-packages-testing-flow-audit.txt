@@ -567,7 +567,7 @@ main
         code "log"
         text "that arrives with its message is usually never heard;"
         code "role="alert""
-        text "is the exception, announced on arrival, and prints no flag. The flag is a fact about the page, not a prediction about any one screen reader, and it shares the block with"
+        text "is the exception, announced on arrival with all it holds, so neither it nor a region inserted inside it prints the flag. The flag is a fact about the page, not a prediction about any one screen reader, and it shares the block with"
         code "live=…"
         text ":"
       button "Copy Code"
@@ -593,7 +593,7 @@ main
         code "role="status""
         text "or"
         code "aria-live"
-        text ", though assistive tech meets each much as it meets one inserted: read such a line with the same doubt."
+        text ", though assistive tech meets each much as it meets one inserted: read such a line with the same doubt. The same goes for a region added to a live container that the same step revealed or made live: the container counts as one already on the page."
     listitem
       paragraph
         strong "Lines follow the order the page made its changes"

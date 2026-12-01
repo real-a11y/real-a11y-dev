@@ -744,7 +744,9 @@ page. An **announce** line is the text a live region gained: an element with
 both). Most screen readers don't announce such a region, so write the message
 into one already on the page. An `alert`, announced on arrival, prints no flag,
 nor does a region added to a live container already on the page; under
-`--redact-input` the flag stays and the text is still withheld. The rules are
+`--redact-input` the flag stays and the text is still withheld. With
+`--format json` an announce event carries `inserted: true`, an alert's too:
+the event states the fact, and only the line leaves it off for an alert. The rules are
 `recordTimeline`'s:
 [Recording what happened in between](/packages/testing/flow#recording-what-happened-in-between).
 What one synchronous run of the page's code does is read once, so text set and

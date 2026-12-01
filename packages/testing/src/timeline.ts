@@ -68,8 +68,9 @@ export interface A11yTimeline {
  *   `{inserted}` when the region arrived holding its text, inserted with it
  *   in one synchronous run (`{live=polite, inserted}` with both): most
  *   screen readers don't announce such a region, so write the message into
- *   one already on the page. An `alert`, announced on arrival, prints no
- *   flag, nor does a region added to a live container already on the page,
+ *   one already on the page. An `alert`, announced on arrival with what it
+ *   holds, prints no flag, nor does a region inside one, nor a region added
+ *   to a live container already on the page,
  *   which announces it, nor one revealed holding its text. Only text nodes are
  *   read: an image's `alt` or an `aria-label` inside the region isn't. A
  *   region emptied prints nothing, and so does the same text set again;

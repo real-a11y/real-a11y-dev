@@ -168,6 +168,8 @@ recording also ends when its session stops or idles out.
 An announce line ends in {inserted} when the region was put on the page
 already holding its message, which most screen readers don't announce:
   announce  status "Saved." {inserted}
+An alert, announced on arrival, prints no flag; with --format json its event
+still carries inserted: true, the fact the line leaves out.
 
 --redact-input on 'start' withholds a focused name, or an announcement, that
 would carry text typed into a rich-text editor: it reads "[redacted]". A
