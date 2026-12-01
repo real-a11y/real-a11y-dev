@@ -47,13 +47,14 @@ import {
   type Mark,
   regionLevel,
   renderedIn,
-  rendersIn,
   type Said,
   focusedIn,
 } from "./timeline-regions.js";
+import { RootScope } from "./timeline-scope.js";
 
-/** Note a change to the regions at a point in their block. */
-type Touch = (regions: Element[], at: number) => void;
+/** Note a change to the regions at a point in their block; `inserted` when
+ *  the change put them on the page. */
+type Touch = (regions: Element[], at: number, inserted?: boolean) => void;
 
 /**
  * An event, and where in its block it happened: record `i` is at `2i + 1`,
@@ -83,12 +84,11 @@ type Noted = NotedAct & { said?: Map<Element, Said> };
 
 class TimelineRecorder {
   // Through the prototypes: a page's `<form name="addEventListener">` shadows
-  // the document's own, and `<img name="createTreeWalker">` likewise. Read
+  // the document's own, and `<img name="getRootNode">` likewise. Read
   // here, not at module scope, so importing this package in plain Node, with
   // no DOM, doesn't throw.
   private readonly addListener = EventTarget.prototype.addEventListener;
   private readonly removeListener = EventTarget.prototype.removeEventListener;
-  private readonly createTreeWalker = Document.prototype.createTreeWalker;
   private readonly getRootNode = Node.prototype.getRootNode;
   /** Where focus rests among a choice field's options, under strict mode. */
   private readonly choices = new ChoiceRun();
@@ -105,6 +105,7 @@ class TimelineRecorder {
   /** The text nodes that text came from, which count as said ({@link gains}). */
   private readonly lastFrom = new WeakMap<Element, Map<Text, string>>();
   private readonly doc: Document;
+  private readonly scope: RootScope;
   private readonly observer: MutationObserver;
   /** What the page changed since the block last settled, in order. */
   private records: MutationRecord[] = [];
@@ -141,6 +142,7 @@ class TimelineRecorder {
       Pick<TimelineOptions, "onEvents">,
   ) {
     this.doc = safeOwnerDocument(root);
+    this.scope = new RootScope(root, this.doc);
     if (options.announcements) this.readBaseline();
     // Delivered once the page's synchronous block has run, which is when
     // the block settles.
@@ -325,7 +327,7 @@ class TimelineRecorder {
   /** Is `element` in the root, and the root on the page? A region in a root
    *  the block took off the page is read by nobody. */
   private onPage(element: Element): boolean {
-    return this.inRoot(element) && safeIsConnected(element);
+    return this.scope.inRoot(element) && safeIsConnected(element);
   }
 
   /**
@@ -335,7 +337,7 @@ class TimelineRecorder {
    */
   private moved(element: Element | null): void {
     if (this.done) return;
-    const to = element && this.inRoot(element) ? element : null;
+    const to = element && this.scope.inRoot(element) ? element : null;
     if (this.moves.length && this.moves[this.moves.length - 1]!.to === to) {
       return;
     }
@@ -370,11 +372,13 @@ class TimelineRecorder {
             safeNodeType(target) === Node.ELEMENT_NODE
               ? (target as Element)
               : renderedIn(target);
-          return (el !== null && this.inRoot(el)) || holds(target, this.root);
+          return (
+            (el !== null && this.scope.inRoot(el)) || holds(target, this.root)
+          );
         });
     if (!fresh) return last?.said;
     const said = new Map<Element, Said>();
-    for (const region of this.regionsWithin(this.root)) {
+    for (const region of this.scope.regionsWithin(this.root)) {
       if (isLive(regionLevel(region))) said.set(region, audibleRead(region));
     }
     this.lastRead = { at, said };
@@ -444,7 +448,7 @@ class TimelineRecorder {
     const n = this.moves.length;
     if (!this.options.focus || !n || this.focusReads.at(-1)?.n === n) return;
     const el = focusedIn(this.doc);
-    if (el && this.inRoot(el) && !togglesOnClick(el)) {
+    if (el && this.scope.inRoot(el) && !togglesOnClick(el)) {
       this.focusReads.push({ n, el, named: this.focusNamed(el) });
     }
   }
@@ -458,7 +462,7 @@ class TimelineRecorder {
    *  ({@link focusSettled}). */
   private focusLine(records: MutationRecord[], moves: Move[]): FocusLine {
     const element = focusedIn(this.doc);
-    const named = element && this.inRoot(element) ? element : null;
+    const named = element && this.scope.inRoot(element) ? element : null;
     return focusSettled(records, moves, this.focused, named);
   }
 
@@ -476,7 +480,7 @@ class TimelineRecorder {
     const named =
       early?.el === element
         ? early.named
-        : element && this.inRoot(element)
+        : element && this.scope.inRoot(element)
           ? this.focusNamed(element)
           : null;
     const target = named === null ? null : element;
@@ -502,8 +506,12 @@ class TimelineRecorder {
    */
   private announcements(records: MutationRecord[], marks: Mark[]): Pending[] {
     const pending: Pending[] = [];
-    for (const [region, positions] of this.collect(records)) {
-      const event = this.announcement(region);
+    const inserted = new Set<Element>();
+    for (const [region, positions] of this.collect(records, inserted)) {
+      const event = this.announcement(
+        region,
+        inserted.has(region) && this.arrivedAlone(region, inserted),
+      );
       if (event) {
         pending.push({ at: heardAt(region, positions, marks), event });
       }
@@ -512,17 +520,48 @@ class TimelineRecorder {
   }
 
   /**
+   * Did `region`, which the block inserted, arrive with no live region
+   * already on the page around it to announce what was added to it, as a
+   * toast container or a `log` does? Walked past the root, since assistive
+   * tech knows a container above it all the same. The nearest region around
+   * it decides, skipping those the block inserted too: one that announces
+   * does, and one switched off, inserted or not, silences it for the regions
+   * beyond. With none, the region arrived alone.
+   */
+  private arrivedAlone(region: Element, inserted: Set<Element>): boolean {
+    for (let el = renderingParent(region); el; el = renderingParent(el)) {
+      const level = regionLevel(el);
+      if (level === "off") return true;
+      if (level && !this.isInserted(el, inserted)) return false;
+    }
+    return true;
+  }
+
+  /** Did the block insert `el`: a region it put in the root, or anything
+   *  in a node it added that holds the root? */
+  private isInserted(el: Element, inserted: Set<Element>): boolean {
+    return (
+      inserted.has(el) ||
+      (!this.scope.inRoot(el) && [...inserted].some((node) => holds(node, el)))
+    );
+  }
+
+  /**
    * Which regions the block changed, and everywhere it did: every region
    * around a change, and every region in what it restyled or inserted.
    * Regions switched off included, so that what they show while off is
-   * known once they turn live.
+   * known once they turn live. Those in what it inserted go in `inserted`.
    */
-  private collect(records: MutationRecord[]): Map<Element, number[]> {
+  private collect(
+    records: MutationRecord[],
+    inserted: Set<Element>,
+  ): Map<Element, number[]> {
     const changed = new Map<Element, number[]>();
     const restyledAt = new Map<Element, number[]>();
     const removed: Node[] = [];
-    const touch: Touch = (regions, at) => {
+    const touch: Touch = (regions, at, added = false) => {
       for (const region of regions) {
+        if (added) inserted.add(region);
         const positions = changed.get(region);
         if (positions) positions.push(at);
         else changed.set(region, [at]);
@@ -531,21 +570,21 @@ class TimelineRecorder {
     for (const [i, record] of records.entries()) {
       const at = 2 * i + 1;
       const target = record.target;
-      touch(this.regionsHolding(target), at);
+      touch(this.scope.regionsHolding(target), at);
       if (record.type === "attributes") {
         // Walked once per block, for every time the page restyled it.
         const positions = restyledAt.get(target as Element);
         if (positions) positions.push(at);
         else restyledAt.set(target as Element, [at]);
       } else if (record.type === "childList") {
-        this.childList(record, at, touch);
+        this.childList(record, at, touch, inserted);
         for (const node of record.removedNodes) removed.push(node);
       }
     }
     // A region moved within the block is still there, holding what it held.
     for (const node of removed) this.forget(node);
     for (const [element, positions] of restyledAt) {
-      const regions = this.regionsWithin(element);
+      const regions = this.scope.regionsWithin(element);
       for (const at of positions) touch(regions, at);
     }
     return changed;
@@ -554,82 +593,29 @@ class TimelineRecorder {
   /**
    * The regions a child added or removed changes beyond its parent's: those
    * inside an added child, and, for a shadow host's child, which shows
-   * through a slot if anywhere, the regions around the slot.
+   * through a slot if anywhere, the regions around the slot. An added child
+   * that holds the root goes in `inserted` ({@link isInserted}).
    */
-  private childList(record: MutationRecord, at: number, touch: Touch): void {
-    const slots = this.shadowOf(record.target)?.querySelectorAll("slot");
+  private childList(
+    record: MutationRecord,
+    at: number,
+    touch: Touch,
+    inserted: Set<Element>,
+  ): void {
+    const slots = this.scope.shadowOf(record.target)?.querySelectorAll("slot");
     if (slots && record.removedNodes.length) {
-      for (const slot of slots) touch(this.regionsHolding(slot), at);
+      for (const slot of slots) touch(this.scope.regionsHolding(slot), at);
     }
     for (const node of record.addedNodes) {
       if (slots) {
-        touch(this.regionsHolding(renderedIn(node) ?? record.target), at);
+        touch(this.scope.regionsHolding(renderedIn(node) ?? record.target), at);
       }
       // `regionsWithin` starts at the node itself.
       if (safeNodeType(node) === Node.ELEMENT_NODE) {
-        touch(this.regionsWithin(node as Element), at);
+        touch(this.scope.regionsWithin(node as Element), at, true);
+        if (holds(node, this.root)) inserted.add(node as Element);
       }
     }
-  }
-
-  /**
-   * Every region rendering `node`, nearest first, if the root holds it:
-   * regions switched off as well, and the regions around a region. A change
-   * under an `aria-live` inside a region is still the region's change,
-   * though it announces nothing for the text that change shows
-   * ({@link gains}).
-   */
-  private regionsHolding(node: Node): Element[] {
-    const found: Element[] = [];
-    // Text a slot renders belongs to the regions around the slot.
-    let el =
-      safeNodeType(node) === Node.ELEMENT_NODE
-        ? (node as Element)
-        : renderedIn(node);
-    for (; el; el = renderingParent(el)) {
-      if (regionLevel(el) !== null) found.push(el);
-      if (el === this.root) return found;
-    }
-    return [];
-  }
-
-  /** Every region in `element`'s subtree that the root holds, open shadow
-   *  trees included, and those switched off. */
-  private regionsWithin(element: Element): Element[] {
-    let scope: Element | null = null;
-    if (this.inRoot(element)) scope = element;
-    else if (holds(element, this.root)) scope = this.root;
-    const found: Element[] = [];
-    if (scope) {
-      this.eachElement(scope, (el) => {
-        if (regionLevel(el) !== null) found.push(el);
-      });
-    }
-    return found;
-  }
-
-  /** `start`, if an element, and every element under it, into open shadow
-   *  roots. */
-  private eachElement(start: Node, each: (el: Element) => void): void {
-    const walker = this.createTreeWalker.call(
-      this.doc,
-      start,
-      NodeFilter.SHOW_ELEMENT,
-    );
-    let n: Node | null =
-      safeNodeType(start) === Node.ELEMENT_NODE ? start : walker.nextNode();
-    for (; n; n = walker.nextNode()) {
-      each(n as Element);
-      const shadow = this.shadowOf(n);
-      if (shadow) this.eachElement(shadow, each);
-    }
-  }
-
-  /** `node`'s open shadow root, if it is an element with one. */
-  private shadowOf(node: Node): ShadowRoot | null {
-    return safeNodeType(node) === Node.ELEMENT_NODE
-      ? safeShadowRoot(node as Element)
-      : null;
   }
 
   /**
@@ -642,12 +628,8 @@ class TimelineRecorder {
     if (safeNodeType(node) !== Node.ELEMENT_NODE) return;
     if (this.onPage(node as Element)) return;
     if (safeIsConnected(this.root) && holds(node, this.root)) return;
-    this.eachElement(node, (el) => this.forgetRegion(el));
+    this.scope.eachElement(node, (el) => this.forgetRegion(el));
   }
-
-  /** Is `element` the root, or rendered inside it? */
-  private readonly inRoot = (element: Element): boolean =>
-    rendersIn(this.root, element);
 
   /**
    * The regions' texts at the start, those switched off included: only text
@@ -655,7 +637,7 @@ class TimelineRecorder {
    * text all the same.
    */
   private readBaseline(): void {
-    for (const region of this.regionsWithin(this.root)) {
+    for (const region of this.scope.regionsWithin(this.root)) {
       const now = announcedRead(region);
       if (now.text) this.lastText.set(region, now.text);
       this.lastFrom.set(region, now.text ? now.from : heldFrom(region));
@@ -673,9 +655,15 @@ class TimelineRecorder {
    * `inert` on an ancestor, as a modal does to the rest of the page), it
    * keeps what it showed: shown again, it announces only text it gained
    * meanwhile. Switched off, it announces nothing, but what it shows counts
-   * as said once it turns live.
+   * as said once it turns live. `inserted` when the block put it on the
+   * page, empty or not, with no live container already around it to
+   * announce the addition ({@link arrivedAlone}): what it shows once the
+   * block settles, it arrived holding.
    */
-  private announcement(region: Element): TimelineAnnounceEvent | null {
+  private announcement(
+    region: Element,
+    inserted: boolean,
+  ): TimelineAnnounceEvent | null {
     const level = this.onPage(region) ? regionLevel(region) : null;
     if (!level) {
       this.forgetRegion(region);
@@ -698,6 +686,7 @@ class TimelineRecorder {
       role: getImplicitRole(region),
       text: announcedText(now, this.options.redactInput),
       live: level,
+      ...(inserted ? { inserted: true as const } : {}),
     };
   }
 

@@ -39,6 +39,16 @@ export interface TimelineAnnounceEvent {
   text: string;
   /** How the region announces. */
   live: Level;
+  /**
+   * The region arrived holding this text: it, or something around it, was
+   * inserted in the block that showed it, so assistive tech met the region
+   * and its text at once, with no live region already on the page around it
+   * to announce the addition. Most screen readers announce only a change to
+   * a region they already know. A fact, not a prediction: set for an `alert`
+   * too, which is announced all the same. Absent otherwise, so an event
+   * without it reads as it did before the field existed.
+   */
+  inserted?: true;
 }
 
 /**

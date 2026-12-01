@@ -8,7 +8,7 @@ priority: P1
 status: Active
 validFrom: "testing ≥ 0.1.0-beta.25. The live-region text it prints comes from `pageText` in `core`, which is PRIVATE and bundled, so assert against the published package only."
 validUntil: ""
-expected: "a delete that drops focus reads focus / announce / focus (none) / announce / focus, in order; a status set and cleared in one block prints nothing; the same text again prints nothing until the region empties; `{ announcements: false }` and `{ focus: false }` each print one half; both off throws; the main entry imports in plain Node; with `{ interactions: true }` a Tab, a click and typing print press / click / type lines in order, and nothing typed reaches a line"
+expected: "a delete that drops focus reads focus / announce / focus (none) / announce / focus, in order; a status set and cleared in one block prints nothing; the same text again prints nothing until the region empties; `{ announcements: false }` and `{ focus: false }` each print one half; both off throws; the main entry imports in plain Node; with `{ interactions: true }` a Tab, a click and typing print press / click / type lines in order, and nothing typed reaches a line; a status inserted holding its text prints `{inserted}`, one written into a region already there and an inserted `alert` don't"
 covers:
   - packages.@real-a11y-dev/testing
 notion: ""
@@ -50,6 +50,12 @@ From the packed tarball in a scratch Vitest project (`environment: "jsdom"`,
    it to the value and dispatch an `input` with it as `data`, with an
    `await tick()` after each. Stop. Then run step 7's actions again from a
    fresh mount, recording with no options
+8. A fresh mount of an empty `<main>`, `await tick()`, then
+   `const timeline = recordTimeline(main)`. Insert
+   `<p role="status" id="s2">Saved.</p>` into `main`, `await tick()`. Set
+   `#s2` to `"Synced."`, `await tick()`. Insert
+   `<p role="alert">Session expired.</p>`, `await tick()`. Insert
+   `<div aria-live="polite">3 results</div>`, `await tick()`. Stop
 
 ## Expected
 
@@ -92,6 +98,17 @@ From the packed tarball in a scratch Vitest project (`environment: "jsdom"`,
   ```
   Interactions are off by default. A `press`, `click` or `type` line here
   means a release turned them on
+- **8** — exactly:
+  ```
+  announce  status "Saved." {inserted}
+  announce  status "Synced."
+  announce  alert "Session expired."
+  announce  generic "3 results" {live=polite, inserted}
+  ```
+  The flag marks only the region's arrival: the second message is a change
+  to a region already there. An `alert`, announced on arrival, prints no
+  flag. A release before the flag prints the same four lines with no
+  `{inserted}` anywhere
 
 ## Why this exists
 
@@ -103,6 +120,11 @@ out wrong is a wrong answer, not a cosmetic one.
 Step 7 exists because a `type` line sits one property read away from the
 text it must never print (ADR-0001), and because interactions are opt-in: a
 release that turned them on by default would move every committed timeline.
+
+Step 8 exists because most screen readers don't announce a region that
+enters the page already holding its text: without the flag, a committed
+timeline shows a message nobody may hear, the false positive the timeline
+exists to catch.
 
 Step 6 exists because the first build of this feature read a DOM prototype at
 module scope, which made the whole main entry throw on import in plain Node,

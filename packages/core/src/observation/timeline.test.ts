@@ -58,6 +58,32 @@ describe("startTimeline", () => {
     ]);
   });
 
+  it("marks a region that arrived holding its text inserted, an alert too, and leaves the field off otherwise", async () => {
+    document.body.innerHTML = `<main><p role="status" id="s"></p></main>`;
+    await tick();
+    const main = document.querySelector("main")!;
+    const recording = startTimeline(main);
+    main.insertAdjacentHTML(
+      "beforeend",
+      `<div><p role="alert">Session expired.</p></div>`,
+    );
+    await tick();
+    byId("s").textContent = "Saved.";
+    await tick();
+    const events = recording.stop();
+    expect(events).toEqual([
+      {
+        kind: "announce",
+        role: "alert",
+        text: "Session expired.",
+        live: "assertive",
+        inserted: true,
+      },
+      { kind: "announce", role: "status", text: "Saved.", live: "polite" },
+    ]);
+    expect(events[1]).not.toHaveProperty("inserted");
+  });
+
   it("records focus resting on nothing as a stop of null", async () => {
     document.body.innerHTML = `<main><button id="b">Save</button></main>`;
     byId("b").focus();

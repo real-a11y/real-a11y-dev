@@ -64,7 +64,13 @@ export interface A11yTimeline {
  * - An **announce** line is the text a live region gains: an element with
  *   `aria-live="polite"` or `"assertive"`, or a `status` (an `<output>` too),
  *   `alert` or `log`. It names the region's role, and `{live=…}` when
- *   `aria-live` sets a politeness the role doesn't imply. Only text nodes are
+ *   `aria-live` sets a politeness the role doesn't imply. It ends in
+ *   `{inserted}` when the region arrived holding its text, inserted with it
+ *   in one synchronous run (`{live=polite, inserted}` with both): most
+ *   screen readers don't announce such a region, so write the message into
+ *   one already on the page. An `alert`, announced on arrival, prints no
+ *   flag, nor does a region added to a live container already on the page,
+ *   which announces it, nor one revealed holding its text. Only text nodes are
  *   read: an image's `alt` or an `aria-label` inside the region isn't. A
  *   region emptied prints nothing, and so does the same text set again;
  *   emptied, removed or hidden first, by itself or a container, it prints
