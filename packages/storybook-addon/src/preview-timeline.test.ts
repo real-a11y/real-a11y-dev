@@ -138,7 +138,9 @@ describe("wireTimeline", () => {
     phase("playing");
     (document.getElementById("save") as HTMLButtonElement).focus();
     await settle();
+    // Storybook reports the exception right after it enters `errored`.
     phase("errored");
+    channel.emit("playFunctionThrewException", { message: "boom" });
     expect(last()).toMatchObject({
       status: "errored",
       lines: ['focus     button "Save"'],
@@ -213,6 +215,69 @@ describe("wireTimeline", () => {
     expect(last()).toMatchObject({
       status: "errored",
       lines: ['focus     button "Save"'],
+    });
+  });
+
+  it("ends a run the page reported an error during as errored", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing");
+    (document.getElementById("save") as HTMLButtonElement).focus();
+    await settle();
+    // Unhandled errors while it played: `errored`, and no exception.
+    phase("errored");
+    phase("completing");
+    expect(last()).toMatchObject({
+      status: "errored",
+      lines: ['focus     button "Save"'],
+    });
+    // The next story's play function throws before `mount()`.
+    channel.emit("storyChanged", "form--mount");
+    phase("loading", 2, "form--mount");
+    phase("errored", 2, "form--mount");
+    channel.emit("playFunctionThrewException", { message: "setup" });
+    expect(last()).toEqual({
+      storyId: "form--mount",
+      status: "errored",
+      lines: [],
+    });
+  });
+
+  it("keeps recording through a render that fails while it plays", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing");
+    // A Controls change the story throws on, as the play function runs.
+    phase("errored");
+    expect(last()?.status).toBe("recording");
+    (document.getElementById("save") as HTMLButtonElement).focus();
+    await settle();
+    phase("played");
+    expect(last()).toMatchObject({
+      status: "played",
+      lines: ['focus     button "Save"'],
+    });
+  });
+
+  it("isn't cleared by another story's play function throwing", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing", 1);
+    // A docs page: another render's play function throws.
+    phase("errored", 2, "form--other");
+    channel.emit("playFunctionThrewException", { message: "other" });
+    expect(last()).toMatchObject({
+      storyId: "form--default",
+      status: "recording",
+    });
+  });
+
+  it("names the story a play function threw before mounting in", () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("loading", 1, "form--mount");
+    phase("errored", 1, "form--mount");
+    channel.emit("playFunctionThrewException", { message: "setup" });
+    expect(last()).toEqual({
+      storyId: "form--mount",
+      status: "errored",
+      lines: [],
     });
   });
 

@@ -12,9 +12,14 @@
  *
  * Where a run starts and ends comes from Storybook's own render phases
  * (`storyRenderPhaseChanged`), which the preview emits on its channel:
- * `playing` as the play function is called, then `played` once it resolves,
- * `errored` when it throws (or the page reports an error while it plays) and
- * `aborted` when it is stopped. A rerun from the Interactions panel remounts
+ * `playing` as the play function is called, then `played` once it resolves
+ * and `aborted` when it is stopped. `errored` is not enough on its own: a
+ * story whose render fails enters it too, even while a play function plays
+ * on. So a run in `errored` ends errored when Storybook reports the play
+ * function's exception (`playFunctionThrewException`, which it sends right
+ * after), or when it moves on to `completing` without `played` (errors the
+ * page raised while it played); a later `played` means it played on.
+ * A rerun from the Interactions panel remounts
  * the story and enters `playing` again, which starts a fresh timeline.
  * Listening rather than adding a `beforeEach` keeps the preview annotations a
  * CSF Next project hands Storybook (`realA11y()`) as they were. The cost: a
@@ -23,11 +28,9 @@
  * earlier phase can stand in — `loading` and `rendering` come with every
  * re-render a Controls change makes, which replays no play function.
  *
- * One that throws before `mount()` never enters `playing`, so it ends no
- * run: the panel learns of it from `playFunctionThrewException`, which only
- * a play function reports, after it enters `errored`. A render that fails
- * enters `errored` too and reports none, so `errored` alone can't tell them
- * apart. Such a play function shows as having thrown, with nothing recorded.
+ * One that throws before `mount()` never enters `playing`, so no run is
+ * recording when its exception is reported: it shows as having thrown, with
+ * nothing recorded, in the story its `errored` named.
  *
  * Not under a test runner (`isTestEnvironment` below): there is no panel to
  * show a timeline to, and a test that wants one records it itself with
@@ -58,15 +61,20 @@ interface PhaseChange {
   storyId?: string;
 }
 
-/** The phases that end a play function, and the status each leaves. */
-const PLAY_ENDS: Record<string, TimelineStatus> = {
-  played: "played",
-  errored: "errored",
-  aborted: "aborted",
-  // After the others, on every path through a render: only reached while
-  // recording if Storybook ever ends a play function without one of them.
-  finished: "played",
-};
+/**
+ * The status a run ends with at `phase`, or null if the phase doesn't end it.
+ * `erred` says whether the run entered `errored` on the way.
+ */
+function endedAs(phase: string, erred: boolean): TimelineStatus | null {
+  if (phase === "played" || phase === "aborted") return phase;
+  // A render's last phases: reached while still recording when the page
+  // raised errors while it played (an `errored` with no exception after
+  // it), or if Storybook ever ends a play function some other way.
+  if (phase === "completing" || phase === "finished") {
+    return erred ? "errored" : "played";
+  }
+  return null;
+}
 
 /**
  * Whether the preview runs under a test runner: Vitest browser mode or the
@@ -132,104 +140,137 @@ function record(
 }
 
 /**
+ * One wired timeline: the payload the panel is sent, and the run being
+ * recorded. All of its state lives in the instance, never in the module: two
+ * `beforeAll`s would each get their own.
+ */
+class PlayTimeline {
+  wanted = false;
+  payload: TimelinePayload = { storyId: null, status: "idle", lines: [] };
+  /** The run being recorded, the render it plays in, and if it entered
+   *  `errored`. */
+  run: {
+    recording: TimelineRecording;
+    renderId: unknown;
+    erred: boolean;
+  } | null = null;
+  /** The `errored` just entered: a play function's exception, reported
+   *  next, is that render's. Any other phase clears it. */
+  errored: PhaseChange | null = null;
+
+  constructor(
+    private readonly channel: TimelineChannel,
+    private readonly doc: Document,
+  ) {}
+
+  update(next: Partial<TimelinePayload>) {
+    this.payload = { ...this.payload, ...next };
+    if (this.wanted) this.channel.emit(EVENTS.TIMELINE_UPDATED, this.payload);
+  }
+
+  /** Stops the run being recorded; its events, or null if it can't say. */
+  stopRun(): readonly TimelineEvent[] | null {
+    const current = this.run;
+    this.run = null;
+    return current ? stopQuietly(current.recording) : [];
+  }
+
+  /** Ends the run as `status`, keeping its lines. */
+  end(status: TimelineStatus) {
+    // `stop()` returns every event, including any in a block that hadn't
+    // settled yet, so the lines are rebuilt from it; if it throws, the
+    // lines already sent stay.
+    const events = this.stopRun();
+    this.update({
+      status,
+      lines: events ? linesOf(events) : this.payload.lines,
+    });
+  }
+
+  begin(change: PhaseChange) {
+    this.stopRun();
+    const storyId = change.storyId ?? this.payload.storyId;
+    this.payload = { storyId, status: "idle", lines: [] };
+    const recording = record(
+      this.doc,
+      () => this.run?.recording,
+      (lines) => this.update({ lines }),
+    );
+    if (recording) {
+      this.run = { recording, renderId: change.renderId, erred: false };
+    }
+    this.update({ status: recording ? "recording" : "idle" });
+  }
+
+  onPhase(change: PhaseChange) {
+    const phase = change?.newPhase ?? "";
+    this.errored = phase === "errored" ? change : null;
+    if (phase === "playing") return this.begin(change);
+    const { run } = this;
+    // Only another phase of the run's own render touches it, for a docs
+    // page that renders several stories. A rerun keeps its render's id, so
+    // a stopped play function that ends late ends its rerun's timeline, as
+    // it sets the phase the Interactions panel shows for the rerun.
+    if (!run || change.renderId !== run.renderId) return;
+    if (phase === "errored") run.erred = true;
+    const status = endedAs(phase, run.erred);
+    if (status) this.end(status);
+  }
+
+  onPlayThrew() {
+    const cause = this.errored;
+    this.errored = null;
+    if (!cause) return;
+    if (this.run) {
+      if (cause.renderId === this.run.renderId) this.end("errored");
+      return;
+    }
+    // Threw before `mount()`: nothing recorded, and whatever the panel
+    // shows, maybe the last run's lines, is no longer this story's.
+    const storyId = cause.storyId ?? this.payload.storyId;
+    this.update({ storyId, status: "errored", lines: [] });
+  }
+
+  onStoryChanged(storyId: string) {
+    this.stopRun();
+    this.errored = null;
+    this.update({ storyId: storyId ?? null, status: "idle", lines: [] });
+  }
+
+  /** The first story the preview opens comes with no `storyChanged`. */
+  onStoryRendered(storyId: string) {
+    if (this.payload.storyId === null && storyId) this.update({ storyId });
+  }
+}
+
+/**
  * Wires the timeline to `channel`; returns the cleanup, which removes every
- * listener and drops a recording still running. All of its state lives in
- * this call: two `beforeAll`s would each get their own.
+ * listener and drops a recording still running.
  */
 export function wireTimeline(
   channel: TimelineChannel,
   doc: Document = document,
 ): () => void {
-  let wanted = false;
-  let payload: TimelinePayload = { storyId: null, status: "idle", lines: [] };
-  /** The run being recorded, and the render it is the play function of. */
-  let run: { recording: TimelineRecording; renderId: unknown } | null = null;
-  /** The run just ended `errored`, and its exception is still to come. */
-  let reported = false;
-
-  function update(next: Partial<TimelinePayload>) {
-    payload = { ...payload, ...next };
-    if (wanted) channel.emit(EVENTS.TIMELINE_UPDATED, payload);
-  }
-
-  /** Stops the run being recorded; its events, or null if it can't say. */
-  function stopRun(): readonly TimelineEvent[] | null {
-    const current = run;
-    run = null;
-    return current ? stopQuietly(current.recording) : [];
-  }
-
-  function onPhase(change: PhaseChange) {
-    const phase = change?.newPhase ?? "";
-    if (phase === "playing") {
-      stopRun();
-      reported = false;
-      const storyId = change.storyId ?? payload.storyId;
-      payload = { storyId, status: "idle", lines: [] };
-      const recording = record(
-        doc,
-        () => run?.recording,
-        (lines) => update({ lines }),
-      );
-      if (recording) run = { recording, renderId: change.renderId };
-      update({ status: recording ? "recording" : "idle" });
-    } else if (
-      run &&
-      phase in PLAY_ENDS &&
-      // Only an end phase is checked against the render, for a docs page
-      // that renders several stories. A rerun keeps its render's id, so a
-      // stopped play function that ends late ends its rerun's timeline, as
-      // it sets the phase the Interactions panel shows for the rerun.
-      change.renderId === run.renderId
-    ) {
-      // `stop()` returns every event, including any in a block that hadn't
-      // settled yet, so the lines are rebuilt from it; if it throws, the
-      // lines already sent stay.
-      const events = stopRun();
-      const lines = events ? linesOf(events) : payload.lines;
-      update({ status: PLAY_ENDS[phase]!, lines });
-      // Its exception, which Storybook reports next, is this run's.
-      reported = phase === "errored";
-    }
-  }
-
-  // One that ended no run threw before `mount()` (see the module comment).
-  function onPlayThrew() {
-    if (reported) reported = false;
-    else update({ status: "errored", lines: [] });
-  }
-
+  const timeline = new PlayTimeline(channel, doc);
   const listeners: [string, Listener][] = [
-    ["storyRenderPhaseChanged", onPhase],
-    ["playFunctionThrewException", onPlayThrew],
-    [
-      "storyChanged",
-      (storyId: string) => {
-        stopRun();
-        update({ storyId: storyId ?? null, status: "idle", lines: [] });
-      },
-    ],
-    [
-      // The first story the preview opens comes with no `storyChanged`.
-      "storyRendered",
-      (storyId: string) => {
-        if (payload.storyId === null && storyId) update({ storyId });
-      },
-    ],
+    ["storyRenderPhaseChanged", (c: PhaseChange) => timeline.onPhase(c)],
+    ["playFunctionThrewException", () => timeline.onPlayThrew()],
+    ["storyChanged", (id: string) => timeline.onStoryChanged(id)],
+    ["storyRendered", (id: string) => timeline.onStoryRendered(id)],
     [
       EVENTS.REQUEST_TIMELINE,
       () => {
-        wanted = true;
-        update({});
+        timeline.wanted = true;
+        timeline.update({});
       },
     ],
-    [EVENTS.STOP_TIMELINE, () => (wanted = false)],
+    [EVENTS.STOP_TIMELINE, () => (timeline.wanted = false)],
   ];
   for (const [event, listener] of listeners) channel.on(event, listener);
 
   return () => {
     for (const [event, listener] of listeners) channel.off(event, listener);
-    stopRun();
-    wanted = false;
+    timeline.stopRun();
+    timeline.wanted = false;
   };
 }
