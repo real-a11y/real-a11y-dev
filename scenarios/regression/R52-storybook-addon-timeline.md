@@ -1,5 +1,5 @@
 ---
-id: R51
+id: R52
 suite: regression
 scenario: "Storybook addon — the Semantic Timeline panel lists what a story's play function did, in order"
 area: Storybook

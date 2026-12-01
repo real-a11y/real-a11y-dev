@@ -111,6 +111,20 @@ describe("TimelinePanel", () => {
     ).toHaveLength(2);
   });
 
+  it("is a named region the keyboard can scroll, holding a list", async () => {
+    await resize(600, 300);
+    await fromPreview({
+      storyId: "a",
+      status: "played",
+      lines: ['focus     button "Save"'],
+    });
+    const region = host.querySelector('[role="region"]');
+    expect(region?.getAttribute("aria-label")).toBe("Semantic Timeline");
+    expect(region?.getAttribute("tabindex")).toBe("0");
+    // WebKit drops a markerless list's semantics without the role.
+    expect(region?.querySelector("ol")?.getAttribute("role")).toBe("list");
+  });
+
   it("says no play function has run before one has", async () => {
     await resize(600, 300);
     expect(status()).toBe(STATUS_TEXT.idle);

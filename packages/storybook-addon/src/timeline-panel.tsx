@@ -76,15 +76,27 @@ export function TimelinePanel() {
   const lines = payload?.lines ?? [];
 
   return (
+    // Focusable and named, so a long timeline scrolls from the keyboard in
+    // Safari, which doesn't make a scroll container focusable on its own.
     <div
       ref={containerRef}
+      role="region"
+      aria-label="Semantic Timeline"
+      // A scroll container is what the rule calls non-interactive, but axe's
+      // `scrollable-region-focusable` asks for exactly this: Safari won't
+      // focus it otherwise, and its overflow can't be scrolled by keyboard.
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+      tabIndex={0}
       style={{ height: "100%", overflow: "auto", fontSize: 13 }}
     >
       <p role="status" style={{ margin: 0, padding: "10px 12px" }}>
         {STATUS_TEXT[status]}
       </p>
       {lines.length > 0 && (
-        <ol aria-label="Timeline" style={LIST_STYLE}>
+        // Not redundant here: WebKit drops a list's semantics along with its
+        // markers (`list-style: none`) unless the role is explicit.
+        // eslint-disable-next-line jsx-a11y/no-redundant-roles
+        <ol role="list" aria-label="Timeline" style={LIST_STYLE}>
           {lines.map((line, index) => {
             const [kind, text] = splitLine(line);
             return (

@@ -6,8 +6,9 @@
  * A play function runs as the story renders, before anyone has opened the
  * panel, so this records every run, whether the panel is shown or not, and
  * only sends while it is (REQUEST_TIMELINE … STOP_TIMELINE). What it costs a
- * story is the recorder's listeners and its one MutationObserver, for as long
- * as the play function runs; nothing for a story without one.
+ * story, for as long as the play function runs: the recorder's read of the
+ * page's live regions as it starts, its capture-phase listeners and two
+ * document-wide MutationObservers. Nothing for a story without one.
  *
  * Where a run starts and ends comes from Storybook's own render phases
  * (`storyRenderPhaseChanged`), which the preview emits on its channel:
@@ -16,7 +17,12 @@
  * `aborted` when it is stopped. A rerun from the Interactions panel remounts
  * the story and enters `playing` again, which starts a fresh timeline.
  * Listening rather than adding a `beforeEach` keeps the preview annotations a
- * CSF Next project hands Storybook (`realA11y()`) as they were.
+ * CSF Next project hands Storybook (`realA11y()`) as they were. The cost: a
+ * play function that destructures `mount` enters `playing` only once the
+ * story has mounted, so its setup before `mount()` isn't recorded, and one
+ * that throws before `mount()` leaves the timeline idle. No earlier phase can
+ * stand in — `loading` and `rendering` come with every re-render a Controls
+ * change makes, which replays no play function.
  *
  * Not under a test runner (`isTestEnvironment` below): there is no panel to
  * show a timeline to, and a test that wants one records it itself with

@@ -144,6 +144,7 @@ No line holds a field's value, no `press`, `click` or `type` line holds a typed 
 
 - **When it records.** As the play function runs, whether the tab is open or not, so it is there when you open it. A story with no play function has no timeline. Rerunning the play function from the Interactions panel starts a fresh one; so does a new story.
 - **How it ends.** The panel says whether the play function finished, threw (the timeline runs up to the error) or was stopped.
+- **A play function that calls `mount` itself** (`play: async ({ mount }) => { …; await mount(); … }`) is recorded from the mount on: Storybook signals that it plays only once the story has mounted. Its setup before `mount()`, and what the mount announces, isn't in the timeline, and if the setup throws, the panel says no play function has run.
 - **Under a test runner** — Vitest browser mode or the Storybook test runner — nothing is recorded. A test that wants to assert on a timeline records one with [`recordTimeline`](/packages/testing/flow#recordtimeline-root-options) inside the play function or the test.
 - **What it reads.** The whole preview page, so an overlay the story portals to `<body>` is in it. Names come from this project's own accessible-name computation, as the A11y tree's do.
 
