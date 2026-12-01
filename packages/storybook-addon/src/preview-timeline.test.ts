@@ -169,6 +169,22 @@ describe("wireTimeline", () => {
     });
   });
 
+  it("says a play function threw before it mounted the story", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing");
+    await play();
+    phase("played");
+    // A rerun of a play function that destructures `mount` and throws before
+    // calling it: Storybook enters `errored` with no `playing` before it.
+    phase("rendering");
+    phase("errored");
+    expect(last()).toEqual({
+      storyId: "form--default",
+      status: "errored",
+      lines: [],
+    });
+  });
+
   it("says a play function that was stopped was aborted", () => {
     channel.emit(EVENTS.REQUEST_TIMELINE);
     phase("playing");

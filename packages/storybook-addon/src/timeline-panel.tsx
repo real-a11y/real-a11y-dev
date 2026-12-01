@@ -81,7 +81,9 @@ export function TimelinePanel() {
     <div
       ref={containerRef}
       role="region"
-      aria-label="Semantic Timeline"
+      // Not the tab's own name ("Semantic Timeline"), which the tab panel
+      // around it already carries.
+      aria-label="Play function timeline"
       // A scroll container is what the rule calls non-interactive, but axe's
       // `scrollable-region-focusable` asks for exactly this: Safari won't
       // focus it otherwise, and its overflow can't be scrolled by keyboard.

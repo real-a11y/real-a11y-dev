@@ -119,7 +119,7 @@ describe("TimelinePanel", () => {
       lines: ['focus     button "Save"'],
     });
     const region = host.querySelector('[role="region"]');
-    expect(region?.getAttribute("aria-label")).toBe("Semantic Timeline");
+    expect(region?.getAttribute("aria-label")).toBe("Play function timeline");
     expect(region?.getAttribute("tabindex")).toBe("0");
     // WebKit drops a markerless list's semantics without the role.
     expect(region?.querySelector("ol")?.getAttribute("role")).toBe("list");

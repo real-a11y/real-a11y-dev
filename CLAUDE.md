@@ -85,9 +85,10 @@ Five consequences that are easy to get wrong:
   is already on every page, and its live log runs the recorder, announcements
   only, whenever the panel observes a page (ADR-0002's one live-region rule).
   Storybook is the other: the preview is the user's own Storybook, not an
-  audited page, and a play function starts the instant Storybook enters its
-  `playing` phase, too soon for a lazy load, so the preview bundles the
-  recorder and attaches it only while a play function runs.
+  audited page, and Storybook enters its `playing` phase as the play function
+  starts (after `mount()`, for one that destructures it), too soon for a lazy
+  load, so the preview bundles the recorder and attaches it only while a play
+  function runs.
   It prints no
   producer header, since the ADR fixes the producer. Do not "unify" it onto the
   native tree either.

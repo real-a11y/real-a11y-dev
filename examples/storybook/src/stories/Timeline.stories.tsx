@@ -62,3 +62,14 @@ export const FailsAfterTyping: Story = {
     await expect(canvas.getByRole("status")).toHaveTextContent("Saved");
   },
 };
+
+/**
+ * A play function that calls `mount` itself and fails before it does.
+ * Storybook signals that a play function plays only once it has mounted, so
+ * the panel says this one threw, with nothing recorded.
+ */
+export const FailsBeforeMount: Story = {
+  play: async ({ mount }) => {
+    throw new Error(`Setup failed before ${typeof mount}() was called`);
+  },
+};

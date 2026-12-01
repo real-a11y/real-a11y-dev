@@ -20,7 +20,7 @@
  * CSF Next project hands Storybook (`realA11y()`) as they were. The cost: a
  * play function that destructures `mount` enters `playing` only once the
  * story has mounted, so its setup before `mount()` isn't recorded, and one
- * that throws before `mount()` leaves the timeline idle. No earlier phase can
+ * that throws before `mount()` shows as having thrown with nothing recorded. No earlier phase can
  * stand in — `loading` and `rendering` come with every re-render a Controls
  * change makes, which replays no play function.
  *
@@ -185,6 +185,16 @@ export function wireTimeline(
       const events = stopRun();
       const lines = events ? linesOf(events) : payload.lines;
       update({ status: PLAY_ENDS[phase]!, lines });
+    } else if (!run && phase === "errored") {
+      // Storybook enters `errored` only for a play function, never for a
+      // render. With nothing recording, it is one that destructures `mount`
+      // and threw before calling it, so never entered `playing`: what the
+      // panel shows, maybe a finished run's lines, is no longer this story's.
+      update({
+        storyId: change.storyId ?? payload.storyId,
+        status: "errored",
+        lines: [],
+      });
     }
   }
 
