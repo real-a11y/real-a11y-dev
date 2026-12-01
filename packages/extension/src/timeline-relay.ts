@@ -112,7 +112,9 @@ function registerTimelineRelay(): void {
     }
     if (
       message.type === "TIMELINE_START" &&
-      closedSessions.includes(message.payload.session)
+      closedSessions.includes(
+        String((message.payload as { session?: unknown } | undefined)?.session),
+      )
     ) {
       sendResponse({
         success: false,
