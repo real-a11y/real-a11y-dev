@@ -124,6 +124,25 @@ describe("native producer — findings carry locators", () => {
     expect(addressed(native)).toContain(want);
   });
 
+  it("gives both producers the svg advice for an unnamed svg image", async () => {
+    await session.open(
+      "data:text/html," +
+        encodeURIComponent(
+          `<!doctype html><html><head><title>Svg</title></head><body><main><h1>t</h1><svg width="10" height="10"><rect width="5" height="5"/></svg></main></body></html>`,
+        ),
+    );
+    const want =
+      'Image has no accessible name: <svg> — add a <title> or aria-label, or aria-hidden="true" if it is decorative.';
+    const dom = await session.snapshot("body");
+    const native = collectFindings(await session.nativeTree());
+    expect(
+      dom.findings.filter((f) => f.rule === "image-alt").map((f) => f.message),
+    ).toEqual([want]);
+    expect(
+      native.filter((f) => f.rule === "image-alt").map((f) => f.message),
+    ).toEqual([want]);
+  });
+
   it("stops a path at a shadow boundary instead of faking a selector", async () => {
     await session.open("data:text/html," + encodeURIComponent(FIXTURE));
     const native = collectFindings(await session.nativeTree());
