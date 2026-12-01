@@ -84,6 +84,20 @@ describe("startTimeline", () => {
     expect(events[1]).not.toHaveProperty("inserted");
   });
 
+  it("leaves inserted off an alert added to a live container already on the page", async () => {
+    document.body.innerHTML = `<main><div role="log" id="log"></div></main>`;
+    await tick();
+    const recording = startTimeline(document.querySelector("main")!);
+    byId("log").insertAdjacentHTML(
+      "beforeend",
+      `<p role="alert">Session expired.</p>`,
+    );
+    await tick();
+    const [event] = recording.stop();
+    expect(event).toMatchObject({ kind: "announce", role: "alert" });
+    expect(event).not.toHaveProperty("inserted");
+  });
+
   it("records focus resting on nothing as a stop of null", async () => {
     document.body.innerHTML = `<main><button id="b">Save</button></main>`;
     byId("b").focus();

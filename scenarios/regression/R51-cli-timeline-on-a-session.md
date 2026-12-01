@@ -65,8 +65,9 @@ With `U=file://$PWD/drafts.html` and `F="--session r50 --allow-file --no-config"
 7. `real-a11y session stop r50`, then `real-a11y timeline stop $F`
 8. `real-a11y tree "$U" $F -q` (a fresh page), `real-a11y timeline start "$U" $F`,
    `real-a11y click "$U" $F --role button --name "Save" -q`,
-   `real-a11y timeline stop $F`. Then all of step 8 again, from `tree`, with
-   `--format json` on `stop`
+   `real-a11y timeline stop $F`. Then `real-a11y session stop r50`, so the
+   next `tree` opens a fresh page rather than reusing this one, and all of
+   step 8 again, from `tree`, with `--format json` on `stop`
 
 ## Expected
 
