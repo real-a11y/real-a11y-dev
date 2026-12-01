@@ -251,6 +251,16 @@ main
       strong "How it ends."
       text "The panel says whether the play function finished, threw (the timeline runs up to the error) or was stopped."
     listitem
+      strong
+        text "A play function that calls"
+        code "mount"
+        text "itself"
+      text "("
+      code "play: async ({ mount }) => { …; await mount(); … }"
+      text ") is recorded from the mount on: Storybook signals that it plays only once the story has mounted. Its setup before"
+      code "mount()"
+      text ", and what the mount announces, isn't in the timeline, and if the setup throws, the panel says no play function has run."
+    listitem
       strong "Under a test runner"
       text "— Vitest browser mode or the Storybook test runner — nothing is recorded. A test that wants to assert on a timeline records one with"
       link "recordTimeline"
