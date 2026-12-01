@@ -175,13 +175,44 @@ describe("wireTimeline", () => {
     await play();
     phase("played");
     // A rerun of a play function that destructures `mount` and throws before
-    // calling it: Storybook enters `errored` with no `playing` before it.
+    // calling it: Storybook enters `errored`, then reports the exception,
+    // with no `playing` before them.
     phase("rendering");
     phase("errored");
+    channel.emit("playFunctionThrewException", { message: "setup" });
     expect(last()).toEqual({
       storyId: "form--default",
       status: "errored",
       lines: [],
+    });
+  });
+
+  it("leaves the timeline alone when the story's render fails", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing");
+    await play();
+    phase("played");
+    const before = last();
+    // A Controls change that makes the story throw as it renders: Storybook
+    // enters `errored` too, but reports no play function exception.
+    phase("rendering");
+    phase("errored");
+    expect(last()).toEqual(before);
+  });
+
+  it("keeps the lines up to the error when Storybook reports it twice", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing");
+    (document.getElementById("save") as HTMLButtonElement).focus();
+    await settle();
+    // What Storybook sends when a play function throws while it plays, and
+    // `throwPlayFunctionExceptions` rethrows it into a render exception.
+    phase("errored");
+    channel.emit("playFunctionThrewException", { message: "boom" });
+    phase("errored");
+    expect(last()).toMatchObject({
+      status: "errored",
+      lines: ['focus     button "Save"'],
     });
   });
 

@@ -69,7 +69,10 @@ export const FailsAfterTyping: Story = {
  * the panel says this one threw, with nothing recorded.
  */
 export const FailsBeforeMount: Story = {
+  // `mount` is destructured, never called: that is what makes Storybook
+  // leave the mounting to the play function.
   play: async ({ mount }) => {
-    throw new Error(`Setup failed before ${typeof mount}() was called`);
+    void mount;
+    throw new Error("Setup failed before mount() was called");
   },
 };

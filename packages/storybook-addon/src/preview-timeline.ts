@@ -19,10 +19,15 @@
  * Listening rather than adding a `beforeEach` keeps the preview annotations a
  * CSF Next project hands Storybook (`realA11y()`) as they were. The cost: a
  * play function that destructures `mount` enters `playing` only once the
- * story has mounted, so its setup before `mount()` isn't recorded, and one
- * that throws before `mount()` shows as having thrown with nothing recorded. No earlier phase can
- * stand in — `loading` and `rendering` come with every re-render a Controls
- * change makes, which replays no play function.
+ * story has mounted, so its setup before `mount()` isn't recorded. No
+ * earlier phase can stand in — `loading` and `rendering` come with every
+ * re-render a Controls change makes, which replays no play function.
+ *
+ * One that throws before `mount()` never enters `playing`, so it ends no
+ * run: the panel learns of it from `playFunctionThrewException`, which only
+ * a play function reports, after it enters `errored`. A render that fails
+ * enters `errored` too and reports none, so `errored` alone can't tell them
+ * apart. Such a play function shows as having thrown, with nothing recorded.
  *
  * Not under a test runner (`isTestEnvironment` below): there is no panel to
  * show a timeline to, and a test that wants one records it itself with
@@ -139,6 +144,8 @@ export function wireTimeline(
   let payload: TimelinePayload = { storyId: null, status: "idle", lines: [] };
   /** The run being recorded, and the render it is the play function of. */
   let run: { recording: TimelineRecording; renderId: unknown } | null = null;
+  /** The run just ended `errored`, and its exception is still to come. */
+  let reported = false;
 
   function update(next: Partial<TimelinePayload>) {
     payload = { ...payload, ...next };
@@ -156,11 +163,9 @@ export function wireTimeline(
     const phase = change?.newPhase ?? "";
     if (phase === "playing") {
       stopRun();
-      payload = {
-        storyId: change.storyId ?? payload.storyId,
-        status: "idle",
-        lines: [],
-      };
+      reported = false;
+      const storyId = change.storyId ?? payload.storyId;
+      payload = { storyId, status: "idle", lines: [] };
       const recording = record(
         doc,
         () => run?.recording,
@@ -171,12 +176,10 @@ export function wireTimeline(
     } else if (
       run &&
       phase in PLAY_ENDS &&
-      // Only an end phase is checked against the render: a play function
-      // ending on a docs page that renders several stories doesn't end this
-      // one's. Storybook keeps a render's id when it remounts for a rerun,
-      // so a play function stopped earlier that ends late, while its rerun
-      // plays, still ends the rerun's timeline — as it sets the phase the
-      // Interactions panel shows for the rerun.
+      // Only an end phase is checked against the render, for a docs page
+      // that renders several stories. A rerun keeps its render's id, so a
+      // stopped play function that ends late ends its rerun's timeline, as
+      // it sets the phase the Interactions panel shows for the rerun.
       change.renderId === run.renderId
     ) {
       // `stop()` returns every event, including any in a block that hadn't
@@ -185,21 +188,20 @@ export function wireTimeline(
       const events = stopRun();
       const lines = events ? linesOf(events) : payload.lines;
       update({ status: PLAY_ENDS[phase]!, lines });
-    } else if (!run && phase === "errored") {
-      // Storybook enters `errored` only for a play function, never for a
-      // render. With nothing recording, it is one that destructures `mount`
-      // and threw before calling it, so never entered `playing`: what the
-      // panel shows, maybe a finished run's lines, is no longer this story's.
-      update({
-        storyId: change.storyId ?? payload.storyId,
-        status: "errored",
-        lines: [],
-      });
+      // Its exception, which Storybook reports next, is this run's.
+      reported = phase === "errored";
     }
+  }
+
+  // One that ended no run threw before `mount()` (see the module comment).
+  function onPlayThrew() {
+    if (reported) reported = false;
+    else update({ status: "errored", lines: [] });
   }
 
   const listeners: [string, Listener][] = [
     ["storyRenderPhaseChanged", onPhase],
+    ["playFunctionThrewException", onPlayThrew],
     [
       "storyChanged",
       (storyId: string) => {
