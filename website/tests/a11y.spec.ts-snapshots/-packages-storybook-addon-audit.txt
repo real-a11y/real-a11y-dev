@@ -259,7 +259,7 @@ main
       code "play: async ({ mount }) => { …; await mount(); … }"
       text ") is recorded from the mount on: Storybook signals that it plays only once the story has mounted. Its setup before"
       code "mount()"
-      text ", and what the mount announces, isn't in the timeline, and if the setup throws, the panel says no play function has run."
+      text ", and what the mount announces, isn't in the timeline, and if the setup throws, the panel says the play function threw, with nothing recorded."
     listitem
       strong "Under a test runner"
       text "— Vitest browser mode or the Storybook test runner — nothing is recorded. A test that wants to assert on a timeline records one with"
