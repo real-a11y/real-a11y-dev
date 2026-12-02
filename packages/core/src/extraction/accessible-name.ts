@@ -26,6 +26,7 @@ import {
   lendsValueOnly,
 } from "./field-text.js";
 import { flatChildNodes, idScope } from "./flat-tree.js";
+import { isUnfocusableAriaCombobox } from "./focusability.js";
 import * as host from "./host-names.js";
 import { associatedLabels, wrappingLabelText } from "./label-text.js";
 import {
@@ -35,7 +36,11 @@ import {
   type TextVisibility,
 } from "./name-spacing.js";
 import { scopeReferenceIndex } from "./reference-index.js";
-import { getImplicitRole, type StyleCache } from "./role-map.js";
+import {
+  getCachedComputedStyle,
+  getImplicitRole,
+  type StyleCache,
+} from "./role-map.js";
 import { REDACTED_VALUE } from "./sensitivity.js";
 import { warnSkippedElement } from "./skipped-element.js";
 import {
@@ -235,8 +240,17 @@ export function referenceText(
     ...walk,
     styleCache,
   });
-  if (control !== null) return trimAscii(control);
   const tag = safeTagName(target);
+  // A reference still reads the content of a combobox that cannot take focus
+  // (accname §2F), though it has no value of its own to lend.
+  if (
+    control !== null &&
+    !isUnfocusableAriaCombobox(target, role, () =>
+      getCachedComputedStyle(target, styleCache ?? undefined),
+    )
+  ) {
+    return trimAscii(control);
+  }
   // Trimmed before the title is weighed: content that is only whitespace, or
   // an empty box's spacing, names nothing, so `<span title="Help"> </span>`
   // still lends "Help".

@@ -33,6 +33,7 @@ import {
   VALUELESS_INPUT_TYPES,
 } from "./sensitivity.js";
 import { warnSkippedElement } from "./skipped-element.js";
+import { valueLivesElsewhere } from "./value-elsewhere.js";
 
 /** Elements whose children are fallback content, never what they show. */
 export const MEDIA_TAGS: ReadonlySet<string> = new Set(["video", "audio"]);
@@ -577,19 +578,6 @@ export function selectedLabels(select: HTMLSelectElement): string[] {
     .map((option) => option.label || option.text);
 }
 
-/** True when `element` wraps a text-entry control that holds the value
- *  itself. Hidden, checkbox, radio, button and file inputs don't. */
-function wrapsTextControl(element: Element): boolean {
-  return Array.from(element.querySelectorAll("input, select, textarea")).some(
-    (control) => {
-      // Tag-checked, not `instanceof`, which fails across realms.
-      if (safeTagName(control) !== "input") return true;
-      const type = (control as HTMLInputElement).type;
-      return !VALUELESS_INPUT_TYPES.has(type) && type !== "file";
-    },
-  );
-}
-
 /**
  * True when `element` sits inside editable content (itself excluded), by the
  * same rule as {@link isEditingHost}: a `contenteditable="false"` island ends
@@ -681,7 +669,9 @@ export function readFieldValue(
   const editingHost = isEditingHost(element);
   if (TEXT_VALUE_ROLES.has(role) || editingHost) {
     if (insideEditable(element)) return undefined;
-    if (!editingHost && wrapsTextControl(element)) return undefined;
+    if (!editingHost && valueLivesElsewhere(element, role, styleCache)) {
+      return undefined;
+    }
     return getFieldText(
       element,
       editingHost || role !== "combobox",
