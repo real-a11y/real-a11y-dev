@@ -484,6 +484,27 @@ describe("a combobox that cannot take focus", () => {
     );
   });
 
+  it("leaves a native control, disabled or not, with its value", () => {
+    expect(
+      nameOf(
+        `<h2 data-t>Sort <button role="combobox" disabled>Date</button></h2>`,
+      ),
+    ).toBe("Sort Date");
+    expect(
+      nameOf(
+        `<h2 data-t>Sort <textarea role="combobox" disabled>Date</textarea></h2>`,
+      ),
+    ).toBe("Sort Date");
+  });
+
+  it("still lends nothing by reference from a wrapper around a text control", () => {
+    expect(
+      nameOf(
+        `<button data-t aria-labelledby="w">b</button><div id="w" role="combobox"><input value="Cat"></div>`,
+      ),
+    ).toBe("b");
+  });
+
   it("still reads a directly referenced target's content", () => {
     expect(
       nameOf(

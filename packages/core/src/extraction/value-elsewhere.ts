@@ -9,7 +9,7 @@ import { VALUELESS_INPUT_TYPES } from "./sensitivity.js";
 
 /** True when `element` wraps a text-entry control that holds the value
  *  itself. Hidden, checkbox, radio, button and file inputs don't. */
-function wrapsTextControl(element: Element): boolean {
+export function wrapsTextControl(element: Element): boolean {
   return Array.from(element.querySelectorAll("input, select, textarea")).some(
     (control) => {
       // Tag-checked, not `instanceof`, which fails across realms.

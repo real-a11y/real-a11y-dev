@@ -151,9 +151,8 @@ export function isUnfocusableAriaCombobox(
 ): boolean {
   if (role !== "combobox") return false;
   const tag = safeTagName(element);
-  if (tag === "input" || tag === "select" || isEditingHost(element)) {
-    return false;
-  }
+  // A native control keeps its value, disabled or not.
+  if (FORM_CONTROL_TAGS.has(tag) || isEditingHost(element)) return false;
   return !isFocusable(element, style());
 }
 

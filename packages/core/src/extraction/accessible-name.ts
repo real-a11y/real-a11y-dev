@@ -50,6 +50,7 @@ import {
   withholdsLentValue,
   type NameRun,
 } from "./strict-mode.js";
+import { wrapsTextControl } from "./value-elsewhere.js";
 
 /**
  * Compute the accessible description for an element.
@@ -242,12 +243,14 @@ export function referenceText(
   });
   const tag = safeTagName(target);
   // A reference still reads the content of a combobox that cannot take focus
-  // (accname §2F), though it has no value of its own to lend.
+  // (accname §2F), though it has no value of its own to lend. One wrapping a
+  // text control leaves its value to that control, as before.
   if (
     control !== null &&
-    !isUnfocusableAriaCombobox(target, role, () =>
-      getCachedComputedStyle(target, styleCache ?? undefined),
-    )
+    (wrapsTextControl(target) ||
+      !isUnfocusableAriaCombobox(target, role, () =>
+        getCachedComputedStyle(target, styleCache ?? undefined),
+      ))
   ) {
     return trimAscii(control);
   }
