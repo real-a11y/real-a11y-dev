@@ -125,6 +125,8 @@ announce  status "Draft deleted."
 - **A navigation ends the recording without losing it.** Each step's lines leave the page as it settles, so `stop()` after following a link returns what came before, then `(a navigation ended the recording; the lines above came before it)`. A page that closes, or replaces the root without navigating, ends it the same way, with a line of its own.
 - **One page, one recording.** It records the page's main frame, so it needs a `Page` (in Chromium, since it opens a CDP session): on a handle attached to a `Frame` it rejects, and so does a second recording before the first stops.
 
+Call `stop()` even when the test fails before it, in a `finally` or an `afterEach`: until then the page holds the recording, and another `recordTimeline` on the same document rejects. A page Playwright closes at the end of a test ends it for you.
+
 Where a jsdom timeline and this one differ for the same interaction, trust this one: see [which to trust](/packages/testing/flow#in-a-real-browser-with-playwright).
 
 ## Testing that assertions fail on broken pages

@@ -25,7 +25,10 @@ export interface PlaywrightTimeline {
    * `expect(...).toMatchSnapshot()`: the same box jsdom's `stop()` returns.
    * When the page ended the recording first, by navigating, closing or
    * replacing the root, the lines it recorded until then are followed by a
-   * note saying so. Later calls return the same box.
+   * note saying so. Later calls return the same box, or the same
+   * rejection. Call it even when the test fails first (in a `finally` or
+   * `afterEach`): until then the page holds the recording, and another
+   * `recordTimeline` on it rejects.
    */
   stop(): Promise<A11ySnapshotBox>;
 }
@@ -58,11 +61,18 @@ function isPage(target: unknown): target is TimelinePage {
   );
 }
 
-/** Playwright's own wording of an error the page threw, without the
- *  `page.evaluate: Error: ` it adds. */
-function pageMessage(err: unknown): string {
+/** An error from the page or the protocol, named as this method's, with
+ *  only the `page.evaluate: Error: ` Playwright puts in front taken off.
+ *  Its first line; the whole error, call log included, is the `cause`. */
+function failure(err: unknown): Error {
   const message = err instanceof Error ? err.message : String(err);
-  return message.replace(/^[\w.]+: (?:Error: )?/, "").split("\n")[0]!;
+  const own = message
+    .replace(
+      /^(?:page|frame|browserContext|cDPSession|CDPSession)\.\w+: (?:Error: )?/,
+      "",
+    )
+    .split("\n")[0]!;
+  return new Error(`${PREFIX} ${own}`, { cause: err });
 }
 
 /**
@@ -104,21 +114,26 @@ export async function recordPageTimeline(
       maxEvents: MAX_EVENTS,
     });
   } catch (err) {
-    throw new Error(`${PREFIX} ${pageMessage(err)}`, { cause: err });
+    throw failure(err);
   }
   let box: Promise<A11ySnapshotBox> | undefined;
   return {
     stop: () =>
-      (box ??= timeline.stop().then(({ events, end, truncated }) => {
-        const notes = [
-          endNote(end, root),
-          truncated
-            ? `(the recording kept its first ${MAX_EVENTS} events and dropped the rest)`
-            : null,
-        ].filter((note): note is string => note !== null);
-        return boxSnapshot(
-          [serializeTimeline(events, { redact }), ...notes].join("\n"),
-        );
-      })),
+      (box ??= timeline.stop().then(
+        ({ events, end, truncated }) => {
+          const notes = [
+            endNote(end, root),
+            truncated
+              ? `(the recording kept its first ${MAX_EVENTS} events and dropped the rest)`
+              : null,
+          ].filter((note): note is string => note !== null);
+          return boxSnapshot(
+            [serializeTimeline(events, { redact }), ...notes].join("\n"),
+          );
+        },
+        (err: unknown) => {
+          throw failure(err);
+        },
+      )),
   };
 }

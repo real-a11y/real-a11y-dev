@@ -9,6 +9,7 @@ const browser = vi.hoisted(() => ({
   started: [] as unknown[],
   result: undefined as PageTimelineResult | undefined,
   stops: 0,
+  stopError: undefined as Error | undefined,
 }));
 
 vi.mock("@real-a11y-dev/browser", () => ({
@@ -19,6 +20,7 @@ vi.mock("@real-a11y-dev/browser", () => ({
       ended: () => null,
       stop: async () => {
         browser.stops++;
+        if (browser.stopError) throw browser.stopError;
         return browser.result!;
       },
     };
@@ -44,6 +46,7 @@ const FOCUS = {
 beforeEach(() => {
   browser.started = [];
   browser.stops = 0;
+  browser.stopError = undefined;
   browser.result = { events: [FOCUS], end: "stopped", truncated: false };
 });
 
@@ -103,6 +106,27 @@ describe("recordPageTimeline", () => {
     const timeline = await recordPageTimeline(page, "body", {}, false);
     expect((await timeline.stop()).text).toBe(
       "(nothing recorded)\n(the recording kept its first 10000 events and dropped the rest)",
+    );
+  });
+
+  it("names itself when stopping fails, keeping Playwright's detail in the cause", async () => {
+    const err = new Error(
+      "page.evaluate: Error: Protocol error (Runtime.evaluate): boom\nCall log: x",
+    );
+    browser.stopError = err;
+    const timeline = await recordPageTimeline(page, "body", {}, false);
+    const failed = (await timeline.stop().catch((e: unknown) => e)) as Error;
+    expect(failed.message).toBe(
+      "@real-a11y-dev/testing/playwright: recordTimeline: Protocol error (Runtime.evaluate): boom",
+    );
+    expect(failed.cause).toBe(err);
+  });
+
+  it("strips only the prefix Playwright adds", async () => {
+    browser.stopError = new Error("Protocol error: no target");
+    const timeline = await recordPageTimeline(page, "body", {}, false);
+    await expect(timeline.stop()).rejects.toThrow(
+      /^@real-a11y-dev\/testing\/playwright: recordTimeline: Protocol error: no target$/,
     );
   });
 

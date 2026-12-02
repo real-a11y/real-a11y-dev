@@ -173,11 +173,11 @@ export interface SemanticNavigatorPageHandle {
    * there), keeps the handle's `redactInput`, and records the page's main
    * frame, so it needs a `Page` in Chromium. A navigation ends it: `stop()`
    * then returns what came before, and a note saying so. One recording per
-   * page at a time.
+   * page at a time, so call `stop()` even when the test fails first.
    */
   recordTimeline(options?: RecordTimelineOptions): Promise<PlaywrightTimeline>;
   recordTimeline(
-    root: string,
+    root: string | undefined,
     options?: RecordTimelineOptions,
   ): Promise<PlaywrightTimeline>;
 }

@@ -33,6 +33,13 @@
     "gzip": true
   },
   {
+    "name": "@real-a11y-dev/testing/playwright (esm)",
+    "path": "packages/testing/dist/playwright.js",
+    "limit": "133.6 KB",
+    "gzip": true,
+    "ignore": ["playwright", "crypto", "fs", "module", "path", "url"]
+  },
+  {
     "name": "@real-a11y-dev/testing/matchers (esm)",
     "path": "packages/testing/dist/matchers.js",
     "limit": "49 KB",
