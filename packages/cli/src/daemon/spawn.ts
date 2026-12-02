@@ -59,6 +59,38 @@ import { tightenWindowsTokenAcl } from "./windows-acl.js";
 export { defaultSessionName, isNamedPipe, sessionPaths, type SessionPaths };
 export { listSessions, type SessionStatus } from "./session-list.js";
 
+/**
+ * Unlink the session lock, but only while this process still owns it. A
+ * concurrent start-up may have re-created the session directory and taken a
+ * new lock after we removed the directory; deleting that would break its
+ * mutual exclusion.
+ */
+async function releaseOwnedLock(lockPath: string): Promise<void> {
+  try {
+    const raw = await readFile(lockPath, "utf8");
+    const data = JSON.parse(raw) as { pid?: number };
+    if (data.pid !== process.pid) return;
+  } catch {
+    // lock is gone or unreadable; nothing to release
+    return;
+  }
+  try {
+    await rm(lockPath, { force: true });
+  } catch {
+    // lock may have been cleaned up by another process
+  }
+}
+
+/** Remove a lock whose holder is gone, so the next attempt can take it. */
+async function clearStaleLock(lockPath: string): Promise<void> {
+  if (!(await isStaleLock(lockPath))) return;
+  try {
+    await rm(lockPath, { force: true });
+  } catch {
+    // keep trying
+  }
+}
+
 async function acquireSessionLock(
   name: string,
   paths: SessionPaths,
@@ -81,35 +113,11 @@ async function acquireSessionLock(
         flag: "wx",
         mode: 0o600,
       });
-      return async () => {
-        // Only unlink the lock if we still own it. A concurrent start-up may
-        // have re-created the session directory and taken a new lock after we
-        // removed the directory; deleting that would break its mutual exclusion.
-        try {
-          const raw = await readFile(lockPath, "utf8");
-          const data = JSON.parse(raw) as { pid?: number };
-          if (data.pid !== process.pid) return;
-        } catch {
-          // lock is gone or unreadable; nothing to release
-          return;
-        }
-        try {
-          await rm(lockPath, { force: true });
-        } catch {
-          // lock may have been cleaned up by another process
-        }
-      };
+      return () => releaseOwnedLock(lockPath);
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
       if (code === "EEXIST") {
-        const stale = await isStaleLock(lockPath);
-        if (stale) {
-          try {
-            await rm(lockPath, { force: true });
-          } catch {
-            // keep trying
-          }
-        }
+        await clearStaleLock(lockPath);
         if (Date.now() > deadline) {
           throw new CliError(
             `session "${name}" is locked by another process; clear ${lockPath} if it is stale`,
