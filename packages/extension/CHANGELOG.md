@@ -21,6 +21,10 @@
 
 ### Patch Changes
 
+- **Internal refactor, no behaviour change.** The native dispatch helpers
+  (`NativeAction`, `backendNodeIdFrom`, the frame-transport lookup) moved from
+  `native/native-core.ts` to `native/native-dispatch-support.ts`
+  ([#759](https://github.com/real-a11y/real-a11y-dev/pull/759)).
 - **Internal refactor, no behaviour change.** `classifyTabUrl` in
   `native/capability.ts` reads its blocked schemes from two sets and checks
   `about:` pages and the Web Store in helpers
