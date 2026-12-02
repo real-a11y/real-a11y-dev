@@ -337,7 +337,7 @@ Call `stop()` even when the test fails before it, in a `finally` or an `afterEac
 
 ### In a real browser, with Playwright
 
-The [Playwright adapter](/packages/testing/playwright#recording-a-timeline)'s handle records the same timeline in a real Chromium page, where the page renders, CSS applies and focus moves the way users meet them. It runs the same recorder, injected into the page only while it records, and prints the same lines:
+The handle the Playwright adapter's `attach()` returns has a [`recordTimeline` of its own](/packages/testing/playwright#recording-a-timeline). It records the same timeline in a real Chromium page, where the page renders, CSS applies and focus moves the way users meet them. It runs the same recorder, injected into the page only while it records, and prints the same lines:
 
 ```ts
 import { test, expect } from "@playwright/test";
