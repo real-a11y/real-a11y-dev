@@ -177,9 +177,9 @@ describe("wireTimeline", () => {
     await play();
     phase("played");
     // A rerun of a play function that destructures `mount` and throws before
-    // calling it: Storybook enters `errored`, then reports the exception,
-    // with no `playing` before them.
-    phase("rendering");
+    // calling it: Storybook starts the render (`loading`), enters `errored`,
+    // then reports the exception, with no `playing` before them.
+    phase("loading");
     phase("errored");
     channel.emit("playFunctionThrewException", { message: "setup" });
     expect(last()).toEqual({
@@ -223,8 +223,10 @@ describe("wireTimeline", () => {
     phase("playing");
     (document.getElementById("save") as HTMLButtonElement).focus();
     await settle();
-    // Unhandled errors while it played: `errored`, and no exception.
+    // Unhandled errors while it played: `errored`, no exception, and
+    // Storybook's report of the errors.
     phase("errored");
+    channel.emit("unhandledErrorsWhilePlaying", [{ message: "late" }]);
     phase("completing");
     expect(last()).toMatchObject({
       status: "errored",
@@ -242,11 +244,34 @@ describe("wireTimeline", () => {
     });
   });
 
-  it("keeps recording through a render that fails while it plays", async () => {
+  it("keeps recording through a re-render while it plays", async () => {
     channel.emit(EVENTS.REQUEST_TIMELINE);
     phase("playing");
-    // A Controls change the story throws on, as the play function runs.
+    // A Controls change as the play function runs: Storybook re-renders the
+    // same render at once, through to its last phases.
+    for (const p of ["loading", "rendering", "completing", "completed"]) {
+      phase(p);
+    }
+    phase("finished");
+    expect(last()?.status).toBe("recording");
+    (document.getElementById("save") as HTMLButtonElement).focus();
+    await settle();
+    phase("played");
+    expect(last()).toMatchObject({
+      status: "played",
+      lines: ['focus     button "Save"'],
+    });
+  });
+
+  it("keeps recording through a re-render that fails while it plays", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing");
+    // The story throws as it re-renders: Storybook's render exception enters
+    // `errored`, and the re-render finishes, with no play exception.
+    phase("loading");
+    phase("rendering");
     phase("errored");
+    phase("finished");
     expect(last()?.status).toBe("recording");
     (document.getElementById("save") as HTMLButtonElement).focus();
     await settle();
@@ -278,6 +303,21 @@ describe("wireTimeline", () => {
       storyId: "form--mount",
       status: "errored",
       lines: [],
+    });
+  });
+
+  it("keeps a stopped run's lines when it throws late", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing");
+    (document.getElementById("save") as HTMLButtonElement).focus();
+    await settle();
+    phase("aborted");
+    // The stopped play function goes on, and throws.
+    phase("errored");
+    channel.emit("playFunctionThrewException", { message: "late" });
+    expect(last()).toMatchObject({
+      status: "errored",
+      lines: ['focus     button "Save"'],
     });
   });
 

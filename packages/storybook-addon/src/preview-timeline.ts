@@ -10,27 +10,29 @@
  * page's live regions as it starts, its capture-phase listeners and two
  * document-wide MutationObservers. Nothing for a story without one.
  *
- * Where a run starts and ends comes from Storybook's own render phases
- * (`storyRenderPhaseChanged`), which the preview emits on its channel:
- * `playing` as the play function is called, then `played` once it resolves
- * and `aborted` when it is stopped. `errored` is not enough on its own: a
- * story whose render fails enters it too, even while a play function plays
- * on. So a run in `errored` ends errored when Storybook reports the play
- * function's exception (`playFunctionThrewException`, which it sends right
- * after), or when it moves on to `completing` without `played` (errors the
- * page raised while it played); a later `played` means it played on.
- * A rerun from the Interactions panel remounts
- * the story and enters `playing` again, which starts a fresh timeline.
+ * A run starts at Storybook's `playing` render phase
+ * (`storyRenderPhaseChanged`, which the preview emits on its channel), as the
+ * play function is called, and ends only on what the play function itself
+ * signals: `played` once it resolves, `aborted` when it is stopped, its
+ * exception (`playFunctionThrewException`, which Storybook sends right after
+ * entering `errored`) and `unhandledErrorsWhilePlaying`. No other phase ends
+ * it. A Controls change while a play function runs re-renders the same
+ * render at once, through `loading` to `finished`, and the play function
+ * plays on; a re-render that throws enters `errored` too, with no play
+ * exception. A rerun from the Interactions panel remounts the story and
+ * enters `playing` again, which starts a fresh timeline.
+ *
  * Listening rather than adding a `beforeEach` keeps the preview annotations a
  * CSF Next project hands Storybook (`realA11y()`) as they were. The cost: a
  * play function that destructures `mount` enters `playing` only once the
  * story has mounted, so its setup before `mount()` isn't recorded. No
  * earlier phase can stand in — `loading` and `rendering` come with every
- * re-render a Controls change makes, which replays no play function.
- *
- * One that throws before `mount()` never enters `playing`, so no run is
- * recording when its exception is reported: it shows as having thrown, with
- * nothing recorded, in the story its `errored` named.
+ * re-render a Controls change makes, which replays no play function. One that
+ * throws before `mount()` reports its exception with no run recording, in a
+ * render attempt (`loading`) that started after the last run ended: it shows
+ * as having thrown, with nothing recorded, in the story its `errored` named.
+ * An exception with no attempt since then is the last run's, thrown late
+ * after it was stopped: its lines stay.
  *
  * Not under a test runner (`isTestEnvironment` below): there is no panel to
  * show a timeline to, and a test that wants one records it itself with
@@ -59,21 +61,6 @@ interface PhaseChange {
   newPhase?: string;
   renderId?: unknown;
   storyId?: string;
-}
-
-/**
- * The status a run ends with at `phase`, or null if the phase doesn't end it.
- * `erred` says whether the run entered `errored` on the way.
- */
-function endedAs(phase: string, erred: boolean): TimelineStatus | null {
-  if (phase === "played" || phase === "aborted") return phase;
-  // A render's last phases: reached while still recording when the page
-  // raised errors while it played (an `errored` with no exception after
-  // it), or if Storybook ever ends a play function some other way.
-  if (phase === "completing" || phase === "finished") {
-    return erred ? "errored" : "played";
-  }
-  return null;
 }
 
 /**
@@ -147,13 +134,11 @@ function record(
 class PlayTimeline {
   wanted = false;
   payload: TimelinePayload = { storyId: null, status: "idle", lines: [] };
-  /** The run being recorded, the render it plays in, and if it entered
-   *  `errored`. */
-  run: {
-    recording: TimelineRecording;
-    renderId: unknown;
-    erred: boolean;
-  } | null = null;
+  /** The run being recorded, and the render it plays in. */
+  run: { recording: TimelineRecording; renderId: unknown } | null = null;
+  /** A render attempt (`loading`) started since the last run ended, so a
+   *  play exception with no run recording is a new one's, not that run's. */
+  attempted = true;
   /** The `errored` just entered: a play function's exception, reported
    *  next, is that render's. Any other phase clears it. */
   errored: PhaseChange | null = null;
@@ -196,25 +181,27 @@ class PlayTimeline {
       () => this.run?.recording,
       (lines) => this.update({ lines }),
     );
-    if (recording) {
-      this.run = { recording, renderId: change.renderId, erred: false };
-    }
+    if (recording) this.run = { recording, renderId: change.renderId };
     this.update({ status: recording ? "recording" : "idle" });
   }
 
   onPhase(change: PhaseChange) {
     const phase = change?.newPhase ?? "";
     this.errored = phase === "errored" ? change : null;
+    if (phase === "loading") this.attempted = true;
     if (phase === "playing") return this.begin(change);
-    const { run } = this;
-    // Only another phase of the run's own render touches it, for a docs
-    // page that renders several stories. A rerun keeps its render's id, so
-    // a stopped play function that ends late ends its rerun's timeline, as
-    // it sets the phase the Interactions panel shows for the rerun.
-    if (!run || change.renderId !== run.renderId) return;
-    if (phase === "errored") run.erred = true;
-    const status = endedAs(phase, run.erred);
-    if (status) this.end(status);
+    // Only the play function's own end, in the run's render: a docs page
+    // renders several stories. A rerun keeps its render's id, so a stopped
+    // play function that ends late ends its rerun's timeline, as it sets the
+    // phase the Interactions panel shows for the rerun.
+    const ends = phase === "played" || phase === "aborted";
+    if (ends && change.renderId === this.run?.renderId) this.finish(phase);
+  }
+
+  /** Ends the run as `status`; what follows is a new attempt's or late. */
+  finish(status: TimelineStatus) {
+    this.end(status);
+    this.attempted = false;
   }
 
   onPlayThrew() {
@@ -222,18 +209,31 @@ class PlayTimeline {
     this.errored = null;
     if (!cause) return;
     if (this.run) {
-      if (cause.renderId === this.run.renderId) this.end("errored");
+      // Another render's, on a docs page, is not this timeline's to show.
+      if (cause.renderId === this.run.renderId) this.finish("errored");
+      return;
+    }
+    if (!this.attempted) {
+      // The last run's, thrown after it was stopped: its lines stay.
+      this.update({ status: "errored" });
       return;
     }
     // Threw before `mount()`: nothing recorded, and whatever the panel
     // shows, maybe the last run's lines, is no longer this story's.
     const storyId = cause.storyId ?? this.payload.storyId;
     this.update({ storyId, status: "errored", lines: [] });
+    this.attempted = false;
+  }
+
+  /** Errors the page raised while a play function played end its run. */
+  onUnhandledErrors() {
+    if (this.run) this.finish("errored");
   }
 
   onStoryChanged(storyId: string) {
     this.stopRun();
     this.errored = null;
+    this.attempted = true;
     this.update({ storyId: storyId ?? null, status: "idle", lines: [] });
   }
 
@@ -255,6 +255,7 @@ export function wireTimeline(
   const listeners: [string, Listener][] = [
     ["storyRenderPhaseChanged", (c: PhaseChange) => timeline.onPhase(c)],
     ["playFunctionThrewException", () => timeline.onPlayThrew()],
+    ["unhandledErrorsWhilePlaying", () => timeline.onUnhandledErrors()],
     ["storyChanged", (id: string) => timeline.onStoryChanged(id)],
     ["storyRendered", (id: string) => timeline.onStoryRendered(id)],
     [
