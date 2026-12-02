@@ -152,6 +152,19 @@ afterEach(() => {
 });
 
 describe("startPageTimeline", () => {
+  it("returns once where focus starts is out of the page, not only the start", async () => {
+    const fake = fakePage();
+    const send = fake.client.send.getMockImplementation()!;
+    fake.client.send.mockImplementation(async (method, params) => {
+      // As Chromium orders them: the run the page sent after `started`
+      // reaches this session before the answer to a later call on it.
+      if (method === "Runtime.evaluate") fake.send([FOCUS]);
+      return send(method, params);
+    });
+    const timeline = await startPageTimeline(fake.page);
+    expect(timeline.events()).toEqual([FOCUS]);
+  });
+
   it("starts on the root with a random binding and token, Runtime enabled", async () => {
     const fake = fakePage();
     await startPageTimeline(fake.page, { root: "main", redactInput: true });

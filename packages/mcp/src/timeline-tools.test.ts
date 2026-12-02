@@ -53,8 +53,10 @@ class FakeTimeline implements PageTimeline {
   events() {
     return [...this.atStart];
   }
+  /** What the page ended it with already, as `ended()` reports. */
+  endedBy: Exclude<PageTimelineResult["end"], "stopped"> | null = null;
   ended() {
-    return null;
+    return this.endedBy;
   }
   async stop(): Promise<PageTimelineResult> {
     this.stops += 1;
@@ -110,8 +112,10 @@ class FakeSession implements A11ySession {
       source: { producer: "native" as const },
     };
   }
+  actThrows = false;
   async act(request: unknown) {
     this.acts.push(request);
+    if (this.actThrows) throw new Error("Target crashed");
     return this.actSucceeds
       ? { success: true as const }
       : { success: false as const, error: "it broke" };
@@ -280,6 +284,42 @@ describe("each act tool returns its timeline", () => {
     );
   });
 
+  it("masks typed text the page reads back with its whitespace collapsed or its case changed", async () => {
+    const session = new FakeSession();
+    session.timelines.push(
+      new FakeTimeline([], {
+        during: [
+          announce("Saving 221B Baker St London…"),
+          announce("SAVED 221B BAKER ST  LONDON"),
+        ],
+      }),
+    );
+    const out = textOf(
+      await call(await connect(session), "type_text", {
+        role: "textbox",
+        name: "Email",
+        text: "221B Baker St\nLondon",
+      }),
+    );
+    expect(out).toMatch(/announce {2}status "Saving \[REDACTED\]…"/);
+    expect(out).toMatch(/announce {2}status "SAVED \[REDACTED\]"/);
+    expect(out).not.toMatch(/Baker/i);
+  });
+
+  it("a dispatch that throws still stops its recording", async () => {
+    const session = new FakeSession();
+    session.actThrows = true;
+    const timeline = new FakeTimeline([]);
+    session.timelines.push(timeline);
+    const res = await call(
+      await connect(session),
+      "click_element",
+      clickDelete,
+    );
+    expect(res.isError).toBe(true);
+    expect(timeline.stops).toBe(1);
+  });
+
   it("a session that can't record reads as it always did", async () => {
     const session = new FakeSession() as Partial<FakeSession>;
     delete (session as { startTimeline?: unknown }).startTimeline;
@@ -338,6 +378,45 @@ describe("start_timeline / stop_timeline", () => {
       ].join("\n"),
     );
     expect(timeline.stops).toBe(1);
+  });
+
+  it("an act tool records its own timeline once the page has ended the agent's recording", async () => {
+    const session = new FakeSession();
+    const held = new FakeTimeline([], { during: [announce("Before.")] });
+    session.timelines.push(
+      held,
+      new FakeTimeline([], { during: [announce("After.")] }),
+    );
+    const client = await connect(session);
+    await call(client, "start_timeline");
+    held.endedBy = "navigated";
+    const out = textOf(await call(client, "click_element", clickDelete));
+    expect(out).toMatch(/announce {2}status "After\."/);
+    expect(out).toMatch(
+      /the start_timeline recording on this session ended when the page navigated; stop_timeline returns what it recorded before that\./,
+    );
+    expect(out).not.toMatch(/comes with stop_timeline/);
+    expect(textOf(await call(client, "stop_timeline"))).toMatch(
+      /^announce {2}status "Before\."/,
+    );
+  });
+
+  it("leaves the events JSON out rather than cut it, when it won't fit", async () => {
+    const session = new FakeSession();
+    session.timelines.push(
+      new FakeTimeline([], {
+        during: Array.from({ length: 600 }, (_, i) =>
+          announce(`Row ${i} of a long log`),
+        ),
+      }),
+    );
+    const client = await connect(session);
+    await call(client, "start_timeline");
+    const out = textOf(await call(client, "stop_timeline", { events: true }));
+    expect(out).not.toContain("```json");
+    expect(out).toMatch(
+      /\(the events JSON was left out: with it the result would pass the 40000-character output cap\. The lines above are whole\.\)$/,
+    );
   });
 
   it("refuses a second start, and a stop with nothing recording", async () => {

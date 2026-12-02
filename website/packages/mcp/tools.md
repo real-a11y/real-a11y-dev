@@ -475,7 +475,7 @@ focus     (none)
 announce  status "Deleting…"
 ```
 
-Where focus was before the action isn't printed: it isn't something the action did. With no focus move and no announcement, the section says `Timeline: nothing recorded` instead. The timeline ends when the action returns, so what a timer or a fetch does afterwards isn't in it — record across calls with [`start_timeline`](#start-timeline) for that. While a `start_timeline` recording is running on the session, an act tool records nothing of its own and says its lines come with [`stop_timeline`](#stop-timeline).
+Where focus was before the action isn't printed: it isn't something the action did. With no focus move and no announcement, the section says `Timeline: nothing recorded` instead. The timeline ends when the action returns, so what a timer or a fetch does afterwards isn't in it — record across calls with [`start_timeline`](#start-timeline) for that. While a `start_timeline` recording is running on the session, an act tool records nothing of its own and says its lines come with [`stop_timeline`](#stop-timeline). Once the page has ended that recording (a navigation), it hears nothing more, so the act tool records its own again and says the agent's recording ended.
 
 ### `click_element`
 
@@ -499,7 +499,7 @@ Set the value of the matched text field (role is usually `textbox`, `searchbox`,
 
 Additional parameter:
 
-- **`text`** — string — required — the text to enter. **Never echoed back in the result.** The field's value is page content, though: [`diff_tree`](#diff-tree) afterwards shows what the field holds — `a11y.value (unset) → "…"`, a password or payment field as `[redacted]` — so an agent can confirm the text landed. [`REAL_A11Y_REDACT_INPUT=1`](#real-a11y-redact-input) keeps every value out of every result. If the page reads the text back in a live region (`Checking jane@example.com…`), the [timeline](#act) prints it as `[REDACTED]` (three characters or more; anything shorter occurs in nearly every line).
+- **`text`** — string — required — the text to enter. **Never echoed back in the result.** The field's value is page content, though: [`diff_tree`](#diff-tree) afterwards shows what the field holds — `a11y.value (unset) → "…"`, a password or payment field as `[redacted]` — so an agent can confirm the text landed. [`REAL_A11Y_REDACT_INPUT=1`](#real-a11y-redact-input) keeps every value out of every result. If the page reads the text back in a live region (`Checking jane@example.com…`), the [timeline](#act) prints it as `[REDACTED]`, in any case and with any whitespace between its words, since the page may collapse a newline or change the case. Only text of three characters or more is masked: anything shorter occurs in nearly every line.
 
 There is deliberately **no credential parameter**, and this tool must not be used to log in — a password typed here would enter the agent's context. For pages behind auth, start the server with [`REAL_A11Y_MCP_STORAGE_STATE`](#real-a11y-mcp-storage-state) or [`REAL_A11Y_MCP_CDP`](#real-a11y-mcp-cdp) instead.
 
@@ -566,7 +566,7 @@ Return the recording's lines, one per event, followed by a note when the page en
 
 Parameters:
 
-- **`events`** — boolean — optional (default `false`) — also return the events as a fenced JSON block, `{ "end": "stopped" | "navigated" | "closed" | "detached", "truncated"?: true, "events": […] }`, for an agent that parses. The events are the core recorder's, cleaned and masked as the lines are.
+- **`events`** — boolean — optional (default `false`) — also return the events as a fenced JSON block, `{ "end": "stopped" | "navigated" | "closed" | "detached", "truncated"?: true, "events": […] }`, for an agent that parses. The events are the core recorder's, cleaned and masked as the lines are. A JSON block that would pass the 40,000-character output cap is left out whole, with a line saying so, rather than cut into JSON that won't parse: a recording is read once.
 
 ```json
 { "events": true }

@@ -28,7 +28,7 @@ import { redactUrl, sanitizeText } from "@real-a11y-dev/snapshot";
 import { z } from "zod";
 
 import type { SessionRecord } from "./sessions.js";
-import { errText, text } from "./tool-output.js";
+import { errText, MAX_OUTPUT_CHARS, text } from "./tool-output.js";
 
 /** What the timeline tools borrow from `buildServer`'s closure. */
 export interface TimelineToolContext {
@@ -52,6 +52,13 @@ export const MAX_TIMELINE_EVENTS = 10_000;
  */
 const MIN_MASKED_LENGTH = 3;
 
+/** How a recording that wasn't read yet ended, as a sentence ends. */
+const ENDED: Record<Exclude<TimelineEnd, "stopped">, string> = {
+  navigated: "navigated",
+  closed: "closed or crashed",
+  detached: "removed or replaced the recorded root",
+};
+
 /** Escape `s` for use as a literal in a RegExp. */
 function literal(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -61,12 +68,16 @@ function literal(s: string): string {
  * Patterns that mask what `type_text` typed, wherever the page reads it back
  * (a live region saying "Checking jane@example.com…"). Applied as the CLI
  * applies a config's `redact` patterns, so a match reads `[REDACTED]`.
+ *
+ * Word by word, with any whitespace between, and in any case: an
+ * announcement's text comes out collapsed onto one line, so a textarea's
+ * newline reads as a space, and a page may change the case it echoes.
  */
 export function typedPatterns(typed: readonly string[]): RegExp[] | undefined {
   const patterns = typed
-    .map((value) => value.trim())
-    .filter((value) => value.length >= MIN_MASKED_LENGTH)
-    .map((value) => new RegExp(literal(value), "g"));
+    .map((value) => value.split(/\s+/).filter(Boolean))
+    .filter((words) => words.join(" ").length >= MIN_MASKED_LENGTH)
+    .map((words) => new RegExp(words.map(literal).join("\\s+"), "gi"));
   return patterns.length ? patterns : undefined;
 }
 
@@ -186,13 +197,6 @@ function endNotes(
   return notes;
 }
 
-/** How a recording that wasn't read yet ended, as a sentence ends. */
-const ENDED: Record<Exclude<TimelineEnd, "stopped">, string> = {
-  navigated: "navigated",
-  closed: "closed or crashed",
-  detached: "removed or replaced the recorded root",
-};
-
 /** The page's own refusal of a root, worded for this tool, or `undefined`
  *  for anything else. Playwright wraps it in its own prefix and stack. */
 function rootError(err: unknown): string | undefined {
@@ -211,8 +215,17 @@ function rootError(err: unknown): string | undefined {
 
 /** What an act tool holds between starting its timeline and reading it. */
 export type ActionTimeline =
-  /** Recording around this action; `skip` events are where focus started. */
-  | { kind: "recording"; timeline: PageTimeline; skip: number }
+  /**
+   * Recording around this action; `skip` events are where focus started.
+   * `replaced`: the page had already ended the agent's `start_timeline`
+   * recording, so this one records instead, and the result says so.
+   */
+  | {
+      kind: "recording";
+      timeline: PageTimeline;
+      skip: number;
+      replaced: Exclude<TimelineEnd, "stopped"> | null;
+    }
   /** `start_timeline` is recording on this session: the lines go there. */
   | { kind: "held" }
   /** The session can't record (an embedder's session without it). */
@@ -229,8 +242,11 @@ export async function startActionTimeline(
   redactInput: boolean,
 ): Promise<ActionTimeline> {
   // One recording per document, and the session's `startTimeline` stops one
-  // it already holds: starting here would end the agent's own.
-  if (rec.timeline) return { kind: "held" };
+  // it already holds: starting here would end the agent's own. Once the page
+  // has ended that one (a navigation), it records nothing more, so this
+  // action records its own; the agent's keeps its result for stop_timeline.
+  const replaced = rec.timeline?.timeline.ended() ?? null;
+  if (rec.timeline && replaced === null) return { kind: "held" };
   const start = rec.session.startTimeline?.bind(rec.session);
   if (!start) return { kind: "unsupported" };
   try {
@@ -241,7 +257,12 @@ export async function startActionTimeline(
     // The recorder's first run says where focus STARTS, and it is out by the
     // time the start returns. It isn't something the action did, and printed
     // it reads as a focus move: leave it out.
-    return { kind: "recording", timeline, skip: timeline.events().length };
+    return {
+      kind: "recording",
+      timeline,
+      skip: timeline.events().length,
+      replaced,
+    };
   } catch {
     return { kind: "failed" };
   }
@@ -288,11 +309,17 @@ export async function finishActionTimeline(
     "body",
     result.url ?? rec.session.currentUrl(),
   );
-  if (!events.length && !notes.length) {
-    return (
-      `\n\nTimeline: nothing recorded — no focus move and no live-region announcement before the ${action} returned.` +
-      " What a timer or a fetch does later isn't here: start_timeline before the action and stop_timeline after it catches that."
+  if (t.replaced) {
+    notes.push(
+      `(the start_timeline recording on this session ended when the page ${ENDED[t.replaced]}; stop_timeline returns what it recorded before that.)`,
     );
+  }
+  if (!events.length) {
+    return [
+      `\n\nTimeline: nothing recorded — no focus move and no live-region announcement before the ${action} returned.` +
+        " What a timer or a fetch does later isn't here: start_timeline before the action and stop_timeline after it catches that.",
+      ...notes,
+    ].join("\n");
   }
   const redact = typedPatterns(typed === undefined ? [] : [typed]);
   return [
@@ -309,6 +336,27 @@ export async function finishActionTimeline(
 /** Cap hint for a `stop_timeline` that outgrew the tool output. */
 const TIMELINE_HINT =
   "Start the next recording with a narrower `rootSelector`, or stop it sooner.";
+
+const JSON_LEFT_OUT = `(the events JSON was left out: with it the result would pass the ${MAX_OUTPUT_CHARS}-character output cap.`;
+
+/**
+ * Add `data` to `body` as a fenced JSON block, whole or not at all: the tool
+ * output cap cuts what passes it, and cut JSON doesn't parse. A recording is
+ * read once, so it says what was left out rather than fail.
+ */
+function withEventsJson(body: string[], data: object): void {
+  const lines = body.join("\n");
+  const block = ["", "```json", JSON.stringify(data, null, 2), "```"].join(
+    "\n",
+  );
+  if (lines.length + 1 + block.length <= MAX_OUTPUT_CHARS) {
+    body.push(block);
+    return;
+  }
+  const whole = `${JSON_LEFT_OUT} The lines above are whole.)`;
+  if (lines.length + 1 + whole.length <= MAX_OUTPUT_CHARS) body.push(whole);
+  else body.unshift(`${JSON_LEFT_OUT} The lines below are cut at it too.)`);
+}
 
 function registerStart(ctx: TimelineToolContext): void {
   const { server, sessionParam, withSession, redactInput } = ctx;
@@ -414,16 +462,11 @@ function registerStop(ctx: TimelineToolContext): void {
           ...endNotes(result, held.root, url),
         ];
         if (withEvents) {
-          const json = JSON.stringify(
-            {
-              end: result.end,
-              ...(result.truncated ? { truncated: true } : {}),
-              events: result.events.map((e) => cleanEvent(e, redact)),
-            },
-            null,
-            2,
-          );
-          body.push("", "```json", json, "```");
+          withEventsJson(body, {
+            end: result.end,
+            ...(result.truncated ? { truncated: true } : {}),
+            events: result.events.map((e) => cleanEvent(e, redact)),
+          });
         }
         return text(body.join("\n"), TIMELINE_HINT);
       }),

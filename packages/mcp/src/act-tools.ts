@@ -18,11 +18,30 @@ import {
 } from "./act-target.js";
 import type { SessionRecord } from "./sessions.js";
 import {
+  type ActionTimeline,
   discardActionTimeline,
   finishActionTimeline,
   startActionTimeline,
 } from "./timeline-tools.js";
 import { actName, actNth, actRole, errText, text } from "./tool-output.js";
+
+/**
+ * Dispatch `request`, and stop the action's timeline if the dispatch throws
+ * (the page crashed or closed under it): an orphaned recorder would keep
+ * its CDP session and observer until the next recording.
+ */
+async function dispatch(
+  rec: SessionRecord,
+  timeline: ActionTimeline,
+  request: Parameters<SessionRecord["session"]["act"]>[0],
+) {
+  try {
+    return await rec.session.act(request);
+  } catch (err) {
+    await discardActionTimeline(timeline);
+    throw err;
+  }
+}
 
 /** What the act tools borrow from `buildServer`'s closure. */
 export interface ActToolContext {
@@ -100,7 +119,7 @@ function registerClick(ctx: ActToolContext): void {
         );
         if (!target.ok) return target.res;
         const timeline = await startActionTimeline(rec, redactInput);
-        const result = await rec.session.act({
+        const result = await dispatch(rec, timeline, {
           nodeId: target.nodeId,
           action: "click",
         });
@@ -126,7 +145,7 @@ function registerTypeText(ctx: ActToolContext): void {
       description:
         "Set the value of the text field matched by role + accessible name in the native accessibility tree (role is usually 'textbox', 'searchbox', or 'combobox'). REPLACES the field's current value — via the prototype value setter plus input/change events, so framework-controlled inputs (React et al.) register it. The result NEVER echoes the typed text or any field content; diff_tree afterwards shows what the field holds the way a screen reader announces it (a sensitive field as \"[redacted]\"; nothing at all when the server runs with REAL_A11Y_REDACT_INPUT=1). There is deliberately NO credential parameter and this tool must NOT be used to log in — a password or token typed here would enter the agent's context; for pages behind auth the user starts the server with REAL_A11Y_MCP_STORAGE_STATE or REAL_A11Y_MCP_CDP instead. Pair with checkpoint_tree / diff_tree to see what the input changed (a combobox popping options, an inline error appearing). Chromium only." +
         TIMELINE_NOTE +
-        " Text you typed reads [REDACTED] there if the page reads it back.",
+        " Text you typed reads [REDACTED] there if the page reads it back (3 characters or more: anything shorter occurs in nearly every line).",
       inputSchema: {
         role: actRole,
         name: actName,
@@ -153,7 +172,7 @@ function registerTypeText(ctx: ActToolContext): void {
         );
         if (!target.ok) return target.res;
         const timeline = await startActionTimeline(rec, redactInput);
-        const result = await rec.session.act({
+        const result = await dispatch(rec, timeline, {
           nodeId: target.nodeId,
           action: "type",
           payload: { value },
@@ -202,7 +221,7 @@ function registerFocus(ctx: ActToolContext): void {
         );
         if (!target.ok) return target.res;
         const timeline = await startActionTimeline(rec, redactInput);
-        const result = await rec.session.act({
+        const result = await dispatch(rec, timeline, {
           nodeId: target.nodeId,
           action: "focus",
         });

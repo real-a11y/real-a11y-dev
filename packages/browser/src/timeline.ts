@@ -155,7 +155,8 @@ export interface PageTimelineResult {
  * @internal Not a stability promise until the CLI and MCP surfaces ship.
  */
 export interface PageTimeline {
-  /** The events out of the page so far. */
+  /** The events out of the page so far. When the start has just returned,
+   *  where focus starts, if anything holds it. */
   events(): readonly TimelineEvent[];
   /** What ended it already, or `null` while it records. */
   ended(): Exclude<TimelineEnd, "stopped"> | null;
@@ -472,6 +473,12 @@ class Recording {
       }),
     ]);
     clearTimeout(timer);
+    // The page sends `started` first and where focus starts from a promise
+    // job after it, both before the start's evaluate answers. A round trip
+    // on this session is answered after every event it already reported, so
+    // once it returns `events()` holds where focus starts: a caller can tell
+    // that from what its own action did.
+    await this.client.send("Runtime.evaluate", { expression: "0" });
   }
 
   private readonly onBinding = (event: { name: string; payload: string }) => {
