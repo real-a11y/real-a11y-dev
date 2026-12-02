@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -34,6 +34,7 @@ vi.mock("./stop-process.js", async (importOriginal) => {
   return { ...actual, stopDaemonProcess: mocks.stopDaemonProcess };
 });
 
+import { sessionPaths } from "./session-paths.js";
 import { ensureDaemonClient } from "./spawn.js";
 
 // Characterizes how ensureDaemonClient treats a live daemon it cannot reuse:
@@ -102,5 +103,66 @@ describe("ensureDaemonClient replacing an existing daemon", () => {
     expect(err).toBeInstanceOf(CliError);
     expect(err).toMatchObject(unstoppable);
     expect(mocks.stopDaemonProcess).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Characterizes the session lock ensureDaemonClient holds: a lock its holder
+// left behind is cleared rather than waited out, and releasing removes only a
+// lock this process still owns.
+describe("ensureDaemonClient's session lock", () => {
+  let home: string;
+  let prevHome: string | undefined;
+  let prevProfile: string | undefined;
+  const boom = new Error("bad auth");
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), "real-a11y-spawn-lock-"));
+    prevHome = process.env["HOME"];
+    prevProfile = process.env["USERPROFILE"];
+    process.env["HOME"] = home;
+    process.env["USERPROFILE"] = home; // os.homedir() on Windows
+    vi.clearAllMocks();
+    // No live daemon to stop, so a failed handshake rethrows straight away.
+    mocks.version.mockRejectedValue(boom);
+    mocks.readPidfile.mockResolvedValue(undefined);
+  });
+
+  afterEach(async () => {
+    if (prevHome === undefined) delete process.env["HOME"];
+    else process.env["HOME"] = prevHome;
+    if (prevProfile === undefined) delete process.env["USERPROFILE"];
+    else process.env["USERPROFILE"] = prevProfile;
+    await rm(home, { recursive: true, force: true });
+  });
+
+  const lockPath = (): string =>
+    join(sessionPaths("scout").sessionDir, ".lock");
+  const readLockPid = async (): Promise<number | undefined> =>
+    (JSON.parse(await readFile(lockPath(), "utf8")) as { pid?: number }).pid;
+
+  it("clears a lock a dead holder left, takes it, and releases it", async () => {
+    await mkdir(sessionPaths("scout").sessionDir, { recursive: true });
+    await writeFile(lockPath(), JSON.stringify({ pid: 4242, startedAt: 0 }));
+    mocks.isProcessAlive.mockReturnValue(false);
+    let heldBy: number | undefined;
+    mocks.version.mockImplementation(async () => {
+      heldBy = await readLockPid();
+      throw boom;
+    });
+    await expect(ensureDaemonClient("scout", "/nope")).rejects.toBe(boom);
+    expect(heldBy).toBe(process.pid);
+    await expect(readFile(lockPath(), "utf8")).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
+
+  it("leaves a lock another process has taken since in place", async () => {
+    mocks.isProcessAlive.mockReturnValue(true);
+    mocks.version.mockImplementation(async () => {
+      await writeFile(lockPath(), JSON.stringify({ pid: 4242, startedAt: 0 }));
+      throw boom;
+    });
+    await expect(ensureDaemonClient("scout", "/nope")).rejects.toBe(boom);
+    expect(await readLockPid()).toBe(4242);
   });
 });
