@@ -505,6 +505,11 @@ describe("a combobox that cannot take focus", () => {
     ).toBe("b");
   });
 
+  it("still redacts an unfocusable combobox's text read by reference in strict mode", () => {
+    const html = `<button data-t aria-labelledby="c">b</button><div role="combobox" id="c">Date</div>`;
+    expect(read(html, true)("[data-t]").name).toBe(REDACTED_VALUE);
+  });
+
   it("still reads a directly referenced target's content", () => {
     expect(
       nameOf(

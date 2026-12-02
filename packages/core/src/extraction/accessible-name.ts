@@ -257,13 +257,20 @@ export function referenceText(
   // Trimmed before the title is weighed: content that is only whitespace, or
   // an empty box's spacing, names nothing, so `<span title="Help"> </span>`
   // still lends "Help".
-  return trimAscii(
+  const read = trimAscii(
     textAlternative(target, role, run, styleCache, walk) ||
       labelsText(target, tag, run, styleCache) ||
       host.inputValueName(target, tag) ||
       trimAscii(getAccessibleTextContent(target, run, styleCache, walk)) ||
       host.tooltipText(target, tag),
   );
+  // Only an unfocusable combobox reaches here with a `control`. Its text is
+  // read as content, so the redaction it would have had as a value still holds.
+  return control !== null &&
+    read &&
+    withholdsLentValue(target, role, run.redactInput)
+    ? withhold(run)
+    : read;
 }
 
 /** The names of every element `element`'s aria-labelledby resolves to. */
