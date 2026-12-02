@@ -278,7 +278,9 @@ main
       text ", the keys, clicks and typing that caused it →"
       link "recordTimeline"
         code "recordTimeline"
-      text "."
+      text ", in jsdom or,"
+      link "on the Playwright handle"
+      text ", in a real browser."
     listitem
       strong "See what a snapshot holds beyond its text"
       text "(states, tab stops, a diff marked on the tree) → the"

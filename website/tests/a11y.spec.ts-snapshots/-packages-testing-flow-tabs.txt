@@ -53,8 +53,12 @@ link "strict mode"
 button "Copy Code"
 generic
 link "strict mode"
-link "Playwright adapter"
+link "Playwright adapter's"
 link "snapshot report"
+link "recordTimeline of its own"
+button "Copy Code"
+generic
+link "strict mode"
 table
 button "Copy Code"
 generic
