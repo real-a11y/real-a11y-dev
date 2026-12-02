@@ -13,7 +13,11 @@
  * credentials.
  */
 
-import type { A11ySession, NativeCheckpoint } from "@real-a11y-dev/browser";
+import type {
+  A11ySession,
+  NativeCheckpoint,
+  PageTimeline,
+} from "@real-a11y-dev/browser";
 import {
   SessionRegistry,
   SessionRegistryError,
@@ -46,6 +50,19 @@ export const SESSION_NAME_RE = /^[A-Za-z0-9_-]{1,32}$/;
 
 export const DEFAULT_SESSION = "default";
 
+/** A `start_timeline` recording, and what its lines must not carry. */
+export interface HeldTimeline {
+  timeline: PageTimeline;
+  /** The `rootSelector` it records under, for the note on a replaced root. */
+  root: string;
+  /**
+   * What `type_text` typed while it recorded. A live region can read a
+   * field's text back ("Checking jane@example.com…"), and `type_text`
+   * promises never to echo what it typed, so `stop_timeline` masks it.
+   */
+  typed: string[];
+}
+
 /**
  * One named session: the browser session plus the page-coupled server state
  * that used to live as `buildServer` closure variables. The checkpoint store
@@ -65,6 +82,12 @@ export class SessionRecord {
    * distinguish "nothing changed" from "the document went away".
    */
   treeCheckpoint: NativeCheckpoint | undefined;
+  /**
+   * The recording `start_timeline` started, until `stop_timeline` reads it.
+   * Bound to this record, like the tree checkpoint: closing the session
+   * stops the recording, and the record goes with it.
+   */
+  timeline: HeldTimeline | undefined;
 
   constructor(
     readonly session: A11ySession,

@@ -35,6 +35,7 @@ import {
   type SessionManager,
   type SessionRecord,
 } from "./sessions.js";
+import { registerTimelineTools } from "./timeline-tools.js";
 import { errText, pageTitle, READ_ONLY, text } from "./tool-output.js";
 
 export {
@@ -449,7 +450,16 @@ export function buildServer(
   });
 
   // ── Act (the write side of the native producer) ──────────────────────────
-  registerActTools({ server, sessionParam, withSession, readTree });
+  registerActTools({
+    server,
+    sessionParam,
+    withSession,
+    readTree,
+    redactInput,
+  });
+
+  // ── Timeline (focus moves and announcements, in order; ADR-0002) ─────────
+  registerTimelineTools({ server, sessionParam, withSession, redactInput });
 
   // ── Sessions (lifecycle view) ────────────────────────────────────────────
   server.registerTool(

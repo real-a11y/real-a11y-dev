@@ -557,6 +557,8 @@ describe("MCP server wiring", () => {
         "list_sessions",
         "open_page",
         "checkpoint_findings",
+        "start_timeline",
+        "stop_timeline",
         "type_text",
       ].sort(),
     );
