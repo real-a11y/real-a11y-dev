@@ -22,6 +22,15 @@ import { assertRules } from "@real-a11y-dev/audit";
 import { pageBundleSource, nativeTree } from "@real-a11y-dev/browser";
 import { serializeTree, serializeOutline } from "@real-a11y-dev/serialize";
 
+import {
+  recordPageTimeline,
+  type PlaywrightTimeline,
+} from "./playwright-timeline.js";
+import type { RecordTimelineOptions } from "./timeline.js";
+
+export type { PlaywrightTimeline } from "./playwright-timeline.js";
+export type { RecordTimelineOptions } from "./timeline.js";
+
 // ---------------------------------------------------------------------------
 // Bundle source — the injected IIFE page-bundle lives in @real-a11y-dev/browser,
 // which is private and inlined into this package. It arrives as SOURCE TEXT, not
@@ -145,6 +154,60 @@ export interface SemanticNavigatorPageHandle {
   assertLandmarkStructure(): Promise<void>;
   /** Throws if two buttons, links, checkboxes or switches share an accessible name, or two radios, options, tabs, menu items or tree items in one container. */
   assertUniqueInteractiveNames(): Promise<void>;
+  /**
+   * Record what a keyboard and screen-reader user meets from now on, in
+   * order: where focus goes, what live regions announce, and with
+   * `{ interactions: true }` the keys, clicks and typing that caused it. The
+   * lines are the ones jsdom's `recordTimeline` prints, and `stop()` returns
+   * the same box:
+   *
+   * ```ts
+   * const timeline = await sn.recordTimeline("main");
+   * await page.getByRole("button", { name: "Delete draft" }).click();
+   * await expect(page.getByText("Draft deleted.")).toBeVisible();
+   * expect((await timeline.stop()).text).toMatchSnapshot("delete-draft.txt");
+   * ```
+   *
+   * `root` is a CSS selector, default the handle's `rootSelector`. The
+   * recorder runs in the page with either `tree` (the order exists only
+   * there), keeps the handle's `redactInput`, and records the page's main
+   * frame, so it needs a `Page` in Chromium. A navigation ends it: `stop()`
+   * then returns what came before, and a note saying so. One recording per
+   * page at a time.
+   */
+  recordTimeline(options?: RecordTimelineOptions): Promise<PlaywrightTimeline>;
+  recordTimeline(
+    root: string,
+    options?: RecordTimelineOptions,
+  ): Promise<PlaywrightTimeline>;
+}
+
+/** `recordTimeline`'s two forms, `(options?)` and `(root, options?)`. */
+function timelineFor(
+  page: PlaywrightPage,
+  rootSelector: string,
+  redactInput: boolean,
+) {
+  return (
+    rootOrOptions?: string | RecordTimelineOptions,
+    options?: RecordTimelineOptions,
+  ): Promise<PlaywrightTimeline> => {
+    // Options are a plain object. Anything else in the first place is a
+    // root, so a Locator reaches the "must be a CSS selector" error rather
+    // than being read as options and widening the recording to the default.
+    const proto =
+      typeof rootOrOptions === "object" && rootOrOptions !== null
+        ? (Object.getPrototypeOf(rootOrOptions) as unknown)
+        : undefined;
+    const isOptions = proto === Object.prototype || proto === null;
+    const root = isOptions ? undefined : rootOrOptions;
+    return recordPageTimeline(
+      page,
+      root === undefined ? rootSelector : (root as string),
+      isOptions ? (rootOrOptions as RecordTimelineOptions) : (options ?? {}),
+      redactInput,
+    );
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -412,6 +475,7 @@ export async function attach(
     assertUniqueInteractiveNames() {
       return evalFn<void>("assertUniqueInteractiveNames");
     },
+    recordTimeline: timelineFor(page, rootSelector, redactInput),
   };
 }
 
@@ -487,5 +551,8 @@ async function attachNative(
     async assertUniqueInteractiveNames() {
       assertRules(await getTree(), ["unique-interactive-names"]);
     },
+    // In the page, as with the DOM tree (ADR-0002): a native tree has no
+    // record of the order a page moved focus and announced in.
+    recordTimeline: timelineFor(page, rootSelector, treeOptions.redactInput),
   };
 }
