@@ -312,12 +312,40 @@ describe("wireTimeline", () => {
     (document.getElementById("save") as HTMLButtonElement).focus();
     await settle();
     phase("aborted");
-    // The stopped play function goes on, and throws.
+    // The stopped play function goes on, and throws: the timeline still ends
+    // where it was stopped, not at that error.
     phase("errored");
     channel.emit("playFunctionThrewException", { message: "late" });
     expect(last()).toMatchObject({
-      status: "errored",
+      status: "aborted",
       lines: ['focus     button "Save"'],
+    });
+  });
+
+  it("isn't ended by another render's unhandled errors", () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing", 1);
+    // A docs page: another story's play function raised unhandled errors.
+    phase("errored", 2, "form--other");
+    channel.emit("unhandledErrorsWhilePlaying", [{ message: "other" }]);
+    expect(last()?.status).toBe("recording");
+  });
+
+  it("blames a throw before `mount()` on its own story, not the last run", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    // A docs page: story B starts rendering, story A plays and finishes,
+    // then B's play function throws before `mount()`.
+    phase("loading", 2, "form--b");
+    phase("playing", 1);
+    (document.getElementById("save") as HTMLButtonElement).focus();
+    await settle();
+    phase("played", 1);
+    phase("errored", 2, "form--b");
+    channel.emit("playFunctionThrewException", { message: "setup" });
+    expect(last()).toEqual({
+      storyId: "form--b",
+      status: "errored",
+      lines: [],
     });
   });
 

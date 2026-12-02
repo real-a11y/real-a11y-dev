@@ -28,11 +28,11 @@
  * story has mounted, so its setup before `mount()` isn't recorded. No
  * earlier phase can stand in — `loading` and `rendering` come with every
  * re-render a Controls change makes, which replays no play function. One that
- * throws before `mount()` reports its exception with no run recording, in a
- * render attempt (`loading`) that started after the last run ended: it shows
- * as having thrown, with nothing recorded, in the story its `errored` named.
- * An exception with no attempt since then is the last run's, thrown late
- * after it was stopped: its lines stay.
+ * throws before `mount()` reports its exception with no run recording: it
+ * shows as having thrown, with nothing recorded, in the story its `errored`
+ * named. The one exception to that is the render of the run that ended last,
+ * before it starts again (`loading`): its exception was thrown late, after
+ * the run was stopped, and the timeline stays as the run left it.
  *
  * Not under a test runner (`isTestEnvironment` below): there is no panel to
  * show a timeline to, and a test that wants one records it itself with
@@ -136,9 +136,10 @@ class PlayTimeline {
   payload: TimelinePayload = { storyId: null, status: "idle", lines: [] };
   /** The run being recorded, and the render it plays in. */
   run: { recording: TimelineRecording; renderId: unknown } | null = null;
-  /** A render attempt (`loading`) started since the last run ended, so a
-   *  play exception with no run recording is a new one's, not that run's. */
-  attempted = true;
+  /** The render of the run that ended last, until that render starts again
+   *  (`loading`): a play exception from it is that run's, thrown late. */
+  ended: unknown = undefined;
+  hasEnded = false;
   /** The `errored` just entered: a play function's exception, reported
    *  next, is that render's. Any other phase clears it. */
   errored: PhaseChange | null = null;
@@ -188,7 +189,9 @@ class PlayTimeline {
   onPhase(change: PhaseChange) {
     const phase = change?.newPhase ?? "";
     this.errored = phase === "errored" ? change : null;
-    if (phase === "loading") this.attempted = true;
+    if (phase === "loading" && change.renderId === this.ended) {
+      this.hasEnded = false;
+    }
     if (phase === "playing") return this.begin(change);
     // Only the play function's own end, in the run's render: a docs page
     // renders several stories. A rerun keeps its render's id, so a stopped
@@ -198,10 +201,12 @@ class PlayTimeline {
     if (ends && change.renderId === this.run?.renderId) this.finish(phase);
   }
 
-  /** Ends the run as `status`; what follows is a new attempt's or late. */
+  /** Ends the run as `status`, and notes its render: a play exception from
+   *  it before that render starts again was thrown late. */
   finish(status: TimelineStatus) {
+    this.ended = this.run?.renderId;
+    this.hasEnded = true;
     this.end(status);
-    this.attempted = false;
   }
 
   onPlayThrew() {
@@ -213,27 +218,29 @@ class PlayTimeline {
       if (cause.renderId === this.run.renderId) this.finish("errored");
       return;
     }
-    if (!this.attempted) {
-      // The last run's, thrown after it was stopped: its lines stay.
-      this.update({ status: "errored" });
-      return;
-    }
+    // The last run's, thrown after it ended (stopped, say): the timeline
+    // still ends where the run did, so it stays as it is.
+    if (this.hasEnded && cause.renderId === this.ended) return;
     // Threw before `mount()`: nothing recorded, and whatever the panel
     // shows, maybe the last run's lines, is no longer this story's.
     const storyId = cause.storyId ?? this.payload.storyId;
     this.update({ storyId, status: "errored", lines: [] });
-    this.attempted = false;
   }
 
-  /** Errors the page raised while a play function played end its run. */
+  /** Errors the page raised while a play function played end its run, when
+   *  the `errored` Storybook entered just before is the run's render's. */
   onUnhandledErrors() {
-    if (this.run) this.finish("errored");
+    const cause = this.errored;
+    this.errored = null;
+    if (cause && this.run && cause.renderId === this.run.renderId) {
+      this.finish("errored");
+    }
   }
 
   onStoryChanged(storyId: string) {
     this.stopRun();
     this.errored = null;
-    this.attempted = true;
+    this.hasEnded = false;
     this.update({ storyId: storyId ?? null, status: "idle", lines: [] });
   }
 
