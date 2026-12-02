@@ -71,6 +71,38 @@ describe("serializeTimeline", () => {
     );
   });
 
+  it("writes {inserted} for a region that arrived holding its text, alone or with live=…, never on an alert", () => {
+    const inserted = (
+      role: string,
+      live: "polite" | "assertive",
+    ): TimelineEvent => ({
+      kind: "announce",
+      role,
+      text: "Saved.",
+      live,
+      inserted: true,
+    });
+    expect(
+      serializeTimeline([
+        inserted("status", "polite"),
+        inserted("log", "polite"),
+        inserted("generic", "polite"),
+        inserted("status", "assertive"),
+        inserted("alert", "assertive"),
+        inserted("alert", "polite"),
+      ]),
+    ).toBe(
+      [
+        `announce  status "Saved." {inserted}`,
+        `announce  log "Saved." {inserted}`,
+        `announce  generic "Saved." {live=polite, inserted}`,
+        `announce  status "Saved." {live=assertive, inserted}`,
+        `announce  alert "Saved."`,
+        `announce  alert "Saved." {live=polite}`,
+      ].join("\n"),
+    );
+  });
+
   it("redacts focused names and announced text", () => {
     expect(
       serializeTimeline(

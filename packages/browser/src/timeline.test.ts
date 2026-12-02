@@ -571,6 +571,18 @@ describe("asTimelineEvent", () => {
     ).toEqual({ kind: "focus", stop: null, hidden: true });
   });
 
+  it("keeps an announce event's inserted flag, and only a literal true", () => {
+    expect(asTimelineEvent({ ...ANNOUNCE, inserted: true })).toEqual({
+      ...ANNOUNCE,
+      inserted: true,
+    });
+    for (const inserted of [false, "true", 1, "inserted} {x"]) {
+      const event = asTimelineEvent({ ...ANNOUNCE, inserted });
+      expect(event).toEqual(ANNOUNCE);
+      expect(event).not.toHaveProperty("inserted");
+    }
+  });
+
   it("takes a press, click and type event", () => {
     const target = { ...FOCUS.stop, value: "hunter2", extra: "x" };
     expect(

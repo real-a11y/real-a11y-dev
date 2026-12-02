@@ -52,6 +52,34 @@ const FORM = `<main>
 </main>`;
 
 test.describe("recordTimeline in a browser", () => {
+  test("flags a region a click inserts holding its text, not one it writes into", async ({
+    page,
+  }) => {
+    await open(page, FORM);
+    await page.evaluate(() => {
+      const w = window as unknown as TimelinePage;
+      const main = document.querySelector("main")!;
+      document.getElementById("a")!.addEventListener("click", () => {
+        main.insertAdjacentHTML("beforeend", `<p role="status">Saved.</p>`);
+      });
+      document.getElementById("b")!.addEventListener("click", () => {
+        document.getElementById("s")!.textContent = "Synced.";
+      });
+      w.timeline = w.recordTimeline(main, { focus: false });
+    });
+    await page.click("#a");
+    await page.click("#b");
+    const text = await page.evaluate(
+      () => (window as unknown as TimelinePage).timeline.stop().text,
+    );
+    expect(text).toBe(
+      [
+        `announce  status "Saved." {inserted}`,
+        `announce  status "Synced."`,
+      ].join("\n"),
+    );
+  });
+
   test("prints no (none) between the events of a native Tab move", async ({
     page,
   }) => {

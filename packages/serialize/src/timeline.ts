@@ -33,15 +33,24 @@ function stopText(
   return hidden ? `${stop} [hidden]` : stop;
 }
 
-/** An announce event's text: the region's role and what it says, with
- *  `{live=…}` when its `aria-live` sets a politeness the role doesn't imply. */
+/**
+ * An announce event's text: the region's role and what it says, then a
+ * block with `live=…` when its `aria-live` sets a politeness the role
+ * doesn't imply, and `inserted` when the region arrived holding the text:
+ * `{live=polite, inserted}`. Not on an `alert`, which screen readers
+ * announce on arrival as on any change.
+ */
 function announceText(
   event: Extract<TimelineEvent, { kind: "announce" }>,
   redact: RegExp[] | undefined,
 ): string {
-  const live =
-    impliedLiveLevel(event.role) === event.live ? "" : ` {live=${event.live}}`;
-  return `${event.role} "${redactString(event.text, redact)}"${live}`;
+  const flags: string[] = [];
+  if (impliedLiveLevel(event.role) !== event.live) {
+    flags.push(`live=${event.live}`);
+  }
+  if (event.inserted && event.role !== "alert") flags.push("inserted");
+  const block = flags.length ? ` {${flags.join(", ")}}` : "";
+  return `${event.role} "${redactString(event.text, redact)}"${block}`;
 }
 
 /** An event's line. */
@@ -71,7 +80,11 @@ function eventLine(event: TimelineEvent, redact: RegExp[] | undefined): string {
  * focus     (none)
  * focus     button "New draft"
  * announce  status "Draft deleted." {live=assertive}
+ * announce  status "Saved." {inserted}
  * ```
+ *
+ * `{inserted}` marks a region that arrived holding its text, which most
+ * screen readers don't announce; never on an `alert`, which they do.
  *
  * With interactions recorded, `press     Shift+Tab` is a key that types no
  * text, `click     button "Save"` a click the page received, and

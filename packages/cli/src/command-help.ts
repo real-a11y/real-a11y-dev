@@ -165,6 +165,13 @@ The recording lives in the page's document, so a navigation ends it. 'stop'
 then prints the lines from before it and says where the page went. A
 recording also ends when its session stops or idles out.
 
+An announce line ends in {inserted} when the region was put on the page
+already holding its message, which most screen readers don't announce:
+  announce  status "Saved." {inserted}
+An alert, announced on arrival, prints no flag; with --format json an alert
+that arrived on its own still carries inserted: true, the fact the line
+leaves out.
+
 --redact-input on 'start' withholds a focused name, or an announcement, that
 would carry text typed into a rich-text editor: it reads "[redacted]". A
 'stop' with --redact-input refuses to print a recording started without it.

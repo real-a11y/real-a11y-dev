@@ -56,6 +56,8 @@ const DRAFTS = `<!doctype html>
 </main>
 <div contenteditable="true" id="note" aria-live="polite"></div>
 <button id="edit" onclick="document.getElementById('note').textContent = 'token 1234 typed'">Fill note</button>
+<button id="toast" onclick="document.querySelector('main').insertAdjacentHTML('beforeend', '<p role=status>Saved.</p>'); document.getElementById('status').textContent = 'Synced.'">Save</button>
+<button id="editor" onclick="document.body.insertAdjacentHTML('beforeend', '<div contenteditable=true aria-live=polite>token 5678 typed</div>')">Add editor</button>
 <script>
   document.getElementById("del").addEventListener("click", async () => {
     const status = document.getElementById("status");
@@ -217,6 +219,54 @@ describe("real-a11y timeline", () => {
     ).pages[0];
     expect(page.timeline).toContain('announce  status "[REDACTED]"');
     expect(page.events.some((e) => e.text === "[REDACTED]")).toBe(true);
+  }, 90_000);
+
+  it("flags a region that arrives holding its text, not one written into", async () => {
+    const fresh = await runCli(["tree", url, ...base]);
+    expect(fresh.code).toBe(0);
+    expect((await runCli(["timeline", "start", url, ...base])).code).toBe(0);
+    expect((await click("button", "Save")).code).toBe(0);
+    const stop = await runCli(["timeline", "stop", ...base]);
+    expect(stop.code).toBe(0);
+    expect(stop.stdout).toContain('announce  status "Saved." {inserted}');
+    expect(stop.stdout).toContain('announce  status "Synced."\n');
+  }, 90_000);
+
+  it("withholds an inserted editor region's text under --redact-input, and still flags it", async () => {
+    const fresh = await runCli(["tree", url, ...base]);
+    expect(fresh.code).toBe(0);
+    expect(
+      (await runCli(["timeline", "start", url, ...base, "--redact-input"]))
+        .code,
+    ).toBe(0);
+    expect((await click("button", "Add editor", ["--redact-input"])).code).toBe(
+      0,
+    );
+    const stop = await runCli([
+      "timeline",
+      "stop",
+      ...base,
+      "--redact-input",
+      "--format",
+      "json",
+    ]);
+    expect(stop.code).toBe(0);
+    expect(stop.stdout).not.toMatch(/5678|token|typed/);
+    const page = (
+      JSON.parse(stop.stdout) as {
+        pages: { timeline: string; events: unknown[] }[];
+      }
+    ).pages[0];
+    expect(page.timeline).toContain(
+      'announce  generic "[redacted]" {live=polite, inserted}',
+    );
+    expect(page.events).toContainEqual({
+      kind: "announce",
+      role: "generic",
+      text: "[redacted]",
+      live: "polite",
+      inserted: true,
+    });
   }, 90_000);
 
   it("withholds typed editor text under --redact-input, and refuses a strict stop of a lax start", async () => {

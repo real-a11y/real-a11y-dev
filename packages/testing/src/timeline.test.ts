@@ -906,6 +906,7 @@ describe("recordTimeline announcements", () => {
     const timeline = recordTimeline(document.querySelector("main")!);
     byId("l").insertAdjacentHTML("beforeend", `<div role="status">Hi</div>`);
     await tick();
+    // The log already on the page announces what is added to it.
     expect(timeline.stop()).toMatchInlineSnapshot(`announce  status "Hi"`);
   });
 
@@ -950,9 +951,222 @@ describe("recordTimeline announcements", () => {
     );
     await tick();
     expect(timeline.stop()).toMatchInlineSnapshot(`
-      announce  log "Attempt 1 Session expired."
+      announce  log "Attempt 1 Session expired." {inserted}
       announce  alert "Session expired."
     `);
+  });
+
+  describe("{inserted}: a region that arrives holding its text", () => {
+    /** An empty `<main>`, its markup's own observer delivery let go first. */
+    async function emptyMain(): Promise<HTMLElement> {
+      document.body.innerHTML = `<main></main>`;
+      await tick();
+      return document.querySelector("main")!;
+    }
+
+    it("flags a status inserted with its text", async () => {
+      const main = await emptyMain();
+      const timeline = recordTimeline(main);
+      main.insertAdjacentHTML("beforeend", `<p role="status">Saved.</p>`);
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved." {inserted}`,
+      );
+    });
+
+    it("doesn't flag one inserted empty and filled in a later task", async () => {
+      const main = await emptyMain();
+      const timeline = recordTimeline(main);
+      main.insertAdjacentHTML("beforeend", `<p role="status" id="s"></p>`);
+      await tick();
+      byId("s").textContent = "Saved.";
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved."`,
+      );
+    });
+
+    it("flags one inserted empty and filled in the same synchronous block", async () => {
+      const main = await emptyMain();
+      const timeline = recordTimeline(main);
+      main.insertAdjacentHTML("beforeend", `<p role="status" id="s"></p>`);
+      byId("s").textContent = "Saved.";
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved." {inserted}`,
+      );
+    });
+
+    it("flags only the arrival: the same region's next message is a change", async () => {
+      const main = await emptyMain();
+      const timeline = recordTimeline(main);
+      main.insertAdjacentHTML(
+        "beforeend",
+        `<p role="status" id="s">Saving…</p>`,
+      );
+      await tick();
+      byId("s").textContent = "Saved.";
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(`
+        announce  status "Saving…" {inserted}
+        announce  status "Saved."
+      `);
+    });
+
+    it("flags a region inside an inserted container, and shares the block with live=…", async () => {
+      const main = await emptyMain();
+      const timeline = recordTimeline(main);
+      main.insertAdjacentHTML(
+        "beforeend",
+        `<section><div aria-live="polite">3 results</div>
+          <p role="status" aria-live="assertive">Offline.</p></section>`,
+      );
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(`
+        announce  generic "3 results" {live=polite, inserted}
+        announce  status "Offline." {live=assertive, inserted}
+      `);
+    });
+
+    it("doesn't flag a region added to a live container already on the page, which announces it", async () => {
+      document.body.innerHTML = `<main><div aria-live="polite" id="toasts"></div></main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!);
+      byId("toasts").insertAdjacentHTML(
+        "beforeend",
+        `<div><p role="status">Saved.</p></div>`,
+      );
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved."`,
+      );
+    });
+
+    it("flags a region added under aria-live=off, or to a container inserted with it", async () => {
+      document.body.innerHTML = `<main><div aria-live="off" id="quiet"></div></main>`;
+      await tick();
+      const main = document.querySelector("main")!;
+      const timeline = recordTimeline(main);
+      byId("quiet").insertAdjacentHTML(
+        "beforeend",
+        `<p role="status">Saved.</p>`,
+      );
+      await tick();
+      main.insertAdjacentHTML(
+        "beforeend",
+        `<div aria-live="polite"><p role="status">Synced.</p></div>`,
+      );
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(`
+        announce  status "Saved." {inserted}
+        announce  status "Synced." {inserted}
+      `);
+    });
+
+    it("flags a region inserted with an aria-live=off wrapper into a live container, which the wrapper silences", async () => {
+      document.body.innerHTML = `<main><div role="log" id="log"></div></main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!);
+      byId("log").insertAdjacentHTML(
+        "beforeend",
+        `<div aria-live="off"><p role="status">Saved.</p></div>`,
+      );
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved." {inserted}`,
+      );
+    });
+
+    it("doesn't flag a region added under a live container above the recording root", async () => {
+      document.body.innerHTML = `<div aria-live="polite"><main id="app"></main></div>`;
+      await tick();
+      const timeline = recordTimeline(byId("app"));
+      byId("app").insertAdjacentHTML(
+        "beforeend",
+        `<p role="status">Saved.</p>`,
+      );
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved."`,
+      );
+    });
+
+    it("flags a region whose container above the root was inserted with it", async () => {
+      document.body.innerHTML = `<div id="host"><main id="app"></main></div>`;
+      await tick();
+      const app = byId("app");
+      const timeline = recordTimeline(app);
+      const log = document.createElement("div");
+      log.setAttribute("role", "log");
+      log.append(app);
+      byId("host").append(log);
+      app.insertAdjacentHTML("beforeend", `<p role="status">Saved.</p>`);
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved." {inserted}`,
+      );
+    });
+
+    it("flags a region whose container above the root came in a wrapper inserted with it", async () => {
+      document.body.innerHTML = `<div id="host"><main id="app"></main></div>`;
+      await tick();
+      const app = byId("app");
+      const timeline = recordTimeline(app);
+      const wrapper = document.createElement("section");
+      const log = document.createElement("div");
+      log.setAttribute("role", "log");
+      wrapper.append(log);
+      log.append(app);
+      byId("host").append(wrapper);
+      app.insertAdjacentHTML("beforeend", `<p role="status">Saved.</p>`);
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved." {inserted}`,
+      );
+    });
+
+    it("doesn't flag a region inserted inside an alert, which is announced with it", async () => {
+      const main = await emptyMain();
+      const timeline = recordTimeline(main);
+      main.insertAdjacentHTML(
+        "beforeend",
+        `<div role="alert"><p role="status">Saved.</p></div>`,
+      );
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved."`,
+      );
+    });
+
+    it("doesn't flag an alert inserted with its text, which is announced", async () => {
+      const main = await emptyMain();
+      const timeline = recordTimeline(main);
+      main.insertAdjacentHTML(
+        "beforeend",
+        `<p role="alert">Session expired.</p>`,
+      );
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  alert "Session expired."`,
+      );
+    });
+
+    it("doesn't flag a region revealed holding its text", async () => {
+      document.body.innerHTML = `<main>
+        <p role="status" id="own" hidden>Saved.</p>
+        <div id="box" style="display: none"><p role="status">Synced.</p></div>
+      </main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!);
+      byId("own").hidden = false;
+      await tick();
+      byId("box").style.display = "";
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(`
+        announce  status "Saved."
+        announce  status "Synced."
+      `);
+    });
   });
 
   it("prints no line for an inserted region with nothing of its own but a nested region", async () => {

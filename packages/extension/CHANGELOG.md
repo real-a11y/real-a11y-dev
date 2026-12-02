@@ -34,6 +34,13 @@
   moving focus. It records the top frame only, ends when the page navigates,
   and keeps its lines in the side panel's memory alone. No new permission
   ([#745](https://github.com/real-a11y/real-a11y-dev/pull/745)).
+- **The TIMELINE view flags a live region that arrived holding its text.**
+  Its announce line ends in `{inserted}` (`announce  status "Saved." {inserted}`)
+  when the region was put on the page already holding the message, which most
+  screen readers don't announce. Not on an `alert`, nor on a region added to a
+  live container already on the page, which announces it. The lines Copy puts
+  on the clipboard carry it too, as `recordTimeline`'s do
+  ([#752](https://github.com/real-a11y/real-a11y-dev/pull/752)).
 - **The live log reads announcements by the TIMELINE view's rule.** A region
   is logged when it shows text it hasn't said, as the TIMELINE view's
   `announce` lines are, rather than whenever its whole text differs from what

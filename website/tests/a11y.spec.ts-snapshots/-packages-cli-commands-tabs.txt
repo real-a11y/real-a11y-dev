@@ -264,6 +264,7 @@ button "Copy Code"
 generic
 link "--root"
 link "--format json"
+link "Recording what happened in between"
 link "tabs"
 link "tree"
 link "click"

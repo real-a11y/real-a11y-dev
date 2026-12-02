@@ -58,6 +58,46 @@ describe("startTimeline", () => {
     ]);
   });
 
+  it("marks a region that arrived holding its text inserted, an alert too, and leaves the field off otherwise", async () => {
+    document.body.innerHTML = `<main><p role="status" id="s"></p></main>`;
+    await tick();
+    const main = document.querySelector("main")!;
+    const recording = startTimeline(main);
+    main.insertAdjacentHTML(
+      "beforeend",
+      `<div><p role="alert">Session expired.</p></div>`,
+    );
+    await tick();
+    byId("s").textContent = "Saved.";
+    await tick();
+    const events = recording.stop();
+    expect(events).toEqual([
+      {
+        kind: "announce",
+        role: "alert",
+        text: "Session expired.",
+        live: "assertive",
+        inserted: true,
+      },
+      { kind: "announce", role: "status", text: "Saved.", live: "polite" },
+    ]);
+    expect(events[1]).not.toHaveProperty("inserted");
+  });
+
+  it("leaves inserted off an alert added to a live container already on the page", async () => {
+    document.body.innerHTML = `<main><div role="log" id="log"></div></main>`;
+    await tick();
+    const recording = startTimeline(document.querySelector("main")!);
+    byId("log").insertAdjacentHTML(
+      "beforeend",
+      `<p role="alert">Session expired.</p>`,
+    );
+    await tick();
+    const [event] = recording.stop();
+    expect(event).toMatchObject({ kind: "announce", role: "alert" });
+    expect(event).not.toHaveProperty("inserted");
+  });
+
   it("records focus resting on nothing as a stop of null", async () => {
     document.body.innerHTML = `<main><button id="b">Save</button></main>`;
     byId("b").focus();
@@ -457,6 +497,29 @@ describe("startTimeline({ redactInput })", () => {
     const [event] = recording.stop();
     expect(event).toMatchObject({ kind: "focus" });
     expect(JSON.stringify(event)).not.toMatch(/secret|draft/);
+  });
+
+  it("withholds an inserted editor region's text, and still marks it inserted", async () => {
+    document.body.innerHTML = `<main></main>`;
+    await tick();
+    const main = document.querySelector("main")!;
+    const recording = startTimeline(main, { redactInput: true });
+    main.insertAdjacentHTML(
+      "beforeend",
+      `<div contenteditable="true" aria-live="polite">token 1234 typed</div>`,
+    );
+    await tick();
+    const events = recording.stop();
+    expect(events).toEqual([
+      {
+        kind: "announce",
+        role: "generic",
+        text: "[redacted]",
+        live: "polite",
+        inserted: true,
+      },
+    ]);
+    expect(JSON.stringify(events)).not.toMatch(/1234|token|typed/);
   });
 
   it("names it from its text without strict mode", async () => {
