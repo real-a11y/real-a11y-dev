@@ -9,7 +9,7 @@ status: Active
 validFrom: "mcp ≥ 0.1.0-beta.15"
 validUntil: ""
 expected: "Against the published server via npx: click_element on a control that removes itself returns `focus     (none)` in its timeline, after the line it always returned. Across a flow, start_timeline → click_element → stop_timeline lists the drop, the transient status and where focus lands, in order, while diff_tree from a checkpoint before the click shows only where focus ended. type_text's timeline never carries what it typed. Unprompted, the agent reports the drop as a finding."
-twin: R52
+twin: R53
 covers:
   - mcp.tools.start_timeline
   - mcp.tools.stop_timeline

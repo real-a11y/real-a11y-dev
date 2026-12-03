@@ -1,5 +1,5 @@
 ---
-id: R52
+id: R53
 suite: regression
 scenario: "MCP timeline — each act tool returns the timeline it caused; `start_timeline` / `stop_timeline` record across calls, kept across a navigation"
 area: MCP
