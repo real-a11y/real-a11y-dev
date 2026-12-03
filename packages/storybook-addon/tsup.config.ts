@@ -38,6 +38,13 @@ export default defineConfig([
   // alone; it never imports `@real-a11y-dev/testing`, which is why the addon
   // doesn't depend on it.
   //
+  // The preview also bundles @real-a11y-dev/serialize, for the Semantic
+  // Timeline panel's lines (`serializeTimeline`), so the panel prints the
+  // format `testing`'s `recordTimeline` snapshots. It is private too, so it
+  // goes in `dts.resolve` as well: no emitted declaration names it today
+  // (the channel payload carries the lines as strings), and this keeps it
+  // that way the day one does.
+  //
   // `dts.resolve` with `noExternal`, because core is private: npm cannot
   // resolve it, in the JS or in the types. It is not defensive here. `index.ts`
   // re-exports `TreeMode` and `TreeUpdatePayload` from `constants.ts`, and both
@@ -47,10 +54,10 @@ export default defineConfig([
   {
     entry: { index: "src/index.ts", preview: "src/preview.ts" },
     format: ["esm", "cjs"],
-    dts: { resolve: ["@real-a11y-dev/core"] },
+    dts: { resolve: ["@real-a11y-dev/core", "@real-a11y-dev/serialize"] },
     sourcemap: true,
     clean: false,
-    noExternal: ["@real-a11y-dev/core"],
+    noExternal: ["@real-a11y-dev/core", "@real-a11y-dev/serialize"],
     external: PEER_EXTERNALS,
   },
 

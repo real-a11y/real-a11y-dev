@@ -83,9 +83,10 @@ vi.mock("storybook/preview-api", () => ({
 }));
 
 vi.mock("@real-a11y-dev/core", async (importOriginal) => {
-  // The real one: what it hears is what these tests dispatch.
-  const { watchUserInput } =
-    await importOriginal<typeof import("@real-a11y-dev/core")>();
+  // The real module under the mocks: `watchUserInput`, so what it hears is
+  // what these tests dispatch, and what the timeline's recorder and its
+  // serializer read (`preview-timeline.test.ts` tests those).
+  const actual = await importOriginal<typeof import("@real-a11y-dev/core")>();
   class DomObserver {
     constructor(
       _root: Element,
@@ -162,6 +163,7 @@ vi.mock("@real-a11y-dev/core", async (importOriginal) => {
   }
 
   return {
+    ...actual,
     DomObserver,
     LiveTreeExtractor,
     FocusManager,
@@ -172,7 +174,6 @@ vi.mock("@real-a11y-dev/core", async (importOriginal) => {
       has: (id: string) => !extractorState.outside.includes(id),
       isRoot: (id: string) => id === "root",
     }),
-    watchUserInput,
   };
 });
 

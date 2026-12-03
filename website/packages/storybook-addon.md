@@ -116,6 +116,38 @@ Switching between **A11y** and **DOM** re-extracts the story via the channel; **
 
 The panel marks what each update of the story's tree changed, as the [inspector](/packages/inspector#what-changed) does: open a menu in the story and the button that went expanded and the menu that came are marked, without hunting for them. A click or a key of yours on the story, or an action you run from the tree, is said to a screen reader with what it brought in the few seconds after it ("4 new, 1 changed in the tree"); typing in a field isn't read out at every key, and what the story changes on its own is marked without being said. A menu or toast the story mounts outside its root, at the end of `<body>`, is marked new on its own: the rest of the preview page the panel then reads isn't. A new story, the other mode (**A11y** or **DOM**), a reloaded canvas, and the panel shown again after another addon tab all start over, since nothing in between was compared. There is no checkpoint button in the addon. Turn the marks off with the `realA11y` [story parameter](#story-parameters).
 
+## The Semantic Timeline panel
+
+A second tab, **Semantic Timeline**, shows what a keyboard or screen-reader user met while the story's [play function](https://storybook.js.org/docs/writing-stories/play-function) ran — focus moves, live-region announcements, and the play function's own clicks, keys and typing — in the order the page made them. Where the Interactions panel lists the steps, this lists what they did for someone who can't see the screen:
+
+```
+focus     textbox "Display name"
+click     textbox "Display name"
+type      textbox "Display name"
+press     Tab
+focus     button "Save"
+click     button "Save"
+announce  status "Profile saved"
+```
+
+The lines are the [timeline view](/packages/testing/flow#recordtimeline-root-options)'s, the same format `recordTimeline` snapshots in a test, recorded by the same in-page recorder:
+
+| Line | Means |
+|---|---|
+| `focus` | Focus came to rest on this node, named as the tab order names it. `(none)` when it went to the page itself; `[hidden]` when assistive tech can't reach the node. |
+| `announce` | A live region showed text it hadn't said: its role and the text, with `{live=…}` when its `aria-live` differs from what the role implies. |
+| `click` | The page received a click, from a pointer, a key or script, on what it activates. |
+| `press` | A key that types no text: `Tab`, `Escape`, an arrow, `Enter` or `Space` where it types nothing, or a `Ctrl`/`Meta` shortcut. |
+| `type` | Text was typed into this field. Never what was typed. |
+
+No line holds a field's value, no `press`, `click` or `type` line holds a typed character, and a sensitive field's chosen option is withheld, as the tab order withholds it. As with `recordTimeline`, there is no [strict mode](/packages/testing/snapshots#strict-mode) yet: a focused node whose name is built from typed text, or a live region that shows it, prints it. The panel has no `redact` option either; what it shows stays in your Storybook.
+
+- **When it records.** As the play function runs, whether the tab is open or not, so it is there when you open it. A story with no play function has no timeline. Rerunning the play function from the Interactions panel starts a fresh one; so does a new story.
+- **How it ends.** The panel says whether the play function finished, threw (the timeline runs up to the error) or was stopped.
+- **A play function that calls `mount` itself** (`play: async ({ mount }) => { …; await mount(); … }`) is recorded from the mount on: Storybook signals that it plays only once the story has mounted. Its setup before `mount()`, and what the mount announces, isn't in the timeline, and if the setup throws, the panel says the play function threw, with nothing recorded.
+- **Under a test runner** — Vitest browser mode or the Storybook test runner — nothing is recorded. A test that wants to assert on a timeline records one with [`recordTimeline`](/packages/testing/flow#recordtimeline-root-options) inside the play function or the test.
+- **What it reads.** The whole preview page, so an overlay the story portals to `<body>` is in it. Names come from this project's own accessible-name computation, as the A11y tree's do.
+
 ---
 
 ## How it works
@@ -194,6 +226,8 @@ import { addons } from "storybook/manager-api";
 //   EVENTS.PREVIEW_READY   — preview iframe (re)booted; manager re-sends REQUEST_TREE if still open
 //   EVENTS.USER_INPUT      — what the user did on the story, while the panel is open:
 //                            "act" (a press or a key), "click", or "type" (typing in a field)
+//   EVENTS.TIMELINE_UPDATED — the story's timeline (a TimelinePayload), as its play
+//                            function runs and when it ends, while the timeline panel is open
 // Manager → preview:
 //   EVENTS.REQUEST_TREE    — start observing, in the mode it carries, and send the current tree
 //                            (panel shown); a no-op while already observing in that mode
@@ -202,6 +236,8 @@ import { addons } from "storybook/manager-api";
 //   EVENTS.HIGHLIGHT_NODE  — highlight a node in the story by id
 //   EVENTS.CLEAR_HIGHLIGHT — clear the highlight overlay
 //   EVENTS.ACTIVATE_NODE   — dispatch a node's primary action in the story
+//   EVENTS.REQUEST_TIMELINE — send the timeline, and each change to it (timeline panel shown)
+//   EVENTS.STOP_TIMELINE   — stop sending it (timeline panel hidden); recording goes on
 
 const channel = addons.getChannel();
 channel.on(EVENTS.TREE_UPDATED, (payload: TreeUpdatePayload) => {
@@ -216,6 +252,20 @@ channel.on(EVENTS.TREE_UPDATED, (payload: TreeUpdatePayload) => {
   // …and false for a tree read after a story change, before the story rendered.
   console.log(payload.storyRendered);
 });
+```
+
+The timeline comes as a `TimelinePayload`:
+
+```ts
+import { EVENTS, type TimelinePayload } from "@real-a11y-dev/storybook-addon";
+
+// Listen first: the preview answers the request at once.
+channel.on(EVENTS.TIMELINE_UPDATED, (payload: TimelinePayload) => {
+  console.log(payload.storyId); // the story it is of
+  console.log(payload.status);  // "idle" | "recording" | "played" | "errored" | "aborted"
+  console.log(payload.lines);   // ['focus     button "Save"', …]
+});
+channel.emit(EVENTS.REQUEST_TIMELINE);
 ```
 
 `TREE_UPDATED` is de-duplicated: the preview compares each extraction against the

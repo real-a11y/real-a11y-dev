@@ -15,6 +15,9 @@
  * panel what the user does on the story, which the panel's change marks tell
  * the updates they caused by. Also listens for highlight / activate requests
  * and applies them via FocusManager / ActionDispatcher.
+ *
+ * The Semantic Timeline panel's half, which records each play function, is
+ * `preview-timeline.ts`, wired from the same `beforeAll`.
  */
 import {
   LiveTreeExtractor,
@@ -39,6 +42,7 @@ import {
   type TreeUpdatePayload,
   type SerializableTree,
 } from "./constants.js";
+import { wireTimeline } from "./preview-timeline.js";
 
 /**
  * Tags that never render visible content but routinely appear as direct
@@ -377,6 +381,8 @@ export function beforeAll(): (() => void) | undefined {
     ],
   ];
   for (const [event, listener] of listeners) channel.on(event, listener);
+  // The Semantic Timeline panel's half: records each play function.
+  const unwireTimeline = wireTimeline(channel);
 
   // Tell an already-open manager panel that this preview iframe is ready so it
   // can re-send REQUEST_TREE after a canvas reload (module state was reset) or
@@ -385,6 +391,7 @@ export function beforeAll(): (() => void) | undefined {
 
   return () => {
     for (const [event, listener] of listeners) channel.off(event, listener);
+    unwireTimeline();
     panelWantsTree = false;
     stop();
     wired = false;

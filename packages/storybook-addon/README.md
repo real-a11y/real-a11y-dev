@@ -1,6 +1,6 @@
 # @real-a11y-dev/storybook-addon
 
-A Storybook panel that shows the semantic tree, heading outline, and tab sequence for every story — updated live while the panel is open (extraction stays idle when another addon tab is active), with what each update changed marked on the tree.
+A Storybook panel that shows the semantic tree, heading outline, and tab sequence for every story — updated live while the panel is open (extraction stays idle when another addon tab is active), with what each update changed marked on the tree. A second panel lists what a keyboard or screen-reader user met while the story's play function ran.
 
 Requires **Storybook 9, 10 or 11**. Storybook 9 folded `@storybook/manager-api`
 and `@storybook/preview-api` into the `storybook` package, so 8.x is not
@@ -21,7 +21,7 @@ export default {
 };
 ```
 
-That's it for a classic `.storybook/preview.ts`. A **Semantic Navigator** tab appears alongside Controls and A11y for every story.
+That's it for a classic `.storybook/preview.ts`. A **Semantic Navigator** tab and a **Semantic Timeline** tab appear alongside Controls and A11y for every story.
 
 ### CSF Next (`definePreview`)
 
@@ -51,9 +51,25 @@ export default {
 };
 ```
 
+## Semantic Timeline
+
+A second tab, **Semantic Timeline**, lists what a keyboard or screen-reader user met while the story's play function ran, in the order the page made them: focus moves, live-region announcements, and the play function's own clicks, keys and typing, beside the steps the Interactions panel shows.
+
+```
+focus     textbox "Display name"
+click     textbox "Display name"
+type      textbox "Display name"
+press     Tab
+focus     button "Save"
+click     button "Save"
+announce  status "Profile saved"
+```
+
+The lines are in the format `@real-a11y-dev/testing`'s `recordTimeline` snapshots. No line holds a field's value, and no `press`, `click` or `type` line holds a typed character. There is no strict mode yet, so a focused node whose name is built from typed text prints that name, as it does in `recordTimeline`. Each run of the play function, a rerun from the Interactions panel included, starts a fresh timeline. If the play function throws, the timeline runs up to the error. A play function that calls `mount` itself is recorded from the mount on: Storybook signals that it plays only once the story has mounted. Nothing is recorded under a test runner (Vitest browser mode, the Storybook test runner): a test that wants a timeline records one itself with `recordTimeline`.
+
 ## Docs
 
-Panel walkthrough, story parameters, channel events, and the [Storybook + React 19 recipe](https://real-a11y.dev/recipes/storybook-react-19) at **[real-a11y.dev/packages/storybook-addon](https://real-a11y.dev/packages/storybook-addon)**.
+Panel walkthrough, the timeline, story parameters, channel events, and the [Storybook + React 19 recipe](https://real-a11y.dev/recipes/storybook-react-19) at **[real-a11y.dev/packages/storybook-addon](https://real-a11y.dev/packages/storybook-addon)**.
 
 ## License
 

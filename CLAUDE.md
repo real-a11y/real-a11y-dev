@@ -75,14 +75,20 @@ Five consequences that are easy to get wrong:
   and can't see where a focus event fell among the page's own mutations. Today
   `testing`'s `recordTimeline` records one, in jsdom or a browser-mode runner,
   and so do the extension's TIMELINE view, in the top frame's content script,
-  and the CLI's `timeline start|stop` on a `--session`. Each surface that gains
-  it (MCP, the Playwright adapter, Storybook next) runs that same in-page
+  the CLI's `timeline start|stop` on a `--session`, and the Storybook addon's
+  Semantic Timeline panel, around each play function in the story's preview.
+  Each surface that gains it (MCP, the Playwright adapter next) runs that same in-page
   recorder, injected only when a timeline is recorded, never into the default
   page bundle: over CDP that is `browser`'s `startPageTimeline` and its own
   `timeline-bundle`, which streams each run out of the page so a navigation
-  keeps what came before. The extension is the exception: its content script
+  keeps what came before. The extension is one exception: its content script
   is already on every page, and its live log runs the recorder, announcements
   only, whenever the panel observes a page (ADR-0002's one live-region rule).
+  Storybook is the other: the preview is the user's own Storybook, not an
+  audited page, and Storybook enters its `playing` phase as the play function
+  starts (after `mount()`, for one that destructures it), too soon for a lazy
+  load, so the preview bundles the recorder and attaches it only while a play
+  function runs.
   It prints no
   producer header, since the ADR fixes the producer. Do not "unify" it onto the
   native tree either.

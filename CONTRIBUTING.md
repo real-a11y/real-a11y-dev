@@ -101,7 +101,8 @@ names one:
   `snapshot-viewer → ui → core`, as files the reporter reads, never imports
 - `inspector → ui → core`
 - `react → inspector → ui → core`
-- `storybook-addon → ui → core` (it does not depend on `testing`)
+- `storybook-addon → ui, serialize → core` (it does not depend on `testing`;
+  `serialize` writes the Semantic Timeline panel's lines)
 - `extension → ui, serialize → core`
 - Among the internals: `browser → audit, serialize`, `snapshot → audit,
   serialize`, `session-registry → snapshot`. `validate` has no internal

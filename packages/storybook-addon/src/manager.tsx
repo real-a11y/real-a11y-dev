@@ -7,6 +7,9 @@
  *   with what each update changed (`story-tree.ts`)
  * - proxies hover / activate events back to the preview so the real story DOM
  *   responds (highlight overlay, interactions)
+ *
+ * and a second panel, Semantic Timeline (`timeline-panel.tsx`), that lists
+ * what the story's play function did, in order.
  */
 import type {
   SemanticNode,
@@ -29,11 +32,14 @@ import {
   ADDON_ID,
   PANEL_ID,
   PARAM_KEY,
+  TIMELINE_PANEL_ID,
   EVENTS,
   type TreeUpdatePayload,
   type SerializableTree,
 } from "./constants.js";
 import { StoryTree, type StoryRead } from "./story-tree.js";
+import { TimelinePanel } from "./timeline-panel.js";
+import { useShown } from "./use-shown.js";
 
 declare const __SN_STYLES__: string;
 
@@ -58,7 +64,6 @@ function Panel() {
   // so we must re-apply expansion from this ref on every TREE_UPDATED.
   const liveTreeRef = useRef<ExtractionResult | null>(null);
   const [isReady, setIsReady] = useState(false);
-  const [isVisible, setIsVisible] = useState(false);
   const [read, setRead] = useState<StoryRead | null>(null);
   // The run of updates the change marks compare within
   // (`StoryRead.generation`): a new one when the panel is shown, when the
@@ -149,24 +154,9 @@ function Panel() {
 
   // ── Visibility — read off the panel's own box ──────────────────────────────
 
-  // Storybook hides an addon panel without unmounting it. From 10.1 every panel
-  // stays mounted with `active: true`, the unselected ones `display: none`; and
-  // on every version a collapsed addon panel keeps its tab mounted at zero
-  // width or height. So the preview is asked for a tree only while this box has
-  // an area, and a hidden panel keeps its tree, expansion and search for when
-  // it comes back.
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    const observer = new ResizeObserver(([entry]) => {
-      // One observed element, so one entry each time; never none.
-      if (!entry) return;
-      const { width, height } = entry.contentRect;
-      setIsVisible(width > 0 && height > 0);
-    });
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, []);
+  // The preview is asked for a tree only while the panel can be seen; a
+  // hidden one keeps its tree, expansion and search for when it comes back.
+  const isVisible = useShown(containerRef);
 
   // ── Re-render Preact TreePanel whenever data or view mode changes ───────────
 
@@ -302,5 +292,12 @@ addons.register(ADDON_ID, () => {
     title: "Semantic Navigator",
     match: ({ viewMode }) => viewMode === "story",
     render: ({ active }) => (active ? <Panel /> : null),
+  });
+  // What the story's play function did, in order (ADR-0002's timeline view).
+  addons.add(TIMELINE_PANEL_ID, {
+    type: types.PANEL,
+    title: "Semantic Timeline",
+    match: ({ viewMode }) => viewMode === "story",
+    render: ({ active }) => (active ? <TimelinePanel /> : null),
   });
 });

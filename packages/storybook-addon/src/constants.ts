@@ -3,6 +3,8 @@ import type { SemanticNode, TreeViewMode } from "@real-a11y-dev/core";
 /** Unique addon id — used for the panel and the channel events. */
 export const ADDON_ID = "real-a11y/semantic-navigator";
 export const PANEL_ID = `${ADDON_ID}/panel`;
+/** The Semantic Timeline panel: what a story's play function did, in order. */
+export const TIMELINE_PANEL_ID = `${ADDON_ID}/timeline-panel`;
 /**
  * The story parameter the panel reads: `markChanges: false` turns its change
  * marks off.
@@ -29,7 +31,39 @@ export const EVENTS = {
   CLEAR_HIGHLIGHT: `${ADDON_ID}/clear-highlight`,
   /** Manager → preview: dispatch the primary action on a node. */
   ACTIVATE_NODE: `${ADDON_ID}/activate-node`,
+  /** Preview → manager: the story's timeline, as a run of its play function settles and when the play function ends, while the timeline panel is shown. */
+  TIMELINE_UPDATED: `${ADDON_ID}/timeline-updated`,
+  /** Manager → preview: the timeline panel is shown — send the timeline, and each change to it, until STOP_TIMELINE. */
+  REQUEST_TIMELINE: `${ADDON_ID}/request-timeline`,
+  /** Manager → preview: the timeline panel is hidden — stop sending it. The preview still records. */
+  STOP_TIMELINE: `${ADDON_ID}/stop-timeline`,
 } as const;
+
+/**
+ * Where a story's timeline is (`TimelinePayload.status`): `"idle"` before a
+ * play function has run for the story — or when it has none — `"recording"`
+ * while one runs, and how the last run ended: `"played"`, `"errored"` (it
+ * threw: the lines run up to the error) or `"aborted"` (it was stopped).
+ */
+export type TimelineStatus =
+  "idle" | "recording" | "played" | "errored" | "aborted";
+
+/** Payload sent from preview → manager with the story's timeline. */
+export interface TimelinePayload {
+  /** The story the timeline is of; null until the preview has rendered one. */
+  storyId: string | null;
+  status: TimelineStatus;
+  /**
+   * One line per event, in the order the page made them, in the format
+   * `testing`'s `recordTimeline` snapshots: `focus     button "Save"`,
+   * `announce  status "Saved"`, `click     button "Save"`, `type      textbox
+   * "Name"`, `press     Tab`. No field's value, and no typed character in a
+   * `press`, `click` or `type` line; a focused name built from typed text
+   * prints as it is, as in `recordTimeline` (no strict mode). Empty while
+   * nothing is recorded.
+   */
+  lines: string[];
+}
 
 /**
  * A `SemanticNode` with `ui` state reset to defaults — safe to JSON-serialize
