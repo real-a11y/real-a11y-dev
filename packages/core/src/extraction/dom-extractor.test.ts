@@ -3114,6 +3114,22 @@ describe("extractDomTree", () => {
       expect(by("dangling").a11y.properties["autocomplete"]).toBeUndefined();
     });
 
+    it("reports a list autocomplete for an authored combobox on a color or range input", () => {
+      const html = (type: string) =>
+        `<input type="${type}" role="combobox" list="d" aria-label="a"><datalist id="d"></datalist>`;
+      expect(props(html("color"))["autocomplete"]).toBe("list");
+      expect(props(html("range"))["autocomplete"]).toBe("list");
+      expect(
+        props(html("checkbox"))["autocomplete"],
+        "`list` does not apply to a checkbox",
+      ).toBeUndefined();
+      expect(
+        props(
+          '<input type="color" role="combobox" list="missing" aria-label="a">',
+        )["autocomplete"],
+      ).toBeUndefined();
+    });
+
     it("gives a treeitem outside any tree no computed level", () => {
       expect(
         props('<div role="group"><div role="treeitem">x</div></div>', 1)[
