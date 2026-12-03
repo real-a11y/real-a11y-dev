@@ -238,6 +238,51 @@ function prettyFindingEntries(page: PageDiff, c: Palette): string[] {
   return out;
 }
 
+/** The advisory structural statements `--explain` adds under a page. */
+function prettyStatements(page: PageDiff, c: Palette): string[] {
+  const out = [c.dim("  structure changed (advisory):")];
+  for (const s of page.structural.slice(0, STATEMENT_CAP)) {
+    out.push(c.dim(`    · ${s.message}`));
+  }
+  if (page.structural.length > STATEMENT_CAP) {
+    out.push(
+      c.dim(
+        `    · … ${page.structural.length - STATEMENT_CAP} more (see --format json)`,
+      ),
+    );
+  }
+  return out;
+}
+
+interface PrettyPageOptions {
+  c: Palette;
+  only: DiffSection | undefined;
+  explain: boolean;
+  maxLines: number;
+}
+
+/** One page's block: heading, finding entries, then structure detail. */
+function prettyPageLines(page: PageDiff, o: PrettyPageOptions): string[] {
+  const { c, only, explain, maxLines } = o;
+  if (page.status === "incomparable") {
+    return [
+      c.bold(`== ${page.name}`),
+      `  ${c.yellow("incomparable")}: ${page.note ?? "a snapshot errored"}`,
+    ];
+  }
+  const lines: string[] = [
+    c.bold(`== ${page.name}${page.status !== "ok" ? ` (${page.status})` : ""}`),
+  ];
+  if (only !== "views") lines.push(...prettyFindingEntries(page, c));
+  if (only !== "findings") {
+    if (explain && page.structural.length) {
+      lines.push(...prettyStatements(page, c));
+    }
+    lines.push(...prettyViewDiff(page, maxLines, c));
+  }
+  return lines;
+}
+
 export function renderDiffPretty(
   result: DiffResult,
   options: DiffRenderOptions,
@@ -255,35 +300,7 @@ export function renderDiffPretty(
   const overflow = changed.slice(maxPages);
 
   for (const page of detailed) {
-    if (page.status === "incomparable") {
-      lines.push(c.bold(`== ${page.name}`));
-      lines.push(
-        `  ${c.yellow("incomparable")}: ${page.note ?? "a snapshot errored"}`,
-      );
-      continue;
-    }
-    lines.push(
-      c.bold(
-        `== ${page.name}${page.status !== "ok" ? ` (${page.status})` : ""}`,
-      ),
-    );
-    if (only !== "views") lines.push(...prettyFindingEntries(page, c));
-    if (only !== "findings") {
-      if (explain && page.structural.length) {
-        lines.push(c.dim("  structure changed (advisory):"));
-        for (const s of page.structural.slice(0, STATEMENT_CAP)) {
-          lines.push(c.dim(`    · ${s.message}`));
-        }
-        if (page.structural.length > STATEMENT_CAP) {
-          lines.push(
-            c.dim(
-              `    · … ${page.structural.length - STATEMENT_CAP} more (see --format json)`,
-            ),
-          );
-        }
-      }
-      lines.push(...prettyViewDiff(page, maxLines, c));
-    }
+    lines.push(...prettyPageLines(page, { c, only, explain, maxLines }));
   }
 
   if (overflow.length) {
@@ -456,6 +473,58 @@ export interface DiffMarkdownOptions {
   only?: DiffSection;
 }
 
+interface MdPageOptions {
+  only: DiffSection | undefined;
+  explain: boolean;
+  maxLines: number;
+}
+
+/** One page's block: heading, finding entries, then structure detail. */
+function mdPageLines(page: PageDiff, o: MdPageOptions): string[] {
+  // Page names come from config and notes wrap arbitrary error strings —
+  // both are page-controlled, so escape them before they hit the heading /
+  // prose (a name/error with `<`, `**`, or `</details>` must not inject).
+  if (page.status === "incomparable") {
+    return [
+      `#### ${mdEscape(page.name)}`,
+      "",
+      `⚠️ incomparable — ${mdEscape(page.note ?? "a snapshot errored")}`,
+      "",
+    ];
+  }
+  const out: string[] = [`#### ${mdEscape(page.name)}`, ""];
+  if (o.only !== "views") out.push(...mdFindingEntries(page));
+  if (o.only !== "findings") {
+    if (o.explain) out.push(...mdStatements(page));
+    out.push(...mdViewDiff(page, o.maxLines));
+  }
+  return out;
+}
+
+/** Trailing advisory notes under the page details. */
+function mdFooterNotes(
+  result: DiffResult,
+  explain: boolean,
+  structPages: number,
+): string[] {
+  const out: string[] = [];
+  if (explain && structPages > 0) {
+    out.push(
+      "_Structural notes are advisory and never fail the check; container/nesting moves are not tracked._",
+      "",
+    );
+  } else if (!explain && structPages > 0) {
+    out.push(
+      "_Run with `--explain` for a plain-language summary of the structural changes._",
+      "",
+    );
+  }
+  for (const note of skippedNotes(result, (cmd) => `\`${cmd}\``)) {
+    out.push(`_${note}_`, "");
+  }
+  return out;
+}
+
 export function renderDiffMarkdown(
   result: DiffResult,
   options: DiffMarkdownOptions = {},
@@ -502,24 +571,7 @@ export function renderDiffMarkdown(
   const overflow = changedPages.slice(maxPages);
 
   for (const page of detailed) {
-    // Page names come from config and notes wrap arbitrary error strings —
-    // both are page-controlled, so escape them before they hit the heading /
-    // prose (a name/error with `<`, `**`, or `</details>` must not inject).
-    if (page.status === "incomparable") {
-      out.push(
-        `#### ${mdEscape(page.name)}`,
-        "",
-        `⚠️ incomparable — ${mdEscape(page.note ?? "a snapshot errored")}`,
-        "",
-      );
-      continue;
-    }
-    out.push(`#### ${mdEscape(page.name)}`, "");
-    if (only !== "views") out.push(...mdFindingEntries(page));
-    if (only !== "findings") {
-      if (explain) out.push(...mdStatements(page));
-      out.push(...mdViewDiff(page, maxLines));
-    }
+    out.push(...mdPageLines(page, { only, explain, maxLines }));
   }
 
   if (overflow.length) {
@@ -529,21 +581,7 @@ export function renderDiffMarkdown(
     );
   }
 
-  if (only !== "findings") {
-    if (explain && structPages > 0) {
-      out.push(
-        "_Structural notes are advisory and never fail the check; container/nesting moves are not tracked._",
-        "",
-      );
-    } else if (!explain && structPages > 0) {
-      out.push(
-        "_Run with `--explain` for a plain-language summary of the structural changes._",
-        "",
-      );
-    }
-    for (const note of skippedNotes(result, (cmd) => `\`${cmd}\``)) {
-      out.push(`_${note}_`, "");
-    }
-  }
+  if (only !== "findings")
+    out.push(...mdFooterNotes(result, explain, structPages));
   return `${out.join("\n")}`;
 }
