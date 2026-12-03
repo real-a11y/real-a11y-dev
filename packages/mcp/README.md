@@ -14,7 +14,7 @@ primitives layered underneath.
 
 ## Tools
 
-Twenty tools, grouped. Every page tool takes an optional `session` — a name
+Twenty-two tools, grouped. Every page tool takes an optional `session` — a name
 selecting an independent live page with its own checkpoints; calls within one
 session are serialized automatically, and different sessions run in parallel.
 Omit it everywhere for the single default page. Every tool reads **Chromium's
@@ -83,6 +83,37 @@ targeting gap. The loop: `checkpoint_tree` → act → `diff_tree`. Chromium onl
 | `click_element` | Dispatch a real click at the matched node. Can submit and navigate — if it navigates, `diff_tree` says so instead of diffing. |
 | `type_text` | Replace a text field's value (input/change events fire, so framework-controlled inputs register it). The result never echoes the typed text; `diff_tree` shows what the field then holds. |
 | `focus_element` | Move real keyboard focus; reports whether the target is a text field so a `type_text` can follow. |
+
+Each act tool's result also lists the **timeline** its action caused, after the
+line it has always returned and a blank line, under a `Timeline —` heading: each
+focus move and live-region announcement, in order, up to when the action
+returned. `focus     (none)` is focus dropping to the page — the bug a
+before/after `diff_tree` can't see. What `type_text` typed (3 characters or more)
+reads `[REDACTED]` wherever the page reads it back. `click_element` dispatches a synthesized
+pointer sequence and doesn't move focus to what it clicks, so a focus line there
+is always the page moving focus itself.
+
+**Timeline** — record across calls, for a flow of several steps or an effect that
+comes after an action returns (a timer, a fetch).
+
+| Tool | Purpose |
+| --- | --- |
+| `start_timeline` | Start recording focus moves and live-region announcements on the page, in order. `rootSelector` scopes it. |
+| `stop_timeline` | Stop and return the lines (`focus     button "New draft"`, `announce  status "Draft deleted."`); `events: true` adds them as JSON. |
+
+```text
+focus     button "Delete draft"
+focus     (none)
+announce  status "Deleting…"
+focus     button "New draft"
+announce  status "Draft deleted."
+```
+
+The order exists only in the page, so the recorder runs there, injected only
+while a timeline records — the second in-page view after `get_tab_order`, with
+no producer header. A navigation ends a recording and keeps the lines before it;
+it records the main frame only, keeps at most 10,000 events, and follows
+`REAL_A11Y_REDACT_INPUT=1` like every other read.
 
 ### One producer per surface
 

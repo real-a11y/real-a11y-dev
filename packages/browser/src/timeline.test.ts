@@ -152,6 +152,19 @@ afterEach(() => {
 });
 
 describe("startPageTimeline", () => {
+  it("returns once where focus starts is out of the page, not only the start", async () => {
+    const fake = fakePage();
+    const send = fake.client.send.getMockImplementation()!;
+    fake.client.send.mockImplementation(async (method, params) => {
+      // As Chromium orders them: the run the page sent after `started`
+      // reaches this session before the answer to a later call on it.
+      if (method === "Runtime.evaluate") fake.send([FOCUS]);
+      return send(method, params);
+    });
+    const timeline = await startPageTimeline(fake.page);
+    expect(timeline.events()).toEqual([FOCUS]);
+  });
+
   it("starts on the root with a random binding and token, Runtime enabled", async () => {
     const fake = fakePage();
     await startPageTimeline(fake.page, { root: "main", redactInput: true });
@@ -245,6 +258,26 @@ describe("startPageTimeline", () => {
       end: "navigated",
       url: "https://example.test/next",
       truncated: false,
+    });
+  });
+
+  it("names where the navigation that ended it went, not where the page is at stop", async () => {
+    const fake = fakePage(() => null);
+    const timeline = await startPageTimeline(fake.page);
+    const commit = (url: string) => {
+      // As Chromium reports a main-frame document replacement.
+      fake.client.emit("Page.frameNavigated", { frame: { id: "main", url } });
+      fake.navigate(url);
+    };
+    // A child frame's navigation, and a same-document one, end nothing.
+    fake.client.emit("Page.frameNavigated", {
+      frame: { id: "child", parentId: "main", url: "https://ads.test/" },
+    });
+    commit("https://example.test/review");
+    commit("https://example.test/confirmation");
+    expect(await timeline.stop()).toMatchObject({
+      end: "navigated",
+      url: "https://example.test/review",
     });
   });
 

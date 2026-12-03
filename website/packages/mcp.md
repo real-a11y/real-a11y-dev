@@ -102,10 +102,31 @@ Because it drives a real browser, JS-heavy SPAs render fully, and any URL the
 browser can reach works — public sites, a **local dev server**, or staging.
 
 ::: tip Every tool + parameters → [/packages/mcp/tools](/packages/mcp/tools)
-This is a guide. For the full tool reference — all twenty tools, their
+This is a guide. For the full tool reference — all twenty-two tools, their
 parameters, and when to reach for each — see the
 [tools reference](/packages/mcp/tools).
 :::
+
+## Watching what an action does, in order
+
+A [`diff_tree`](/packages/mcp/tools#diff-tree) compares two moments, so it can't
+see focus dropping to the page and coming back, or a status shown and replaced on
+the way. Each [act tool](/packages/mcp/tools#act) therefore returns the
+**timeline** its action caused, after the line it has always returned:
+
+```text
+Clicked button "Delete draft". Call diff_tree to see what this changed.
+
+Timeline — what a keyboard and screen-reader user met during this click, in order (up to when it returned):
+focus     (none)
+announce  status "Deleting…"
+```
+
+For a flow of several steps, or an effect that comes later (a timer, a fetch),
+the assistant calls [`start_timeline`](/packages/mcp/tools#start-timeline) before
+it and [`stop_timeline`](/packages/mcp/tools#stop-timeline) after. The
+[timeline section](/packages/mcp/tools#timeline) of the reference has the line
+format and what a recording covers.
 
 ## Auditing a page behind a login
 

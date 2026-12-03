@@ -321,6 +321,14 @@ export interface A11ySession {
    */
   currentUrl(): string | undefined;
   /**
+   * Record the timeline view (ADR-0002) on the open page — see
+   * {@link BrowserSession.startTimeline}. Optional, so a session written
+   * before the timeline existed still satisfies the interface: the MCP's
+   * action tools then return no timeline, and `start_timeline` says the
+   * session can't record one.
+   */
+  startTimeline?(options?: PageTimelineOptions): Promise<PageTimeline>;
+  /**
    * Emulation signature of the current context, so callers can avoid reusing a
    * page whose device/viewport does not match the request.
    */

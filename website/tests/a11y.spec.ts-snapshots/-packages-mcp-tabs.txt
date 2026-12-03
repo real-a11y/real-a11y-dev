@@ -1,5 +1,6 @@
 link "Connect it to your client"
 link "Your first audit"
+link "Watching what an action does, in order"
 link "Auditing a page behind a login"
 link "Configuration"
 link "Scripting audits without an MCP client"
@@ -17,6 +18,13 @@ button "Copy Code"
 generic
 link "/packages/mcp/tools"
 link "tools reference"
+link "diff_tree"
+link "act tool"
+button "Copy Code"
+generic
+link "start_timeline"
+link "stop_timeline"
+link "timeline section"
 button "Copy Code"
 generic
 button "Copy Code"

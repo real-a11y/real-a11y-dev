@@ -1,13 +1,13 @@
 ---
 title: "@real-a11y-dev/mcp — tools reference"
-description: Every tool the Real A11y MCP server exposes — open_page, audit_page, the view tools, the checkpoint tools, the act tools — with parameters and examples.
+description: Every tool the Real A11y MCP server exposes — open_page, audit_page, the view tools, the checkpoint tools, the act tools, the timeline tools — with parameters and examples.
 ---
 
 # MCP tools reference
 
-The Real A11y MCP server exposes **twenty tools** to an MCP client (Claude Code, Claude Desktop, Cursor, and any other MCP-capable assistant). Each tool drives a real Chromium page and reports what a screen reader would actually perceive — computed roles, accessible names, and the defects assistive tech announces as broken — not what the HTML source claims.
+The Real A11y MCP server exposes **twenty-two tools** to an MCP client (Claude Code, Claude Desktop, Cursor, and any other MCP-capable assistant). Each tool drives a real Chromium page and reports what a screen reader would actually perceive — computed roles, accessible names, and the defects assistive tech announces as broken — not what the HTML source claims.
 
-Every page tool takes an optional **`session`** — a name (1–32 characters from `A–Z a–z 0–9 _ -`) selecting an independent live page with its own findings checkpoints and tree checkpoint. Omit it everywhere and the server behaves as a single-page tool (the `default` session). A typical run is [`open_page`](#open-page) → an audit or view tool ([`audit_page`](#audit-page), [`inspect_page`](#inspect-page), or a `get_*` view) → [`close_browser`](#close-browser). To interact, the loop is [`checkpoint_tree`](#checkpoint-tree) → an [act tool](#act) ([`click_element`](#click-element), [`type_text`](#type-text), [`focus_element`](#focus-element)) → [`diff_tree`](#diff-tree). Calls within one session are **serialized automatically** (a second call waits its turn instead of racing the first's navigation); different sessions run in parallel, each in its own browser. Sessions launch lazily on first use, are capped by [`REAL_A11Y_MCP_MAX_SESSIONS`](#real-a11y-mcp-max-sessions), and close on the [idle timeout](#real-a11y-mcp-session-idle-timeout-ms) or [`close_browser`](#close-browser). The `session` name selects a page context only — auth stays [operator-configured](#environment) and identical across sessions, never a tool parameter.
+Every page tool takes an optional **`session`** — a name (1–32 characters from `A–Z a–z 0–9 _ -`) selecting an independent live page with its own findings checkpoints and tree checkpoint. Omit it everywhere and the server behaves as a single-page tool (the `default` session). A typical run is [`open_page`](#open-page) → an audit or view tool ([`audit_page`](#audit-page), [`inspect_page`](#inspect-page), or a `get_*` view) → [`close_browser`](#close-browser). To interact, the loop is [`checkpoint_tree`](#checkpoint-tree) → an [act tool](#act) ([`click_element`](#click-element), [`type_text`](#type-text), [`focus_element`](#focus-element)) → [`diff_tree`](#diff-tree). To see what happened **between** two moments — focus dropping to the page and coming back, a status shown and replaced — read the [timeline](#timeline): each act tool returns the one its action caused, and [`start_timeline`](#start-timeline) / [`stop_timeline`](#stop-timeline) record across calls. Calls within one session are **serialized automatically** (a second call waits its turn instead of racing the first's navigation); different sessions run in parallel, each in its own browser. Sessions launch lazily on first use, are capped by [`REAL_A11Y_MCP_MAX_SESSIONS`](#real-a11y-mcp-max-sessions), and close on the [idle timeout](#real-a11y-mcp-session-idle-timeout-ms) or [`close_browser`](#close-browser). The `session` name selects a page context only — auth stays [operator-configured](#environment) and identical across sessions, never a tool parameter.
 
 Every read is built from **Chromium's own accessibility tree**, read over CDP. There is no `producer` parameter: each surface has exactly one correct producer, so there is nothing to choose. That tree is whole-document, so the audit and view tools take no `rootSelector` — the one exception is [`get_tab_order`](#get-tab-order), which runs in the page, where a selector means something. It includes the page's `<iframe>`s: each frame's document sits under its `Iframe` row, and the audit checks the controls inside it, while `heading-order` and `landmark-structure` judge the page's own document only. That holds for a frame Chromium runs in a process of its own too (under site isolation, a cross-site or `sandbox`ed `<iframe>`), and the action tools act inside one the same way. Tool output is capped at **40,000 characters**; a larger page is truncated with a note naming the lever that tool actually has — a `rules` subset, a narrower `rootSelector` where one applies, or a smaller sibling read such as [`get_heading_outline`](#get-heading-outline). [`export_checkpoint`](#export-checkpoint) is the one exception: a JSON artifact can't be truncated and stay parseable, so it fails instead.
 
@@ -68,7 +68,7 @@ Click a tool for its parameters.
 
 <!-- surface:end mcp-tools-findings-checkpoints -->
 
-**Tree checkpoints**
+**Tree checkpoints and timeline**
 
 <!-- surface:begin mcp-tools-tree-checkpoints -->
 
@@ -76,6 +76,8 @@ Click a tool for its parameters.
 | --- | --- |
 | [`checkpoint_tree`](#checkpoint-tree) | Capture the current tree as an interaction-diff baseline. |
 | [`diff_tree`](#diff-tree) | Diff the tree since `checkpoint_tree` — what an interaction changed. |
+| [`start_timeline`](#start-timeline) | Start recording focus moves and live-region announcements, in order. |
+| [`stop_timeline`](#stop-timeline) | Stop the recording and return its lines (and, on request, its events as JSON). |
 
 <!-- surface:end mcp-tools-tree-checkpoints -->
 
@@ -463,11 +465,25 @@ When several nodes match and no `nth` was given, the tool errors and **lists the
 
 The payoff is the loop: [`checkpoint_tree`](#checkpoint-tree) first, act, then [`diff_tree`](#diff-tree) — the diff is the answer to _"what did that action change for a screen reader?"_.
 
+Each tool's result also carries the **timeline its action caused**: every focus move and live-region announcement, in the order the page made them, from just before the dispatch to when the action returned. The first line is the one the tool has always returned; the timeline follows after a blank line, under a `Timeline —` heading, one line per event in the [timeline format](#timeline):
+
+```text
+Clicked button "Delete draft". Call diff_tree to see what this changed.
+
+Timeline — what a keyboard and screen-reader user met during this click, in order (up to when it returned):
+focus     (none)
+announce  status "Deleting…"
+```
+
+Where focus was before the action isn't printed: it isn't something the action did. With no focus move and no announcement, the section says `Timeline: nothing recorded` instead. The timeline ends when the action returns, so what a timer or a fetch does afterwards isn't in it — record across calls with [`start_timeline`](#start-timeline) for that. While a `start_timeline` recording is running on the session, an act tool records nothing of its own and says its lines come with [`stop_timeline`](#stop-timeline). Once the page has ended that recording (a navigation), it hears nothing more, so the act tool records its own again and says the agent's recording ended.
+
 ### `click_element`
 
 _Acts on the page · targets by role + accessible name · Chromium only._
 
 Dispatch a **real** click against the matched element. It can submit forms, toggle state, and **navigate** — if it does, [`diff_tree`](#diff-tree) reports that the document was replaced instead of a diff, and you re-checkpoint.
+
+The click is a synthesized pointer sequence dispatched on the element. Unlike a mouse click, it **doesn't move focus** to what it clicks, so a `focus` line in its [timeline](#act) is always the page moving focus itself. To see a control lose focus when it removes itself, [`focus_element`](#focus-element) it first.
 
 An agent calls this to open the dialog it is about to audit, expand a disclosure, or demonstrate that an unlabeled-but-reachable button actually does something:
 
@@ -483,7 +499,7 @@ Set the value of the matched text field (role is usually `textbox`, `searchbox`,
 
 Additional parameter:
 
-- **`text`** — string — required — the text to enter. **Never echoed back in the result.** The field's value is page content, though: [`diff_tree`](#diff-tree) afterwards shows what the field holds — `a11y.value (unset) → "…"`, a password or payment field as `[redacted]` — so an agent can confirm the text landed. [`REAL_A11Y_REDACT_INPUT=1`](#real-a11y-redact-input) keeps every value out of every result.
+- **`text`** — string — required — the text to enter. **Never echoed back in the result.** The field's value is page content, though: [`diff_tree`](#diff-tree) afterwards shows what the field holds — `a11y.value (unset) → "…"`, a password or payment field as `[redacted]` — so an agent can confirm the text landed. [`REAL_A11Y_REDACT_INPUT=1`](#real-a11y-redact-input) keeps every value out of every result. If the page reads the text back in a live region (`Checking jane@example.com…`), the [timeline](#act) prints it as `[REDACTED]`, in any case and with any whitespace between its words, since the page may collapse a newline or change the case. Only text of three characters or more is masked: anything shorter occurs in nearly every line.
 
 There is deliberately **no credential parameter**, and this tool must not be used to log in — a password typed here would enter the agent's context. For pages behind auth, start the server with [`REAL_A11Y_MCP_STORAGE_STATE`](#real-a11y-mcp-storage-state) or [`REAL_A11Y_MCP_CDP`](#real-a11y-mcp-cdp) instead.
 
@@ -499,6 +515,61 @@ Move keyboard focus to the matched element — what a keyboard user's <kbd>Tab</
 
 ```json
 { "role": "searchbox", "name": "Search docs" }
+```
+
+## Timeline
+
+A [tree diff](#diff-tree) compares two moments, so it can't see what happened between them: focus dropping to the page and coming back, a status shown and replaced on the way. The timeline lists exactly that — every **focus move** and **live-region announcement**, in the order the page made them:
+
+```text
+focus     button "Delete draft"
+focus     (none)
+announce  status "Deleting…"
+focus     button "New draft"
+announce  status "Draft deleted."
+```
+
+`focus     (none)` is focus dropping to the page. A focused node assistive tech can't reach ends in `[hidden]`, an announcement whose `aria-live` sets a politeness its role doesn't imply ends in `{live=assertive}`, and one from a region put on the page already holding its message ends in `{inserted}` (`{live=polite, inserted}` with both), since most screen readers don't announce such a region; an `alert`, announced on arrival, prints no flag. With `events: true` a flagged announce event carries `inserted: true`. The lines are the CLI's [`timeline stop`](/packages/cli/commands#timeline-subcommand), byte for byte.
+
+The [act tools](#act) each return the timeline of their own action. These two record across calls: for a flow of several steps, or an effect that comes after the action returns.
+
+The order exists only in the page — Chromium's accessibility tree has no announcement event — so the recorder runs there, injected only while a timeline records, never into every audited page. That makes it the second view built from the in-page walk, after [`get_tab_order`](#get-tab-order), and its names come from this project's accessible-name computation rather than Chromium's. It prints no producer header.
+
+What a recording doesn't cover:
+
+- **A navigation ends it.** The lines from before it are kept, and a last line says where the page went: its URL redacted, and what `type_text` typed masked there too, as typed or percent-encoded. Record again on the new page.
+- **The main frame only.** Focus moves and announcements inside an `<iframe>` aren't recorded.
+- **At most 10,000 events.** A busy `log` region can announce without end; past the cap a last line says events were dropped. The result is also held to the 40,000-character tool output cap.
+- **Closed shadow roots and UA-internal nodes** stay invisible, as they are to every in-page walk.
+
+Field values follow [`REAL_A11Y_REDACT_INPUT`](#real-a11y-redact-input): a focus line never carries a field's value, and under strict mode a focused name or an announcement built from what was typed into a rich-text editor reads `[redacted]`. What [`type_text`](#type-text) typed reads `[REDACTED]` wherever the page reads it back.
+
+### `start_timeline`
+
+_Starts a recording on its session's page · injects the recorder · Chromium only._
+
+Start recording the session's page until [`stop_timeline`](#stop-timeline). One recording per session: a second `start_timeline` is refused until the first is read, even when the page already ended it.
+
+Parameters:
+
+- **`rootSelector`** — string — optional (default `"body"`) — CSS selector for what to record: only focus moves and announcements inside it. One that matches nothing is refused with the selector named.
+
+```json
+{ "rootSelector": "main" }
+```
+
+### `stop_timeline`
+
+_Stops the recording and returns it._
+
+Return the recording's lines, one per event, followed by a note when the page ended it first: a navigation, the page closing, or the page replacing the recorded root without a navigation (Turbo swapping `<body>`, a route remounting `<main>`). The lines from before that are kept. With nothing recorded it returns `(nothing recorded)`; with no recording running, an error naming `start_timeline`.
+
+Parameters:
+
+- **`events`** — boolean — optional (default `false`) — also return the events as a fenced JSON block, `{ "end": "stopped" | "navigated" | "closed" | "detached", "truncated"?: true, "events": […] }`, for an agent that parses. The events are the core recorder's, cleaned and masked as the lines are. A JSON block that would pass the 40,000-character output cap is left out whole, with a line saying so, rather than cut into JSON that won't parse: a recording is read once.
+
+```json
+{ "events": true }
 ```
 
 ## Environment
@@ -567,7 +638,7 @@ Both variables must be non-negative integers; anything else — hex, a fraction,
 ::: tip Proxy
 ### `REAL_A11Y_REDACT_INPUT`
 
-Set to `1` for the strict mode: **no field value and no rich-text editor content** in any tool result. By default the live reads show what each field holds, the way a screen reader announces it, and withhold only fields whose markup marks them secret (`type="password"`, a credential or payment `autocomplete`) as `[redacted]` — so what users entered in ordinary fields, and drafts in a composer, reach the agent's context and the model provider behind it. Turn this on when that is not acceptable: a page whose plain text fields hold secrets the markup doesn't mark, or a deployment where field contents must never leave the machine. Under it, `diff_tree` reports no value changes, `checkpoint_findings` ignores `values`, and inside an editor a name computed from the typed text reads `[redacted]`. `1` / `true` turn it on; unset, `0` or `false` leave it off; any other value refuses to start rather than guess.
+Set to `1` for the strict mode: **no field value and no rich-text editor content** in any tool result. By default the live reads show what each field holds, the way a screen reader announces it, and withhold only fields whose markup marks them secret (`type="password"`, a credential or payment `autocomplete`) as `[redacted]` — so what users entered in ordinary fields, and drafts in a composer, reach the agent's context and the model provider behind it. Turn this on when that is not acceptable: a page whose plain text fields hold secrets the markup doesn't mark, or a deployment where field contents must never leave the machine. Under it, `diff_tree` reports no value changes, `checkpoint_findings` ignores `values`, and inside an editor a name computed from the typed text reads `[redacted]` — in the [timeline](#timeline) too, where an announcement of an editor's text reads `[redacted]` as well. `1` / `true` turn it on; unset, `0` or `false` leave it off; any other value refuses to start rather than guess.
 
 ```json
 "env": { "REAL_A11Y_REDACT_INPUT": "1" }

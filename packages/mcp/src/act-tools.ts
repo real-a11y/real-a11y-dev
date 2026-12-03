@@ -17,7 +17,31 @@ import {
   resolveActTarget,
 } from "./act-target.js";
 import type { SessionRecord } from "./sessions.js";
+import {
+  type ActionTimeline,
+  discardActionTimeline,
+  finishActionTimeline,
+  startActionTimeline,
+} from "./timeline-tools.js";
 import { actName, actNth, actRole, errText, text } from "./tool-output.js";
+
+/**
+ * Dispatch `request`, and stop the action's timeline if the dispatch throws
+ * (the page crashed or closed under it): an orphaned recorder would keep
+ * its CDP session and observer until the next recording.
+ */
+async function dispatch(
+  rec: SessionRecord,
+  timeline: ActionTimeline,
+  request: Parameters<SessionRecord["session"]["act"]>[0],
+) {
+  try {
+    return await rec.session.act(request);
+  } catch (err) {
+    await discardActionTimeline(timeline);
+    throw err;
+  }
+}
 
 /** What the act tools borrow from `buildServer`'s closure. */
 export interface ActToolContext {
@@ -30,7 +54,17 @@ export interface ActToolContext {
   readTree: (
     rec: SessionRecord,
   ) => ReturnType<SessionRecord["session"]["nativeTree"]>;
+  /** Strict mode (`REAL_A11Y_REDACT_INPUT=1`), handed to each action's
+   *  timeline recorder. */
+  redactInput: boolean;
 }
+
+/**
+ * The sentence each act tool's description ends on: the timeline it returns.
+ * Shared so the three promise the same thing.
+ */
+const TIMELINE_NOTE =
+  " The result also lists the timeline the action caused, after the first line: each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned. For an effect that comes later (a timer, a fetch), or a flow of several steps, use start_timeline / stop_timeline.";
 
 /**
  * Targets resolve against a FRESH native tree per dispatch (read here, so
@@ -55,13 +89,15 @@ const diffSteer = (rec: SessionRecord) =>
     : " Tip: call checkpoint_tree before acting, then diff_tree after, to see exactly what an action changed for a screen reader.";
 
 function registerClick(ctx: ActToolContext): void {
-  const { server, sessionParam, withSession, readTree } = ctx;
+  const { server, sessionParam, withSession, readTree, redactInput } = ctx;
   server.registerTool(
     "click_element",
     {
       title: "Click an element (by role + name)",
       description:
-        "Dispatch a REAL click against the element matched by role + accessible name in Chromium's accessibility tree — the same view get_semantic_tree prints. Targeting is deliberately role+name only: if a control can't be reached that way, assistive technology can't reach it either, and that is itself an accessibility finding. For the full story call checkpoint_tree FIRST, then this, then diff_tree — the diff answers 'what did that click change for a screen reader?'. THE CLICK IS REAL: it can submit forms, toggle state, and NAVIGATE — if it navigates, diff_tree reports the document was replaced rather than a diff, and you re-checkpoint. If several nodes match, the error lists them; pass nth to pick one. Chromium only. See also type_text and focus_element.",
+        "Dispatch a REAL click against the element matched by role + accessible name in Chromium's accessibility tree — the same view get_semantic_tree prints. Targeting is deliberately role+name only: if a control can't be reached that way, assistive technology can't reach it either, and that is itself an accessibility finding. For the full story call checkpoint_tree FIRST, then this, then diff_tree — the diff answers 'what did that click change for a screen reader?'. THE CLICK IS REAL: it can submit forms, toggle state, and NAVIGATE — if it navigates, diff_tree reports the document was replaced rather than a diff, and you re-checkpoint. If several nodes match, the error lists them; pass nth to pick one. Chromium only. See also type_text and focus_element." +
+        TIMELINE_NOTE +
+        " This click is a synthesized pointer sequence and doesn't move focus to what it clicks, as a mouse click would: a focus line means the page moved focus itself.",
       inputSchema: {
         role: actRole,
         name: actName,
@@ -82,26 +118,34 @@ function registerClick(ctx: ActToolContext): void {
           "click",
         );
         if (!target.ok) return target.res;
-        const result = await rec.session.act({
+        const timeline = await startActionTimeline(rec, redactInput);
+        const result = await dispatch(rec, timeline, {
           nodeId: target.nodeId,
           action: "click",
         });
-        if (!result.success) return actFailure("click_element", result.error);
+        if (!result.success) {
+          await discardActionTimeline(timeline);
+          return actFailure("click_element", result.error);
+        }
         return text(
-          `Clicked ${describeTarget(target.candidate)}.` + diffSteer(rec),
+          `Clicked ${describeTarget(target.candidate)}.` +
+            diffSteer(rec) +
+            (await finishActionTimeline(timeline, rec, "click")),
         );
       }),
   );
 }
 
 function registerTypeText(ctx: ActToolContext): void {
-  const { server, sessionParam, withSession, readTree } = ctx;
+  const { server, sessionParam, withSession, readTree, redactInput } = ctx;
   server.registerTool(
     "type_text",
     {
       title: "Type into a text field (by role + name)",
       description:
-        "Set the value of the text field matched by role + accessible name in the native accessibility tree (role is usually 'textbox', 'searchbox', or 'combobox'). REPLACES the field's current value — via the prototype value setter plus input/change events, so framework-controlled inputs (React et al.) register it. The result NEVER echoes the typed text or any field content; diff_tree afterwards shows what the field holds the way a screen reader announces it (a sensitive field as \"[redacted]\"; nothing at all when the server runs with REAL_A11Y_REDACT_INPUT=1). There is deliberately NO credential parameter and this tool must NOT be used to log in — a password or token typed here would enter the agent's context; for pages behind auth the user starts the server with REAL_A11Y_MCP_STORAGE_STATE or REAL_A11Y_MCP_CDP instead. Pair with checkpoint_tree / diff_tree to see what the input changed (a combobox popping options, an inline error appearing). Chromium only.",
+        "Set the value of the text field matched by role + accessible name in the native accessibility tree (role is usually 'textbox', 'searchbox', or 'combobox'). REPLACES the field's current value — via the prototype value setter plus input/change events, so framework-controlled inputs (React et al.) register it. The result NEVER echoes the typed text or any field content; diff_tree afterwards shows what the field holds the way a screen reader announces it (a sensitive field as \"[redacted]\"; nothing at all when the server runs with REAL_A11Y_REDACT_INPUT=1). There is deliberately NO credential parameter and this tool must NOT be used to log in — a password or token typed here would enter the agent's context; for pages behind auth the user starts the server with REAL_A11Y_MCP_STORAGE_STATE or REAL_A11Y_MCP_CDP instead. Pair with checkpoint_tree / diff_tree to see what the input changed (a combobox popping options, an inline error appearing). Chromium only." +
+        TIMELINE_NOTE +
+        " Text you typed reads [REDACTED] there if the page reads it back (3 characters or more: anything shorter occurs in nearly every line).",
       inputSchema: {
         role: actRole,
         name: actName,
@@ -127,28 +171,35 @@ function registerTypeText(ctx: ActToolContext): void {
           "input",
         );
         if (!target.ok) return target.res;
-        const result = await rec.session.act({
+        const timeline = await startActionTimeline(rec, redactInput);
+        const result = await dispatch(rec, timeline, {
           nodeId: target.nodeId,
           action: "type",
           payload: { value },
         });
-        if (!result.success) return actFailure("type_text", result.error);
+        if (!result.success) {
+          await discardActionTimeline(timeline);
+          return actFailure("type_text", result.error);
+        }
         return text(
           `Typed into ${describeTarget(target.candidate)} — the field's previous value was replaced.` +
-            diffSteer(rec),
+            diffSteer(rec) +
+            // `value` masks the typed text wherever the page reads it back.
+            (await finishActionTimeline(timeline, rec, "typing", value)),
         );
       }),
   );
 }
 
 function registerFocus(ctx: ActToolContext): void {
-  const { server, sessionParam, withSession, readTree } = ctx;
+  const { server, sessionParam, withSession, readTree, redactInput } = ctx;
   server.registerTool(
     "focus_element",
     {
       title: "Focus an element (by role + name)",
       description:
-        "Move REAL keyboard focus to the element matched by role + accessible name in the native accessibility tree. The result says whether the target is a text field, so a type_text can follow. Useful alongside get_tab_order for focus-order work, and for checking what a keyboard user would land on. Chromium only. See also click_element and type_text.",
+        "Move REAL keyboard focus to the element matched by role + accessible name in the native accessibility tree. The result says whether the target is a text field, so a type_text can follow. Useful alongside get_tab_order for focus-order work, and for checking what a keyboard user would land on. Chromium only. See also click_element and type_text." +
+        TIMELINE_NOTE,
       inputSchema: {
         role: actRole,
         name: actName,
@@ -169,18 +220,23 @@ function registerFocus(ctx: ActToolContext): void {
           "focus",
         );
         if (!target.ok) return target.res;
-        const result = await rec.session.act({
+        const timeline = await startActionTimeline(rec, redactInput);
+        const result = await dispatch(rec, timeline, {
           nodeId: target.nodeId,
           action: "focus",
         });
-        if (!result.success) return actFailure("focus_element", result.error);
+        if (!result.success) {
+          await discardActionTimeline(timeline);
+          return actFailure("focus_element", result.error);
+        }
         const inputNote = result.requiresInput
           ? ` It is a text field (${result.inputType ?? "text"}) — follow with type_text to enter a value.`
           : "";
         return text(
           `Focused ${describeTarget(target.candidate)}.` +
             inputNote +
-            diffSteer(rec),
+            diffSteer(rec) +
+            (await finishActionTimeline(timeline, rec, "focus")),
         );
       }),
   );
