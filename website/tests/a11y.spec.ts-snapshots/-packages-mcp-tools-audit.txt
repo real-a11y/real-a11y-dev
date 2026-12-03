@@ -16,12 +16,14 @@ navigation "On this page"
     listitem
       link "Act"
     listitem
+      link "Timeline"
+    listitem
       link "Environment"
 main
   heading "MCP tools reference" (level 1)
   paragraph
     text "The Real A11y MCP server exposes"
-    strong "twenty tools"
+    strong "twenty-two tools"
     text "to an MCP client (Claude Code, Claude Desktop, Cursor, and any other MCP-capable assistant). Each tool drives a real Chromium page and reports what a screen reader would actually perceive — computed roles, accessible names, and the defects assistive tech announces as broken — not what the HTML source claims."
   paragraph
     text "Every page tool takes an optional"
@@ -62,7 +64,17 @@ main
     text ") →"
     link "diff_tree"
       code "diff_tree"
-    text ". Calls within one session are"
+    text ". To see what happened"
+    strong "between"
+    text "two moments — focus dropping to the page and coming back, a status shown and replaced — read the"
+    link "timeline"
+    text ": each act tool returns the one its action caused, and"
+    link "start_timeline"
+      code "start_timeline"
+    text "/"
+    link "stop_timeline"
+      code "stop_timeline"
+    text "record across calls. Calls within one session are"
     strong "serialized automatically"
     text "(a second call waits its turn instead of racing the first's navigation); different sessions run in parallel, each in its own browser. Sessions launch lazily on first use, are capped by"
     link "REAL_A11Y_MCP_MAX_SESSIONS"
@@ -233,7 +245,7 @@ main
             code "import_checkpoint"
         cell "Load an external snapshot artifact as a checkpoint."
   paragraph
-    strong "Tree checkpoints"
+    strong "Tree checkpoints and timeline"
   table
     rowgroup
       row
@@ -251,6 +263,16 @@ main
             code "diff_tree"
         cell "Diff the tree since checkpoint_tree — what an interaction changed."
           code "checkpoint_tree"
+      row
+        cell "start_timeline"
+          link "start_timeline"
+            code "start_timeline"
+        cell "Start recording focus moves and live-region announcements, in order."
+      row
+        cell "stop_timeline"
+          link "stop_timeline"
+            code "stop_timeline"
+        cell "Stop the recording and return its lines (and, on request, its events as JSON)."
   paragraph
     strong "Act"
   table
@@ -1382,6 +1404,28 @@ main
     text "— the diff is the answer to"
     emphasis ""what did that action change for a screen reader?""
     text "."
+  paragraph
+    text "Each tool's result also carries the"
+    strong "timeline its action caused"
+    text ": every focus move and live-region announcement, in the order the page made them, from just before the dispatch to when the action returned. The first line is the one the tool has always returned; the timeline follows after a blank line, under a"
+    code "Timeline —"
+    text "heading, one line per event in the"
+    link "timeline format"
+    text ":"
+  button "Copy Code"
+  code "Clicked button "Delete draft". Call diff_tree to see what this changed. Timeline — what a keyboard and screen-reader user met during this click, in order (up to when it returned): focus (none) announce status "Deleting…""
+  paragraph
+    text "Where focus was before the action isn't printed: it isn't something the action did. With no focus move and no announcement, the section says"
+    code "Timeline: nothing recorded"
+    text "instead. The timeline ends when the action returns, so what a timer or a fetch does afterwards isn't in it — record across calls with"
+    link "start_timeline"
+      code "start_timeline"
+    text "for that. While a"
+    code "start_timeline"
+    text "recording is running on the session, an act tool records nothing of its own and says its lines come with"
+    link "stop_timeline"
+      code "stop_timeline"
+    text ". Once the page has ended that recording (a navigation), it hears nothing more, so the act tool records its own again and says the agent's recording ended."
   heading "click_element" (level 3)
     code "click_element"
   paragraph
@@ -1395,6 +1439,17 @@ main
     link "diff_tree"
       code "diff_tree"
     text "reports that the document was replaced instead of a diff, and you re-checkpoint."
+  paragraph
+    text "The click is a synthesized pointer sequence dispatched on the element. Unlike a mouse click, it"
+    strong "doesn't move focus"
+    text "to what it clicks, so a"
+    code "focus"
+    text "line in its"
+    link "timeline"
+    text "is always the page moving focus itself. To see a control lose focus when it removes itself,"
+    link "focus_element"
+      code "focus_element"
+    text "it first."
   paragraph "An agent calls this to open the dialog it is about to audit, expand a disclosure, or demonstrate that an unlabeled-but-reachable button actually does something:"
   button "Copy Code"
   code "{ "role": "button", "name": "Save", "nth": 2 }"
@@ -1433,7 +1488,13 @@ main
       text "— so an agent can confirm the text landed."
       link "REAL_A11Y_REDACT_INPUT=1"
         code "REAL_A11Y_REDACT_INPUT=1"
-      text "keeps every value out of every result."
+      text "keeps every value out of every result. If the page reads the text back in a live region ("
+      code "Checking jane@example.com…"
+      text "), the"
+      link "timeline"
+      text "prints it as"
+      code "[REDACTED]"
+      text ", in any case and with any whitespace between its words, since the page may collapse a newline or change the case. Only text of three characters or more is masked: anything shorter occurs in nearly every line."
   paragraph
     text "There is deliberately"
     strong "no credential parameter"
@@ -1460,6 +1521,127 @@ main
     text "for focus-order work."
   button "Copy Code"
   code "{ "role": "searchbox", "name": "Search docs" }"
+  heading "Timeline" (level 2)
+  paragraph
+    text "A"
+    link "tree diff"
+    text "compares two moments, so it can't see what happened between them: focus dropping to the page and coming back, a status shown and replaced on the way. The timeline lists exactly that — every"
+    strong "focus move"
+    text "and"
+    strong "live-region announcement"
+    text ", in the order the page made them:"
+  button "Copy Code"
+  code "focus button "Delete draft" focus (none) announce status "Deleting…" focus button "New draft" announce status "Draft deleted.""
+  paragraph
+    code "focus (none)"
+    text "is focus dropping to the page. A focused node assistive tech can't reach ends in"
+    code "[hidden]"
+    text ", an announcement whose"
+    code "aria-live"
+    text "sets a politeness its role doesn't imply ends in"
+    code "{live=assertive}"
+    text ", and one from a region put on the page already holding its message ends in"
+    code "{inserted}"
+    text "("
+    code "{live=polite, inserted}"
+    text "with both), since most screen readers don't announce such a region; an"
+    code "alert"
+    text ", announced on arrival, prints no flag. With"
+    code "events: true"
+    text "a flagged announce event carries"
+    code "inserted: true"
+    text ". The lines are the CLI's"
+    link "timeline stop"
+      code "timeline stop"
+    text ", byte for byte."
+  paragraph
+    text "The"
+    link "act tools"
+    text "each return the timeline of their own action. These two record across calls: for a flow of several steps, or an effect that comes after the action returns."
+  paragraph
+    text "The order exists only in the page — Chromium's accessibility tree has no announcement event — so the recorder runs there, injected only while a timeline records, never into every audited page. That makes it the second view built from the in-page walk, after"
+    link "get_tab_order"
+      code "get_tab_order"
+    text ", and its names come from this project's accessible-name computation rather than Chromium's. It prints no producer header."
+  paragraph "What a recording doesn't cover:"
+  list
+    listitem
+      strong "A navigation ends it."
+      text "The lines from before it are kept, and a last line says where the page went: its URL redacted, and what"
+      code "type_text"
+      text "typed masked there too, as typed or percent-encoded. Record again on the new page."
+    listitem
+      strong "The main frame only."
+      text "Focus moves and announcements inside an"
+      code "<iframe>"
+      text "aren't recorded."
+    listitem
+      strong "At most 10,000 events."
+      text "A busy"
+      code "log"
+      text "region can announce without end; past the cap a last line says events were dropped. The result is also held to the 40,000-character tool output cap."
+    listitem
+      strong "Closed shadow roots and UA-internal nodes"
+      text "stay invisible, as they are to every in-page walk."
+  paragraph
+    text "Field values follow"
+    link "REAL_A11Y_REDACT_INPUT"
+      code "REAL_A11Y_REDACT_INPUT"
+    text ": a focus line never carries a field's value, and under strict mode a focused name or an announcement built from what was typed into a rich-text editor reads"
+    code "[redacted]"
+    text ". What"
+    link "type_text"
+      code "type_text"
+    text "typed reads"
+    code "[REDACTED]"
+    text "wherever the page reads it back."
+  heading "start_timeline" (level 3)
+    code "start_timeline"
+  paragraph
+    emphasis "Starts a recording on its session's page · injects the recorder · Chromium only."
+  paragraph
+    text "Start recording the session's page until"
+    link "stop_timeline"
+      code "stop_timeline"
+    text ". One recording per session: a second"
+    code "start_timeline"
+    text "is refused until the first is read, even when the page already ended it."
+  paragraph "Parameters:"
+  list
+    listitem
+      strong
+        code "rootSelector"
+      text "— string — optional (default"
+      code ""body""
+      text ") — CSS selector for what to record: only focus moves and announcements inside it. One that matches nothing is refused with the selector named."
+  button "Copy Code"
+  code "{ "rootSelector": "main" }"
+  heading "stop_timeline" (level 3)
+    code "stop_timeline"
+  paragraph
+    emphasis "Stops the recording and returns it."
+  paragraph
+    text "Return the recording's lines, one per event, followed by a note when the page ended it first: a navigation, the page closing, or the page replacing the recorded root without a navigation (Turbo swapping"
+    code "<body>"
+    text ", a route remounting"
+    code "<main>"
+    text "). The lines from before that are kept. With nothing recorded it returns"
+    code "(nothing recorded)"
+    text "; with no recording running, an error naming"
+    code "start_timeline"
+    text "."
+  paragraph "Parameters:"
+  list
+    listitem
+      strong
+        code "events"
+      text "— boolean — optional (default"
+      code "false"
+      text ") — also return the events as a fenced JSON block,"
+      code "{ "end": "stopped" | "navigated" | "closed" | "detached", "truncated"?: true, "events": […] }"
+      text ", for an agent that parses. The events are the core recorder's, cleaned and masked as the lines are. A JSON block that would pass the 40,000-character output cap is left out whole, with a line saying so, rather than cut into JSON that won't parse: a recording is read once."
+  button "Copy Code"
+  code "{ "events": true }"
   heading "Environment" (level 2)
   paragraph
     text "Set these on the server process — most clients accept an"
@@ -1624,7 +1806,11 @@ main
     code "values"
     text ", and inside an editor a name computed from the typed text reads"
     code "[redacted]"
-    text "."
+    text "— in the"
+    link "timeline"
+    text "too, where an announcement of an editor's text reads"
+    code "[redacted]"
+    text "as well."
     code "1"
     text "/"
     code "true"

@@ -2,6 +2,7 @@
 h1 @real-a11y-dev/mcp
   h2 Connect it to your client
   h2 Your first audit
+  h2 Watching what an action does, in order
   h2 Auditing a page behind a login
   h2 Configuration
   h2 Scripting audits without an MCP client
