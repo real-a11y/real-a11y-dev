@@ -51,6 +51,11 @@
   it showed last, after a 200 ms wait: an entry the region only re-renders or
   trims no longer logs again
   ([#745](https://github.com/real-a11y/real-a11y-dev/pull/745)).
+- **A TIMELINE recording no longer outlives a panel closed as it starts.**
+  Closing the side panel while its **● Record** was still on the way could
+  leave the page recording with no panel to stop it; the recording is now
+  never started
+  ([#757](https://github.com/real-a11y/real-a11y-dev/pull/757)).
 - **Internal refactor, no behaviour change.** The read's types and the
   transport-free enrichment helpers move out of `native-core.ts` into
   `native-core-types.ts` and `native-ax-enrichment.ts`

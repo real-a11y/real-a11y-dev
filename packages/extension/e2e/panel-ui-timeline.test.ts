@@ -134,6 +134,11 @@ test("keeps a finished recording readable and copyable on a page no content scri
     "Recording ended: the page navigated. 1 line.",
     { timeout: 20_000 },
   );
+  // The recording can end before the panel swaps in its no-page notice: wait
+  // for the notice beside the recording, so what is measured is that layout.
+  await expect(nav.panel.locator(".sn-empty:has(~ .sn-timeline)")).toBeVisible({
+    timeout: 20_000,
+  });
   // On screen with room to read, not squeezed out by the panel's notice.
   await expect(lines(nav.panel).first()).toBeVisible();
   // The list itself has the height, not lines overflowing a collapsed box.

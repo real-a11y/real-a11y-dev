@@ -2479,6 +2479,35 @@ describe("background: the TIMELINE view's recording", () => {
     ]);
   });
 
+  it("won't relay a start whose panel went before the start arrived", async () => {
+    // The panel closes while its Record is on the way: the port's close and
+    // the start come in on separate channels, and the close can come first.
+    // Relayed, the start would leave a recording no panel owns, in whatever
+    // document the tab shows by then.
+    h.knobs.tabReply = { success: true };
+    const held = openPort("timeline-recording", PANEL_URL);
+    held.post({ tabId: TAB_ID, session: "s1" });
+    held.close();
+    const { replies } = await deliver(start, {
+      id: EXTENSION_ID,
+      url: PANEL_URL,
+    });
+    expect(sentSince(h, 0, "TIMELINE_START")).toEqual([]);
+    expect(replies).toEqual([
+      {
+        success: false,
+        error: "the recording was stopped before it started",
+      },
+    ]);
+
+    // Another recording starts as ever.
+    await deliver(
+      { ...start, payload: { session: "s2" } },
+      { id: EXTENSION_ID, url: PANEL_URL },
+    );
+    expect(sentSince(h, 0, "TIMELINE_START")).toHaveLength(1);
+  });
+
   it("holds no recording port a content script opens", async () => {
     const held = openPort("timeline-recording", "https://example.com/");
     expect(held.port.disconnected).toBe(true);

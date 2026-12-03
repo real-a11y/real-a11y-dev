@@ -739,6 +739,23 @@ describe("content: live regions", () => {
     ]);
   });
 
+  it('names an <output role="none" aria-live> a status, as ARIA and Chrome do', async () => {
+    // ARIA's presentational role conflict resolution: a global property
+    // (aria-live is one) voids `none`, and the element keeps its implicit
+    // role, `status` for <output>. The live log and the TIMELINE view's line
+    // both say what core's recorder says, and that is it.
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<output id="out" role="none" aria-live="polite"></output>`,
+    );
+    await flush();
+    h.sent.length = 0;
+    document.getElementById("out")!.textContent = "3 results";
+    expect(await flush()).toEqual([
+      { text: "3 results", level: "polite", role: "status" },
+    ]);
+  });
+
   it("announces no region that nothing changed in", async () => {
     // `#ready` held its text before the panel opened. A screen reader never
     // announces that, and reading every region on each change used to log it
