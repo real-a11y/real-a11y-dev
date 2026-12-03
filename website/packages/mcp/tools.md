@@ -529,7 +529,7 @@ focus     button "New draft"
 announce  status "Draft deleted."
 ```
 
-`focus     (none)` is focus dropping to the page. A focused node assistive tech can't reach ends in `[hidden]`, and an announcement whose `aria-live` sets a politeness its role doesn't imply ends in `{live=assertive}`. The lines are the CLI's [`timeline stop`](/packages/cli/commands#timeline-subcommand), byte for byte.
+`focus     (none)` is focus dropping to the page. A focused node assistive tech can't reach ends in `[hidden]`, an announcement whose `aria-live` sets a politeness its role doesn't imply ends in `{live=assertive}`, and one from a region put on the page already holding its message ends in `{inserted}` (`{live=polite, inserted}` with both), since most screen readers don't announce such a region; an `alert`, announced on arrival, prints no flag. With `events: true` a flagged announce event carries `inserted: true`. The lines are the CLI's [`timeline stop`](/packages/cli/commands#timeline-subcommand), byte for byte.
 
 The [act tools](#act) each return the timeline of their own action. These two record across calls: for a flow of several steps, or an effect that comes after the action returns.
 
