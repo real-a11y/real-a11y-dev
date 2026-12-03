@@ -109,6 +109,28 @@ describe("loadConfig", () => {
     );
   });
 
+  it("rejects a url list that is not an array", () => {
+    expect(() => loadConfig(writeConfig({ urls: "http://x" }))).toThrow(
+      /"urls" must be a non-empty array/,
+    );
+  });
+
+  it("caps the url list at 100 entries, naming the key it read", () => {
+    const list = (n: number) =>
+      Array.from({ length: n }, (_, i) => `http://x/${i}`);
+    expect(loadConfig(writeConfig({ urls: list(100) })).urls).toHaveLength(100);
+    expect(() => loadConfig(writeConfig({ pages: list(101) }))).toThrow(
+      /"pages" has 101 entries — the cap is 100/,
+    );
+  });
+
+  it("reads `urls` and ignores `pages` when both are set", () => {
+    const { urls } = loadConfig(
+      writeConfig({ urls: ["http://x/urls"], pages: [] }),
+    );
+    expect(urls).toEqual([{ name: "http://x/urls", url: "http://x/urls" }]);
+  });
+
   it("validates rules, failOn, and url field types", () => {
     expect(() =>
       loadConfig(

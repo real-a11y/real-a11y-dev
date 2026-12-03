@@ -299,30 +299,35 @@ function readConfigObject(abs: string): Record<string, unknown> {
   return parsed as Record<string, unknown>;
 }
 
+/**
+ * The config's page list. `urls` is optional: a config can set only `defaults`
+ * (for `audit` etc.). `pages` is the legacy alias; `urls` wins if both are
+ * present. The key name (`urls` vs `pages`) rides into the error messages so
+ * they stay accurate.
+ */
+function parseUrlList(c: Record<string, unknown>): ConfigPage[] {
+  const listKey = c.urls !== undefined ? "urls" : "pages";
+  const rawList = c.urls !== undefined ? c.urls : c.pages;
+  if (rawList === undefined) return [];
+  if (!Array.isArray(rawList) || rawList.length === 0) {
+    throw new CliError(
+      `config "${listKey}" must be a non-empty array of URLs (a string, or an object with a "url")`,
+    );
+  }
+  if (rawList.length > MAX_PAGES) {
+    throw new CliError(
+      `config "${listKey}" has ${rawList.length} entries — the cap is ${MAX_PAGES}`,
+    );
+  }
+  return rawList.map((raw, i) => parseUrlEntry(raw, `${listKey}[${i}]`));
+}
+
 export function loadConfig(path: string): A11yConfig {
   const abs = resolve(path);
   const c = readConfigObject(abs);
   rejectUnknown(c, TOP_KEYS, "a11y.config.json");
 
-  // `urls` is optional: a config can set only `defaults` (for `audit` etc.).
-  // `pages` is the legacy alias; `urls` wins if both are present. The key name
-  // (`urls` vs `pages`) rides into the error messages so they stay accurate.
-  const listKey = c.urls !== undefined ? "urls" : "pages";
-  const rawList = c.urls !== undefined ? c.urls : c.pages;
-  let urls: ConfigPage[] = [];
-  if (rawList !== undefined) {
-    if (!Array.isArray(rawList) || rawList.length === 0) {
-      throw new CliError(
-        `config "${listKey}" must be a non-empty array of URLs (a string, or an object with a "url")`,
-      );
-    }
-    if (rawList.length > MAX_PAGES) {
-      throw new CliError(
-        `config "${listKey}" has ${rawList.length} entries — the cap is ${MAX_PAGES}`,
-      );
-    }
-    urls = rawList.map((raw, i) => parseUrlEntry(raw, `${listKey}[${i}]`));
-  }
+  const urls = parseUrlList(c);
 
   const defaults: A11yDefaults =
     c.defaults !== undefined ? validateDefaults(c.defaults) : {};
