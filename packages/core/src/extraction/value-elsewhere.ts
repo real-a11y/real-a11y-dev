@@ -9,7 +9,7 @@ import { VALUELESS_INPUT_TYPES } from "./sensitivity.js";
 
 /** True when `element` wraps a text-entry control that holds the value
  *  itself. Hidden, checkbox, radio, button and file inputs don't. */
-export function wrapsTextControl(element: Element): boolean {
+function wrapsTextControl(element: Element): boolean {
   return Array.from(element.querySelectorAll("input, select, textarea")).some(
     (control) => {
       // Tag-checked, not `instanceof`, which fails across realms.
@@ -22,7 +22,8 @@ export function wrapsTextControl(element: Element): boolean {
 
 /**
  * True when a non-native text field holds no value of its own: it wraps a
- * text-entry control, or it is an ARIA combobox that cannot take focus, which
+ * text-entry control, or it is an ARIA combobox that cannot take focus (unless `ignoreFocus`, for a
+ * reference), which
  * Chromium gives no value (and lends nothing from, to a name around it). A
  * non-focusable textbox still holds its text.
  */
@@ -30,11 +31,13 @@ export function valueLivesElsewhere(
   element: Element,
   role: string,
   styleCache?: StyleCache,
+  ignoreFocus?: boolean,
 ): boolean {
   return (
     wrapsTextControl(element) ||
-    isUnfocusableAriaCombobox(element, role, () =>
-      getCachedComputedStyle(element, styleCache),
-    )
+    (!ignoreFocus &&
+      isUnfocusableAriaCombobox(element, role, () =>
+        getCachedComputedStyle(element, styleCache),
+      ))
   );
 }

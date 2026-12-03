@@ -79,6 +79,8 @@ const UNFOCUSABLE_COMBOBOX = `
   <label><input id="c4" type="checkbox"> Sort by <span role="combobox">Date</span></label>
   <label><input id="c5" type="checkbox"> Sort by <div role="combobox" aria-expanded="false">Date</div></label>
   <button id="c6">Open <div role="combobox">Inner</div> end</button>
+  <h2 id="c7"><span role="combobox" aria-label="Sort order">Date</span></h2>
+  <button id="c8" aria-labelledby="c8-c">b</button><div id="c8-c" role="combobox" aria-expanded="true" aria-controls="c8-lb">Date<ul id="c8-lb" role="listbox"><li role="option" aria-selected="true">Date</li><li role="option">Name</li></ul></div>
 `;
 
 const FOCUSABLE_COMBOBOX = `
@@ -173,7 +175,7 @@ describe("an embedded control's value, against Chromium", () => {
     ];
     expect(raw["c2"]?.name).toBe("Sort by");
     expect(raw["c6"]?.name).toBe("Open end");
-    for (const id of ["c1", "c2", "c3", "c4", "c5", "c6"]) {
+    for (const id of ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8"]) {
       expect(dom[id]?.name, `dom ${id}`).toBe(raw[id]?.name?.trim());
       expect(native[id]?.name, `native ${id}`).toBe(raw[id]?.name?.trim());
     }
@@ -190,7 +192,8 @@ describe("an embedded control's value, against Chromium", () => {
         .filter((n) => n.a11y.role === "combobox")
         .map((n) => n.a11y.value);
     });
-    expect(value).toEqual([undefined]);
+    expect(value.length).toBeGreaterThan(0);
+    expect(value.every((v) => v === undefined)).toBe(true);
   });
 
   it("still reads a combobox that can take focus, and a referenced one", async () => {

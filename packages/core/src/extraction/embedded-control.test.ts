@@ -510,6 +510,26 @@ describe("a combobox that cannot take focus", () => {
     expect(read(html, true)("[data-t]").name).toBe(REDACTED_VALUE);
   });
 
+  it("keeps an unfocusable combobox's authored name in a heading", () => {
+    expect(
+      nameOf(
+        `<h2 data-t><span role="combobox" aria-label="Sort order">Date</span></h2>`,
+      ),
+    ).toBe("Sort order");
+  });
+
+  it("reads the choice once from a referenced combobox with an open popup", () => {
+    const html = `<button data-t aria-labelledby="c">b</button><div id="c" role="combobox" aria-expanded="true" aria-controls="lb">Date<ul id="lb" role="listbox"><li role="option" aria-selected="true">Date</li><li role="option">Name</li></ul></div>`;
+    expect(nameOf(html)).toBe("Date");
+  });
+
+  it("does not redact an unfocusable combobox's authored label by reference in strict mode", () => {
+    const html = `<button data-t aria-labelledby="c">Open</button><div id="c" role="combobox" aria-label="Sort order"></div>`;
+    expect(read(html, true)("[data-t]").name).toBe(
+      read(html, false)("[data-t]").name,
+    );
+  });
+
   it("still reads a directly referenced target's content", () => {
     expect(
       nameOf(

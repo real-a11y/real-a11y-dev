@@ -50,7 +50,6 @@ import {
   withholdsLentValue,
   type NameRun,
 } from "./strict-mode.js";
-import { wrapsTextControl } from "./value-elsewhere.js";
 
 /**
  * Compute the accessible description for an element.
@@ -141,6 +140,9 @@ export interface NameSource {
  */
 export interface ControlRead extends NameWalk {
   readonly styleCache: StyleCache | null | undefined;
+  /** Read as the target of an `aria-labelledby`/`aria-describedby`, which
+   *  lends a combobox's text whether or not it can take focus. */
+  readonly viaReference?: boolean;
 }
 
 /**
@@ -174,11 +176,21 @@ export function embeddedControlText(
       element,
       role,
       (option) => computeAccessibleName(option, run, at.styleCache),
-      at.styleCache ?? undefined,
+      {
+        styleCache: at.styleCache ?? undefined,
+        ignoreFocus: at.viaReference,
+      },
     ),
   );
   if (!text) {
-    return lendsValueOnly(element, role)
+    // A combobox that cannot take focus has no value (see readFieldValue), but
+    // keeps its authored name, as Chromium does.
+    const valueless =
+      !at.viaReference &&
+      isUnfocusableAriaCombobox(element, role, () =>
+        getCachedComputedStyle(element, at.styleCache ?? undefined),
+      );
+    return lendsValueOnly(element, role) && !valueless
       ? ""
       : computeAccessibleName(element, run, at.styleCache, at.inReference);
   }
@@ -240,37 +252,20 @@ export function referenceText(
   const control = embeddedControlText(target, role, run, {
     ...walk,
     styleCache,
+    viaReference: true,
   });
+  if (control !== null) return trimAscii(control);
   const tag = safeTagName(target);
-  // A reference still reads the content of a combobox that cannot take focus
-  // (accname §2F), though it has no value of its own to lend. One wrapping a
-  // text control leaves its value to that control, as before.
-  if (
-    control !== null &&
-    (wrapsTextControl(target) ||
-      !isUnfocusableAriaCombobox(target, role, () =>
-        getCachedComputedStyle(target, styleCache ?? undefined),
-      ))
-  ) {
-    return trimAscii(control);
-  }
   // Trimmed before the title is weighed: content that is only whitespace, or
   // an empty box's spacing, names nothing, so `<span title="Help"> </span>`
   // still lends "Help".
-  const read = trimAscii(
+  return trimAscii(
     textAlternative(target, role, run, styleCache, walk) ||
       labelsText(target, tag, run, styleCache) ||
       host.inputValueName(target, tag) ||
       trimAscii(getAccessibleTextContent(target, run, styleCache, walk)) ||
       host.tooltipText(target, tag),
   );
-  // Only an unfocusable combobox reaches here with a `control`. Its text is
-  // read as content, so the redaction it would have had as a value still holds.
-  return control !== null &&
-    read &&
-    withholdsLentValue(target, role, run.redactInput)
-    ? withhold(run)
-    : read;
 }
 
 /** The names of every element `element`'s aria-labelledby resolves to. */

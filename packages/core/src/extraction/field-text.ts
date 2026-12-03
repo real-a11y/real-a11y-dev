@@ -483,7 +483,10 @@ export function embeddedValue(
   element: Element,
   role: string,
   nameOption: (option: Element) => string,
-  styleCache?: StyleCache,
+  {
+    styleCache,
+    ignoreFocus,
+  }: { styleCache?: StyleCache; ignoreFocus?: boolean } = {},
 ): string {
   const tag = safeTagName(element);
   if (tag === "select") {
@@ -494,7 +497,7 @@ export function embeddedValue(
   }
   const type = tag === "input" ? (element as HTMLInputElement).type : "";
   if (NAMELESS_VALUE_INPUT_TYPES.has(type)) return "";
-  return readFieldValue(element, role, styleCache) ?? "";
+  return readFieldValue(element, role, styleCache, ignoreFocus) ?? "";
 }
 
 /**
@@ -637,6 +640,7 @@ export function readFieldValue(
   element: Element,
   role: string,
   styleCache?: StyleCache,
+  ignoreFocus?: boolean,
 ): string | undefined {
   const tag = safeTagName(element);
   if (STATE_ONLY_ROLES.has(role)) return undefined;
@@ -669,7 +673,10 @@ export function readFieldValue(
   const editingHost = isEditingHost(element);
   if (TEXT_VALUE_ROLES.has(role) || editingHost) {
     if (insideEditable(element)) return undefined;
-    if (!editingHost && valueLivesElsewhere(element, role, styleCache)) {
+    if (
+      !editingHost &&
+      valueLivesElsewhere(element, role, styleCache, ignoreFocus)
+    ) {
       return undefined;
     }
     return getFieldText(
