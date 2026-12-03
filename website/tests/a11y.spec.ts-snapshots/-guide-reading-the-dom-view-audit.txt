@@ -31,9 +31,9 @@ main
     text "It answers the question:"
     strong ""What did I actually write?""
   img "Visual view: a website with blue header, teal nav, purple main content, amber aside, and slate footer arranged as a spatial layout."
-  button "Enlarge image: Visual view"
+  button "Enlarge image: Visual view" {haspopup=dialog}
   img "A11y tree diagram: the same sections shown as a tree with document as root, branching into banner, navigation, main, complementary, and contentinfo nodes with their children."
-  button "Enlarge image: A11y tree diagram"
+  button "Enlarge image: A11y tree diagram" {haspopup=dialog}
   paragraph "Top: what sighted users see. Bottom: the document structure. The DOM view shows the raw HTML that produces both."
   separator
   heading "What you see" (level 2)

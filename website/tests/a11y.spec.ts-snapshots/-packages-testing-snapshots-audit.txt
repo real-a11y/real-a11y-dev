@@ -240,12 +240,6 @@ main
           code "real-a11y tree"
     rowgroup
       row
-        cell "haspopup, roledescription"
-          code "haspopup"
-          code "roledescription"
-        cell "not read"
-        cell "read"
-      row
         cell "current"
           code "current"
         cell "read"

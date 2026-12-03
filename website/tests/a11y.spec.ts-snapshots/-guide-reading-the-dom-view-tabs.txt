@@ -6,8 +6,8 @@ link "inspector"
 link "React component"
 link "Storybook addon"
 link "treeSnapshot()"
-button "Enlarge image: Visual view"
-button "Enlarge image: A11y tree diagram"
+button "Enlarge image: Visual view" {haspopup=dialog}
+button "Enlarge image: A11y tree diagram" {haspopup=dialog}
 table
 link "Edit this page on GitHub"
 link "Previous page Snapshots vs. Other Tools"
