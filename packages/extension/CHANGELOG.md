@@ -21,6 +21,10 @@
 
 ### Patch Changes
 
+- **The TAB view no longer reads a combobox that can't take focus.** An ARIA
+  `role="combobox"` with no `tabindex`, that isn't editable or an `<input>`,
+  gives no value and lends nothing to the name around it, as in Chromium
+  ([#761](https://github.com/real-a11y/real-a11y-dev/pull/761)).
 - **Internal refactor, no behaviour change.** The native dispatch helpers
   (`NativeAction`, `backendNodeIdFrom`, the frame-transport lookup) moved from
   `native/native-core.ts` to `native/native-dispatch-support.ts`
