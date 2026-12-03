@@ -6,11 +6,10 @@
  * `valuenow` and `valuetext` are never read: a value has one home,
  * `a11y.value`, where the sensitivity policy applies.
  */
-import {
-  safeGetAttribute,
-  safeParentElement,
-  safeTagName,
-} from "./clobber-safe.js";
+import { ariaOwner } from "./aria-owner.js";
+import { safeGetAttribute, safeTagName } from "./clobber-safe.js";
+import { flatParentElement } from "./flat-tree.js";
+import { getExplicitRole, isDatalistCombobox } from "./role-map.js";
 
 /**
  * Attributes {@link getAriaProperties} reads, for the observer's
@@ -230,10 +229,20 @@ function popupProperty(element: Element, role: string): Record<string, string> {
 function orientationProperty(
   element: Element,
   role: string,
+  style: CSSStyleDeclaration | null | undefined,
 ): Record<string, string> {
   if (!ORIENTATION_ROLES.has(role)) return {};
   const t = token(element, "aria-orientation");
   if (t === "horizontal" || t === "vertical") return { orientation: t };
+  // A native range input drawn vertically by CSS, as Chromium reports it.
+  if (
+    role === "slider" &&
+    safeTagName(element) === "input" &&
+    typeof style?.writingMode === "string" &&
+    style.writingMode.startsWith("vertical")
+  ) {
+    return { orientation: "vertical" };
+  }
   const implicit = IMPLICIT_ORIENTATION[role];
   return implicit ? { orientation: implicit } : {};
 }
@@ -247,18 +256,33 @@ function autocompleteProperty(
   if (t === "inline" || t === "list" || t === "both") {
     return { autocomplete: t };
   }
-  if (t === null && safeTagName(element) === "input") {
-    if (safeGetAttribute(element, "list") !== null) {
-      return { autocomplete: "list" };
-    }
+  // Only a list the browser resolves to a <datalist> offers suggestions.
+  if (
+    t === null &&
+    safeTagName(element) === "input" &&
+    isDatalistCombobox(element)
+  ) {
+    return { autocomplete: "list" };
   }
   return {};
 }
 
-/** The authored role of an element, first token, lowercased. */
-function authoredRole(element: Element): string {
-  const raw = safeGetAttribute(element, "role");
-  return raw === null ? "" : (raw.trim().split(/\s+/)[0] ?? "").toLowerCase();
+/**
+ * The next ancestor in the accessibility tree: an `aria-owns` owner, else the
+ * flat-tree parent (through shadow roots and slots), as role resolution climbs.
+ */
+function accessibleParent(element: Element): Element | null {
+  return ariaOwner(element) ?? flatParentElement(element);
+}
+
+/** The ancestors of an element, nearest first, safe against ownership cycles. */
+function* ancestors(element: Element): Generator<Element> {
+  const seen = new Set<Element>([element]);
+  for (let p = accessibleParent(element); p && !seen.has(p);) {
+    seen.add(p);
+    yield p;
+    p = accessibleParent(p);
+  }
 }
 
 /** A level an author wrote: a positive integer, as `parseInt` reads it. */
@@ -278,12 +302,8 @@ function levelProperty(element: Element, role: string): Record<string, string> {
     if (authored !== null) return { level: authored };
     let groups = 0;
     let inTree = false;
-    for (
-      let p = safeParentElement(element);
-      p !== null;
-      p = safeParentElement(p)
-    ) {
-      const r = authoredRole(p);
+    for (const p of ancestors(element)) {
+      const r = getExplicitRole(p);
       if (r === "tree" || r === "treegrid") {
         inTree = true;
         break;
@@ -296,12 +316,8 @@ function levelProperty(element: Element, role: string): Record<string, string> {
   if (role === "row") {
     const authored = authoredLevel(element);
     if (authored === null) return {};
-    for (
-      let p = safeParentElement(element);
-      p !== null;
-      p = safeParentElement(p)
-    ) {
-      if (authoredRole(p) === "treegrid") return { level: authored };
+    for (const p of ancestors(element)) {
+      if (getExplicitRole(p) === "treegrid") return { level: authored };
     }
   }
   return {};
@@ -315,12 +331,13 @@ export function getAriaProperties(
   element: Element,
   role: string,
   focusable: boolean,
+  style?: CSSStyleDeclaration | null,
 ): Record<string, string> {
   return {
     ...rangeBounds(element, role, focusable),
     ...textProperties(element, role),
     ...popupProperty(element, role),
-    ...orientationProperty(element, role),
+    ...orientationProperty(element, role, style),
     ...autocompleteProperty(element, role),
     ...levelProperty(element, role),
   };

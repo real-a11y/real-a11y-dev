@@ -3007,8 +3007,18 @@ describe("extractDomTree", () => {
   });
 
   describe("ARIA properties beyond bounds", () => {
+    // Attached: a datalist and an `aria-owns` owner are looked up in the
+    // document, which jsdom does not do for a detached tree.
+    const attached = (html: string) => {
+      const root = createPage(html);
+      document.body.appendChild(root);
+      return root;
+    };
+    afterEach(() => {
+      document.body.innerHTML = "";
+    });
     const props = (html: string, pick = 0) => {
-      const { nodes, rootId } = extractDomTree(createPage(html));
+      const { nodes, rootId } = extractDomTree(attached(html));
       const all = [...nodes.values()].filter((n) => n.id !== rootId);
       return all[pick]!.a11y.properties;
     };
@@ -3089,6 +3099,19 @@ describe("extractDomTree", () => {
           1,
         )["level"],
       ).toBe("4");
+    });
+
+    it("finds a treeitem's tree through aria-owns, and ignores a dangling list", () => {
+      const { nodes } = extractDomTree(
+        attached(
+          '<div role="tree" aria-owns="f" aria-label="t"></div><div id="f" role="treeitem">f</div>' +
+            '<input list="nope" aria-label="a" id="dangling">',
+        ),
+      );
+      const by = (id: string) =>
+        [...nodes.values()].find((n) => n.dom?.attributes["id"] === id)!;
+      expect(by("f").a11y.properties["level"]).toBe("1");
+      expect(by("dangling").a11y.properties["autocomplete"]).toBeUndefined();
     });
 
     it("gives a treeitem outside any tree no computed level", () => {

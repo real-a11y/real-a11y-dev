@@ -89,6 +89,10 @@ describe("ARIA properties, against Chromium", () => {
       <div id="sl" role="slider" tabindex="0" aria-label="s" aria-valuenow="1"></div>
       <input id="range" type="range" aria-label="r">
       <hr id="hr">
+      <input id="range-v" type="range" aria-label="v" style="writing-mode: vertical-lr">
+      <input id="ac-dangling" list="missing" aria-label="a">
+      <div role="tree" aria-label="owner" aria-owns="owned"></div>
+      <div id="owned" role="treeitem">owned</div>
       <div id="sep" role="separator" tabindex="0" aria-label="sep" aria-valuenow="1"></div>
       <div id="sb" role="scrollbar" tabindex="0" aria-controls="lb" aria-valuenow="1"></div>
       <div id="tr" role="tree" aria-label="tr"></div>
@@ -132,6 +136,8 @@ describe("ARIA properties, against Chromium", () => {
         "sl.orientation",
         "range.orientation",
         "hr.orientation",
+        "range-v.orientation",
+        "owned.level",
         "sep.orientation",
         "sb.orientation",
         "tr.orientation",
