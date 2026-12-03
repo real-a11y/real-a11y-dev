@@ -261,6 +261,26 @@ describe("startPageTimeline", () => {
     });
   });
 
+  it("names where the navigation that ended it went, not where the page is at stop", async () => {
+    const fake = fakePage(() => null);
+    const timeline = await startPageTimeline(fake.page);
+    const commit = (url: string) => {
+      // As Chromium reports a main-frame document replacement.
+      fake.client.emit("Page.frameNavigated", { frame: { id: "main", url } });
+      fake.navigate(url);
+    };
+    // A child frame's navigation, and a same-document one, end nothing.
+    fake.client.emit("Page.frameNavigated", {
+      frame: { id: "child", parentId: "main", url: "https://ads.test/" },
+    });
+    commit("https://example.test/review");
+    commit("https://example.test/confirmation");
+    expect(await timeline.stop()).toMatchObject({
+      end: "navigated",
+      url: "https://example.test/review",
+    });
+  });
+
   it("records in the document a navigation during the start brought in", async () => {
     const fake = fakePage(() => [FOCUS, ANNOUNCE], { navigateOnStart: true });
     const runs: unknown[] = [];

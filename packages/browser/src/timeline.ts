@@ -142,8 +142,9 @@ export interface PageTimelineResult {
    */
   events: readonly TimelineEvent[];
   end: TimelineEnd;
-  /** With `end: "navigated"`: where the page went, as far as Playwright
-   *  knows when `stop()` runs. */
+  /** With `end: "navigated"`: where the navigation that ended it went, the
+   *  first document the main frame committed after the start. Where the
+   *  page is when `stop()` runs, if Chromium never said. */
   url?: string;
   /** Events past `maxEvents` were dropped. */
   truncated: boolean;
@@ -410,6 +411,10 @@ class Recording {
   readonly streamed: TimelineEvent[] = [];
   truncated = false;
   ended: Exclude<TimelineEnd, "stopped"> | null = null;
+  /** Where the first main-frame document after the start came from: the
+   *  navigation that ended the recording, not wherever the page went on to
+   *  by the time `stop()` reads `page.url()`. */
+  navigatedTo: string | undefined;
   result: Promise<PageTimelineResult> | undefined;
   /** The page has answered `stop()`: no run arrives after this. */
   private answered = false;
@@ -437,6 +442,7 @@ class Recording {
     this.maxEvents = options.maxEvents ?? DEFAULT_MAX_EVENTS;
     client.on("Runtime.bindingCalled", this.onBinding);
     client.on("Runtime.executionContextsCleared", this.onCleared);
+    client.on("Page.frameNavigated", this.onFrameNavigated);
     page.on("close", this.onClose);
     page.on("crash", this.onCrash);
     this.crash.catch(() => {});
@@ -451,6 +457,9 @@ class Recording {
   }
 
   private async starting(): Promise<void> {
+    // `frameNavigated` (a document replaced, never a same-document move) is
+    // reported only to a session with Page enabled.
+    await this.client.send("Page.enable");
     // `bindingCalled` is reported only to a session with Runtime enabled.
     await this.client.send("Runtime.enable");
     await this.client.send("Runtime.addBinding", { name: this.binding });
@@ -492,7 +501,10 @@ class Recording {
       // CDP reports a session's events in order: a navigation seen before
       // this came before the start, so the start landed in the document
       // that navigation brought in, and that document holds the recorder.
-      if (this.ended === "navigated") this.ended = null;
+      if (this.ended === "navigated") {
+        this.ended = null;
+        this.navigatedTo = undefined;
+      }
       this.onStarted?.();
       return;
     }
@@ -516,6 +528,16 @@ class Recording {
    *  document, and the recorder went with the old one. */
   private readonly onCleared = () => {
     if (!this.result) this.ended ??= "navigated";
+  };
+
+  /** The main frame committed a new document: keep the first one's URL. */
+  private readonly onFrameNavigated = (event: {
+    frame?: { parentId?: string; url?: string; urlFragment?: string };
+  }) => {
+    const frame = event.frame;
+    if (this.result || !frame || frame.parentId || this.navigatedTo) return;
+    if (typeof frame.url !== "string") return;
+    this.navigatedTo = frame.url + (frame.urlFragment ?? "");
   };
 
   private readonly onClose = () => {
@@ -555,6 +577,7 @@ class Recording {
   async release(): Promise<void> {
     this.client.off("Runtime.bindingCalled", this.onBinding);
     this.client.off("Runtime.executionContextsCleared", this.onCleared);
+    this.client.off("Page.frameNavigated", this.onFrameNavigated);
     this.page.off("close", this.onClose);
     try {
       // The crash listener stays until the cleanup is done: a renderer that
@@ -653,7 +676,9 @@ class Recording {
     return {
       events: [...events],
       end,
-      ...(end === "navigated" ? { url: this.page.url() } : {}),
+      ...(end === "navigated"
+        ? { url: this.navigatedTo ?? this.page.url() }
+        : {}),
       truncated: this.truncated,
     };
   }

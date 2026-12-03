@@ -338,6 +338,9 @@ export function singleSessionManager(session: A11ySession): SessionManager {
     await session.close();
     record.checkpoints.clear();
     record.treeCheckpoint = undefined;
+    // `close()` stopped the recording; a handle left here would refuse every
+    // later start_timeline on the reopened page.
+    record.timeline = undefined;
     record.openedUrl = "";
     used = false;
     return true;

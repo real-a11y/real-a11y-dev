@@ -441,6 +441,17 @@ describe("start_timeline / stop_timeline", () => {
     );
   });
 
+  it("close_browser lets go of a recording, so the next page can start one", async () => {
+    const session = new FakeSession();
+    const client = await connect(session);
+    await call(client, "start_timeline");
+    await call(client, "close_browser");
+    await call(client, "open_page", { url: "https://example.com/again" });
+    const again = await call(client, "start_timeline");
+    expect(again.isError).toBeUndefined();
+    expect(session.starts).toHaveLength(2);
+  });
+
   it("refuses a second start, and a stop with nothing recording", async () => {
     const session = new FakeSession();
     const client = await connect(session);
