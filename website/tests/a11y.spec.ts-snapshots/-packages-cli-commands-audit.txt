@@ -1068,7 +1068,11 @@ main
     code "input"
     text "/"
     code "change"
-    text "events, so framework-controlled inputs (React et al.) register it."
+    text "events, so framework-controlled inputs (React et al.) register it. As a browser's own,"
+    code "input"
+    text "is composed and"
+    code "change"
+    text "is not, so the page's listeners on the document hear typing into a field inside a shadow root."
   button "Copy Code"
   code "real-a11y type http://localhost:3000 --role textbox --name "Email" --text you@example.com"
   paragraph

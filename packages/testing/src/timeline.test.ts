@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { a11ySnapshotSerializer } from "./snapshot-box.js";
 
-import { a11yDiff, capture, recordTimeline } from "./index.js";
+import { a11yDiff, capture, flow, recordTimeline } from "./index.js";
 
 expect.addSnapshotSerializer(a11ySnapshotSerializer);
 
@@ -2194,7 +2194,8 @@ describe("recordTimeline interactions", () => {
     e.focus();
     await tick();
     e.value = "x";
-    // As the Flow API's dispatcher sends it: it never leaves the shadow root.
+    // As a script sends it without `composed`: it never leaves the shadow
+    // root, so only the root's own listener hears it.
     e.dispatchEvent(new Event("input", { bubbles: true }));
     // A composed one reaches both listeners, and is recorded once.
     shadow.getElementById("b")!.click();
@@ -2226,6 +2227,21 @@ describe("recordTimeline interactions", () => {
       announce  status "Invalid code"
       type      textbox "Code" {invalid}
     `);
+  });
+
+  it("records the Flow API's typing into an open shadow root focus never entered", async () => {
+    // The dispatcher's `input` is composed, as a browser's is, so it reaches
+    // the document's listener though no focus move put one in the root.
+    await page(`<x-field id="host"></x-field>`);
+    const shadow = byId("host").attachShadow({ mode: "open" });
+    shadow.innerHTML = `<label>Email <input id="e"></label>`;
+    await tick();
+    const timeline = recordTimeline(document.body, { interactions: true });
+    await flow(document.body)
+      .findByRole("textbox", { name: "Email" })
+      .type("x");
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`type      textbox "Email"`);
   });
 
   it("keeps an announcement a rejected interaction's handler made", async () => {

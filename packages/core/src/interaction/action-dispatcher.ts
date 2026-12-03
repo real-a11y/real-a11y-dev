@@ -238,7 +238,12 @@ export class ActionDispatcher {
       } else {
         element.value = value;
       }
-      element.dispatchEvent(new Event("input", { bubbles: true }));
+      // `input` is composed, as the platform's own is, so a listener at the
+      // document hears typing into a field inside an open shadow root.
+      // `change` is not composed natively, and stays that way here.
+      element.dispatchEvent(
+        new Event("input", { bubbles: true, composed: true }),
+      );
       element.dispatchEvent(new Event("change", { bubbles: true }));
       return { success: true };
     }
@@ -260,6 +265,7 @@ export class ActionDispatcher {
         new InputEvent("beforeinput", {
           bubbles: true,
           cancelable: true,
+          composed: true,
           inputType: "insertText",
           data: value,
         }),
@@ -269,6 +275,7 @@ export class ActionDispatcher {
         htmlEl.dispatchEvent(
           new InputEvent("input", {
             bubbles: true,
+            composed: true,
             inputType: "insertText",
             data: value,
           }),

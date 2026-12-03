@@ -21,6 +21,12 @@
 
 ### Patch Changes
 
+- **Typing reaches the page's document from inside a shadow root.** Typing
+  into a field, from the A11Y view or the TAB view, now sends its `input` and
+  `beforeinput` events composed, as a browser does for a person's typing, so
+  a page listening on the document hears it when the field is inside a shadow
+  root. `change` stays uncomposed, as it is natively.
+  ([#751](https://github.com/real-a11y/real-a11y-dev/pull/751))
 - **The TAB view no longer reads a combobox that can't take focus.** An ARIA
   `role="combobox"` with no `tabindex`, that isn't editable or an `<input>`,
   gives no value and lends nothing to the name around it, as in Chromium
