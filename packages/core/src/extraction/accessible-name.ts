@@ -190,7 +190,19 @@ export function embeddedControlText(
       isUnfocusableAriaCombobox(element, role, () =>
         getCachedComputedStyle(element, at.styleCache ?? undefined),
       );
-    return lendsValueOnly(element, role) && !valueless
+    if (valueless) {
+      // An authored name is spaced from the text around it, as Chromium reads
+      // it, whatever the box: `Before<span role="combobox" aria-label="Sort">`
+      // is "Before Sort".
+      const named = computeAccessibleName(
+        element,
+        run,
+        at.styleCache,
+        at.inReference,
+      );
+      return named ? ` ${named} ` : "";
+    }
+    return lendsValueOnly(element, role)
       ? ""
       : computeAccessibleName(element, run, at.styleCache, at.inReference);
   }

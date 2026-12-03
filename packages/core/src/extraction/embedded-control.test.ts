@@ -518,6 +518,14 @@ describe("a combobox that cannot take focus", () => {
     ).toBe("Sort order");
   });
 
+  it("spaces an unfocusable combobox's authored name from unspaced text around it", () => {
+    expect(
+      nameOf(
+        `<h2 data-t>Before<span role="combobox" aria-label="Sort">Date</span>after</h2>`,
+      ),
+    ).toBe("Before Sort after");
+  });
+
   it("reads the choice once from a referenced combobox with an open popup", () => {
     const html = `<button data-t aria-labelledby="c">b</button><div id="c" role="combobox" aria-expanded="true" aria-controls="lb">Date<ul id="lb" role="listbox"><li role="option" aria-selected="true">Date</li><li role="option">Name</li></ul></div>`;
     expect(nameOf(html)).toBe("Date");
