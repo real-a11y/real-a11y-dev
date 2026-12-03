@@ -1,0 +1,139 @@
+/**
+ * ARIA properties in `a11y.properties`, from both producers in real Chromium.
+ *
+ * `dom-extractor.test.ts` pins the DOM producer's rules in jsdom. This runs
+ * the same markup through the injected page bundle and through Chromium's own
+ * tree, and asserts that every property key both carry has the same value.
+ *
+ * Exempt, each with its reason:
+ * - `<select>`'s `haspopup`: Chromium says `menu`, the combobox default is
+ *   `listbox` (B-8).
+ * - `valuemin`/`valuemax`: pinned by the range-bounds cases, not here.
+ *
+ * Run: `pnpm --filter @real-a11y-dev/browser test:e2e aria-properties`
+ */
+
+import { nativeTree, pageBundleSource } from "@real-a11y-dev/browser";
+import { chromium, type Browser, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+let browser: Browser;
+let page: Page;
+
+beforeAll(async () => {
+  browser = await chromium.launch();
+  page = await browser.newPage();
+});
+
+afterAll(async () => {
+  await browser.close();
+});
+
+type Props = Record<string, Record<string, string>>;
+
+/** Each element's properties by id, from both producers. */
+async function propsById(): Promise<{ dom: Props; native: Props }> {
+  await page.addScriptTag({ content: pageBundleSource() });
+  const dom = await page.evaluate(() => {
+    const ra = (globalThis as Record<string, unknown>).__realA11y__ as {
+      extractA11yTree(root: Element): {
+        nodes: Map<
+          string,
+          {
+            dom?: { attributes: Record<string, string> };
+            a11y: { properties: Record<string, string> };
+          }
+        >;
+      };
+    };
+    const out: Record<string, Record<string, string>> = {};
+    for (const node of ra.extractA11yTree(document.body).nodes.values()) {
+      const id = node.dom?.attributes["id"];
+      if (id) out[id] = node.a11y.properties;
+    }
+    return out;
+  });
+  const native: Props = {};
+  for (const node of (await nativeTree(page)).nodes.values()) {
+    const id = node.dom?.attributes["id"];
+    if (id) native[id] = node.a11y.properties;
+  }
+  return { dom, native };
+}
+
+const EXEMPT = new Set(["valuemin", "valuemax"]);
+const SHARED = [
+  "roledescription",
+  "haspopup",
+  "orientation",
+  "autocomplete",
+  "keyshortcuts",
+  "level",
+];
+
+describe("ARIA properties, against Chromium", () => {
+  it("agrees on every key both producers carry", async () => {
+    await page.setContent(`
+      <button id="rd" aria-roledescription="slide">x</button>
+      <button id="rd-empty" aria-roledescription="">x</button>
+      <button id="hp-menu" aria-haspopup="menu">y</button>
+      <button id="hp-true" aria-haspopup="true">y</button>
+      <button id="hp-garbage" aria-haspopup="garbage">y</button>
+      <div id="cb" role="combobox" tabindex="0" aria-label="c" aria-expanded="false"></div>
+      <div id="lb" role="listbox" tabindex="0" aria-label="l"></div>
+      <div id="lb-h" role="listbox" tabindex="0" aria-orientation="horizontal" aria-label="l"></div>
+      <div id="tl" role="tablist" aria-label="t"></div>
+      <div id="tb" role="toolbar" aria-label="t"></div>
+      <input id="ac" aria-autocomplete="both" aria-label="a">
+      <input id="ac-list" list="d" aria-label="a"><datalist id="d"><option value="x"></option></datalist>
+      <button id="ks" aria-keyshortcuts="Alt+S">x</button>
+      <div role="tree" aria-label="tree">
+        <div id="ti1" role="treeitem" aria-expanded="true">a
+          <div role="group"><div id="ti2" role="treeitem">b</div></div>
+        </div>
+        <div id="ti-lvl" role="treeitem" aria-level="3">c</div>
+      </div>
+      <ul><li id="li" aria-level="3">x<ul><li id="li2">y</li></ul></li></ul>
+    `);
+    const { dom, native } = await propsById();
+    const compared: string[] = [];
+    for (const [id, d] of Object.entries(dom)) {
+      const n = native[id];
+      if (!n) continue;
+      for (const key of SHARED) {
+        if (EXEMPT.has(key)) continue;
+        if (!(key in d) && !(key in n)) continue;
+        compared.push(`${id}.${key}`);
+        expect(d[key], `${id} ${key}: dom vs native`).toBe(n[key]);
+      }
+    }
+    expect(compared).toEqual(
+      expect.arrayContaining([
+        "rd.roledescription",
+        "hp-menu.haspopup",
+        "hp-true.haspopup",
+        "cb.haspopup",
+        "lb.orientation",
+        "lb-h.orientation",
+        "tl.orientation",
+        "ac.autocomplete",
+        "ac-list.autocomplete",
+        "ks.keyshortcuts",
+        "ti2.level",
+        "ti-lvl.level",
+      ]),
+    );
+    expect(dom["rd-empty"]).toEqual({});
+    expect(dom["hp-garbage"]).toEqual({});
+    expect(dom["li"]?.["level"]).toBeUndefined();
+    expect(dom["li2"]?.["level"]).toBeUndefined();
+  });
+
+  it("<select>'s popup is the combobox default, listbox (Chromium says menu: B-8)", async () => {
+    await page.setContent(
+      `<select id="s" aria-label="s"><option>a</option></select>`,
+    );
+    const { dom } = await propsById();
+    expect(dom["s"]?.["haspopup"]).toBe("listbox");
+  });
+});

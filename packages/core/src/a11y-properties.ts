@@ -31,11 +31,11 @@ export const A11Y_PROPERTIES: readonly A11yPropertyInfo[] = [
   { key: "level", aria: "aria-level", producers: "both" },
   { key: "valuemin", aria: "aria-valuemin", producers: "both" },
   { key: "valuemax", aria: "aria-valuemax", producers: "both" },
-  { key: "haspopup", aria: "aria-haspopup", producers: "native" },
-  { key: "keyshortcuts", aria: "aria-keyshortcuts", producers: "native" },
-  { key: "roledescription", aria: "aria-roledescription", producers: "native" },
-  { key: "orientation", aria: "aria-orientation", producers: "native" },
-  { key: "autocomplete", aria: "aria-autocomplete", producers: "native" },
+  { key: "haspopup", aria: "aria-haspopup", producers: "both" },
+  { key: "keyshortcuts", aria: "aria-keyshortcuts", producers: "both" },
+  { key: "roledescription", aria: "aria-roledescription", producers: "both" },
+  { key: "orientation", aria: "aria-orientation", producers: "both" },
+  { key: "autocomplete", aria: "aria-autocomplete", producers: "both" },
   { key: "captions", aria: null, producers: "dom" },
 ];
 

@@ -1271,6 +1271,27 @@ describe("DomObserver", () => {
       expect(onTreeChange).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      [
+        "aria-orientation",
+        "horizontal",
+        '<div id="e" role="listbox" aria-label="l"></div>',
+      ],
+      ["aria-roledescription", "slide", '<button id="e">x</button>'],
+      ["aria-autocomplete", "list", '<input id="e" aria-label="a">'],
+      ["aria-keyshortcuts", "Alt+S", '<button id="e">x</button>'],
+    ])("fires when %s changes in place", async (attr, value, html) => {
+      document.body.innerHTML = html;
+      observer = new DomObserver(document.body, onTreeChange, 100);
+      observer.start();
+
+      document.getElementById("e")!.setAttribute(attr, value);
+
+      await settleObserver(100);
+
+      expect(onTreeChange).toHaveBeenCalledTimes(1);
+    });
+
     it("fires when a th's scope changes (it selects the header role)", async () => {
       document.body.innerHTML =
         '<table><tr><th id="th" scope="col">Q1</th></tr></table>';

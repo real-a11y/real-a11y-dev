@@ -966,9 +966,9 @@ describe("the states block (built bin)", () => {
         .filter(Boolean)
         .map((l) => l.replace(/^\d\d\. /, "")),
     ).toEqual([
-      'combobox "Month" {expanded}',
+      'combobox "Month" {expanded, haspopup=listbox}',
       'option "[redacted]"',
-      'textbox "Expiry"',
+      'textbox "Expiry" {haspopup=dialog}',
       'button "Next month"',
       'button "[redacted]"',
       'button "Cancel"',

@@ -6,7 +6,11 @@
  * `valuenow` and `valuetext` are never read: a value has one home,
  * `a11y.value`, where the sensitivity policy applies.
  */
-import { safeGetAttribute, safeTagName } from "./clobber-safe.js";
+import {
+  safeGetAttribute,
+  safeParentElement,
+  safeTagName,
+} from "./clobber-safe.js";
 
 /**
  * Attributes {@link getAriaProperties} reads, for the observer's
@@ -19,6 +23,12 @@ export const ARIA_PROPERTY_ATTRIBUTES: readonly string[] = [
   "aria-valuemax",
   "min",
   "max",
+  "aria-roledescription",
+  "aria-orientation",
+  "aria-autocomplete",
+  "aria-keyshortcuts",
+  // `<input list>` is the implicit `autocomplete=list`.
+  "list",
 ];
 
 /** Roles that take authored `aria-valuemin`/`aria-valuemax`. */
@@ -128,6 +138,170 @@ function rangeBounds(
   return out;
 }
 
+/** Roles with no semantics of their own, which prohibit `aria-roledescription`. */
+const NO_ROLEDESCRIPTION: ReadonlySet<string> = new Set([
+  "",
+  "generic",
+  "none",
+  "presentation",
+]);
+
+/** Roles ARIA 1.2 lists for `aria-haspopup`, with those that inherit them. */
+const HASPOPUP_ROLES: ReadonlySet<string> = new Set([
+  "application",
+  "button",
+  "combobox",
+  "gridcell",
+  "columnheader",
+  "rowheader",
+  "link",
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "slider",
+  "tab",
+  "textbox",
+  "searchbox",
+  "treeitem",
+]);
+
+const HASPOPUP_TOKENS: ReadonlySet<string> = new Set([
+  "menu",
+  "listbox",
+  "tree",
+  "grid",
+  "dialog",
+]);
+
+/** Roles that take `aria-orientation`, and the value each one implies. */
+const IMPLICIT_ORIENTATION: Readonly<Record<string, string>> = {
+  listbox: "vertical",
+  menu: "vertical",
+  tree: "vertical",
+  scrollbar: "vertical",
+  menubar: "horizontal",
+  tablist: "horizontal",
+  toolbar: "horizontal",
+  separator: "horizontal",
+  slider: "horizontal",
+};
+/** Supported, with no implicit value. */
+const ORIENTATION_ROLES: ReadonlySet<string> = new Set([
+  ...Object.keys(IMPLICIT_ORIENTATION),
+  "treegrid",
+]);
+
+const AUTOCOMPLETE_ROLES: ReadonlySet<string> = new Set([
+  "combobox",
+  "textbox",
+  "searchbox",
+]);
+
+function token(element: Element, name: string): string | null {
+  const raw = safeGetAttribute(element, name);
+  const t = raw === null ? "" : raw.trim().toLowerCase();
+  return t === "" ? null : t;
+}
+
+function textProperties(element: Element, role: string) {
+  const out: Record<string, string> = {};
+  const description = safeGetAttribute(element, "aria-roledescription");
+  if (description !== null && description.trim() !== "") {
+    if (!NO_ROLEDESCRIPTION.has(role)) out["roledescription"] = description;
+  }
+  const shortcuts = safeGetAttribute(element, "aria-keyshortcuts");
+  if (shortcuts !== null && shortcuts.trim() !== "") {
+    out["keyshortcuts"] = shortcuts.trim();
+  }
+  return out;
+}
+
+function popupProperty(element: Element, role: string): Record<string, string> {
+  if (!HASPOPUP_ROLES.has(role)) return {};
+  const t = token(element, "aria-haspopup");
+  if (t === "true") return { haspopup: "menu" };
+  if (t !== null && HASPOPUP_TOKENS.has(t)) return { haspopup: t };
+  // `false`, empty and unknown tokens are false. A combobox popping up
+  // nothing authored still pops a listbox.
+  if (role === "combobox" && t === null) return { haspopup: "listbox" };
+  return {};
+}
+
+function orientationProperty(
+  element: Element,
+  role: string,
+): Record<string, string> {
+  if (!ORIENTATION_ROLES.has(role)) return {};
+  const t = token(element, "aria-orientation");
+  if (t === "horizontal" || t === "vertical") return { orientation: t };
+  const implicit = IMPLICIT_ORIENTATION[role];
+  return implicit ? { orientation: implicit } : {};
+}
+
+function autocompleteProperty(
+  element: Element,
+  role: string,
+): Record<string, string> {
+  if (!AUTOCOMPLETE_ROLES.has(role)) return {};
+  const t = token(element, "aria-autocomplete");
+  if (t === "inline" || t === "list" || t === "both") {
+    return { autocomplete: t };
+  }
+  if (t === null && safeTagName(element) === "input") {
+    if (safeGetAttribute(element, "list") !== null) {
+      return { autocomplete: "list" };
+    }
+  }
+  return {};
+}
+
+/** The authored role of an element, first token, lowercased. */
+function authoredRole(element: Element): string {
+  const raw = safeGetAttribute(element, "role");
+  return raw === null ? "" : (raw.trim().split(/\s+/)[0] ?? "").toLowerCase();
+}
+
+/** A level an author wrote: a positive integer, as `parseInt` reads it. */
+function authoredLevel(element: Element): string | null {
+  const n = parseInt(safeGetAttribute(element, "aria-level") ?? "", 10);
+  return Number.isFinite(n) && n >= 1 ? String(n) : null;
+}
+
+/**
+ * `level` beyond headings. A treeitem takes its authored level, else
+ * 1 + the `group` ancestors between it and its tree; a treegrid row takes
+ * its authored level. A list item never gets one.
+ */
+function levelProperty(element: Element, role: string): Record<string, string> {
+  if (role === "treeitem") {
+    const authored = authoredLevel(element);
+    if (authored !== null) return { level: authored };
+    let groups = 0;
+    for (
+      let p = safeParentElement(element);
+      p !== null;
+      p = safeParentElement(p)
+    ) {
+      const r = authoredRole(p);
+      if (r === "tree" || r === "treegrid") break;
+      if (r === "group") groups++;
+    }
+    return { level: String(1 + groups) };
+  }
+  if (role === "row") {
+    const authored = authoredLevel(element);
+    if (authored === null) return {};
+    for (
+      let p = safeParentElement(element);
+      p !== null;
+      p = safeParentElement(p)
+    ) {
+      if (authoredRole(p) === "treegrid") return { level: authored };
+    }
+  }
+  return {};
+}
+
 /**
  * The properties an element carries besides a heading's `level` and a media
  * element's `captions`, which `buildNode` still writes itself.
@@ -137,5 +311,12 @@ export function getAriaProperties(
   role: string,
   focusable: boolean,
 ): Record<string, string> {
-  return { ...rangeBounds(element, role, focusable) };
+  return {
+    ...rangeBounds(element, role, focusable),
+    ...textProperties(element, role),
+    ...popupProperty(element, role),
+    ...orientationProperty(element, role),
+    ...autocompleteProperty(element, role),
+    ...levelProperty(element, role),
+  };
 }

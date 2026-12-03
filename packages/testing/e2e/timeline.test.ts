@@ -199,11 +199,11 @@ test.describe("recordTimeline in a browser", () => {
     );
     expect(text).toBe(
       [
-        `focus     combobox "Size" {expanded=false}`,
+        `focus     combobox "Size" {expanded=false, haspopup=listbox}`,
         `press     Enter`,
-        `click     combobox "Size" {expanded=false}`,
+        `click     combobox "Size" {expanded=false, haspopup=listbox}`,
         `press     Space`,
-        `click     combobox "Size" {expanded=false}`,
+        `click     combobox "Size" {expanded=false, haspopup=listbox}`,
       ].join("\n"),
     );
   });

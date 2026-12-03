@@ -189,7 +189,7 @@ describe("serializeTabSequence", () => {
       `<li role="option" tabindex="0" aria-selected="true">03</li></ul>` +
       `<ul role="listbox" aria-label="Colors"><li role="option" tabindex="0" aria-selected="true">Red</li></ul>`;
     expect(serializeTabSequence(document.body)).toBe(
-      'combobox "Month" {expanded}\noption "[redacted]"\noption "Red" {selected}',
+      'combobox "Month" {expanded, haspopup=listbox}\noption "[redacted]"\noption "Red" {selected}',
     );
   });
 
@@ -468,10 +468,10 @@ describe("what a line carries (documented contract)", () => {
   it("prints the description in tree and tab lines", () => {
     document.body.innerHTML = html;
     expect(serializeTree(document.body)).toContain(
-      'button "x" {description="Hint"}',
+      'button "x" {roledescription="slide", description="Hint"}',
     );
     expect(serializeTabSequence(document.body)).toContain(
-      'button "x" {description="Hint"}',
+      'button "x" {roledescription="slide", description="Hint"}',
     );
   });
 

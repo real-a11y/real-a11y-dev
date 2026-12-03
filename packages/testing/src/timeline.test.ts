@@ -2413,7 +2413,7 @@ describe("recordTimeline interactions", () => {
     }
     await tick();
     expect(timeline.stop()).toMatchInlineSnapshot(`
-      focus     combobox "Expiry month" {expanded=false}
+      focus     combobox "Expiry month" {expanded=false, haspopup=listbox}
       press     Tab
     `);
   });

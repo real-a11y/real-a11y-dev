@@ -3006,10 +3006,115 @@ describe("extractDomTree", () => {
     expect(h2.a11y.properties["level"]).toBe("2");
   });
 
+  describe("ARIA properties beyond bounds", () => {
+    const props = (html: string, pick = 0) => {
+      const { nodes, rootId } = extractDomTree(createPage(html));
+      const all = [...nodes.values()].filter((n) => n.id !== rootId);
+      return all[pick]!.a11y.properties;
+    };
+
+    it("reads roledescription, not when empty or on a generic", () => {
+      expect(props('<button aria-roledescription="slide">x</button>')).toEqual({
+        roledescription: "slide",
+      });
+      expect(props('<button aria-roledescription="">x</button>')).toEqual({});
+      expect(props('<button aria-roledescription="  ">x</button>')).toEqual({});
+      expect(props('<div aria-roledescription="slide">x</div>')).toEqual({});
+    });
+
+    it("normalises haspopup", () => {
+      const h = (v: string) =>
+        props(`<button aria-haspopup="${v}">y</button>`)["haspopup"];
+      expect(h("menu")).toBe("menu");
+      expect(h("true")).toBe("menu");
+      expect(h("dialog")).toBe("dialog");
+      expect(h("garbage")).toBeUndefined();
+      expect(h("")).toBeUndefined();
+      expect(h("false")).toBeUndefined();
+      expect(
+        props('<div role="combobox" aria-label="c"></div>')["haspopup"],
+      ).toBe("listbox");
+    });
+
+    it("reads authored and implicit orientation", () => {
+      expect(
+        props('<div role="listbox" aria-label="l"></div>')["orientation"],
+      ).toBe("vertical");
+      expect(
+        props('<div role="tablist" aria-label="t"></div>')["orientation"],
+      ).toBe("horizontal");
+      expect(
+        props(
+          '<div role="listbox" aria-orientation="horizontal" aria-label="l"></div>',
+        )["orientation"],
+      ).toBe("horizontal");
+      expect(props('<button aria-orientation="vertical">x</button>')).toEqual(
+        {},
+      );
+    });
+
+    it("reads autocomplete and keyshortcuts", () => {
+      expect(
+        props('<input aria-autocomplete="both" aria-label="a">')[
+          "autocomplete"
+        ],
+      ).toBe("both");
+      expect(
+        props('<input aria-autocomplete="none" aria-label="a">')[
+          "autocomplete"
+        ],
+      ).toBeUndefined();
+      expect(
+        props('<input list="d" aria-label="a"><datalist id="d"></datalist>')[
+          "autocomplete"
+        ],
+      ).toBe("list");
+      expect(
+        props('<button aria-keyshortcuts="Alt+S">x</button>')["keyshortcuts"],
+      ).toBe("Alt+S");
+    });
+
+    it("gives a treeitem a level, authored or from its group nesting", () => {
+      const tree =
+        '<div role="tree" aria-label="t"><div role="treeitem" id="a">a<div role="group"><div role="treeitem" id="b">b</div></div></div></div>';
+      const { nodes } = extractDomTree(createPage(tree));
+      const level = (id: string) =>
+        [...nodes.values()].find((n) => n.dom?.attributes["id"] === id)?.a11y
+          .properties["level"];
+      expect(level("a")).toBe("1");
+      expect(level("b")).toBe("2");
+      expect(
+        props(
+          '<div role="tree"><div role="treeitem" aria-level="4">x</div></div>',
+          1,
+        )["level"],
+      ).toBe("4");
+    });
+
+    it("gives a treegrid row its authored level and a list item none", () => {
+      expect(
+        props(
+          '<div role="treegrid" aria-label="g"><div role="row" aria-level="2"></div></div>',
+          1,
+        )["level"],
+      ).toBe("2");
+      expect(props('<ul><li aria-level="3">x</li></ul>', 1)["level"]).toBe(
+        undefined,
+      );
+      expect(
+        props("<ul><li>x<ul><li>y</li></ul></li></ul>", 3)["level"],
+      ).toBeUndefined();
+    });
+  });
+
   describe("range bounds", () => {
     const only = (html: string) => {
       const { nodes, rootId } = extractDomTree(createPage(html));
-      return nodes.get(nodes.get(rootId)!.childIds[0]!)!;
+      const node = nodes.get(nodes.get(rootId)!.childIds[0]!)!;
+      // Only the bounds are under test: a slider's implicit orientation is
+      // pinned with the other properties below.
+      const { orientation: _orientation, ...rest } = node.a11y.properties;
+      return { ...node, a11y: { ...node.a11y, properties: rest } };
     };
 
     it("reports an ARIA slider's authored bounds and keeps its value", () => {

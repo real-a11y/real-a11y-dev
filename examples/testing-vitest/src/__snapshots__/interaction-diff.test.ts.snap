@@ -31,7 +31,7 @@ main
     paragraph "5 digits. We use it to check we cover your area."
     html-input-date "Date"
     status
-    combobox "Time" {expanded=false}
+    combobox "Time" {expanded=false, haspopup=listbox}
       option "09:00" {selected}
       option "12:00"
       option "15:00"

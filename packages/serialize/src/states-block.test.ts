@@ -363,15 +363,15 @@ describe("unprintableToken", () => {
   it("says which producer reads a key", () => {
     expect(tokenProducers("checked=false")).toBe("both");
     expect(tokenProducers("current=page")).toBe("dom");
-    expect(tokenProducers("haspopup=menu")).toBe("native");
-    expect(tokenProducers('roledescription="slide"')).toBe("native");
+    expect(tokenProducers("haspopup=menu")).toBe("both");
+    expect(tokenProducers('roledescription="slide"')).toBe("both");
     expect(tokenProducers("constructor")).toBeUndefined();
   });
 });
 
 describe("producers of a property key", () => {
   it("come from core's one key table", () => {
-    expect(tokenProducers("haspopup")).toBe("native");
-    expect(tokenProducers("roledescription")).toBe("native");
+    expect(tokenProducers("haspopup")).toBe("both");
+    expect(tokenProducers("roledescription")).toBe("both");
   });
 });
