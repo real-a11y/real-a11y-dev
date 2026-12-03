@@ -240,6 +240,14 @@ main
           code "real-a11y tree"
     rowgroup
       row
+        cell "haspopup on a <select>"
+          code "haspopup"
+          code "<select>"
+        cell "listbox, its combobox default"
+          code "listbox"
+        cell "menu, as Chromium reports it"
+          code "menu"
+      row
         cell "current"
           code "current"
         cell "read"
