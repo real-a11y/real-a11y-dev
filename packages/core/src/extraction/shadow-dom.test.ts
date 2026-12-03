@@ -460,10 +460,10 @@ describe("the flat tree around a clobbered <form>", () => {
   });
 
   it("keeps a combobox's value when it holds such a form", () => {
-    // A combobox you can't type into is valued by its accessible text, which
+    // A combobox you can't type into (but can focus) is valued by its text, which
     // asks each element in it for aria-hidden. (An editor's value is its
     // rendered text, which asks nothing a form can shadow.)
-    page.innerHTML = `<div role="combobox" aria-label="Fruit" aria-expanded="false">Apple <form>${BOTH}</form></div>`;
+    page.innerHTML = `<div role="combobox" tabindex="0" aria-label="Fruit" aria-expanded="false">Apple <form>${BOTH}</form></div>`;
     shadowBoth();
     expect(find(extractDomTree(page), "combobox", "Fruit")?.a11y.value).toBe(
       "Apple",

@@ -70,6 +70,33 @@ const VARIANTS: [string, string][] = [
   ],
 ];
 
+// Chromium gives an ARIA combobox that cannot take focus no value, and lends
+// nothing from it to a name around it. Only the combobox is gated.
+const UNFOCUSABLE_COMBOBOX = `
+  <div id="c1" role="combobox" aria-label="c">Inner</div>
+  <h2 id="c2">Sort by <div role="combobox">Date</div></h2>
+  <label><input id="c3" type="checkbox"> Sort by <div role="combobox">Date</div></label>
+  <label><input id="c4" type="checkbox"> Sort by <span role="combobox">Date</span></label>
+  <label><input id="c5" type="checkbox"> Sort by <div role="combobox" aria-expanded="false">Date</div></label>
+  <button id="c6">Open <div role="combobox">Inner</div> end</button>
+  <h2 id="c9">Before<span role="combobox" aria-label="Sort">Date</span>after</h2>
+  <h2 id="c7"><span role="combobox" aria-label="Sort order">Date</span></h2>
+  <button id="c8" aria-labelledby="c8-c">b</button><div id="c8-c" role="combobox" aria-expanded="true" aria-controls="c8-lb">Date<ul id="c8-lb" role="listbox"><li role="option" aria-selected="true">Date</li><li role="option">Name</li></ul></div>
+`;
+
+const FOCUSABLE_COMBOBOX = `
+  <h2 id="f1">Sort by <div role="combobox" tabindex="0">Date</div></h2>
+  <h2 id="f2">Sort by <div role="combobox" tabindex="-1">Date</div></h2>
+  <h2 id="f3">Sort by <div role="combobox" contenteditable>Date</div></h2>
+  <h2 id="f4">Sort by <div role="combobox" tabindex="0" aria-disabled="true">Date</div></h2>
+  <h2 id="f5">Sort by <input role="combobox" value="Date"></h2>
+  <h2 id="f6">Sort by <input role="combobox" value="Date" disabled></h2>
+  <h2 id="f7">Sort by <select disabled><option>Date</option></select></h2>
+  <button id="f8" aria-labelledby="f8-c">b</button><div role="combobox" id="f8-c">Date</div>
+  <h2 id="f9">Pick <ul role="listbox"><li role="option" aria-selected="true">Date</li></ul></h2>
+  <h2 id="f10">Note <div role="textbox">Hi</div></h2>
+`;
+
 const REFERENCES = `
   <input id="lv-i" value="typed" aria-label="Field"><button id="lv" aria-labelledby="lv-i">b</button>
   <input id="le-i" aria-label="Field"><button id="le" aria-labelledby="le-i">b</button>
@@ -137,6 +164,61 @@ describe("an embedded control's value, against Chromium", () => {
     expect(raw["owned-wrap"]?.name).toBe("Pick");
     for (const id of [...VARIANTS.map(([id]) => id), "owned", "owned-wrap"]) {
       expect(dom[id]?.name, id).toBe(raw[id]?.name);
+    }
+  });
+
+  it("reads nothing from a combobox that cannot take focus, as Chromium does", async () => {
+    await page.setContent(UNFOCUSABLE_COMBOBOX);
+    const [dom, native, raw] = [
+      await domById(page, false),
+      await nativeById(page, false),
+      await rawById(page),
+    ];
+    expect(raw["c2"]?.name).toBe("Sort by");
+    expect(raw["c6"]?.name).toBe("Open end");
+    for (const id of ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9"]) {
+      expect(dom[id]?.name, `dom ${id}`).toBe(raw[id]?.name?.trim());
+      expect(native[id]?.name, `native ${id}`).toBe(raw[id]?.name?.trim());
+    }
+    // ...and holds no value of its own.
+    const value = await page.evaluate(() => {
+      const ra = (globalThis as Record<string, unknown>).__realA11y__ as {
+        extractA11yTree(root: Element): {
+          nodes: Map<string, { a11y: { role: string; value?: string } }>;
+        };
+      };
+      return [
+        ...ra.extractA11yTree(document.getElementById("c1")!).nodes.values(),
+      ]
+        .filter((n) => n.a11y.role === "combobox")
+        .map((n) => n.a11y.value);
+    });
+    expect(value.length).toBeGreaterThan(0);
+    expect(value.every((v) => v === undefined)).toBe(true);
+  });
+
+  it("still reads a combobox that can take focus, and a referenced one", async () => {
+    await page.setContent(FOCUSABLE_COMBOBOX);
+    const [dom, native, raw] = [
+      await domById(page, false),
+      await nativeById(page, false),
+      await rawById(page),
+    ];
+    expect(raw["f1"]?.name).toBe("Sort by Date");
+    for (const id of [
+      "f1",
+      "f2",
+      "f3",
+      "f4",
+      "f5",
+      "f6",
+      "f7",
+      "f8",
+      "f9",
+      "f10",
+    ]) {
+      expect(dom[id]?.name, `dom ${id}`).toBe(raw[id]?.name?.trim());
+      expect(native[id]?.name, `native ${id}`).toBe(raw[id]?.name?.trim());
     }
   });
 

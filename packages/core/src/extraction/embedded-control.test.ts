@@ -398,3 +398,151 @@ describe("an embedded control's value under ADR-0001", () => {
     ).toBe("Flash the screen times");
   });
 });
+
+// Chromium gives an ARIA combobox that cannot take focus no value, and lends
+// nothing from it to a name around it. Only the combobox is gated.
+describe("a combobox that cannot take focus", () => {
+  const nameOf = (html: string, selector = "[data-t]") =>
+    read(html)(selector).name;
+
+  it.each([
+    [
+      "an ancestor heading",
+      `<h2 data-t>Sort by <div role="combobox">Date</div></h2>`,
+      "Sort by",
+    ],
+    [
+      "a block combobox in a label",
+      `<label><input type="checkbox" data-t> Sort by <div role="combobox">Date</div></label>`,
+      "Sort by",
+    ],
+    [
+      "an inline combobox in a label",
+      `<label><input type="checkbox" data-t> Sort by <span role="combobox">Date</span></label>`,
+      "Sort by",
+    ],
+    [
+      "an expanded-state combobox in a label",
+      `<label><input type="checkbox" data-t> Sort by <div role="combobox" aria-expanded="false">Date</div></label>`,
+      "Sort by",
+    ],
+    [
+      "a button",
+      `<button data-t>Open <div role="combobox">Inner</div> end</button>`,
+      "Open end",
+    ],
+  ])("lends nothing to the name of %s", (_, html, name) => {
+    expect(nameOf(html)).toBe(name);
+  });
+
+  it("has no value of its own", () => {
+    const root = document.createElement("div");
+    root.innerHTML = `<div role="combobox" aria-label="c">Inner</div>`;
+    document.body.appendChild(root);
+    mounted?.remove();
+    mounted = root;
+    const tree = extractDomTree(root);
+    const node = [...tree.nodes.values()].find(
+      (n) => n.a11y.role === "combobox",
+    )!;
+    expect(node.a11y.name).toBe("c");
+    expect(node.a11y.value).toBeUndefined();
+  });
+
+  it.each([
+    ["tabindex=0", `tabindex="0"`],
+    ["tabindex=-1", `tabindex="-1"`],
+    ["contenteditable", `contenteditable`],
+    ["tabindex=0 and aria-disabled", `tabindex="0" aria-disabled="true"`],
+  ])("still lends its text once it has %s", (_, attrs) => {
+    expect(
+      nameOf(
+        `<h2 data-t>Sort by <div role="combobox" ${attrs}>Date</div></h2>`,
+      ),
+    ).toBe("Sort by Date");
+  });
+
+  it.each([
+    ["an input combobox", `<input role="combobox" value="Date">`],
+    [
+      "a disabled input combobox",
+      `<input role="combobox" value="Date" disabled>`,
+    ],
+    ["a disabled select", `<select disabled><option>Date</option></select>`],
+  ])("leaves %s alone", (_, control) => {
+    expect(nameOf(`<h2 data-t>Sort by ${control}</h2>`)).toBe("Sort by Date");
+  });
+
+  it("does not gate a non-focusable listbox or textbox", () => {
+    expect(
+      nameOf(
+        `<h2 data-t>Pick <ul role="listbox"><li role="option" aria-selected="true">Date</li></ul></h2>`,
+      ),
+    ).toBe("Pick Date");
+    expect(nameOf(`<h2 data-t>Note <div role="textbox">Hi</div></h2>`)).toBe(
+      "Note Hi",
+    );
+  });
+
+  it("leaves a native control, disabled or not, with its value", () => {
+    expect(
+      nameOf(
+        `<h2 data-t>Sort <button role="combobox" disabled>Date</button></h2>`,
+      ),
+    ).toBe("Sort Date");
+    expect(
+      nameOf(
+        `<h2 data-t>Sort <textarea role="combobox" disabled>Date</textarea></h2>`,
+      ),
+    ).toBe("Sort Date");
+  });
+
+  it("still lends nothing by reference from a wrapper around a text control", () => {
+    expect(
+      nameOf(
+        `<button data-t aria-labelledby="w">b</button><div id="w" role="combobox"><input value="Cat"></div>`,
+      ),
+    ).toBe("b");
+  });
+
+  it("still redacts an unfocusable combobox's text read by reference in strict mode", () => {
+    const html = `<button data-t aria-labelledby="c">b</button><div role="combobox" id="c">Date</div>`;
+    expect(read(html, true)("[data-t]").name).toBe(REDACTED_VALUE);
+  });
+
+  it("keeps an unfocusable combobox's authored name in a heading", () => {
+    expect(
+      nameOf(
+        `<h2 data-t><span role="combobox" aria-label="Sort order">Date</span></h2>`,
+      ),
+    ).toBe("Sort order");
+  });
+
+  it("spaces an unfocusable combobox's authored name from unspaced text around it", () => {
+    expect(
+      nameOf(
+        `<h2 data-t>Before<span role="combobox" aria-label="Sort">Date</span>after</h2>`,
+      ),
+    ).toBe("Before Sort after");
+  });
+
+  it("reads the choice once from a referenced combobox with an open popup", () => {
+    const html = `<button data-t aria-labelledby="c">b</button><div id="c" role="combobox" aria-expanded="true" aria-controls="lb">Date<ul id="lb" role="listbox"><li role="option" aria-selected="true">Date</li><li role="option">Name</li></ul></div>`;
+    expect(nameOf(html)).toBe("Date");
+  });
+
+  it("does not redact an unfocusable combobox's authored label by reference in strict mode", () => {
+    const html = `<button data-t aria-labelledby="c">Open</button><div id="c" role="combobox" aria-label="Sort order"></div>`;
+    expect(read(html, true)("[data-t]").name).toBe(
+      read(html, false)("[data-t]").name,
+    );
+  });
+
+  it("still reads a directly referenced target's content", () => {
+    expect(
+      nameOf(
+        `<button data-t aria-labelledby="c">b</button><div role="combobox" id="c">Date</div>`,
+      ),
+    ).toBe("Date");
+  });
+});

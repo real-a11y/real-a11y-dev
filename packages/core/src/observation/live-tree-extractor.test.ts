@@ -847,6 +847,38 @@ describe("LiveTreeExtractor", () => {
     observer.stop();
   });
 
+  it("re-reads a name when tabindex makes a combobox focusable", async () => {
+    document.body.innerHTML = `<main><h2 id="h">Sort by <div id="c" role="combobox">Date</div></h2></main>`;
+    const live = new LiveTreeExtractor(document.body, { mode: "a11y" });
+    const changes: (TreeChange | undefined)[] = [];
+    const observer = new DomObserver(
+      document.body,
+      (change) => {
+        changes.push(change);
+      },
+      50,
+    );
+    observer.start();
+    const heading = (result: ExtractionResult) =>
+      [...result.nodes.values()].find((n) => n.a11y.role === "heading")?.a11y
+        .name;
+    expect(heading(live.extract())).toBe("Sort by");
+
+    document.getElementById("c")!.setAttribute("tabindex", "0");
+    await vi.advanceTimersByTimeAsync(100);
+    let result = live.refresh(changes[0]);
+    expect(result.nodes).toEqual(extractA11yTree(document.body).nodes);
+    expect(heading(result)).toBe("Sort by Date");
+
+    document.getElementById("c")!.removeAttribute("tabindex");
+    await vi.advanceTimersByTimeAsync(100);
+    result = live.refresh(changes[1]);
+    expect(result.nodes).toEqual(extractA11yTree(document.body).nodes);
+    expect(heading(result)).toBe("Sort by");
+
+    observer.stop();
+  });
+
   it("reads any truthy redactInput as strict mode", () => {
     document.body.innerHTML = `<main><h2>Draft: <span contenteditable>secret plan</span></h2></main>`;
     const live = new LiveTreeExtractor(document.body, {

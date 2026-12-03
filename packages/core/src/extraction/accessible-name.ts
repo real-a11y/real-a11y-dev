@@ -26,6 +26,7 @@ import {
   lendsValueOnly,
 } from "./field-text.js";
 import { flatChildNodes, idScope } from "./flat-tree.js";
+import { isUnfocusableAriaCombobox } from "./focusability.js";
 import * as host from "./host-names.js";
 import { associatedLabels, wrappingLabelText } from "./label-text.js";
 import {
@@ -35,7 +36,11 @@ import {
   type TextVisibility,
 } from "./name-spacing.js";
 import { scopeReferenceIndex } from "./reference-index.js";
-import { getImplicitRole, type StyleCache } from "./role-map.js";
+import {
+  getCachedComputedStyle,
+  getImplicitRole,
+  type StyleCache,
+} from "./role-map.js";
 import { REDACTED_VALUE } from "./sensitivity.js";
 import { warnSkippedElement } from "./skipped-element.js";
 import {
@@ -135,6 +140,9 @@ export interface NameSource {
  */
 export interface ControlRead extends NameWalk {
   readonly styleCache: StyleCache | null | undefined;
+  /** Read as the target of an `aria-labelledby`/`aria-describedby`, which
+   *  lends a combobox's text whether or not it can take focus. */
+  readonly viaReference?: boolean;
 }
 
 /**
@@ -168,10 +176,32 @@ export function embeddedControlText(
       element,
       role,
       (option) => computeAccessibleName(option, run, at.styleCache),
-      at.styleCache ?? undefined,
+      {
+        styleCache: at.styleCache ?? undefined,
+        ignoreFocus: at.viaReference,
+      },
     ),
   );
   if (!text) {
+    // A combobox that cannot take focus has no value (see readFieldValue), but
+    // keeps its authored name, as Chromium does.
+    const valueless =
+      !at.viaReference &&
+      isUnfocusableAriaCombobox(element, role, () =>
+        getCachedComputedStyle(element, at.styleCache ?? undefined),
+      );
+    if (valueless) {
+      // An authored name is spaced from the text around it, as Chromium reads
+      // it, whatever the box: `Before<span role="combobox" aria-label="Sort">`
+      // is "Before Sort".
+      const named = computeAccessibleName(
+        element,
+        run,
+        at.styleCache,
+        at.inReference,
+      );
+      return named ? ` ${named} ` : "";
+    }
     return lendsValueOnly(element, role)
       ? ""
       : computeAccessibleName(element, run, at.styleCache, at.inReference);
@@ -234,6 +264,7 @@ export function referenceText(
   const control = embeddedControlText(target, role, run, {
     ...walk,
     styleCache,
+    viaReference: true,
   });
   if (control !== null) return trimAscii(control);
   const tag = safeTagName(target);

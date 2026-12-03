@@ -139,6 +139,24 @@ export function isFocusable(
 }
 
 /**
+ * True for a non-native ARIA combobox that cannot take focus and is no editing
+ * host. `style` is read only for a combobox. Chromium gives one no value and
+ * lends nothing from it to a name around it; a non-focusable textbox or
+ * listbox is not gated.
+ */
+export function isUnfocusableAriaCombobox(
+  element: Element,
+  role: string,
+  style: () => Pick<CSSStyleDeclaration, "display"> | null,
+): boolean {
+  if (role !== "combobox") return false;
+  const tag = safeTagName(element);
+  // A native control keeps its value, disabled or not.
+  if (FORM_CONTROL_TAGS.has(tag) || isEditingHost(element)) return false;
+  return !isFocusable(element, style());
+}
+
+/**
  * True when Tab can enter `element`'s nested document: an `<iframe>`, or an
  * `<object>` currently showing a document (HTML or SVG), whose `contentWindow`
  * is non-null (an image, a failed load and a missing `data` leave it null).
