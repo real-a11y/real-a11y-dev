@@ -704,7 +704,7 @@ function buildNode(
         ...(value !== undefined ? { value } : {}),
         ...choiceFacet(element, role, states, { focusable, redactInput }),
         properties: {
-          ...getAriaProperties(element, role, focusable),
+          ...getAriaProperties(element, role, focusable, style),
           ...(headingLevel !== null ? { level: String(headingLevel) } : {}),
           // The walk doesn't descend into media children, so the one
           // a11y-critical signal that lives there — does this media ship

@@ -248,8 +248,8 @@ textbox "Email" {required, invalid, description="We never share it"}
 each key and when it prints. A [`snapshot`](#snapshot-url) artifact's tree
 prints the same blocks. [`--no-states`](#no-states) leaves them out, here and in
 `tabs`, `inspect` and `snapshot`. [`tabs`](#tabs-url) prints blocks too, but it is the
-in-page walk, so a few keys differ from `tree`'s (`haspopup`,
-`roledescription`, `current`, a pristine required checkbox): see
+in-page walk, so a few keys differ from `tree`'s (`current`, a
+pristine required checkbox): see
 [where the producers differ](/packages/testing/snapshots#what-a-line-carries).
 
 A field prints what it holds, the way a screen reader announces it — a text

@@ -69,9 +69,11 @@ describe("the states block in real Chromium", () => {
     expect(boxes(native)).toEqual(boxes(dom));
   });
 
-  it("carries native's role description, and the description from both", async () => {
+  it("carries the role description and the description from both", async () => {
     const { dom, native } = await treeText(REPRO);
-    expect(dom).toContain('button "x" {description="Hint"}');
+    expect(dom).toContain(
+      'button "x" {roledescription="slide", description="Hint"}',
+    );
     expect(native).toContain(
       'button "x" {roledescription="slide", description="Hint"}',
     );

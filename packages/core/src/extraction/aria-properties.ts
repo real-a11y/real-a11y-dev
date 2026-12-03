@@ -6,7 +6,10 @@
  * `valuenow` and `valuetext` are never read: a value has one home,
  * `a11y.value`, where the sensitivity policy applies.
  */
+import { ariaOwner } from "./aria-owner.js";
 import { safeGetAttribute, safeTagName } from "./clobber-safe.js";
+import { flatParentElement } from "./flat-tree.js";
+import { getExplicitRole, isDatalistCombobox } from "./role-map.js";
 
 /**
  * Attributes {@link getAriaProperties} reads, for the observer's
@@ -19,6 +22,12 @@ export const ARIA_PROPERTY_ATTRIBUTES: readonly string[] = [
   "aria-valuemax",
   "min",
   "max",
+  "aria-roledescription",
+  "aria-orientation",
+  "aria-autocomplete",
+  "aria-keyshortcuts",
+  // `<input list>` is the implicit `autocomplete=list`.
+  "list",
 ];
 
 /** Roles that take authored `aria-valuemin`/`aria-valuemax`. */
@@ -128,6 +137,192 @@ function rangeBounds(
   return out;
 }
 
+/** Roles with no semantics of their own, which prohibit `aria-roledescription`. */
+const NO_ROLEDESCRIPTION: ReadonlySet<string> = new Set([
+  "",
+  "generic",
+  "none",
+  "presentation",
+]);
+
+/** Roles ARIA 1.2 lists for `aria-haspopup`, with those that inherit them. */
+const HASPOPUP_ROLES: ReadonlySet<string> = new Set([
+  "application",
+  "button",
+  "combobox",
+  "gridcell",
+  "columnheader",
+  "rowheader",
+  "link",
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "slider",
+  "tab",
+  "textbox",
+  "searchbox",
+  "treeitem",
+]);
+
+const HASPOPUP_TOKENS: ReadonlySet<string> = new Set([
+  "menu",
+  "listbox",
+  "tree",
+  "grid",
+  "dialog",
+]);
+
+/** Roles that take `aria-orientation`, and the value each one implies. */
+const IMPLICIT_ORIENTATION: Readonly<Record<string, string>> = {
+  listbox: "vertical",
+  menu: "vertical",
+  tree: "vertical",
+  scrollbar: "vertical",
+  menubar: "horizontal",
+  tablist: "horizontal",
+  toolbar: "horizontal",
+  separator: "horizontal",
+  slider: "horizontal",
+};
+/** Supported, with no implicit value. */
+const ORIENTATION_ROLES: ReadonlySet<string> = new Set([
+  ...Object.keys(IMPLICIT_ORIENTATION),
+  "treegrid",
+]);
+
+const AUTOCOMPLETE_ROLES: ReadonlySet<string> = new Set([
+  "combobox",
+  "textbox",
+  "searchbox",
+]);
+
+function token(element: Element, name: string): string | null {
+  const raw = safeGetAttribute(element, name);
+  const t = raw === null ? "" : raw.trim().toLowerCase();
+  return t === "" ? null : t;
+}
+
+function textProperties(element: Element, role: string) {
+  const out: Record<string, string> = {};
+  const description = safeGetAttribute(element, "aria-roledescription");
+  if (description !== null && description.trim() !== "") {
+    if (!NO_ROLEDESCRIPTION.has(role)) out["roledescription"] = description;
+  }
+  const shortcuts = safeGetAttribute(element, "aria-keyshortcuts");
+  if (shortcuts !== null && shortcuts.trim() !== "") {
+    out["keyshortcuts"] = shortcuts.trim();
+  }
+  return out;
+}
+
+function popupProperty(element: Element, role: string): Record<string, string> {
+  if (!HASPOPUP_ROLES.has(role)) return {};
+  const t = token(element, "aria-haspopup");
+  if (t === "true") return { haspopup: "menu" };
+  if (t !== null && HASPOPUP_TOKENS.has(t)) return { haspopup: t };
+  // `false`, empty and unknown tokens are false. A combobox popping up
+  // nothing authored still pops a listbox.
+  if (role === "combobox" && t === null) return { haspopup: "listbox" };
+  return {};
+}
+
+function orientationProperty(
+  element: Element,
+  role: string,
+  style: CSSStyleDeclaration | null | undefined,
+): Record<string, string> {
+  if (!ORIENTATION_ROLES.has(role)) return {};
+  const t = token(element, "aria-orientation");
+  if (t === "horizontal" || t === "vertical") return { orientation: t };
+  // A native range input drawn vertically by CSS, as Chromium reports it.
+  if (
+    role === "slider" &&
+    safeTagName(element) === "input" &&
+    typeof style?.writingMode === "string" &&
+    style.writingMode.startsWith("vertical")
+  ) {
+    return { orientation: "vertical" };
+  }
+  const implicit = IMPLICIT_ORIENTATION[role];
+  return implicit ? { orientation: implicit } : {};
+}
+
+function autocompleteProperty(
+  element: Element,
+  role: string,
+): Record<string, string> {
+  if (!AUTOCOMPLETE_ROLES.has(role)) return {};
+  const t = token(element, "aria-autocomplete");
+  if (t === "inline" || t === "list" || t === "both") {
+    return { autocomplete: t };
+  }
+  // Only a list the browser resolves to a <datalist> offers suggestions.
+  if (
+    t === null &&
+    safeTagName(element) === "input" &&
+    isDatalistCombobox(element)
+  ) {
+    return { autocomplete: "list" };
+  }
+  return {};
+}
+
+/**
+ * The next ancestor in the accessibility tree: an `aria-owns` owner, else the
+ * flat-tree parent (through shadow roots and slots), as role resolution climbs.
+ */
+function accessibleParent(element: Element): Element | null {
+  return ariaOwner(element) ?? flatParentElement(element);
+}
+
+/** The ancestors of an element, nearest first, safe against ownership cycles. */
+function* ancestors(element: Element): Generator<Element> {
+  const seen = new Set<Element>([element]);
+  for (let p = accessibleParent(element); p && !seen.has(p);) {
+    seen.add(p);
+    yield p;
+    p = accessibleParent(p);
+  }
+}
+
+/** A level an author wrote: a positive integer, as `parseInt` reads it. */
+function authoredLevel(element: Element): string | null {
+  const n = parseInt(safeGetAttribute(element, "aria-level") ?? "", 10);
+  return Number.isFinite(n) && n >= 1 ? String(n) : null;
+}
+
+/**
+ * `level` beyond headings. A treeitem takes its authored level, else
+ * 1 + the `group` ancestors between it and its tree; a treegrid row takes
+ * its authored level. A list item never gets one.
+ */
+function levelProperty(element: Element, role: string): Record<string, string> {
+  if (role === "treeitem") {
+    const authored = authoredLevel(element);
+    if (authored !== null) return { level: authored };
+    let groups = 0;
+    let inTree = false;
+    for (const p of ancestors(element)) {
+      const r = getExplicitRole(p);
+      if (r === "tree" || r === "treegrid") {
+        inTree = true;
+        break;
+      }
+      if (r === "group") groups++;
+    }
+    // Outside a tree the role is dropped to its context anyway; give no level.
+    return inTree ? { level: String(1 + groups) } : {};
+  }
+  if (role === "row") {
+    const authored = authoredLevel(element);
+    if (authored === null) return {};
+    for (const p of ancestors(element)) {
+      if (getExplicitRole(p) === "treegrid") return { level: authored };
+    }
+  }
+  return {};
+}
+
 /**
  * The properties an element carries besides a heading's `level` and a media
  * element's `captions`, which `buildNode` still writes itself.
@@ -136,6 +331,14 @@ export function getAriaProperties(
   element: Element,
   role: string,
   focusable: boolean,
+  style?: CSSStyleDeclaration | null,
 ): Record<string, string> {
-  return { ...rangeBounds(element, role, focusable) };
+  return {
+    ...rangeBounds(element, role, focusable),
+    ...textProperties(element, role),
+    ...popupProperty(element, role),
+    ...orientationProperty(element, role, style),
+    ...autocompleteProperty(element, role),
+    ...levelProperty(element, role),
+  };
 }

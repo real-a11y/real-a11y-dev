@@ -11,8 +11,8 @@ link "Storybook addon"
 link "treeSnapshot()"
 link "real-a11y tree"
 link "get_semantic_tree"
-button "Enlarge image: Visual view"
-button "Enlarge image: A11y tree view"
+button "Enlarge image: Visual view" {haspopup=dialog}
+button "Enlarge image: A11y tree view" {haspopup=dialog}
 link "How roles are resolved"
 table
 link "Content inside a web component is missing or stale"

@@ -6,7 +6,7 @@ link "Troubleshooting"
 link "Install"
 link "Add to Chrome"
 link "View on GitHub"
-button "Enlarge image: Screen curtain screenshot"
+button "Enlarge image: Screen curtain screenshot" {haspopup=dialog}
 link "the TAB view"
 link "Two producers"
 button "Copy Code"

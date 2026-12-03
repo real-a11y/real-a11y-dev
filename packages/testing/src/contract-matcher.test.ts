@@ -164,23 +164,16 @@ describe("toMatchA11yContract — field values against an element", () => {
   });
 });
 
-describe("toMatchA11yContract — native-only keys against an element", () => {
+describe("toMatchA11yContract — haspopup and roledescription against an element", () => {
   const html = `<button aria-expanded="false" aria-haspopup="menu" aria-roledescription="slide">Menu</button>`;
 
-  it("throws for haspopup and roledescription, with or without .not", () => {
+  it("matches them, now that the DOM tree carries both", () => {
     const el = mount(html);
-    for (const block of [
-      "{expanded=false, haspopup=menu}",
-      '{roledescription="slide"}',
-    ]) {
-      const contract = `button "Menu" ${block}`;
-      expect(() => expect(el).toMatchA11yContract(contract)).toThrow(
-        /a DOM Element's tree never carries/,
-      );
-      expect(() => expect(el).not.toMatchA11yContract(contract)).toThrow(
-        /a DOM Element's tree never carries/,
-      );
-    }
+    expect(el).toMatchA11yContract(
+      'button "Menu" {expanded=false, haspopup=menu}',
+    );
+    expect(el).toMatchA11yContract('button "Menu" {roledescription="slide"}');
+    expect(el).not.toMatchA11yContract('button "Menu" {haspopup=listbox}');
   });
 
   it("still checks them against native tree text", () => {
