@@ -277,16 +277,21 @@ function levelProperty(element: Element, role: string): Record<string, string> {
     const authored = authoredLevel(element);
     if (authored !== null) return { level: authored };
     let groups = 0;
+    let inTree = false;
     for (
       let p = safeParentElement(element);
       p !== null;
       p = safeParentElement(p)
     ) {
       const r = authoredRole(p);
-      if (r === "tree" || r === "treegrid") break;
+      if (r === "tree" || r === "treegrid") {
+        inTree = true;
+        break;
+      }
       if (r === "group") groups++;
     }
-    return { level: String(1 + groups) };
+    // Outside a tree the role is dropped to its context anyway; give no level.
+    return inTree ? { level: String(1 + groups) } : {};
   }
   if (role === "row") {
     const authored = authoredLevel(element);

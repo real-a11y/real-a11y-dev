@@ -67,6 +67,7 @@ Nothing else prints: not `focusable`, `editable`, `busy` or `modal`, and not `le
 
 | Key or case | DOM producer (jsdom, `treeSnapshot`, `real-a11y tabs`) | Native producer (Chromium's own tree: the [Playwright adapter's](/packages/testing/playwright) `tree: "native"`, `real-a11y tree`, MCP) |
 |---|---|---|
+| `haspopup` on a `<select>` | `listbox`, its combobox default | `menu`, as Chromium reports it |
 | `current` | read | not read |
 | A pristine required checkbox, radio or `<select>` | `required`; `invalid` only once the user has interacted (`:user-invalid`, as HTML-AAM says) | `invalid` from the start, and no `required` |
 | A description from a table caption, an SVG `<desc>` or ruby text | none | read |

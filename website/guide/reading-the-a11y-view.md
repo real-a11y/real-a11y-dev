@@ -62,16 +62,16 @@ A node's `a11y.properties` holds descriptive ARIA properties. Each key is the AR
 
 | Key | ARIA attribute | Carried by |
 |---|---|---|
-| `level` | `aria-level` | both (headings) |
-| `haspopup` | `aria-haspopup` | `native` |
-| `roledescription` | `aria-roledescription` | `native` |
-| `orientation` | `aria-orientation` | `native` |
-| `autocomplete` | `aria-autocomplete` | `native` |
-| `keyshortcuts` | `aria-keyshortcuts` | `native` |
+| `level` | `aria-level` | `both` (headings, tree items, and the rows of a tree grid) |
+| `haspopup` | `aria-haspopup` | `both` |
+| `roledescription` | `aria-roledescription` | `both` |
+| `orientation` | `aria-orientation` | `both` |
+| `autocomplete` | `aria-autocomplete` | `both` |
+| `keyshortcuts` | `aria-keyshortcuts` | `both` |
 | `valuemin`, `valuemax` | `aria-valuemin`, `aria-valuemax` | `both` |
 | `captions` | none (a media element's `<track>`) | `dom` |
 
-The native tree's `haspopup` was spelled `hasPopup` before this release; rename it in any code that reads a native tree's `a11y.properties`. The printed tree text is unchanged, except that a node whose `roledescription` is only whitespace no longer prints one.
+The native tree's `haspopup` was spelled `hasPopup` before this release; rename it in any code that reads a native tree's `a11y.properties`. The printed tree text is unchanged for a native tree, except that a node whose `roledescription` is only whitespace no longer prints one. A DOM tree now prints these keys too: `haspopup`, `roledescription` and the others show in a node's `{…}` block, and a tree item or a tree grid row prints `(level N)`. The one known difference is a `<select>`, whose `haspopup` is `listbox` (its combobox default) in a DOM tree and `menu` in Chromium's.
 
 ---
 

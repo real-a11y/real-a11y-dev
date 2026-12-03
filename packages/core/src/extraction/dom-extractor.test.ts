@@ -3091,6 +3091,14 @@ describe("extractDomTree", () => {
       ).toBe("4");
     });
 
+    it("gives a treeitem outside any tree no computed level", () => {
+      expect(
+        props('<div role="group"><div role="treeitem">x</div></div>', 1)[
+          "level"
+        ],
+      ).toBeUndefined();
+    });
+
     it("gives a treegrid row its authored level and a list item none", () => {
       expect(
         props(

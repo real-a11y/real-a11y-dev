@@ -84,6 +84,16 @@ describe("ARIA properties, against Chromium", () => {
       <div id="lb-h" role="listbox" tabindex="0" aria-orientation="horizontal" aria-label="l"></div>
       <div id="tl" role="tablist" aria-label="t"></div>
       <div id="tb" role="toolbar" aria-label="t"></div>
+      <div id="mn" role="menu" aria-label="m"></div>
+      <div id="mb" role="menubar" aria-label="m"></div>
+      <div id="sl" role="slider" tabindex="0" aria-label="s" aria-valuenow="1"></div>
+      <input id="range" type="range" aria-label="r">
+      <hr id="hr">
+      <div id="sep" role="separator" tabindex="0" aria-label="sep" aria-valuenow="1"></div>
+      <div id="sb" role="scrollbar" tabindex="0" aria-controls="lb" aria-valuenow="1"></div>
+      <div id="tr" role="tree" aria-label="tr"></div>
+      <div id="tg" role="treegrid" aria-label="tg"></div>
+      <button id="rd-ws" aria-roledescription=" slide ">x</button>
       <input id="ac" aria-autocomplete="both" aria-label="a">
       <input id="ac-list" list="d" aria-label="a"><datalist id="d"><option value="x"></option></datalist>
       <button id="ks" aria-keyshortcuts="Alt+S">x</button>
@@ -116,6 +126,16 @@ describe("ARIA properties, against Chromium", () => {
         "lb.orientation",
         "lb-h.orientation",
         "tl.orientation",
+        "tb.orientation",
+        "mn.orientation",
+        "mb.orientation",
+        "sl.orientation",
+        "range.orientation",
+        "hr.orientation",
+        "sep.orientation",
+        "sb.orientation",
+        "tr.orientation",
+        "rd-ws.roledescription",
         "ac.autocomplete",
         "ac-list.autocomplete",
         "ks.keyshortcuts",
