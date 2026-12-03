@@ -82,6 +82,29 @@ export function typedPatterns(typed: readonly string[]): RegExp[] | undefined {
 }
 
 /**
+ * {@link typedPatterns} for a URL: each word as typed or percent-encoded,
+ * with a space, `+` or `%20` between them, since a page that puts what was
+ * typed in its address (`/search?q=jane%40example.com`) encodes it.
+ */
+export function typedUrlPatterns(
+  typed: readonly string[],
+): RegExp[] | undefined {
+  const patterns = typed
+    .map((value) => value.split(/\s+/).filter(Boolean))
+    .filter((words) => words.join(" ").length >= MIN_MASKED_LENGTH)
+    .map(
+      (words) =>
+        new RegExp(
+          words
+            .map((w) => `(?:${literal(w)}|${literal(encodeURIComponent(w))})`)
+            .join("(?:\\s|\\+|%20)+"),
+          "gi",
+        ),
+    );
+  return patterns.length ? patterns : undefined;
+}
+
+/**
  * The events as lines, one per event, each made safe to print on its own:
  * a line is page text, and sanitizing them one by one is what keeps a
  * newline in an announcement from starting a line of its own.
@@ -174,11 +197,15 @@ function endNotes(
   result: PageTimelineResult,
   root: string,
   url: string | undefined,
+  typed: readonly string[],
 ): string[] {
   const notes: string[] = [];
   if (result.end === "navigated") {
+    // What `type_text` typed is masked here too: a search form puts it in
+    // the address it navigates to.
+    const where = clean(redactUrl(url ?? ""), typedUrlPatterns(typed));
     notes.push(
-      `(a navigation ended the recording: the page moved to ${redactUrl(url ?? "")}, and the lines above came before it)`,
+      `(a navigation ended the recording: the page moved to ${where}, and the lines above came before it)`,
     );
   }
   if (result.end === "closed") {
@@ -308,6 +335,7 @@ export async function finishActionTimeline(
     result,
     "body",
     result.url ?? rec.session.currentUrl(),
+    typed === undefined ? [] : [typed],
   );
   if (t.replaced) {
     notes.push(
@@ -459,7 +487,7 @@ function registerStop(ctx: TimelineToolContext): void {
         const url = result.url ?? rec.session.currentUrl();
         const body = [
           timelineLines(result.events, redact),
-          ...endNotes(result, held.root, url),
+          ...endNotes(result, held.root, url, held.typed),
         ];
         if (withEvents) {
           withEventsJson(body, {

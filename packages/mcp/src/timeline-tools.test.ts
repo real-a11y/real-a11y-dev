@@ -401,6 +401,28 @@ describe("start_timeline / stop_timeline", () => {
     );
   });
 
+  it("masks typed text in the URL a navigation note names, plain or percent-encoded", async () => {
+    const session = new FakeSession();
+    session.timelines.push(
+      new FakeTimeline([], {
+        end: "navigated",
+        url: "https://example.com/search?q=jane%40x.io+Smith&also=Jane@X.io%20smith",
+      }),
+    );
+    const client = await connect(session);
+    await call(client, "start_timeline");
+    await call(client, "type_text", {
+      role: "textbox",
+      name: "Email",
+      text: "jane@x.io smith",
+    });
+    const out = textOf(await call(client, "stop_timeline"));
+    expect(out).toMatch(
+      /\(a navigation ended the recording: the page moved to https:\/\/example\.com\/search\?q=\[REDACTED\]&also=\[REDACTED\]/,
+    );
+    expect(out).not.toMatch(/jane/i);
+  });
+
   it("leaves the events JSON out rather than cut it, when it won't fit", async () => {
     const session = new FakeSession();
     session.timelines.push(

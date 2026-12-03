@@ -537,7 +537,7 @@ The order exists only in the page — Chromium's accessibility tree has no annou
 
 What a recording doesn't cover:
 
-- **A navigation ends it.** The lines from before it are kept, and a last line says where the page went (its URL redacted). Record again on the new page.
+- **A navigation ends it.** The lines from before it are kept, and a last line says where the page went: its URL redacted, and what `type_text` typed masked there too, as typed or percent-encoded. Record again on the new page.
 - **The main frame only.** Focus moves and announcements inside an `<iframe>` aren't recorded.
 - **At most 10,000 events.** A busy `log` region can announce without end; past the cap a last line says events were dropped. The result is also held to the 40,000-character tool output cap.
 - **Closed shadow roots and UA-internal nodes** stay invisible, as they are to every in-page walk.
