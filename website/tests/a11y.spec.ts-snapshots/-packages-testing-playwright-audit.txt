@@ -16,6 +16,8 @@ navigation "On this page"
     listitem
       link "Determinism"
     listitem
+      link "Committing snapshots across platforms"
+    listitem
       link "Redacting variable content"
     listitem
       link "States"
@@ -292,6 +294,41 @@ main
     text "That's the property that makes"
     code "expect(await sn.treeSnapshot()).toMatchSnapshot()"
     text "safe to use in CI without flakes. If you have genuinely variable content (timestamps, locale-dependent copy), redact it — see below."
+  heading "Committing snapshots across platforms" (level 2)
+  paragraph "The text is the same on every operating system, but two Playwright defaults can still make a snapshot recorded on one machine fail on another:"
+  list
+    listitem
+      paragraph
+        strong "File names carry the platform."
+        text "Playwright's default"
+        code "snapshotPathTemplate"
+        text "ends in"
+        code "{-projectName}{-snapshotSuffix}"
+        text ", and the suffix is the platform. A snapshot recorded on Windows is saved as"
+        code "delete-draft-chromium-win32.txt"
+        text ", and CI on Linux looks for"
+        code "delete-draft-chromium-linux.txt"
+        text ". Set a template without the suffix, so every platform reads one file:"
+      button "Copy Code"
+      code "// playwright.config.ts export default defineConfig({ snapshotPathTemplate: "{testDir}/__snapshots__/{testFilePath}/{arg}{ext}", });"
+      paragraph
+        text "The template applies to screenshots too. If you also compare screenshots, which do differ between platforms, set it for text snapshots only, or keep"
+        code "{-snapshotSuffix}"
+        text "in"
+        link "expect.toHaveScreenshot.pathTemplate"
+          code "expect.toHaveScreenshot.pathTemplate"
+        text "."
+    listitem
+      paragraph
+        strong "The comparison is byte for byte."
+        text "Playwright doesn't normalize line endings in a text snapshot. With git's"
+        code "core.autocrlf=true"
+        text ", the Windows default, a snapshot committed with LF line endings is checked out with CRLF, and every comparison fails although the text matches. Keep the snapshot files LF on every checkout with a"
+        code ".gitattributes"
+        text "line:"
+      button "Copy Code"
+      code "**/__snapshots__/**/*.txt text eol=lf"
+      paragraph "Match the pattern to where your template puts the files."
   heading "Redacting variable content" (level 2)
   paragraph
     code "treeSnapshot()"
