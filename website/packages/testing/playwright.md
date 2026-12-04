@@ -174,6 +174,29 @@ test("treeSnapshot is stable across repeated calls", async ({ page }) => {
 
 That's the property that makes `expect(await sn.treeSnapshot()).toMatchSnapshot()` safe to use in CI without flakes. If you have genuinely variable content (timestamps, locale-dependent copy), redact it — see below.
 
+## Committing snapshots across platforms
+
+The text is the same on every operating system, but two Playwright defaults can still make a snapshot recorded on one machine fail on another:
+
+- **File names carry the platform.** Playwright's default `snapshotPathTemplate` ends in `{-projectName}{-snapshotSuffix}`, and the suffix is the platform. A snapshot recorded on Windows is saved as `delete-draft-chromium-win32.txt`, and CI on Linux looks for `delete-draft-chromium-linux.txt`. Set a template without the suffix, so every platform reads one file:
+
+  ```ts
+  // playwright.config.ts
+  export default defineConfig({
+    snapshotPathTemplate: "{testDir}/__snapshots__/{testFilePath}/{arg}{ext}",
+  });
+  ```
+
+  The template applies to screenshots too. If you also compare screenshots, which do differ between platforms, set it for text snapshots only, or keep `{-snapshotSuffix}` in [`expect.toHaveScreenshot.pathTemplate`](https://playwright.dev/docs/api/class-testconfig#test-config-expect).
+
+- **The comparison is byte for byte.** Playwright doesn't normalize line endings in a text snapshot. With git's `core.autocrlf=true`, the Windows default, a snapshot committed with LF line endings is checked out with CRLF, and every comparison fails although the text matches. Keep the snapshot files LF on every checkout with a `.gitattributes` line:
+
+  ```gitattributes
+  **/__snapshots__/**/*.txt text eol=lf
+  ```
+
+  Match the pattern to where your template puts the files.
+
 ## Redacting variable content
 
 `treeSnapshot()` takes the same [`redact`](/packages/testing/snapshots#using-redact) option as the jsdom helper — an array of `RegExp` whose matches become `[REDACTED]` in accessible names:

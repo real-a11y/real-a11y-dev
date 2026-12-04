@@ -5,6 +5,7 @@ link "Auditing the native tree"
 link "Recording a timeline"
 link "Testing that assertions fail on broken pages"
 link "Determinism"
+link "Committing snapshots across platforms"
 link "Redacting variable content"
 link "States"
 link "Field values"
@@ -37,6 +38,11 @@ link "redactInput"
 link "which to trust"
 button "Copy Code"
 generic
+button "Copy Code"
+generic
+button "Copy Code"
+generic
+link "expect.toHaveScreenshot.pathTemplate"
 button "Copy Code"
 generic
 link "redact"
