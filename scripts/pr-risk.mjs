@@ -18,7 +18,7 @@
 //
 // It is a rubric rather than a score on purpose. A number invites tuning until
 // the thing you wanted to catch falls under the threshold; a named reason —
-// "this touches .github/workflows, which holds NPM_TOKEN" — either applies or
+// "this touches publish.yml, which can mint npm's publish token" — either applies or
 // doesn't, and a reviewer can argue with it. Every rule below cites the concrete
 // damage it is guarding against, and a rule nobody can justify that way should
 // be deleted rather than down-weighted.

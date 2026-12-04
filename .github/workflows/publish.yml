@@ -6,8 +6,8 @@ name: Publish to npm
 # Auth: npm trusted publishing (OIDC), and no token. The publish job's
 # `id-token: write` lets the npm CLI trade this run's GitHub identity for a
 # short-lived token scoped to one package, once per package, both for
-# `npm publish` and for `npm dist-tag` (advance-latest.mjs). Nothing
-# long-lived is stored, so there is no secret to expire, leak or rotate, and
+# `npm publish` and for `npm dist-tag` (advance-latest.mjs). The workflow
+# reads no npm secret, so there is nothing here to expire, leak or rotate, and
 # npm is retiring direct publishes from 2FA-bypass tokens anyway.
 #
 # The npm side, per package: npmjs.com → the package → Settings → Trusted
@@ -24,8 +24,8 @@ name: Publish to npm
 # renaming this file breaks every package's binding at once.
 #
 # pnpm hands each upload to the npm CLI (`npm publish <tarball>`), so npm's
-# version is what decides whether OIDC is used at all — see `Check npm
-# supports trusted publishing` below.
+# version is what decides whether OIDC is used at all — see `Install npm for
+# trusted publishing` below.
 #
 # npm attaches a provenance attestation to every trusted publish from a
 # public repository: it lands in the public Sigstore transparency log and
@@ -150,39 +150,44 @@ jobs:
       # `verify` split above exists to remove. A cold install costs a minute
       # once per release.
       #
-      # Node 24 for its npm, not for the build: `check-latest` so the runner's
-      # cached 24.x can't hand over an older npm than the newest 24 bundles
-      # (11.21.3 at the time of writing). The build is the same on 24 as on the
-      # 22.12 `verify` uses; `test.yml`'s `packages-node24` job builds and tests
-      # the libraries on 24 on every PR.
+      # Node `22`, the newest 22 — the same as the `verify` matrix's second leg
+      # in `test.yml`, so the published build is one a PR already ran. No
+      # `registry-url`, on purpose: it would make setup-node write an .npmrc
+      # whose `_authToken` line npm falls back to when the OIDC exchange is
+      # refused, turning a clear "not logged in" into a 404 (see Publish).
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
-          check-latest: true
-          registry-url: "https://registry.npmjs.org"
+          node-version: 22
 
-      # Trusted publishing needs npm 11.5.1+ to publish, and 11.21.0+ (12.2.0+
-      # on the 12 line) to move a dist-tag. An older npm doesn't fail at auth:
-      # it never attempts the OIDC exchange, sends the placeholder token
-      # setup-node writes into .npmrc, and the registry answers 404 — or, with
-      # an npm in between, publishes and then can't advance `latest`. Refuse
-      # here, before anything is built or published.
-      - name: Check npm supports trusted publishing
+      # Node 22's own npm is 10.x, which never attempts the OIDC exchange.
+      # Trusted publishing needs 11.5.1+ to publish and 11.21.0+ (12.2.0+ on the
+      # 12 line) to move a dist-tag, so pin the npm this job runs — exactly, so
+      # a release never depends on which npm a Node patch happens to bundle.
+      - name: Install npm for trusted publishing
+        run: npm install --global npm@11.21.3
+
+      # An npm too old for OIDC fails far from here and misleadingly: as a
+      # missing login on the first upload, or — with an npm that can publish
+      # but not move dist-tags — after publishing, with `latest` left behind.
+      # Refuse here, before anything is built or published.
+      - name: Check Node and npm support trusted publishing
         run: |
           node -e '
-            const version = process.argv[1];
-            const [major, minor] = version.split(".").map(Number);
-            const ok =
-              major > 12 ||
-              (major === 12 && minor >= 2) ||
-              (major === 11 && minor >= 21);
-            if (!ok) {
+            const npm = process.argv[1];
+            const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
+            const [npmMajor, npmMinor] = npm.split(".").map(Number);
+            const nodeOk = nodeMajor > 22 || (nodeMajor === 22 && nodeMinor >= 14);
+            const npmOk =
+              npmMajor > 12 ||
+              (npmMajor === 12 && npmMinor >= 2) ||
+              (npmMajor === 11 && npmMinor >= 21);
+            if (!nodeOk || !npmOk) {
               console.error(
-                `npm ${version} cannot publish and move dist-tags with trusted publishing: it needs 11.21+ or 12.2+.`,
+                `Node ${process.versions.node}, npm ${npm}: trusted publishing needs Node 22.14+ and npm 11.21+ or 12.2+.`,
               );
               process.exit(1);
             }
-            console.log(`npm ${version}`);
+            console.log(`Node ${process.versions.node}, npm ${npm}`);
           ' "$(npm --version)"
 
       - name: Install
@@ -250,10 +255,13 @@ jobs:
       #
       # No token: pnpm packs each package and runs `npm publish <tarball>`, and
       # npm exchanges this job's OIDC identity for a token scoped to that one
-      # package. When npm refuses the exchange, it says so only at verbose log
-      # level and carries on with the placeholder token in .npmrc, so the
-      # visible failure is a 404 on `PUT /<pkg>`: read that as "this package's
-      # trusted publisher doesn't match" (see the header) before anything else.
+      # package. Nothing else here configures a token, so when npm's exchange
+      # is refused (it logs why only at verbose level) that package stops at
+      # ENEEDAUTH, "requires you to be logged in", before it uploads. Read that
+      # as "this package's trusted publisher doesn't match" (see the header).
+      # Packages earlier in the run are already out: fix the binding on
+      # npmjs.com and re-run the failed jobs, which skips them.
+      #
       # Provenance is npm's default for a trusted publish; NPM_CONFIG_PROVENANCE
       # keeps it on explicitly rather than by that default.
       - name: Publish
