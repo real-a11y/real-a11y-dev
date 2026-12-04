@@ -19,6 +19,11 @@
 
 ## Unreleased
 
+- Internal refactor, no behaviour change: `searchNativeTree` in
+  `native-search.ts` matches a node's states and properties with one helper,
+  and builds each filter's visibility set with another
+  ([#779](https://github.com/real-a11y/real-a11y-dev/pull/779)).
+
 - Internal refactor, no behaviour change: the native tree's field-role tables
   moved from `native-core.ts` to `native-withholding.ts`
   ([#780](https://github.com/real-a11y/real-a11y-dev/pull/780)).
