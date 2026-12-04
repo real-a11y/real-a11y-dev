@@ -99,11 +99,27 @@ function isEditingRoot(
   return !isEditable(node.parentId ? byId.get(node.parentId) : undefined);
 }
 
+/**
+ * The raw role the normalizer's rules read for `node`: Chromium's own, except
+ * that an unnamed `form` reads as `generic`. HTML-AAM §3.5.45: "If a form has
+ * no accessible name, do not expose the element as a landmark." Chromium
+ * exposes `<form>` with no name as `form` anyway; the DOM producer maps it to
+ * `generic` (`role-map.ts`), so reading it as one here drops it as a bare
+ * wrapper, or keeps it as a block of text, exactly as that producer does.
+ */
+function ruleRole(node: RawNativeAXNode): string {
+  const role = node.role?.value ?? "";
+  if (role === "form" && collapseWhitespace(node.name?.value ?? "") === "") {
+    return "generic";
+  }
+  return role;
+}
+
 function isKept(
   node: RawNativeAXNode,
   byId: ReadonlyMap<string, RawNativeAXNode>,
 ): boolean {
-  const role = node.role?.value ?? "";
+  const role = ruleRole(node);
   if (node.ignored || role === "" || NATIVE_AX_DROP_ROLES.has(role)) {
     return false;
   }
@@ -324,10 +340,7 @@ function textBlock(
   node: RawNativeAXNode,
   byId: Map<string, RawNativeAXNode>,
 ): string {
-  if (
-    node.ignored ||
-    !NATIVE_AX_DROP_UNLESS_NAMED.has(node.role?.value ?? "")
-  ) {
+  if (node.ignored || !NATIVE_AX_DROP_UNLESS_NAMED.has(ruleRole(node))) {
     return "";
   }
   return directText(node, byId);
@@ -420,7 +433,7 @@ export function normalizeNativeAX(rawNodes: RawNativeAXNode[]): NativeAXNode[] {
     }
     const node: NativeAXNode = {
       id: idOf(raw),
-      role: mapNativeAXRole(raw.role?.value ?? ""),
+      role: mapNativeAXRole(ruleRole(raw)),
       name: block ? text : collapseWhitespace(raw.name?.value ?? ""),
       depth,
       backendDOMNodeId:
@@ -452,7 +465,7 @@ export function normalizeNativeAX(rawNodes: RawNativeAXNode[]): NativeAXNode[] {
         return (
           child !== undefined &&
           ((isKept(child, byId) &&
-            mapNativeAXRole(child.role?.value ?? "") !== "generic") ||
+            mapNativeAXRole(ruleRole(child)) !== "generic") ||
             hasPrintedBelow(child))
         );
       });

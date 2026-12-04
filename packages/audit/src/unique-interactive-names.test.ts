@@ -598,12 +598,16 @@ describe("unique-interactive-names — a native tree", () => {
           n("v2p", "button", "play"),
           n("v2m", "button", "mute"),
         ]),
-        n("d1", "Date", "Start", {}, [n("d1b", "button", "Show date picker")]),
-        n("d2", "Date", "End", {}, [n("d2b", "button", "Show date picker")]),
-        n("t1", "InputTime", "From", {}, [
+        n("d1", "html-input-date", "Start", {}, [
+          n("d1b", "button", "Show date picker"),
+        ]),
+        n("d2", "html-input-date", "End", {}, [
+          n("d2b", "button", "Show date picker"),
+        ]),
+        n("t1", "html-input-time", "From", {}, [
           n("t1b", "button", "Show time picker"),
         ]),
-        n("t2", "InputTime", "To", {}, [
+        n("t2", "html-input-time", "To", {}, [
           n("t2b", "button", "Show time picker"),
         ]),
       ]),
@@ -625,7 +629,7 @@ describe("unique-interactive-names — a native tree", () => {
   it("names no Chromium role when one field draws two of a name", () => {
     const findings = unique(
       tree([
-        n("t", "InputTime", "From", {}, [
+        n("t", "html-input-time", "From", {}, [
           n("a", "button", "Pick"),
           n("b", "button", "Pick"),
         ]),
@@ -634,7 +638,7 @@ describe("unique-interactive-names — a native tree", () => {
     expect(findings[0]!.message).toMatch(
       /^Duplicate accessible name: another button in the same field or player is also named "Pick"\./,
     );
-    expect(findings[0]!.message).not.toContain("InputTime");
+    expect(findings[0]!.message).not.toContain("html-input-time");
   });
 
   it("prints a native link's href without its query", () => {

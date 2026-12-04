@@ -417,8 +417,9 @@ const ROLE_MAP: Record<string, RoleResolver> = {
   // one — see SECTION_HEADER_FOOTER_ROLES in a11y-extractor.ts.
   footer: (el) => (isLandmarkContext(el) ? "contentinfo" : "sectionfooter"),
   // Per WAI-ARIA in HTML a <form> is the form landmark only when it has an
-  // accessible name; unnamed, it is generic. Chromium agrees — it does not
-  // expose an unnamed form at all (see core/src/native/ax-vocabulary.ts).
+  // accessible name; unnamed, it is generic (HTML-AAM 3.5.45). Chromium still
+  // exposes an unnamed `<form>` as `form`; the native normalizer reads it as
+  // `generic` too (`ruleRole` in core/src/native/ax-normalize.ts).
   form: (el) => (hasAccessibleName(el) ? "form" : "generic"),
   h1: "heading",
   h2: "heading",

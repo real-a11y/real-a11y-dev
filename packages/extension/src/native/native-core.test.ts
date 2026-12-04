@@ -6630,7 +6630,7 @@ describe("readNativeTree: a field in a host's shadow root", () => {
         unresolvable: month,
       }).t,
     );
-    const due = findNative(nodes, "Date", "Due")!;
+    const due = findNative(nodes, "html-input-date", "Due")!;
     expect(due.valueWithheld).toBe(false);
     expect(due.value).toBe("2026-10-18");
   });

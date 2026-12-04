@@ -74,6 +74,27 @@ describe("native AX vocabulary", () => {
     expect(mapNativeAXRole("button")).toBe("button");
   });
 
+  it("maps a description list, date and time input to HTML-AAM's roles", () => {
+    // HTML-AAM 3.5.36 (`dl` → list), 3.5.61 and 3.5.78 (the computed roles
+    // `html-input-date` / `html-input-time`): what the DOM producer prints.
+    expect(mapNativeAXRole("DescriptionList")).toBe("list");
+    expect(mapNativeAXRole("Date")).toBe("html-input-date");
+    expect(mapNativeAXRole("InputTime")).toBe("html-input-time");
+  });
+
+  it("does not keep an unnamed form as a landmark (HTML-AAM 3.5.45)", () => {
+    const nodes = normalizeNativeAX([
+      raw("1", "RootWebArea", { childIds: ["2", "5"] }),
+      raw("2", "form", { parentId: "1", childIds: ["3"], name: "" }),
+      raw("3", "button", { parentId: "2", name: "Save" }),
+      raw("5", "form", { parentId: "1", childIds: ["6"], name: "Order" }),
+      raw("6", "button", { parentId: "5", name: "Send" }),
+    ]);
+    expect(serializeNativeAX(nodes)).toBe(
+      ['button "Save"', 'form "Order"', '  button "Send"'].join("\n"),
+    );
+  });
+
   it("drops text runs, wrappers, and Blink internals", () => {
     for (const role of [
       "StaticText",
@@ -330,7 +351,6 @@ describe("a node's own text (direct StaticText children)", () => {
     "alertdialog",
     "image",
     "navigation",
-    "form",
     "tree",
     "combobox",
     "textbox",
@@ -594,7 +614,9 @@ describe("author-named leaves", () => {
     }
   });
 
-  it.each(AUTHOR_NAMED_LEAF_ROLES)(
+  // Not `form`: an unnamed one is no landmark (HTML-AAM 3.5.45) but a
+  // `generic`, which reads its text as the DOM producer's does.
+  it.each(AUTHOR_NAMED_LEAF_ROLES.filter((role) => role !== "form"))(
     "never names a leaf %s from its own text",
     (role) => {
       // Focusable, so a sectionheader/sectionfooter is kept rather than dropped
@@ -767,7 +789,8 @@ describe("normalizeNativeAX (recorded author-named leaves)", () => {
         "  img",
         "  dialog",
         "  alertdialog",
-        "  form",
+        // An unnamed form is no landmark (HTML-AAM 3.5.45): a block of text.
+        '  generic "Sign up below"',
         "  listbox",
         "  searchbox",
         // Everything else still reads its text, as before.
@@ -949,7 +972,7 @@ describe("normalizeNativeAX (recorded loose text)", () => {
         // The label's text names the field.
         '  textbox "Email hint"',
         // No `/` between the date's parts.
-        '  Date "Due"',
+        '  html-input-date "Due"',
         '    spinbutton "Month Month"',
         '    spinbutton "Day Day"',
         '    spinbutton "Year Year"',
