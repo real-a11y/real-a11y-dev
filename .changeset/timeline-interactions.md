@@ -2,7 +2,7 @@
 "@real-a11y-dev/testing": minor
 ---
 
-Add `{ interactions: true }` to `recordTimeline`: the timeline also prints what the user did, among the lines for what the page did. Off by default, so a timeline you already committed reads the same.
+Add `{ interactions: true }` to `recordTimeline`: the timeline also prints what the user did, among the lines for what the page did. Off by default.
 
 ```
 press     Tab

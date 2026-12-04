@@ -1,5 +1,185 @@
 # @real-a11y-dev/cli
 
+## 0.1.0-beta.15
+
+### Minor Changes
+
+- 77ec3b0: The `no-unlabeled-interactive` audit rule now also reports an unnamed `treeitem`, `tooltip`, `meter` or `progressbar`. WAI-ARIA 1.2 requires an accessible name for all four, yet they were skipped, so an unnamed one produced no finding. The rule id and severity (`error`) are unchanged; the message for these roles reads `Unlabeled element: tooltip <div> (this role requires an accessible name)`.
+
+  **Breaking change.** Checks that passed before can now fail on pages with one of these four roles unnamed (for example a bare `<progress>` or `role="meter"`):
+
+  - `real-a11y audit` exits 1 under the default `--fail-on error`. Migrate by naming the element (`aria-label` or a label), or pass `--fail-on` to change the threshold, or `--rules` to leave `no-unlabeled-interactive` out.
+  - `real-a11y snapshot` lists the new findings, but only gates on them when `--fail-on error` is set (it defaults to `never`).
+  - The MCP `audit_page` tool returns the new findings.
+  - `assertNoUnlabeledInteractive()` and `toHaveNoUnlabeledInteractive` now throw for them. Name the element to fix it.
+
+  `INTERACTIVE_ROLES` is unchanged.
+
+- 1c29b66: New audit rule `unique-interactive-names`: a `warning` for two controls of one role that share an accessible name, such as a list of cards that each end in an "Accept" button. A screen-reader user who hears only the name, in the Tab order or in a list of the page's buttons, can't tell them apart. No specification requires unique names, so the message calls it best practice (WCAG 2.4.6, 2.4.9).
+
+  - Buttons, links, checkboxes and switches are compared across the whole page. Radios, options, tabs, menu items and tree items are compared only within their own container, so the same "Yes" under two questions passes. A group counts as a container only when it has a name (a `<fieldset>` with a legend), except a tree's nested level, and an item an `aria-owns` claims belongs to its owner. Text fields aren't compared.
+  - States, descriptions and names strict mode withheld don't count: an expanded and a collapsed "Options" are two "Options", and a different `aria-describedby` doesn't make two names unique. Links with the same name and the same `href` pass, and so do a path and an absolute URL with that path; `href="#"` and `javascript:` links don't count as one destination, nor do a `tel:` and an `sms:` link to one number.
+  - In a native tree, each frame is compared on its own, and so is each player or field that draws controls of its own (every `<video controls>` has a "play", every date input a "Show date picker").
+  - Each control gets a finding with its locator and, as context, its landmark (`in <region "Requests">`) and a link's `href` without its query or fragment, where a token would be, and the count stays out of the message, so adding a row doesn't change the findings already in a saved snapshot. The name is part of the finding's fingerprint, unlike other rules', so `real-a11y diff` reads a fixed duplicate and a new one as removed and new rather than changed.
+
+  `@real-a11y-dev/testing` adds `assertUniqueInteractiveNames(root)`, the matcher `toHaveUniqueInteractiveNames()` and `sn.assertUniqueInteractiveNames()` on the Playwright handle, for both trees. All three throw on a finding, as `assertLandmarkStructure` does on its warnings.
+
+  **Breaking change.** The rule is in `ALL_RULES`, so it runs by default, and checks that passed before can now fail. What changes for existing callers:
+
+  - `collectFindings(root)` returns the new warnings, and `assertRules(root, ALL_RULES)` throws on them. A test that expects no findings at all can fail. Give each control a name of its own, filter the findings by `severity`, or pass a rule list without `unique-interactive-names`.
+  - `real-a11y audit` lists the warnings but exits 0 under the default `--fail-on error`; only `--fail-on warning` gates on them. `real-a11y snapshot` lists them, and `real-a11y diff` against a baseline from before this release reports them as new warnings, which gate only under `--fail-on warning`.
+  - The MCP `audit_page`, `inspect_page` and `checkpoint_findings` tools return them, and accept `unique-interactive-names` in `rules`.
+  - `A11yRule` gains a member, so a `switch` or `Record` that covers every rule must add one.
+
+- ee5e824: New `real-a11y timeline start <url> --session <name>` / `timeline stop --session <name>`: record where focus goes and what live regions announce **between** commands on a session, in the order the page made them (the timeline view, ADR-0002). `stop` prints one line per event, `focus     button "New draft"` or `announce  status "Draft deleted."`, or with `--format json` the same events as data under `pages[0].events`, alongside `timeline` (the lines), `navigated`, and `end` (`stopped`, `navigated` or `closed`). `start` takes `--root` to scope what is recorded.
+
+  - It is the second command built from the in-page walk, after `tabs`, because that order exists only in the page. The recorder is injected into the page only while a timeline records. No producer header.
+  - A navigation ends the recording: `stop` prints the lines from before it, and a last line saying where the page went (`navigated: true` in JSON).
+  - `--redact-input` on `start` withholds a focused name or an announcement that would carry text typed into a rich-text editor. A `stop --redact-input` of a recording started without it prints nothing and exits 2, keeping the recording for a `stop` without the flag. `a11y.config.json` `redact` patterns apply to the lines and to the JSON events alike.
+  - `stop` on a session that isn't running exits 2 without launching a browser, and a config's `defaults.session` works for both subcommands.
+  - `tabs --help` and the `defaults.root` warning now name `timeline` beside `tabs` as the commands `--root` scopes.
+  - Fixed for every `--session` command: the daemon decoded each socket read on its own, so a multibyte character split across two reads printed as U+FFFD. It now decodes the stream as a whole.
+
+- ab4ee71: The DOM producer now reports `aria-roledescription`, `aria-haspopup`, `aria-orientation`, `aria-autocomplete`, `aria-keyshortcuts` and tree levels in `a11y.properties`, as the native producer already did.
+
+  **Breaking change:** DOM tree text and snapshots gain tokens in the `{…}` block and `(level N)`. A `<button aria-roledescription="slide">` prints `button "x" {roledescription="slide"}`, `aria-haspopup="true"` prints `haspopup=menu`, a combobox prints `haspopup=listbox`, and a treeitem or a treegrid row prints `(level N)`, from its `aria-level` or, for a treeitem, its depth in `group`s. Implicit orientation (listbox, menu, tree and scrollbar vertical; menubar, tablist, toolbar, separator and slider horizontal) is reported too. Saved snapshots will churn: regenerate them. `toMatchA11yContract` now matches `haspopup` and `roledescription` against a DOM Element instead of throwing. `cli`'s `tabs` command, which reads the DOM, prints the new tokens.
+
+- e61133f: The DOM producer no longer reports date, time, color and file inputs as `textbox`. HTML-AAM gives these input types "No corresponding role", so a screen reader never announces a text field for them.
+
+  A `file` input is now a `button`, which is what Chromium and the native producer already report. `color`, `date`, `datetime-local`, `month`, `week` and `time` inputs now print HTML-AAM's computed-role strings: `html-input-color`, `html-input-date`, `html-input-datetime-local`, `html-input-month`, `html-input-week` and `html-input-time`. These are engine vocabulary, not authored ARIA, so an authored `role="html-input-date"` is still ignored and `validate` still rejects it. `text` inputs and unknown types stay `textbox`. A readonly date or time input keeps its `readonly` state; a color or file input does not get one.
+
+  **Breaking change.** Role output for these inputs moves, so saved snapshots and contracts of a page with them will churn, and a `findByRole("textbox")` (or a Playwright `getByRole("textbox")`, which still falls back to `textbox` for the six non-file types) no longer matches them in the DOM tree. Migration: query a file input as `button` and the others by their `html-input-*` role, then regenerate saved snapshots and `toMatchA11yContract` contracts. A labelled `aria-labelledby` or `aria-describedby` reference to a file input now reads its name, not the chosen file names, since a `button` lends its name. The `tabs` command and `get_tab_order` tool list these inputs under the new roles, and the `no-unlabeled-interactive` audit rule now reports an unlabeled one under its new role. `cli`, `mcp`, `inspector`, `react`, `storybook-addon` and `testing` all bundle the engine; the native tree (`tree`, `audit` over CDP) is unchanged by this release.
+
+- 69ef285: `recordTimeline` and `real-a11y timeline stop` flag a live region that arrived holding its text. When a region, or a container around it, is inserted already holding its message, its announce line ends in `{inserted}`, sharing the block with `{live=…}`:
+
+  ```
+  announce  status "Saved." {inserted}
+  announce  generic "3 results" {live=polite, inserted}
+  ```
+
+  Most screen readers don't announce such a region, so the flag marks a message nobody may hear; write the message into a region already on the page instead. A region inserted empty and written in a later step prints no flag, nor does an `alert`, which is announced on arrival with what it holds, nor a region inside one, nor a region added to a live container already on the page (a toast container, a `log`), which announces it, nor a region revealed holding its text. Where a timeline snapshot carries the flag, check the message is heard before you commit it, or move the message into a region that is already there.
+
+  In `cli`, `timeline stop` prints the same flag, and with `--format json` a flagged announce event carries `inserted: true`, and so does an `alert` that arrived on its own: the event states the fact, and only the line leaves it off for an alert. Under `--redact-input` an inserted region's text is still withheld (`announce  generic "[redacted]" {live=polite, inserted}`). `mcp`'s timeline tools print the same flag.
+
+### Patch Changes
+
+- 1b072e9: A snapshot of the tab sequence or the heading outline can reach the snapshot report.
+
+  - **`@real-a11y-dev/testing`:** `boxedTabSequenceSnapshot(root, options?)` and `boxedOutlineSnapshot(root, options?)`, from `@real-a11y-dev/testing/matchers`, box what `tabSequenceSnapshot` and `outlineSnapshot` print, as `boxedTreeSnapshot` boxes `treeSnapshot`. The text is the same, byte for byte; a committed snapshot changes once on the switch, losing the quotes a string snapshots inside. An outline whose first heading is below `h1` starts with indentation, which neither Jest nor Vitest keeps on an inline snapshot's first line: snapshot it with `toMatchSnapshot()`. The snapshot report records the tree each was printed from and opens it on what the text shows: the TAB view for a tab sequence, the headings filter for an outline, badged `tabs` and `outline` in the list. Where that view wouldn't list exactly what the text printed (an outline of a DOM-view tree holding headings AT can't reach, say), the record opens on the tree. A `tabSequenceSnapshot` or `outlineSnapshot` string still reaches no report, and still returns a string.
+  - **`@real-a11y-dev/cli`:** `show-report` opens those records the same way.
+  - **`@real-a11y-dev/inspector`, `@real-a11y-dev/storybook-addon`:** they re-release the bundled panel, which can now start on a role filter. Neither one asks it to, so nothing changes in their panels.
+
+  A record says which view it opens on in a new optional `view` field. A report from an earlier release opens such a record on the tree, as before.
+
+- e548c57: `timeline start` returns only once the line for where focus starts has left the page, though the recorder sends it from a promise job after it says it started. The in-page recorder is the one the CLI shares with the MCP server's timeline tools.
+
+  When the page navigates more than once before `timeline stop`, the navigation note names where the navigation that ended the recording went: the first document the page committed after `start`, not where the page ended up.
+
+- c29f2e6: The DOM producer now reports `autocomplete=list` for an authored `role="combobox"` on a color or range `<input>` whose `list` resolves to a `<datalist>`, as Chromium does. Saved DOM snapshots of such an input gain `autocomplete=list`. `mcp` reads Chromium's native tree, so its own output does not change; it ships the updated engine.
+- 37a4a1b: An ARIA `role="combobox"` that cannot take focus (no `tabindex`, not editable, not an `<input>`) no longer reads its text as a value, and no longer lends that text to the name around it. `<h2>Sort by <div role="combobox">Date</div></h2>` is now `heading "Sort by"`, as Chromium and the native tree report it, instead of `heading "Sort by Date"`. Give the combobox `tabindex="0"` or `"-1"` and it reads "Date" again. A non-focusable `listbox` or `textbox` still lends its choice or text, and an `aria-labelledby` that points straight at the combobox still reads its text. DOM-producer trees, `tabs` output and saved snapshots of such markup will churn.
+- 569cac3: Typing now sends its `input` and `beforeinput` events composed, as a browser does, so a listener on the document hears typing into a field inside a shadow root. `change` stays uncomposed, as it is natively.
+
+  In `@real-a11y-dev/testing`, `dispatch(node, "type", …)` and `flow().type()` into a field inside an open shadow root now print a `type` line in a `recordTimeline(…, { interactions: true })` timeline without focus having been in that root first, and the step settles one debounce after the typing instead of waiting out `waitTimeout`. In `@real-a11y-dev/cli` and `@real-a11y-dev/mcp`, typing into a field inside a shadow root reaches the page's document-level `input` and `beforeinput` listeners, as a person's typing does. A document-level `beforeinput` listener that cancels the event now stops the text being written into a contenteditable inside a shadow root, as it would for a person's typing.
+
+- a5dead0: `a11yDiff` prints a text change once. When an element's text changed and the text is its name before and after, the diff printed the same news twice, as an `a11y.name` line and a `dom.textContent` line with the same two strings. A live region announcing a message always got the pair. It now prints the `a11y.name` line alone:
+
+  ```
+  // was
+  ~ status "That hour is closed.": a11y.name "" → "That hour is closed."
+  ~ status "That hour is closed.": dom.textContent "" → "That hour is closed."
+
+  // now
+  ~ status "That hour is closed.": a11y.name "" → "That hour is closed."
+  ```
+
+  When the two differ, both lines still print. A button whose `aria-label` stays put while its text changes prints only its `dom.textContent` line, as before. So does a name from `aria-labelledby`, or one that also reads text in nested elements.
+
+  **Breaking change.** A check that compares against the printed diff can fail where it held the pair:
+
+  - **Snapshots:** a committed `a11yDiff` snapshot that holds such a pair loses its `dom.textContent` line. Re-record it (`vitest -u`, `jest -u`).
+  - **`flow().expectChanges("…")` strings:** one that lists the pair fails until you delete its `dom.textContent` line.
+
+  What does not change: `diffTrees` still lists both `a11y.name` and `dom.textContent` in a change's `changes`, so a `ChangeSpec` that asks for `changes: ["dom.textContent"]` still matches. A diff you pass to `serializeTreeDiff` with `a11y.name` filtered out of `changes` still prints its `dom.textContent` line, since no name line says it.
+
+  `cli` and `mcp` re-release the bundled renderer; their output is unchanged by this release. Their `interact` and checkpoint diffs compare native trees, which carry no `dom.textContent`.
+
+- d583a93: `heading-order` no longer drops a `role="heading"` that has no valid `aria-level` on the DOM path. The rule compares it at level 2, the level Chromium exposes, so `<h1>`, an unlevelled heading, then `<h3>` is no longer reported as a skip from h1, and a skip right after it reads "the previous heading was h2". This changes the findings of `collectFindings`, `assertHeadingOrder`, `toHaveValidHeadingOrder` and `attach(page)` on the DOM tree. `cli` and `mcp` re-release the bundled engine; their native-tree output is unchanged by this release. The missing `aria-level` itself is still reported by `toBeValidA11yTree`.
+- 3b8b6af: The `image-alt` message now gives advice the element can follow. An unnamed `<svg>` is told to add a `<title>` or `aria-label`, or `aria-hidden="true"` if it is decorative, and an unnamed `role="img"` on another element is told to add `aria-label` or `aria-labelledby`. Only `<img>` keeps the `alt` advice, since `svg` and `span` have no `alt` attribute. Which nodes are reported does not change. The message shows in cli `audit`, `inspect` and `snapshot`, mcp `audit_page` and `inspect_page`, and testing's `collectFindings` and `assertRules`; saved snapshots that record the message for an `svg` or `role="img"` finding will churn.
+- 3a9234b: Stop widening a tree to the whole page for a live region the page renders in place beside the root. Extraction widens to `document.body` when an overlay sits outside the root, so that a portaled toast or menu joins the tree, but it took any visible live region with text for one: a `<p role="status">Loading…</p>` in the same `<main>` as the form under test turned `treeSnapshot(form)` into a page snapshot and put the page's links into `tabSequenceSnapshot(form)`. A live region (`status`, `alert`, `log`, or `aria-live="polite"`/`"assertive"`) now widens only when it sits in a different child of `<body>` from the root, which is where portals mount:
+
+  ```html
+  <main>
+    <h1>Page</h1>
+    <p role="status">Loading…</p>
+    <form aria-label="Zone">
+      <input aria-label="Radius" /><button>Save</button>
+    </form>
+  </main>
+  <!-- treeSnapshot(form) before: main, heading "Page", status "Loading…", form "Zone"…
+                          after:  form "Zone" with its textbox and button -->
+  ```
+
+  A toast portaled to `<body>` still widens, and so does a menu, listbox or dialog the page renders in place: only live regions are exempt. A live region in another child of `<body>` from the root (a status in `<header>` with the root in `<main>`, or both directly under `<body>`) still widens, because nothing in that markup tells it from a portal. The trade: a toaster that renders in place inside the app's container rather than portaling to `<body>` (react-hot-toast's and Sonner's `<Toaster />` do), or a toast portaled into a host element inside that container, no longer brings its toasts into a tree rooted at a component beside it; pass a root that contains the toaster or the host to see them. Saved a11y snapshots of a component that sat beside such a live region shrink to the component and need re-recording. The Storybook panel's change marks follow the same rule. `cli` and `mcp` change only in the tab order scoped to a root (`real-a11y tabs --root`, `get_tab_order` with `rootSelector`), the one output they build with the DOM producer.
+
+- cd04d47: Stop jsdom 30 and earlier logging `Not implemented: Window's getComputedStyle() method: with pseudo-elements` in tests that fake `navigator.userAgent`. Under jsdom, names read from content skip the `::before` / `::after` style read: jsdom 30 and earlier do not implement it, and jsdom 31, which does, is skipped too, so a name is the same under every jsdom version. jsdom was recognised by finding "jsdom" in `navigator.userAgent` on every call. A test that fakes a phone's user agent, common when the code under test detects iOS or Android, defeated that, and jsdom 30 reported the call twice per name computed:
+
+  ```js
+  Object.defineProperty(navigator, "userAgent", {
+    configurable: true,
+    get: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) …",
+  });
+  treeSnapshot(document.body); // logged "Not implemented" twice per name
+  ```
+
+  The check now reads the user agent through `Navigator.prototype`'s own getter, which an own property on `navigator` does not reach. Where a test replaces `navigator` whole (`vi.stubGlobal("navigator", …)`), it recognises jsdom by the error jsdom's getter throws for the stand-in. Once a window is found to be jsdom's, that answer is kept, and every bundled copy of the engine in the page shares it. Names and snapshots are unchanged: jsdom 30 returned the element's own style for those calls, which has no generated content.
+
+  - **In a browser** nothing changes: the getter returns the browser's own user agent, as before.
+  - **`cli` and `mcp`** re-release the bundled engine; their output is unchanged by this release, since they never run it under jsdom.
+
+- 90eb69b: Stop widening a tree to the whole page for a menubar outside the root. Extraction widens to `document.body` when an overlay sits outside the root, so that a portaled menu or toast joins the tree, and it counted `role="menubar"` as one. But a menubar is a bar the page keeps showing, usually the site's top navigation: on a page with one, `treeSnapshot(form)` became a page snapshot and `tabSequenceSnapshot(form)` took in the bar's links, wherever the form was. A menubar now never counts as an overlay:
+
+  ```html
+  <header>
+    <nav>
+      <ul role="menubar" aria-label="Site">
+        <li role="none"><a role="menuitem" href="/">Home</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main>
+    <form aria-label="Zone">
+      <input aria-label="Radius" /><button>Save</button>
+    </form>
+  </main>
+  <!-- treeSnapshot(form) before: the whole page, menubar "Site" included
+                          after:  form "Zone" with its textbox and button -->
+  ```
+
+  A menu the bar opens (`role="menu"`) is still an overlay, wherever it mounts, so while one is open the tree still widens to take it in. A menubar that carries `aria-live="polite"` or `"assertive"` is a live region like any other: it widens from a different child of `<body>` than the root, and not from the root's own. Saved a11y snapshots of a component on a page with a menubar shrink to the component and need re-recording. The Storybook panel's change marks follow the same rule. `cli` and `mcp` change only in the tab order scoped to a root (`real-a11y tabs --root`, `get_tab_order` with `rootSelector`), the one output they build with the DOM producer.
+
+- cc31d63: The native tree reads an unlabeled `<input type="file">` as `button ""`, not Chromium's own "Choose File" ("Choose Files" with `multiple`). HTML-AAM gives the input no name and the DOM producer already read it that way; Chromium's button text had hidden the input from `no-unlabeled-interactive`, so `real-a11y audit`, the MCP audit tool and `@real-a11y-dev/testing` with `{ tree: "native" }` reported nothing, and `--redact-input` printed `[redacted]`. Both audit paths now report one `no-unlabeled-interactive` finding for it, a title-only file input included (Chromium makes its `title` the description). The built-in name is found by Chromium's name trace, so it works in any locale; names from `aria-label`, a `<label>` or `aria-labelledby` are untouched. Saved native snapshots, and any native-tree lookup that matched "Choose File", change: the normalized vocabulary version moves from 13 to 14.
+- 9030df5: The native tree now keys a node's popup property as `haspopup`, not `hasPopup`. `a11y.properties.hasPopup` was Chromium's own spelling, and every other key, and the printed `{haspopup=menu}`, is the ARIA attribute name without `aria-`, in lowercase. Code that reads a native tree's `a11y.properties` as data, such as a `@real-a11y-dev/testing` helper that takes a native tree from Playwright, now finds `haspopup`; read that key where you read `hasPopup`. The key was never documented, so this is a patch. The printed tree text that `cli` and `mcp` return, and the text of saved snapshots and contracts, is unchanged, except for the whitespace-only `roledescription` case below.
+
+  A native node whose `aria-roledescription` is empty or only whitespace no longer carries a `roledescription` property, and so no longer prints one in the tree text: WAI-ARIA 1.2 says user agents must not expose one. `@real-a11y-dev/testing`'s validator now reads a property back under its real attribute name, so a node with `haspopup` validates with `aria-haspopup` and one with the media `captions` flag no longer gets a stray `aria-captions`.
+
+  `inspector`, `react` and `storybook-addon` also bundle the engine and take a size-budget increase, but they read no native tree and the DOM tree they build is unchanged, so they take no entry.
+
+- e130a45: Report a range widget's bounds as `a11y.properties.valuemin` and `valuemax` in DOM-produced trees. The DOM producer left the size of a slider, scrollbar, focusable separator, meter or progress bar out of its tree, so `a11yDiff` reported no change when `max` moved, and a DOM tree could not say what a native one (from `real-a11y tree`, MCP or the Playwright adapter's `tree: "native"`) already did.
+
+  Each bound takes the authored `aria-valuemin`/`aria-valuemax` first, then HTML `min`/`max` on `<input type="range">`, `<input type="number">`, `<meter>` and `<progress>`, then the implicit default. The defaults are 0 and 100 for a slider, scrollbar, focusable separator, meter or progressbar, HTML's own for `<input type="range">` (0 and 100), `<meter>` (0 and 1) and `<progress>` (0 and its `max`, which defaults to 1). A spinbutton and `<input type="number">` get no default, and an empty or unparsable bound counts as absent. Numbers print as `String(Number(raw))`, so `1e2` is `"100"`.
+
+  What this changes for you:
+
+  - **Tree diffs and `toEqual` on `a11y.properties`:** a range widget's node gains `valuemin` and `valuemax`, so a saved diff or an assertion on the whole `properties` object needs updating.
+  - **Current value:** unchanged. A slider with no `aria-valuenow` still has no value, where Chromium's tree says `50`.
+  - **Still different from Chromium's tree:** Chromium reports `0`/`0` for a spinbutton and `valuemax=0` for `<input type="number" min="1">`, and turns an empty `aria-valuemax` into `0`. The DOM producer reports none of those.
+  - **Snapshots:** a text snapshot prints roles and names, not these properties, so it does not change.
+
+- d4d685b: The DOM producer's tab sequence now lists a focusable frame. An `<iframe>`, and an `<object>` showing an HTML or SVG document, are one stop where Tab enters them, as in Chromium; before, `real-a11y tabs`, `get_tab_order`, `getTabSequence` and `toHaveTabSequence` left them out. A frame with a negative `tabindex`, `visibility: hidden`, `inert` or `display: contents` stays out. Side effects: an `iframe` in the inspector, react and storybook-addon trees gains a focusable mark and a FOCUS action, and an `<object>` showing a document appears as an unnamed `generic` node. `isFocusable()` is unchanged, so roles and states do not move. Saved snapshots and tab-order assertions over pages with frames will churn.
+- 5c357db: The timeline view's recorder (ADR-0002) is injected into a page only while a timeline records, as a second bundle beside the page bundle, so the default page bundle is unchanged. Each run of events leaves the page as it settles, so a navigation keeps what came before. The CLI's `timeline` command and the MCP server's timeline tools inject it, and carry the bundle in their own builds.
+
+  `recordTimeline` in `testing` runs the same recorder in the page it tests, so they record the same events. A block that removes more children than the engine's argument limit (clearing a container of about 125 000 nodes) keeps its announcement rather than throwing out of the recorder, and a page element named `activeElement` (`<img name="activeElement">`) never stands in for a focus move.
+
 ## 0.1.0-beta.14
 
 ### Minor Changes

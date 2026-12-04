@@ -79,6 +79,8 @@
           "subpath": ".",
           "types": [
             "RealA11yPreviewAnnotations",
+            "TimelinePayload",
+            "TimelineStatus",
             "TreeMode",
             "TreeUpdatePayload"
           ],
@@ -86,6 +88,7 @@
             "ADDON_ID",
             "EVENTS",
             "PANEL_ID",
+            "TIMELINE_PANEL_ID",
             "realA11y"
           ]
         },
@@ -111,8 +114,10 @@
           "subpath": ".",
           "types": [
             "A11yCapture",
+            "A11yConfig",
             "A11yDiffOptions",
             "A11yRule",
+            "A11yTimeline",
             "ActionResult",
             "ActionType",
             "ChangeSpec",
@@ -124,6 +129,7 @@
             "NodeChange",
             "NodeMatcher",
             "OutlineEntry",
+            "RecordTimelineOptions",
             "RoleFilter",
             "SemanticNode",
             "SerializeOptions",
@@ -143,8 +149,10 @@
             "assertLandmarkStructure",
             "assertNoUnlabeledInteractive",
             "assertRules",
+            "assertUniqueInteractiveNames",
             "capture",
             "collectFindings",
+            "configureA11y",
             "diffTrees",
             "dispatch",
             "extract",
@@ -158,6 +166,7 @@
             "listByRole",
             "numberTabStops",
             "outlineSnapshot",
+            "recordTimeline",
             "serializeTree",
             "serializeTreeDiff",
             "tabSequenceSnapshot",
@@ -170,6 +179,8 @@
           "types": [
             "AttachOptions",
             "PlaywrightPage",
+            "PlaywrightTimeline",
+            "RecordTimelineOptions",
             "SemanticNavigatorPageHandle",
             "TabSequenceSnapshotOptions",
             "TreeSnapshotOptions"
@@ -186,12 +197,19 @@
           "values": [
             "a11yMatchers",
             "a11ySnapshotSerializer",
+            "boxedOutlineSnapshot",
+            "boxedTabSequenceSnapshot",
             "boxedTreeSnapshot",
             "registerA11yMatchers"
           ]
         },
         {
           "subpath": "./matchers/vitest",
+          "types": [],
+          "values": []
+        },
+        {
+          "subpath": "./matchers/vitest4",
           "types": [],
           "values": []
         },
@@ -1544,6 +1562,110 @@
             "type": "boolean"
           },
           {
+            "name": "no-config",
+            "type": "boolean"
+          },
+          {
+            "name": "output",
+            "short": "o",
+            "type": "string"
+          },
+          {
+            "name": "quiet",
+            "short": "q",
+            "type": "boolean"
+          },
+          {
+            "name": "redact-input",
+            "type": "boolean"
+          },
+          {
+            "name": "root",
+            "type": "string"
+          },
+          {
+            "name": "session",
+            "type": "string"
+          },
+          {
+            "name": "session-idle-timeout",
+            "type": "string"
+          },
+          {
+            "name": "settle",
+            "type": "string"
+          },
+          {
+            "name": "storage-state",
+            "type": "string"
+          },
+          {
+            "name": "timeout",
+            "type": "string"
+          },
+          {
+            "name": "verbose",
+            "type": "boolean"
+          },
+          {
+            "name": "viewport",
+            "type": "string"
+          },
+          {
+            "name": "wait-until",
+            "type": "string"
+          }
+        ],
+        "group": "view",
+        "name": "timeline",
+        "producers": [
+          "dom"
+        ],
+        "summary": "Record focus moves + announcements between commands",
+        "usage": "timeline <start|stop> [flags]"
+      },
+      {
+        "flags": [
+          {
+            "name": "allow-file",
+            "type": "boolean"
+          },
+          {
+            "multiple": true,
+            "name": "audit-origin",
+            "type": "string"
+          },
+          {
+            "name": "cdp",
+            "type": "string"
+          },
+          {
+            "name": "chrome-path",
+            "type": "string"
+          },
+          {
+            "name": "config",
+            "type": "string"
+          },
+          {
+            "name": "device",
+            "type": "string"
+          },
+          {
+            "name": "format",
+            "short": "f",
+            "type": "string"
+          },
+          {
+            "name": "headful",
+            "type": "boolean"
+          },
+          {
+            "name": "help",
+            "short": "h",
+            "type": "boolean"
+          },
+          {
             "name": "include-generic",
             "type": "boolean"
           },
@@ -1860,7 +1982,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Run accessibility audits against the current page and return every violation — unlabeled interactive controls, form controls labeled only by title or aria-describedby, skipped heading levels or missing/duplicate h1, unlabeled dialogs, and broken landmark structure. Empty-name findings are what assistive tech would announce as unnamed; label-title-only is the axe-core best-practice extra (title still is a name). This is the primary tool. Audits Chromium's own accessibility tree, so it reaches structure no in-page walk can (a `<video controls>`'s user-agent-shadow media controls); findings carry CSS locators. Whole-document. Chromium only.",
+        "description": "Run accessibility audits against the current page and return every violation — unlabeled interactive controls (and unnamed tree items, tooltips, meters and progress bars), form controls labeled only by title or aria-describedby, skipped heading levels or missing/duplicate h1, unlabeled dialogs, broken landmark structure, and controls that share an accessible name. Empty-name findings are what assistive tech would announce as unnamed; label-title-only is the axe-core best-practice extra (title still is a name), and unique-interactive-names a best-practice warning (a screen-reader user hearing only the name can't tell two apart). This is the primary tool. Audits Chromium's own accessibility tree, so it reaches structure no in-page walk can (a `<video controls>`'s user-agent-shadow media controls); findings carry CSS locators. Whole-document. Chromium only.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
@@ -1873,7 +1995,8 @@
                   "image-alt",
                   "heading-order",
                   "dialog-labeled",
-                  "landmark-structure"
+                  "landmark-structure",
+                  "unique-interactive-names"
                 ],
                 "type": "string"
               },
@@ -1916,7 +2039,8 @@
                   "image-alt",
                   "heading-order",
                   "dialog-labeled",
-                  "landmark-structure"
+                  "landmark-structure",
+                  "unique-interactive-names"
                 ],
                 "type": "string"
               },
@@ -1975,7 +2099,7 @@
           "openWorldHint": true,
           "readOnlyHint": false
         },
-        "description": "Dispatch a REAL click against the element matched by role + accessible name in Chromium's accessibility tree — the same view get_semantic_tree prints. Targeting is deliberately role+name only: if a control can't be reached that way, assistive technology can't reach it either, and that is itself an accessibility finding. For the full story call checkpoint_tree FIRST, then this, then diff_tree — the diff answers 'what did that click change for a screen reader?'. THE CLICK IS REAL: it can submit forms, toggle state, and NAVIGATE — if it navigates, diff_tree reports the document was replaced rather than a diff, and you re-checkpoint. If several nodes match, the error lists them; pass nth to pick one. Chromium only. See also type_text and focus_element.",
+        "description": "Dispatch a REAL click against the element matched by role + accessible name in Chromium's accessibility tree — the same view get_semantic_tree prints. Targeting is deliberately role+name only: if a control can't be reached that way, assistive technology can't reach it either, and that is itself an accessibility finding. For the full story call checkpoint_tree FIRST, then this, then diff_tree — the diff answers 'what did that click change for a screen reader?'. THE CLICK IS REAL: it can submit forms, toggle state, and NAVIGATE — if it navigates, diff_tree reports the document was replaced rather than a diff, and you re-checkpoint. If several nodes match, the error lists them; pass nth to pick one. Chromium only. See also type_text and focus_element. The result also lists the timeline the action caused, after the first line: each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned. For an effect that comes later (a timer, a fetch), or a flow of several steps, use start_timeline / stop_timeline. This click is a synthesized pointer sequence and doesn't move focus to what it clicks, as a mouse click would: a focus line means the page moved focus itself.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
@@ -2164,7 +2288,7 @@
           "openWorldHint": false,
           "readOnlyHint": false
         },
-        "description": "Move REAL keyboard focus to the element matched by role + accessible name in the native accessibility tree. The result says whether the target is a text field, so a type_text can follow. Useful alongside get_tab_order for focus-order work, and for checking what a keyboard user would land on. Chromium only. See also click_element and type_text.",
+        "description": "Move REAL keyboard focus to the element matched by role + accessible name in the native accessibility tree. The result says whether the target is a text field, so a type_text can follow. Useful alongside get_tab_order for focus-order work, and for checking what a keyboard user would land on. Chromium only. See also click_element and type_text. The result also lists the timeline the action caused, after the first line: each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned. For an effect that comes later (a timer, a fetch), or a flow of several steps, use start_timeline / stop_timeline.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
@@ -2340,7 +2464,8 @@
                   "image-alt",
                   "heading-order",
                   "dialog-labeled",
-                  "landmark-structure"
+                  "landmark-structure",
+                  "unique-interactive-names"
                 ],
                 "type": "string"
               },
@@ -2516,11 +2641,65 @@
       {
         "annotations": {
           "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false,
+          "readOnlyHint": false
+        },
+        "description": "Start recording the session's page: every focus move and live-region announcement, in the order the page made them, until stop_timeline returns them as lines. Use it across a multi-step flow, or around an action whose effect comes later (a timer, a fetch): click_element, focus_element and type_text each return only what happened before they returned. This is how you catch what a before/after diff_tree can't: focus dropping to the page and coming back, or a status shown and cleared on the way. The recorder runs inside the page, injected only while it records, because that order exists only there. One recording per session; while it runs, the act tools put their lines into it. A navigation ends it, keeping the lines from before. Records the main frame only, not iframes. Chromium only.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "properties": {
+            "rootSelector": {
+              "default": "body",
+              "description": "CSS selector for what to record: only focus moves and announcements inside it. Defaults to 'body'.",
+              "type": "string"
+            },
+            "session": {
+              "default": "default",
+              "description": "Named browser session to use (1-32 characters from A-Z, a-z, 0-9, _ and -). Separate names are independent live pages with their own checkpoints; calls within one session run one at a time, different sessions run in parallel. Omit for the default session.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "start_timeline",
+        "title": "Start recording the timeline view"
+      },
+      {
+        "annotations": {
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false,
+          "readOnlyHint": false
+        },
+        "description": "Stop the recording start_timeline began and return it, one line per event in the order the page made them: `focus     button \"New draft\"` (focus moved there), `focus     (none)` (focus dropped to the page), `announce  status \"Draft deleted.\"` (a live region spoke), with `[hidden]` on a focused node assistive tech can't reach. Says so when a navigation, a closed page or a replaced root ended the recording first; the lines before that are kept. Text type_text typed meanwhile reads [REDACTED]. Pass events=true for the same events as JSON too.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "properties": {
+            "events": {
+              "default": false,
+              "description": "Also return the events as a JSON block, for parsing. Default false: the lines alone.",
+              "type": "boolean"
+            },
+            "session": {
+              "default": "default",
+              "description": "Named browser session to use (1-32 characters from A-Z, a-z, 0-9, _ and -). Separate names are independent live pages with their own checkpoints; calls within one session run one at a time, different sessions run in parallel. Omit for the default session.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "stop_timeline",
+        "title": "Stop the timeline and read it"
+      },
+      {
+        "annotations": {
+          "destructiveHint": false,
           "idempotentHint": true,
           "openWorldHint": false,
           "readOnlyHint": false
         },
-        "description": "Set the value of the text field matched by role + accessible name in the native accessibility tree (role is usually 'textbox', 'searchbox', or 'combobox'). REPLACES the field's current value — via the prototype value setter plus input/change events, so framework-controlled inputs (React et al.) register it. The result NEVER echoes the typed text or any field content; diff_tree afterwards shows what the field holds the way a screen reader announces it (a sensitive field as \"[redacted]\"; nothing at all when the server runs with REAL_A11Y_REDACT_INPUT=1). There is deliberately NO credential parameter and this tool must NOT be used to log in — a password or token typed here would enter the agent's context; for pages behind auth the user starts the server with REAL_A11Y_MCP_STORAGE_STATE or REAL_A11Y_MCP_CDP instead. Pair with checkpoint_tree / diff_tree to see what the input changed (a combobox popping options, an inline error appearing). Chromium only.",
+        "description": "Set the value of the text field matched by role + accessible name in the native accessibility tree (role is usually 'textbox', 'searchbox', or 'combobox'). REPLACES the field's current value — via the prototype value setter plus input/change events, so framework-controlled inputs (React et al.) register it. The result NEVER echoes the typed text or any field content; diff_tree afterwards shows what the field holds the way a screen reader announces it (a sensitive field as \"[redacted]\"; nothing at all when the server runs with REAL_A11Y_REDACT_INPUT=1). There is deliberately NO credential parameter and this tool must NOT be used to log in — a password or token typed here would enter the agent's context; for pages behind auth the user starts the server with REAL_A11Y_MCP_STORAGE_STATE or REAL_A11Y_MCP_CDP instead. Pair with checkpoint_tree / diff_tree to see what the input changed (a combobox popping options, an inline error appearing). Chromium only. The result also lists the timeline the action caused, after the first line: each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned. For an effect that comes later (a timer, a fetch), or a flow of several steps, use start_timeline / stop_timeline. Text you typed reads [REDACTED] there if the page reads it back (3 characters or more: anything shorter occurs in nearly every line).",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
@@ -2598,7 +2777,7 @@
       "exports": [],
       "name": "@real-a11y-dev/cli",
       "private": false,
-      "version": "0.1.0-beta.14",
+      "version": "0.1.0-beta.15",
       "workspaceDeps": []
     },
     {
@@ -2632,7 +2811,7 @@
       "exports": [],
       "name": "@real-a11y-dev/semantic-navigator-extension",
       "private": true,
-      "version": "0.1.21",
+      "version": "0.1.22",
       "workspaceDeps": [
         "@real-a11y-dev/core",
         "@real-a11y-dev/semantic-navigator-ui",
@@ -2648,7 +2827,7 @@
       ],
       "name": "@real-a11y-dev/inspector",
       "private": false,
-      "version": "0.1.0-beta.24",
+      "version": "0.1.0-beta.25",
       "workspaceDeps": []
     },
     {
@@ -2662,7 +2841,7 @@
       ],
       "name": "@real-a11y-dev/mcp",
       "private": false,
-      "version": "0.1.0-beta.14",
+      "version": "0.1.0-beta.15",
       "workspaceDeps": []
     },
     {
@@ -2674,7 +2853,7 @@
       ],
       "name": "@real-a11y-dev/react",
       "private": false,
-      "version": "0.1.0-beta.24",
+      "version": "0.1.0-beta.25",
       "workspaceDeps": [
         "@real-a11y-dev/inspector"
       ]
@@ -2747,7 +2926,7 @@
       ],
       "name": "@real-a11y-dev/storybook-addon",
       "private": false,
-      "version": "0.1.0-beta.24",
+      "version": "0.1.0-beta.25",
       "workspaceDeps": []
     },
     {
@@ -2760,13 +2939,14 @@
         "./matchers/jest",
         "./matchers/jest-globals",
         "./matchers/vitest",
+        "./matchers/vitest4",
         "./playwright",
         "./reporter",
         "./reporter/jest"
       ],
       "name": "@real-a11y-dev/testing",
       "private": false,
-      "version": "0.1.0-beta.24",
+      "version": "0.1.0-beta.25",
       "workspaceDeps": []
     },
     {

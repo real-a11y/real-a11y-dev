@@ -6,7 +6,7 @@ area: Testing
 type: Automated
 priority: P0
 status: Active
-validFrom: "testing ≥ 0.1.0-beta.11. Exercise every matcher entry point: ./matchers, ./matchers/vitest, and — from the FIRST release after 0.1.0-beta.15 — ./matchers/jest and ./matchers/jest-globals, neither of which existed before that (Jest's augmentation shipped unconditionally from ./matchers, and never covered the `@jest/globals` shape at all). Their TYPES are R36; this row is runtime behaviour. `assertUniqueInteractiveNames` and `toHaveUniqueInteractiveNames` (step 10) exist from the FIRST release after 0.1.0-beta.24. The engine behind these lives in `audit`, which is now PRIVATE and bundled — so assert against `@real-a11y-dev/testing` only; there is no `audit` version to pin, and importing it is the failure."
+validFrom: "testing ≥ 0.1.0-beta.11. Exercise every matcher entry point: ./matchers, ./matchers/vitest, and — from the FIRST release after 0.1.0-beta.15 — ./matchers/jest and ./matchers/jest-globals, neither of which existed before that (Jest's augmentation shipped unconditionally from ./matchers, and never covered the `@jest/globals` shape at all). Their TYPES are R36; this row is runtime behaviour. `assertUniqueInteractiveNames` and `toHaveUniqueInteractiveNames` (step 10) exist from testing 0.1.0-beta.25. The engine behind these lives in `audit`, which is now PRIVATE and bundled — so assert against `@real-a11y-dev/testing` only; there is no `audit` version to pin, and importing it is the failure."
 validUntil: ""
 expected: "each assert* passes on good markup and throws A11yAssertionError naming the offender on bad; matchers register and read well"
 twin: D5
@@ -102,8 +102,8 @@ once on markup that should fail:
   `aria-expanded` doesn't tell them apart. The three variants pass. The
   `aria-describedby` variant still **throws**: a description doesn't make a name
   unique. `collectFindings(root)` reports the same four as `warning`s, since
-  the rule is in `ALL_RULES`. From testing ≥ the first release after
-  0.1.0-beta.24; on 0.1.0-beta.24 and earlier the helper doesn't exist and
+  the rule is in `ALL_RULES`. From testing ≥ 0.1.0-beta.25; on
+  0.1.0-beta.24 and earlier the helper doesn't exist and
   `collectFindings` reports only the missing `<h1>`. That is the old surface,
   not a fail of this row.
 

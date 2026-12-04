@@ -34,7 +34,7 @@ Tests:
 - **plain** — `expect(treeSnapshot(root)).toMatchSnapshot()`
 - **redacted** — a button named `Order 4821-7730`, snapshotted with
   `boxedTreeSnapshot(root, { redact: [/\d{4}-\d{4}/] })`
-- **tabs** _(testing ≥ the first release after 0.1.0-beta.24)_ —
+- **tabs** _(testing ≥ 0.1.0-beta.25)_ —
   `expect(boxedTabSequenceSnapshot(root)).toMatchSnapshot()`
 - **outline** _(same)_ — `expect(boxedOutlineSnapshot(root)).toMatchSnapshot()`
 
@@ -43,7 +43,7 @@ Tests:
 2. Open the printed `file://` link in Chrome, straight from disk
 3. Select the **diff** record, then **Before**, then the TAB view
 4. `grep -r "VALUE-SENTINEL\|PW-SENTINEL\|4821-7730" a11y-snapshots/`
-   - _(testing ≥ the first release after 0.1.0-beta.24)_ Then select the
+   - _(testing ≥ 0.1.0-beta.25)_ Then select the
      **tabs** record, then the **outline** record, then switch its Headings
      filter off
 5. In watch mode (`vitest`), edit the **tree** test's file so it reruns alone

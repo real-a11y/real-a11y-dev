@@ -17,10 +17,16 @@
   also touches dogfood code.
 -->
 
-## Unreleased
+## 0.1.22
 
 ### Patch Changes
 
+- **The TAB view's copied and exported text names a stop's popup and role
+  description.** The in-page walk now reads `aria-haspopup` and
+  `aria-roledescription`, as Chrome's tree already did, so a stop's `{…}`
+  block in Copy and Export gains `haspopup=menu` (`haspopup=listbox` for a
+  combobox) and `roledescription="…"`. The TAB view's rows are unchanged
+  ([#764](https://github.com/real-a11y/real-a11y-dev/pull/764)).
 - **Typing reaches the page's document from inside a shadow root.** Typing
   into a field, from the A11Y view or the TAB view, now sends its `input` and
   `beforeinput` events composed, as a browser does for a person's typing, so
@@ -61,10 +67,10 @@
   it showed last, after a 200 ms wait: an entry the region only re-renders or
   trims no longer logs again
   ([#745](https://github.com/real-a11y/real-a11y-dev/pull/745)).
-- **A TIMELINE recording no longer outlives a panel closed as it starts.**
-  Closing the side panel while its **● Record** was still on the way could
-  leave the page recording with no panel to stop it; the recording is now
-  never started
+- **A TIMELINE recording never outlives a panel closed as it starts.**
+  Closing the side panel while its **● Record** is still on the way never
+  starts the recording, so the page is not left recording with no panel to
+  stop it
   ([#757](https://github.com/real-a11y/real-a11y-dev/pull/757)).
 - **Internal refactor, no behaviour change.** The read's types and the
   transport-free enrichment helpers move out of `native-core.ts` into
