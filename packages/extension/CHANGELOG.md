@@ -35,7 +35,7 @@
   and a time input `html-input-time` (`InputTime`), as the TAB view already
   did. A `<form>` with no accessible name is no longer shown as a `form`
   landmark (HTML-AAM §3.5.45); a named one still is
-  ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
+  ([#776](https://github.com/real-a11y/real-a11y-dev/pull/776)).
 
 ## 0.1.22
 
