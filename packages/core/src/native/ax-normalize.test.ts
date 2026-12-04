@@ -121,6 +121,17 @@ describe("normalizeNativeAX (an unnamed form)", () => {
     );
   });
 
+  it("prints as a generic when Chromium keeps it as an editing root", () => {
+    const editable = normalizeNativeAX([
+      raw("1", "main", { childIds: ["2"] }),
+      raw("2", "form", {
+        parentId: "1",
+        properties: [{ name: "editable", value: { value: "richtext" } }],
+      }),
+    ]);
+    expect(editable.map((n) => n.role)).toEqual(["main", "generic"]);
+  });
+
   it("reads its own text as a generic block, never as a form's name", () => {
     const withText = normalizeNativeAX([
       raw("1", "main", { childIds: ["2"] }),

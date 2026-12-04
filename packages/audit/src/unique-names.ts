@@ -386,7 +386,8 @@ function contextOf({ node, landmark }: Candidate): string | undefined {
 function findingFor(candidate: Candidate, locator?: string): Finding {
   const { node, name, container } = candidate;
   const role = node.a11y.role;
-  // A control host's role is Chromium's own (`InputTime`), not one to print.
+  // A control host's role (a date or time input, `DateTime`, `ColorWell`, a
+  // player) is not one to print: the field or player is what a user knows.
   const within = !container
     ? ""
     : CONTROL_HOST_ROLES.has(container)

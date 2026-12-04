@@ -191,8 +191,9 @@ describe("an unnamed role=region or role=form", () => {
 
 // HTML-AAM gives the color, date, datetime-local, month, week and time input
 // states "No corresponding role", and a file input a button. The DOM producer
-// once printed `textbox` for all seven. The native producer's raw Blink tokens
-// are a separate fix, so only the DOM side is asserted for the new roles.
+// once printed `textbox` for all seven. The native producer prints the date and
+// time roles too; Chromium's `ColorWell` and `DateTime` (one token for three
+// types) still pass through raw, so only the DOM side is asserted for those.
 describe("input types with no ARIA role", () => {
   it("the DOM producer prints no textbox for them, and a file input is a button in both", async () => {
     const types = ["color", "date", "datetime-local", "month", "week", "time"];
@@ -215,6 +216,8 @@ describe("input types with no ARIA role", () => {
     }
     expect(domTree).toContain('button "f-file"');
     expect(nativeTree).toContain('button "f-file"');
+    expect(nativeTree).toContain('html-input-date "f-date"');
+    expect(nativeTree).toContain('html-input-time "f-time"');
   });
 });
 

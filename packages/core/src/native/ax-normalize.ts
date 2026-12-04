@@ -418,13 +418,20 @@ export function normalizeNativeAX(rawNodes: RawNativeAXNode[]): NativeAXNode[] {
       }
       return;
     }
+    const name = block ? text : collapseWhitespace(raw.name?.value ?? "");
     const node: NativeAXNode = {
       id: idOf(raw),
-      // A block is a wrapper kept for its text, so it prints as the `generic`
-      // it is: an unnamed `<form>` holding a sentence is no `form` (see
+      // A drop-unless-named node kept with no name of its own (a block kept
+      // for its text, an editing root, a field) is a wrapper, and prints as
+      // the `generic` it is: an unnamed `<form>` is no `form` (see
       // NATIVE_AX_DROP_UNLESS_NAMED), as the DOM producer reads it.
-      role: block ? "generic" : mapNativeAXRole(raw.role?.value ?? ""),
-      name: block ? text : collapseWhitespace(raw.name?.value ?? ""),
+      role:
+        block ||
+        (NATIVE_AX_DROP_UNLESS_NAMED.has(raw.role?.value ?? "") &&
+          collapseWhitespace(raw.name?.value ?? "") === "")
+          ? "generic"
+          : mapNativeAXRole(raw.role?.value ?? ""),
+      name,
       depth,
       backendDOMNodeId:
         typeof raw.backendDOMNodeId === "number" ? raw.backendDOMNodeId : null,
