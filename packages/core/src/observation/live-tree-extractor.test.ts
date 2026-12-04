@@ -4257,6 +4257,14 @@ describe("LiveTreeExtractor: a value read into another name", () => {
     expect(nameOf("heading")).toBe("Sort by Date");
   });
 
+  it("reads a spinbutton's implicit 0 once its aria-valuenow is removed", async () => {
+    const nameOf = await refreshAfter(
+      `<main><label><input type="checkbox"> Repeat <div id="sp" role="spinbutton" tabindex="0" aria-label="n" aria-valuenow="3"></div> times</label></main>`,
+      () => document.querySelector("#sp")!.removeAttribute("aria-valuenow"),
+    );
+    expect(nameOf("checkbox")).toBe("Repeat 0 times");
+  });
+
   it("renames a heading when its chosen option is relabelled", async () => {
     const nameOf = await refreshAfter(
       `<main><h2>Sort by <select><option>Name</option><option selected>Date</option></select></h2></main>`,
