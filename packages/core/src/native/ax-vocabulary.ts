@@ -236,7 +236,11 @@ export const NATIVE_AX_OWN_TEXT_ROLES: ReadonlySet<string> = new Set([
  *
  * Checked against Chromium 151: each comes back unnamed with its text on a
  * child, except `region` and `role="form"`, which Chromium does not expose at
- * all until they are named. They are listed anyway, so a milestone that starts
+ * all until they are named. (A `<form>` element with no name it does expose,
+ * as `form`, but the normalizer reads any unnamed `form` as `generic` before
+ * this table is consulted — HTML-AAM §3.5.45, see `ruleRole` in the
+ * normalizer — so `form` here only ever meets a named one. It stays listed
+ * with the other landmarks.) They are listed anyway, so a milestone that starts
  * exposing them unnamed can't slip one past. (The native `<hr>`, `<progress>`
  * and `<meter>` expose no text child at all; their `role=` forms do.) Raw
  * Blink role strings.

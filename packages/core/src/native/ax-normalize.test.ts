@@ -95,6 +95,20 @@ describe("native AX vocabulary", () => {
     );
   });
 
+  it("keeps an unnamed form that can take focus, as a generic", () => {
+    // `<form tabindex="-1">`, which a page focuses after a failed submit: the
+    // DOM producer keeps it as an interactive generic, not a landmark.
+    const focusable = [{ name: "focusable", value: { value: true } }];
+    const nodes = normalizeNativeAX([
+      raw("1", "form", { childIds: ["2"], name: "", properties: focusable }),
+      raw("2", "button", { parentId: "1", name: "Save" }),
+    ]);
+    expect(nodes.map((n) => [n.role, n.name, n.depth])).toEqual([
+      ["generic", "", 0],
+      ["button", "Save", 1],
+    ]);
+  });
+
   it("drops text runs, wrappers, and Blink internals", () => {
     for (const role of [
       "StaticText",
