@@ -89,9 +89,11 @@ jobs:
 
       - uses: pnpm/action-setup@v6
 
+      # The newest 22, the same Node the publish job builds the release on, so
+      # the gate tests the runtime that produces what ships.
       - uses: actions/setup-node@v7
         with:
-          node-version: 22.12
+          node-version: 22
           cache: pnpm
 
       - name: Install
@@ -150,8 +152,8 @@ jobs:
       # `verify` split above exists to remove. A cold install costs a minute
       # once per release.
       #
-      # Node `22`, the newest 22 — the same as the `verify` matrix's second leg
-      # in `test.yml`, so the published build is one a PR already ran. No
+      # Node `22`, the newest 22: the runtime `verify` above gates the release
+      # commit on, and the second leg of `test.yml`'s verify matrix. No
       # `registry-url`, on purpose: it would make setup-node write an .npmrc
       # whose `_authToken` line npm falls back to when the OIDC exchange is
       # refused, turning a clear "not logged in" into a 404 (see Publish).
@@ -189,6 +191,29 @@ jobs:
             }
             console.log(`Node ${process.versions.node}, npm ${npm}`);
           ' "$(npm --version)"
+
+      # Trusted publishing can't create a package: its binding lives in the
+      # package's own settings on npmjs.com, which don't exist before its first
+      # version. A package going public for the first time would stop Publish at
+      # ENEEDAUTH with every package before it already out, and no re-run could
+      # finish the release. Catch that before anything is published. Read-only:
+      # `npm view` of a public package needs no credential.
+      - name: Check every package is already on npm
+        run: |
+          missing=0
+          for spec in $(node scripts/list-publishable-packages.mjs); do
+            name="${spec%@*}"
+            if ! out="$(npm view "$name" name 2>&1)"; then
+              if grep -q E404 <<<"$out"; then
+                echo "::error::$name is not on npm yet, and trusted publishing can't publish a first version. Publish it by hand (npm publish, with 2FA), add its trusted publisher (see this file's header), then re-run."
+                missing=1
+              else
+                echo "$out"
+                exit 1
+              fi
+            fi
+          done
+          exit "$missing"
 
       - name: Install
         run: pnpm install --frozen-lockfile
