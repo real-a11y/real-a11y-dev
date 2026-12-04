@@ -3,29 +3,33 @@ name: Publish to npm
 # Triggered manually or by pushing a version tag (e.g. `v0.1.1-beta.0`).
 # Publishes every public workspace package with npm provenance.
 #
-# Auth: NPM_TOKEN (granular automation token) for the publish itself,
-# OIDC for the provenance attestation.
+# Auth: npm trusted publishing (OIDC), and no token. The publish job's
+# `id-token: write` lets the npm CLI trade this run's GitHub identity for a
+# short-lived token scoped to one package, once per package, both for
+# `npm publish` and for `npm dist-tag` (advance-latest.mjs). Nothing
+# long-lived is stored, so there is no secret to expire, leak or rotate, and
+# npm is retiring direct publishes from 2FA-bypass tokens anyway.
 #
-# Trusted Publisher (npm OIDC for the publish auth path) is configured on
-# every @real-a11y-dev/* package and works for the provenance signing
-# step, but pnpm 9.x + Node 20's npm 10.x don't fully wire OIDC into the
-# `PUT /<pkg>` publish call yet — they fall through to the .npmrc
-# `_authToken` (which `actions/setup-node` reads from `NODE_AUTH_TOKEN`).
-# Without the token the publish 404s after provenance succeeds. Once
-# pnpm 10.x + npm 11.5+ are on the runner we can drop NODE_AUTH_TOKEN
-# again and rely purely on Trusted Publisher.
-#
-# Trusted Publisher binding to keep in place per package:
-#   npmjs.com/package/@real-a11y-dev/<name>/access
-#   → Publishing access → GitHub Actions → Add Trusted Publisher
+# The npm side, per package: npmjs.com → the package → Settings → Trusted
+# publishing, one GitHub Actions publisher with
 #     - Organization or user: real-a11y
 #     - Repository:           real-a11y-dev
 #     - Workflow filename:    publish.yml
 #     - Environment name:     (blank)
+#     - Allowed actions:      `npm publish` AND `npm dist-tag`
+# A package without `npm publish` allowed fails the Publish step; one without
+# `npm dist-tag` fails `Advance latest dist-tag`, after it has published.
+# A binding is checked only when it is used, so a typo surfaces at the next
+# release; a newly created one expires unless it publishes within 2 days; and
+# renaming this file breaks every package's binding at once.
 #
-# Provenance attestations land in the public Sigstore transparency log
-# regardless of the publish-auth path and show as a verified badge on
-# the package page.
+# pnpm hands each upload to the npm CLI (`npm publish <tarball>`), so npm's
+# version is what decides whether OIDC is used at all — see `Check npm
+# supports trusted publishing` below.
+#
+# npm attaches a provenance attestation to every trusted publish from a
+# public repository: it lands in the public Sigstore transparency log and
+# shows as a verified badge on the package page.
 
 on:
   workflow_dispatch:
@@ -121,9 +125,10 @@ jobs:
       # dist-tag`. The stable docs deploy on this, not on the channel name.
       is_latest: ${{ steps.tag.outputs.is_latest }}
     permissions:
-      # Required for OIDC: lets npm validate the GitHub Actions identity
-      # against each package's Trusted Publisher config, and lets npm
-      # publish attach a provenance attestation.
+      # The publish credential itself: npm trades the OIDC token this grants
+      # for a per-package publish/dist-tag token, checked against each
+      # package's trusted publisher (see the header). Also what signs the
+      # provenance attestation.
       id-token: write
       contents: read
     steps:
@@ -144,10 +149,41 @@ jobs:
       # store that test code has had write access to, which is the exposure the
       # `verify` split above exists to remove. A cold install costs a minute
       # once per release.
+      #
+      # Node 24 for its npm, not for the build: `check-latest` so the runner's
+      # cached 24.x can't hand over an older npm than the newest 24 bundles
+      # (11.21.3 at the time of writing). The build is the same on 24 as on the
+      # 22.12 `verify` uses; `test.yml`'s `packages-node24` job builds and tests
+      # the libraries on 24 on every PR.
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
+          check-latest: true
           registry-url: "https://registry.npmjs.org"
+
+      # Trusted publishing needs npm 11.5.1+ to publish, and 11.21.0+ (12.2.0+
+      # on the 12 line) to move a dist-tag. An older npm doesn't fail at auth:
+      # it never attempts the OIDC exchange, sends the placeholder token
+      # setup-node writes into .npmrc, and the registry answers 404 — or, with
+      # an npm in between, publishes and then can't advance `latest`. Refuse
+      # here, before anything is built or published.
+      - name: Check npm supports trusted publishing
+        run: |
+          node -e '
+            const version = process.argv[1];
+            const [major, minor] = version.split(".").map(Number);
+            const ok =
+              major > 12 ||
+              (major === 12 && minor >= 2) ||
+              (major === 11 && minor >= 21);
+            if (!ok) {
+              console.error(
+                `npm ${version} cannot publish and move dist-tags with trusted publishing: it needs 11.21+ or 12.2+.`,
+              );
+              process.exit(1);
+            }
+            console.log(`npm ${version}`);
+          ' "$(npm --version)"
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -212,16 +248,18 @@ jobs:
       # skips the rest. `--no-git-checks` lets tag-triggered runs proceed even
       # when the working tree does not match main exactly.
       #
-      # NODE_AUTH_TOKEN feeds the .npmrc `_authToken=${NODE_AUTH_TOKEN}` line
-      # that `actions/setup-node` writes; pnpm reads it from there for the
-      # `PUT /<pkg>` call. NPM_CONFIG_PROVENANCE keeps provenance attestation
-      # signing on (uses GHA OIDC under the hood — independent of the
-      # publish-auth path).
+      # No token: pnpm packs each package and runs `npm publish <tarball>`, and
+      # npm exchanges this job's OIDC identity for a token scoped to that one
+      # package. When npm refuses the exchange, it says so only at verbose log
+      # level and carries on with the placeholder token in .npmrc, so the
+      # visible failure is a 404 on `PUT /<pkg>`: read that as "this package's
+      # trusted publisher doesn't match" (see the header) before anything else.
+      # Provenance is npm's default for a trusted publish; NPM_CONFIG_PROVENANCE
+      # keeps it on explicitly rather than by that default.
       - name: Publish
         id: publish
         env:
           NPM_CONFIG_PROVENANCE: "true"
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           pnpm publish -r \
             --access public \
@@ -235,9 +273,12 @@ jobs:
       # headline a stale one. The script self-guards: it no-ops when the publish
       # already targeted `latest`, and when the repo is past changesets
       # prerelease mode — so it can never regress a stable `latest` to a beta.
+      #
+      # Authenticates the same way as the publish, per package, which is why
+      # each trusted publisher must also allow `npm dist-tag`. Fixing a refusal
+      # needs no new commit: allow it on npmjs.com, then re-run the failed
+      # jobs. The re-run's publish skips every version already on npm.
       - name: Advance latest dist-tag (prerelease only)
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: node scripts/advance-latest.mjs --published-tag ${{ steps.tag.outputs.value }}
 
   # The stable docs are the last link in the release chain: real-a11y.dev serves
@@ -250,8 +291,8 @@ jobs:
   # documented exception; `workflow_run` is not, so a listener would never fire
   # here and would do it silently.
   #
-  # Its own job so `actions: write` is never granted to the job holding
-  # NPM_TOKEN, and so the two never share a runner.
+  # Its own job so `actions: write` is never granted to the job that can mint
+  # npm's publish token, and so the two never share a runner.
   deploy-docs:
     needs: publish
     # `always()` on purpose: a failure in a post-publish chore must not strand

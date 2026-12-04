@@ -14,7 +14,10 @@
 //      would regress every default install — so after `changeset pre exit` this
 //      no-ops and the stable publish's own `--tag latest` owns `latest`.
 //
-// Auth: reuses the NODE_AUTH_TOKEN / .npmrc that the publish step set up.
+// Auth: npm trusted publishing (OIDC), as for the publish itself — no token.
+// `npm dist-tag` exchanges the job's OIDC identity per package, so it needs
+// npm 11.21+ (or 12.2+) and `npm dist-tag` among the allowed actions of each
+// package's trusted publisher; publish.yml's header has the binding.
 //
 // Usage: node scripts/advance-latest.mjs --published-tag <tag> [--dry-run]
 
