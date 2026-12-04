@@ -21,7 +21,7 @@
  */
 
 /** Bump on any table/rule change that alters normalized output. */
-export const NATIVE_AX_VOCABULARY_VERSION = 14;
+export const NATIVE_AX_VOCABULARY_VERSION = 15;
 
 /**
  * Chromium AX roles that are structural noise relative to this engine's
@@ -65,9 +65,15 @@ export const NATIVE_AX_DROP_ROLES: ReadonlySet<string> = new Set([
  * kept iff it carries a non-empty accessible name — or a value: a role-less
  * `contenteditable` is a `generic` whose AX value is what was typed, a field
  * the DOM producer keeps too (ADR-0001). See `isKept` in the normalizer.
+ *
+ * `form` too: HTML-AAM says "If a `form` has no accessible name, do not expose
+ * the element as a landmark", and the DOM producer flattens an unnamed one.
+ * Chromium reports a `<form>` element as `form` either way (an unnamed
+ * `role="form"` already comes back as `generic`).
  */
 export const NATIVE_AX_DROP_UNLESS_NAMED: ReadonlySet<string> = new Set([
   "generic",
+  "form",
 ]);
 
 /**
@@ -111,11 +117,24 @@ export const NATIVE_AX_EXPOSING_PROPERTIES: ReadonlySet<string> = new Set([
  * `Video`/`Audio` are Chromium-internal (no ARIA media roles exist); the DOM
  * producer already computes `video`/`audio` for media elements, so mapping
  * keeps the two producers speaking one language.
+ *
+ * `DescriptionList` is a `<dl>`, which HTML-AAM maps to `list`. `Date` and
+ * `InputTime` are the date and time inputs, which HTML-AAM gives "No
+ * corresponding role" and the computed roles `html-input-date` /
+ * `html-input-time`, as the DOM producer prints them (`input-type-roles.ts`).
+ * `DateTime` stays raw: Chromium uses it for three input types, so the token
+ * alone cannot say which computed role applies.
+ *
+ * Only the printed role is mapped: the tables in this module stay keyed by the
+ * raw token, which is what the normalizer reads.
  */
 export const NATIVE_AX_ROLE_MAP: Readonly<Record<string, string>> = {
   Video: "video",
   Audio: "audio",
   image: "img",
+  DescriptionList: "list",
+  Date: "html-input-date",
+  InputTime: "html-input-time",
 };
 
 /** Map a raw Blink AX role to the engine's printed role. */

@@ -420,7 +420,10 @@ export function normalizeNativeAX(rawNodes: RawNativeAXNode[]): NativeAXNode[] {
     }
     const node: NativeAXNode = {
       id: idOf(raw),
-      role: mapNativeAXRole(raw.role?.value ?? ""),
+      // A block is a wrapper kept for its text, so it prints as the `generic`
+      // it is: an unnamed `<form>` holding a sentence is no `form` (see
+      // NATIVE_AX_DROP_UNLESS_NAMED), as the DOM producer reads it.
+      role: block ? "generic" : mapNativeAXRole(raw.role?.value ?? ""),
       name: block ? text : collapseWhitespace(raw.name?.value ?? ""),
       depth,
       backendDOMNodeId:

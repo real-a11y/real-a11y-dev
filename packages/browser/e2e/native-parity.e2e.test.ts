@@ -218,6 +218,49 @@ describe("input types with no ARIA role", () => {
   });
 });
 
+// HTML-AAM maps `dl` to `list` and gives a date or time input the computed role
+// `html-input-date` / `html-input-time`; an unnamed `<form>` is not exposed as a
+// landmark. The native producer once printed Chromium's own tokens
+// (`DescriptionList`, `Date`, `InputTime`) and kept the unnamed `form`.
+describe("description lists, date and time inputs, and an unnamed form", () => {
+  it("read the same in both producers", async () => {
+    await session.open(
+      dataUrl(
+        `<main>
+          <dl><dt>Plan</dt><dd>Basic</dd></dl>
+          <form>
+            <label for="d">Day</label><input id="d" type="date">
+            <label for="t">Start</label><input id="t" type="time">
+            <button>Save</button>
+          </form>
+          <form aria-label="Search"><input aria-label="q"></form>
+        </main>`,
+      ),
+    );
+    const domTree = await session.call<string>("treeSnapshot", "body", [
+      { markFocus: false },
+    ]);
+    const nativeTree = serializeTree(await session.nativeTree(), {
+      markFocus: false,
+    });
+
+    for (const tree of [domTree, nativeTree]) {
+      const top = tree
+        .split("\n")
+        .filter((l) => /^ {2}\S/.test(l))
+        .map((l) => l.trim());
+      expect(top).toEqual([
+        "list",
+        'html-input-date "Day"',
+        'html-input-time "Start"',
+        'button "Save"',
+        'form "Search"',
+      ]);
+    }
+    expect(nativeTree).not.toMatch(/DescriptionList|\bDate\b|InputTime/);
+  });
+});
+
 // WAI-ARIA 1.2 §8.4 lets aria-level set an implicit heading's level, and
 // Core-AAM §3.6.3 reads 0 and negatives as 1. The DOM producer once ignored
 // aria-level on h1-h6 and printed `(level 0)`, `(level -1)` and `(level NaN)`.

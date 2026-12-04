@@ -73,16 +73,16 @@ function groupScopes(group: SemanticNode, role: string): boolean {
  * a native tree shows: every date input has a "Show date picker" button and
  * every `<video controls>` a "play", in Chromium's user-agent shadow DOM. No
  * author can rename those, so a control inside one is compared only with the
- * others it draws. Raw Blink roles, as the native vocabulary keeps them: what
- * Chromium 14x puts controls under. Text, number and search fields show none,
+ * others it draws. The roles a native tree prints for them: the date and time
+ * inputs mapped to their computed roles, the rest still raw Blink tokens. Text, number and search fields show none,
  * and the DOM producer's fields have no children at all.
  */
 const CONTROL_HOST_ROLES: ReadonlySet<string> = new Set([
   "video",
   "audio",
-  "Date",
+  "html-input-date",
+  "html-input-time",
   "DateTime",
-  "InputTime",
   "ColorWell",
 ]);
 

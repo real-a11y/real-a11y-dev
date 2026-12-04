@@ -74,6 +74,15 @@ describe("native AX vocabulary", () => {
     expect(mapNativeAXRole("button")).toBe("button");
   });
 
+  // HTML-AAM maps `dl` to `list`, and gives the date and time inputs
+  // "No corresponding role" with the computed roles `html-input-date` and
+  // `html-input-time`: the roles the DOM producer prints for them.
+  it("maps Chromium's description-list, date and time tokens to the DOM producer's roles", () => {
+    expect(mapNativeAXRole("DescriptionList")).toBe("list");
+    expect(mapNativeAXRole("Date")).toBe("html-input-date");
+    expect(mapNativeAXRole("InputTime")).toBe("html-input-time");
+  });
+
   it("drops text runs, wrappers, and Blink internals", () => {
     for (const role of [
       "StaticText",
@@ -89,6 +98,41 @@ describe("native AX vocabulary", () => {
   it("treats generic as drop-unless-named, not an unconditional drop", () => {
     expect(NATIVE_AX_DROP_ROLES.has("generic")).toBe(false);
     expect(NATIVE_AX_DROP_UNLESS_NAMED.has("generic")).toBe(true);
+  });
+});
+
+// HTML-AAM: "If a `form` has no accessible name, do not expose the element
+// as a landmark." Chromium still reports a `<form>` element as `form` when it
+// is unnamed, where the DOM producer flattens it like any other wrapper.
+describe("normalizeNativeAX (an unnamed form)", () => {
+  const nodes = normalizeNativeAX([
+    raw("1", "main", { childIds: ["2", "4"] }),
+    raw("2", "form", { parentId: "1", childIds: ["3"] }),
+    raw("3", "button", { parentId: "2", name: "Save" }),
+    raw("4", "form", { parentId: "1", name: "Search", childIds: ["5"] }),
+    raw("5", "textbox", { parentId: "4", name: "q" }),
+  ]);
+
+  it("is dropped and its children re-parent, while a named form stays", () => {
+    expect(serializeNativeAX(nodes)).toBe(
+      ["main", '  button "Save"', '  form "Search"', '    textbox "q"'].join(
+        "\n",
+      ),
+    );
+  });
+
+  it("reads its own text as a generic block, never as a form's name", () => {
+    const withText = normalizeNativeAX([
+      raw("1", "main", { childIds: ["2"] }),
+      raw("2", "form", { parentId: "1", childIds: ["3", "4"] }),
+      raw("3", "StaticText", { parentId: "2", name: "Delete this project? " }),
+      raw("4", "button", { parentId: "2", name: "Cancel" }),
+    ]);
+    expect(serializeNativeAX(withText)).toBe(
+      ["main", '  generic "Delete this project?"', '    button "Cancel"'].join(
+        "\n",
+      ),
+    );
   });
 });
 
@@ -330,7 +374,6 @@ describe("a node's own text (direct StaticText children)", () => {
     "alertdialog",
     "image",
     "navigation",
-    "form",
     "tree",
     "combobox",
     "textbox",
@@ -594,7 +637,9 @@ describe("author-named leaves", () => {
     }
   });
 
-  it.each(AUTHOR_NAMED_LEAF_ROLES)(
+  // Not `form`: an unnamed one is no form at all, but a wrapper (see
+  // "normalizeNativeAX (an unnamed form)").
+  it.each(AUTHOR_NAMED_LEAF_ROLES.filter((role) => role !== "form"))(
     "never names a leaf %s from its own text",
     (role) => {
       // Focusable, so a sectionheader/sectionfooter is kept rather than dropped
@@ -767,7 +812,8 @@ describe("normalizeNativeAX (recorded author-named leaves)", () => {
         "  img",
         "  dialog",
         "  alertdialog",
-        "  form",
+        // An unnamed form is no landmark: a wrapper, kept for its text.
+        '  generic "Sign up below"',
         "  listbox",
         "  searchbox",
         // Everything else still reads its text, as before.
@@ -949,7 +995,7 @@ describe("normalizeNativeAX (recorded loose text)", () => {
         // The label's text names the field.
         '  textbox "Email hint"',
         // No `/` between the date's parts.
-        '  Date "Due"',
+        '  html-input-date "Due"',
         '    spinbutton "Month Month"',
         '    spinbutton "Day Day"',
         '    spinbutton "Year Year"',
