@@ -91,6 +91,7 @@ describe("ARIA properties, against Chromium", () => {
       <hr id="hr">
       <input id="range-v" type="range" aria-label="v" style="writing-mode: vertical-lr">
       <input id="ac-dangling" list="missing" aria-label="a">
+      <input id="ac-color" type="color" role="combobox" list="d" aria-label="c">
       <div role="tree" aria-label="owner" aria-owns="owned"></div>
       <div id="owned" role="treeitem">owned</div>
       <div id="sep" role="separator" tabindex="0" aria-label="sep" aria-valuenow="1"></div>
@@ -137,6 +138,7 @@ describe("ARIA properties, against Chromium", () => {
         "range.orientation",
         "hr.orientation",
         "range-v.orientation",
+        "ac-color.autocomplete",
         "owned.level",
         "sep.orientation",
         "sb.orientation",

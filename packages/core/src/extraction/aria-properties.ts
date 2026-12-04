@@ -9,7 +9,7 @@
 import { ariaOwner } from "./aria-owner.js";
 import { safeGetAttribute, safeTagName } from "./clobber-safe.js";
 import { flatParentElement } from "./flat-tree.js";
-import { getExplicitRole, isDatalistCombobox } from "./role-map.js";
+import { getExplicitRole, inputHasDatalist } from "./role-map.js";
 
 /**
  * Attributes {@link getAriaProperties} reads, for the observer's
@@ -260,7 +260,7 @@ function autocompleteProperty(
   if (
     t === null &&
     safeTagName(element) === "input" &&
-    isDatalistCombobox(element)
+    inputHasDatalist(element)
   ) {
     return { autocomplete: "list" };
   }

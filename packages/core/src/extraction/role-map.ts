@@ -341,8 +341,19 @@ const DATALIST_COMBOBOX_INPUT_TYPES: ReadonlySet<string> = new Set([
 export function isDatalistCombobox(element: Element): boolean {
   const input = element as HTMLInputElement;
   if (!DATALIST_COMBOBOX_INPUT_TYPES.has(input.type)) return false;
+  return inputHasDatalist(element);
+}
+
+/**
+ * True when an `<input>`'s `list` resolves to a `<datalist>`: the browser's
+ * own lookup, with none of the type filter that makes the input a combobox.
+ * It relies on the host's spec-conformant `.list` getter, which is null for a
+ * type `list` does not apply to (checkbox, file, hidden, password). For an author-given combobox role on a type that keeps
+ * its widget (`color`, `range`), which still reports a list autocomplete.
+ */
+export function inputHasDatalist(element: Element): boolean {
   try {
-    return input.list != null;
+    return (element as HTMLInputElement).list != null;
   } catch {
     // jsdom throws for an input outside any document or shadow root, where
     // Chromium finds no datalist.
