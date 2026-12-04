@@ -10,6 +10,8 @@ navigation "On this page"
     listitem
       link "Auditing the native tree"
     listitem
+      link "Recording a timeline"
+    listitem
       link "Testing that assertions fail on broken pages"
     listitem
       link "Determinism"
@@ -196,9 +198,79 @@ main
   button "Copy Code"
   code "const sn = await attach(page, { redactInput: true }); expect(await sn.treeSnapshot({ values: true })).not.toContain("draft text"); expect(await sn.tabSequenceSnapshot()).not.toContain("draft text");"
   paragraph
-    text "It works with either tree, and for every method of the handle: the tree, outline and tab sequence snapshots, and the messages the"
+    text "It works with either tree, and for every method of the handle: the tree, outline and tab sequence snapshots, the messages the"
     code "assert*"
-    text "methods throw."
+    text "methods throw, and a"
+    link "timeline"
+    text "'s lines."
+  heading "Recording a timeline" (level 2)
+  paragraph
+    code "recordTimeline(root?, options?)"
+    text "records what a keyboard and screen-reader user meets during an interaction, in order: where focus goes, what live regions announce, and with"
+    code "{ interactions: true }"
+    text "the keys, clicks and typing that caused it. It is the jsdom"
+    link "recordTimeline"
+      code "recordTimeline"
+    text "in a real page, with the same options and the same lines:"
+  button "Copy Code"
+  code "test("deleting a draft", async ({ page }) => { await page.goto("/drafts"); const a11y = await attach(page); const timeline = await a11y.recordTimeline("main"); await page.getByRole("button", { name: "Delete draft" }).click(); await expect(page.getByText("Draft deleted.")).toBeVisible(); expect((await timeline.stop()).text).toMatchSnapshot("delete-draft.txt"); });"
+  button "Copy Code"
+  code "focus button "Delete draft" announce status "Deleting…" focus (none) focus button "New draft" announce status "Draft deleted.""
+  list
+    listitem
+      strong
+        code "root"
+      text "is a CSS selector, by default the handle's"
+      code "rootSelector"
+      text ". Only what it holds is recorded. A selector that matches nothing rejects."
+    listitem
+      strong
+        code "stop()"
+      text "resolves to the box jsdom's"
+      code "stop()"
+      text "returns, and later calls to the same one. Its"
+      code ".text"
+      text "is the lines, which is what Playwright's"
+      code "toMatchSnapshot"
+      text "takes."
+    listitem
+      strong "The recorder runs in the page, with either tree."
+      text "It is injected only while a timeline records, never with the audit bundle, and through the debugger protocol, so a strict CSP doesn't block it."
+      code "{ tree: "native" }"
+      text "records in the page too: Chromium's tree has no record of the order a page moved focus and announced in. The handle's"
+      link "redactInput"
+        code "redactInput"
+      text "carries over, and"
+      code "redact"
+      text "patterns apply to the lines."
+    listitem
+      strong "A navigation ends the recording without losing it."
+      text "Each step's lines leave the page as it settles, so"
+      code "stop()"
+      text "after following a link returns what came before, then"
+      code "(a navigation ended the recording; the lines above came before it)"
+      text ". A page that closes, or replaces the root without navigating, ends it the same way, with a line of its own."
+    listitem
+      strong "One page, one recording."
+      text "It records the page's main frame, so it needs a"
+      code "Page"
+      text "(in Chromium, since it opens a CDP session): on a handle attached to a"
+      code "Frame"
+      text "it rejects, and so does a second recording before the first stops."
+  paragraph
+    text "Call"
+    code "stop()"
+    text "even when the test fails before it, in a"
+    code "finally"
+    text "or an"
+    code "afterEach"
+    text ": until then the page holds the recording, and another"
+    code "recordTimeline"
+    text "on the same document rejects. A page Playwright closes at the end of a test ends it for you."
+  paragraph
+    text "Where a jsdom timeline and this one differ for the same interaction, trust this one: see"
+    link "which to trust"
+    text "."
   heading "Testing that assertions fail on broken pages" (level 2)
   paragraph "Lock in the failure mode too — not just the happy path. When a new assertion lands or you refactor a page, you want confirmation that broken structure still throws:"
   button "Copy Code"
@@ -319,7 +391,16 @@ main
   heading "SemanticNavigatorPageHandle type" (level 2)
     code "SemanticNavigatorPageHandle"
   button "Copy Code"
-  code "import type { SemanticNavigatorPageHandle, AttachOptions, PlaywrightPage, } from "@real-a11y-dev/testing/playwright";"
+  code "import type { SemanticNavigatorPageHandle, AttachOptions, PlaywrightPage, PlaywrightTimeline, RecordTimelineOptions, } from "@real-a11y-dev/testing/playwright";"
+  paragraph
+    code "PlaywrightTimeline"
+    text "is what"
+    code "recordTimeline()"
+    text "resolves to, and"
+    code "RecordTimelineOptions"
+    text "its options, the jsdom"
+    code "recordTimeline"
+    text "'s."
   paragraph
     code "PlaywrightPage"
     text "is a minimal structural type that accepts the real Playwright"

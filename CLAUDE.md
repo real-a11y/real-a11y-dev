@@ -77,8 +77,8 @@ Five consequences that are easy to get wrong:
   and so do the extension's TIMELINE view, in the top frame's content script,
   the CLI's `timeline start|stop` on a `--session`, the Storybook addon's
   Semantic Timeline panel, around each play function in the story's preview,
-  and MCP's act tools and `start_timeline` / `stop_timeline`. Each surface
-  that gains it (the Playwright adapter next) runs that same in-page
+  MCP's act tools and `start_timeline` / `stop_timeline`, and the Playwright
+  adapter's `recordTimeline`, with either tree. Each runs that same in-page
   recorder, injected only when a timeline is recorded, never into the default
   page bundle: over CDP that is `browser`'s `startPageTimeline` and its own
   `timeline-bundle`, which streams each run out of the page so a navigation

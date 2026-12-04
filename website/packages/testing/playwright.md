@@ -92,7 +92,42 @@ expect(await sn.treeSnapshot({ values: true })).not.toContain("draft text");
 expect(await sn.tabSequenceSnapshot()).not.toContain("draft text");
 ```
 
-It works with either tree, and for every method of the handle: the tree, outline and tab sequence snapshots, and the messages the `assert*` methods throw.
+It works with either tree, and for every method of the handle: the tree, outline and tab sequence snapshots, the messages the `assert*` methods throw, and a [timeline](#recording-a-timeline)'s lines.
+
+## Recording a timeline
+
+`recordTimeline(root?, options?)` records what a keyboard and screen-reader user meets during an interaction, in order: where focus goes, what live regions announce, and with `{ interactions: true }` the keys, clicks and typing that caused it. It is the jsdom [`recordTimeline`](/packages/testing/flow#recording-what-happened-in-between) in a real page, with the same options and the same lines:
+
+```ts
+test("deleting a draft", async ({ page }) => {
+  await page.goto("/drafts");
+  const a11y = await attach(page);
+  const timeline = await a11y.recordTimeline("main");
+
+  await page.getByRole("button", { name: "Delete draft" }).click();
+  await expect(page.getByText("Draft deleted.")).toBeVisible();
+
+  expect((await timeline.stop()).text).toMatchSnapshot("delete-draft.txt");
+});
+```
+
+```
+focus     button "Delete draft"
+announce  status "Deleting…"
+focus     (none)
+focus     button "New draft"
+announce  status "Draft deleted."
+```
+
+- **`root`** is a CSS selector, by default the handle's `rootSelector`. Only what it holds is recorded. A selector that matches nothing rejects.
+- **`stop()`** resolves to the box jsdom's `stop()` returns, and later calls to the same one. Its `.text` is the lines, which is what Playwright's `toMatchSnapshot` takes.
+- **The recorder runs in the page, with either tree.** It is injected only while a timeline records, never with the audit bundle, and through the debugger protocol, so a strict CSP doesn't block it. `{ tree: "native" }` records in the page too: Chromium's tree has no record of the order a page moved focus and announced in. The handle's [`redactInput`](#strict-mode-redactinput) carries over, and `redact` patterns apply to the lines.
+- **A navigation ends the recording without losing it.** Each step's lines leave the page as it settles, so `stop()` after following a link returns what came before, then `(a navigation ended the recording; the lines above came before it)`. A page that closes, or replaces the root without navigating, ends it the same way, with a line of its own.
+- **One page, one recording.** It records the page's main frame, so it needs a `Page` (in Chromium, since it opens a CDP session): on a handle attached to a `Frame` it rejects, and so does a second recording before the first stops.
+
+Call `stop()` even when the test fails before it, in a `finally` or an `afterEach`: until then the page holds the recording, and another `recordTimeline` on the same document rejects. A page Playwright closes at the end of a test ends it for you.
+
+Where a jsdom timeline and this one differ for the same interaction, trust this one: see [which to trust](/packages/testing/flow#in-a-real-browser-with-playwright).
 
 ## Testing that assertions fail on broken pages
 
@@ -219,8 +254,12 @@ import type {
   SemanticNavigatorPageHandle,
   AttachOptions,
   PlaywrightPage,
+  PlaywrightTimeline,
+  RecordTimelineOptions,
 } from "@real-a11y-dev/testing/playwright";
 ```
+
+`PlaywrightTimeline` is what `recordTimeline()` resolves to, and `RecordTimelineOptions` its options, the jsdom `recordTimeline`'s.
 
 `PlaywrightPage` is a minimal structural type that accepts the real Playwright `Page` object without requiring `playwright` or `@playwright/test` in packages that only import the types.
 

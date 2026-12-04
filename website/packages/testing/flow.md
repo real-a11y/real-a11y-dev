@@ -328,12 +328,47 @@ type      textbox "Email"
 - **`aria-atomic`, `aria-relevant` and `aria-busy`** aren't read: an announce line is always the region's whole text.
 - **Order around a focus move within one step is best-effort.** An announce line goes before a focus move made in the same synchronous run when the region already said its final text at the move, or that text with some of its elements removed since. A run that rewrites the region into new elements after the move and drops part of it places the line after the move, though the words that stay were there before.
 - **A region revealed already holding its text**, or made a region by an attribute, prints like one written into: no `{inserted}`, though most screen readers announce it no more reliably than one inserted with its text.
-- **No strict mode.** There is no `redactInput` here yet, so a timeline can't promise what [strict mode](/packages/testing/snapshots#strict-mode) does for the other snapshots: a focused name built from typed text, or an editor inside a live region, prints as it is. `type` and `click` lines are the exception: they name their node as strict mode would, and print nothing typed.
+- **No strict mode in jsdom.** This `recordTimeline` takes no `redactInput`, so it can't promise what [strict mode](/packages/testing/snapshots#strict-mode) does for the other snapshots: a focused name built from typed text, or an editor inside a live region, prints as it is. `type` and `click` lines are the exception: they name their node as strict mode would, and print nothing typed. The [Playwright adapter's](#in-a-real-browser-with-playwright) does honour it.
 - **An event a test's own script sends inside a shadow root without `composed: true`** never reaches the document, so it is recorded only in an open shadow root focus has been in, while focus is recorded too: with `{ focus: false }` the recorder never learns which shadow roots focus visited. A browser's `input`, `click` and `keydown` are composed, and so are the `click` and the typing (`input`, and `beforeinput` for an editor) that `flow()` and `dispatch()` send. The `input` and arrow keys an `increment` or `decrement` step sends aren't yet.
 - **Other gestures** aren't recorded: a `pointerdown` with no click, a `dblclick` (its two clicks print two click lines), a context menu, a drag, a form's `submit`, and keys released (`keyup`).
-- **In the page only.** The recorder runs where the test's DOM is: jsdom, or a runner that runs the test inside a browser. The [Playwright adapter](/packages/testing/playwright), which drives a page from outside, has no timeline yet, and the [snapshot report](/packages/testing/snapshots#the-snapshot-report) doesn't draw one.
+- **The [snapshot report](/packages/testing/snapshots#the-snapshot-report) doesn't draw a timeline.**
 
 Call `stop()` even when the test fails before it, in a `finally` or an `afterEach`: until then, the recorder keeps listening to the document, and reads the root's tree on every later focus move.
+
+### In a real browser, with Playwright
+
+The handle the Playwright adapter's `attach()` returns has a [`recordTimeline` of its own](/packages/testing/playwright#recording-a-timeline). It records the same timeline in a real Chromium page, where the page renders, CSS applies and focus moves the way users meet them. It runs the same recorder, injected into the page only while it records, and prints the same lines:
+
+```ts
+import { test, expect } from "@playwright/test";
+import { attach } from "@real-a11y-dev/testing/playwright";
+
+test("deleting a draft", async ({ page }) => {
+  await page.goto("/drafts");
+  const a11y = await attach(page);
+  const timeline = await a11y.recordTimeline("main");
+
+  await page.getByRole("button", { name: "Delete draft" }).click();
+  await expect(page.getByText("Draft deleted.")).toBeVisible();
+
+  expect((await timeline.stop()).text).toBe(
+    [
+      `focus     button "Delete draft"`,
+      `announce  status "Deleting…"`,
+      `focus     (none)`,
+      `focus     button "New draft"`,
+      `announce  status "Draft deleted."`,
+    ].join("\n"),
+  );
+});
+```
+
+- **`recordTimeline(root?, options?)`** is async, and so is its `stop()`. `root` is a CSS selector, by default the handle's `rootSelector`; the options are the ones above. `stop()` resolves to the same box, so `.text` is the lines: Playwright's own `toMatchSnapshot` takes a string, as in `expect((await timeline.stop()).text).toMatchSnapshot("delete-draft.txt")`.
+- **Strict mode works here.** A handle from `attach(page, { redactInput: true })` records in [strict mode](/packages/testing/snapshots#strict-mode): a focused name that would carry what a user typed, and a live region's text from inside an editor, read `[redacted]`.
+- **Either tree.** With `{ tree: "native" }` the timeline is still recorded in the page: the order a page moved focus and announced in exists only there, so the names on its lines come from this project's tree, as with the DOM tree.
+- **A navigation ends it.** The lines leave the page as each step settles, so following a link keeps what came before, and `stop()` adds a line saying a navigation ended the recording. So does a page that closes, or that replaces the root without navigating. It records the page's main frame, so it needs a `Page`, not a `Frame`, and one recording per page at a time.
+
+**Which to trust when they differ.** Both run one recorder and print through one serializer, so the same events print the same lines. Where jsdom and a browser disagree, they disagree about what happened, and the browser is right: it runs microtasks between the events of a native focus move, applies CSS for real, and fires a `blur` when the focused element is removed, which jsdom doesn't. A jsdom timeline is a fast check of your code's order; the browser's is the one a user meets.
 
 ## `flow(root, options?)`
 

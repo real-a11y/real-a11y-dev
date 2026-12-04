@@ -179,6 +179,8 @@
           "types": [
             "AttachOptions",
             "PlaywrightPage",
+            "PlaywrightTimeline",
+            "RecordTimelineOptions",
             "SemanticNavigatorPageHandle",
             "TabSequenceSnapshotOptions",
             "TreeSnapshotOptions"
