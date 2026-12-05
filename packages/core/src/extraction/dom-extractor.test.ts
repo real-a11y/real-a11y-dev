@@ -3258,6 +3258,22 @@ describe("extractDomTree", () => {
         props('<input placeholder="" aria-placeholder="ARIA">')["placeholder"],
       ).toBe("ARIA");
       expect(props("<input>")["placeholder"]).toBeUndefined();
+      // ARIA 1.2 lists aria-placeholder on textbox and searchbox only.
+      expect(
+        props('<div role="combobox" aria-placeholder="Pick"></div>')[
+          "placeholder"
+        ],
+      ).toBeUndefined();
+      // A custom element's own `placeholder` property is not an HTML one.
+      const host = document.createElement("x-field");
+      host.setAttribute("role", "textbox");
+      Object.defineProperty(host, "placeholder", { value: 5 });
+      const root = document.createElement("div");
+      root.appendChild(host);
+      document.body.appendChild(root);
+      const { nodes, rootId } = extractDomTree(root);
+      const node = [...nodes.values()].find((n) => n.id !== rootId)!;
+      expect(node.a11y.properties["placeholder"]).toBeUndefined();
       expect(
         props('<button aria-placeholder="x">b</button>')["placeholder"],
       ).toBeUndefined();
