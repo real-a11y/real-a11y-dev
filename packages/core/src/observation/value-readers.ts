@@ -41,11 +41,16 @@ function lendsValue(el: Element): boolean {
   return EMBEDDED_VALUE_ROLES.has(getImplicitRole(el));
 }
 
-/** A file input is a button, which lends its name, not its value, to a name. */
-function isFileInput(el: Element): boolean {
+/**
+ * A `<button>`, or a file input (which is a button), lends its name, not its
+ * value, to a name it sits in, and a `<label>` can give it that name.
+ */
+function lendsLabelledName(el: Element): boolean {
+  const tag = safeTagName(el);
   return (
-    safeTagName(el) === "input" &&
-    safeGetAttribute(el, "type")?.trim().toLowerCase() === "file"
+    tag === "button" ||
+    (tag === "input" &&
+      safeGetAttribute(el, "type")?.trim().toLowerCase() === "file")
   );
 }
 
@@ -129,7 +134,7 @@ export function addLabelledControls(
   for (const control of controls) {
     if (!control) continue;
     dirty.add(control);
-    if (lendsValue(control) || isFileInput(control)) {
+    if (lendsValue(control) || lendsLabelledName(control)) {
       addReaders(control, dirty, hostOf);
     }
   }
