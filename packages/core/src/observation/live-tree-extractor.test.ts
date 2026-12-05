@@ -265,6 +265,76 @@ describe("LiveTreeExtractor", () => {
     observer.stop();
   });
 
+  describe.each([
+    ["a button", `<button id="c">File</button>`],
+    ["a file input", `<input id="c" type="file" />`],
+  ])(
+    "renames the heading around %s when its separate label",
+    (_kind, control) => {
+      const headingNames = (result: ExtractionResult): string[] =>
+        [...result.nodes.values()]
+          .filter((n) => n.a11y.role === "heading")
+          .map((n) => n.a11y.name);
+
+      async function refreshAfter(
+        html: string,
+        mutate: () => void,
+      ): Promise<{ live: string[]; fresh: string[] }> {
+        document.body.innerHTML = html;
+        const live = new LiveTreeExtractor(document.body, { mode: "a11y" });
+        let lastChange: TreeChange | undefined;
+        const observer = new DomObserver(
+          document.body,
+          (change) => {
+            lastChange = change;
+          },
+          50,
+        );
+        observer.start();
+        mutate();
+        await vi.advanceTimersByTimeAsync(100);
+        const result = live.refresh(lastChange);
+        observer.stop();
+        return {
+          live: headingNames(result),
+          fresh: headingNames(extractA11yTree(document.body)),
+        };
+      }
+
+      it("is removed", async () => {
+        const { live, fresh } = await refreshAfter(
+          `<main><div id="box"><label for="c">Resume</label></div><h2>Upload ${control}</h2></main>`,
+          () => document.querySelector("label")!.remove(),
+        );
+        expect(live).toEqual(fresh);
+      });
+
+      it("is inserted", async () => {
+        const { live, fresh } = await refreshAfter(
+          `<main><div id="box"></div><h2>Upload ${control}</h2></main>`,
+          () => {
+            const label = document.createElement("label");
+            label.htmlFor = "c";
+            label.textContent = "Resume";
+            document.getElementById("box")!.append(label);
+          },
+        );
+        expect(live).toEqual(fresh);
+      });
+
+      it("is inserted inside a wrapper", async () => {
+        const { live, fresh } = await refreshAfter(
+          `<main><div id="box"></div><h2>Upload ${control}</h2></main>`,
+          () => {
+            document.getElementById("box")!.innerHTML =
+              `<p><label for="c">Resume</label></p>`;
+          },
+        );
+        expect(live).toEqual(fresh);
+      });
+    },
+  );
+
   it("updates an input's value attribute after an input event", async () => {
     document.body.innerHTML = `<main><input type="text" /></main>`;
 

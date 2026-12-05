@@ -30,6 +30,10 @@
   `<embed>` `html-abbr`, `html-ruby`, `html-canvas`, `html-object` or
   `html-embed`
   ([#796](https://github.com/real-a11y/real-a11y-dev/pull/796)).
+- The TAB view refreshes a tab stop's name, and the name it lends to a
+  heading or cell around it, when a separate `<label for>` naming it is added
+  or removed, rather than keeping the old name until the next full read
+  ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
 - The TAB view names a `<button>` from its `<label>`, ahead of its content,
   as Chrome's tree already does: a `<button role="combobox">` named by
   `<label for>` no longer shows as an unnamed combobox
