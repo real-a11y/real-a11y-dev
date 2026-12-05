@@ -144,7 +144,7 @@ main
       text "Unlike the DOM producer, which stops at an"
       code "<iframe>"
       text ", a native tree puts each frame's document under its"
-      code "Iframe"
+      code "html-iframe"
       text "row, so snapshots and the"
       code "assert*"
       text "methods cover an embedded form or payment frame."
