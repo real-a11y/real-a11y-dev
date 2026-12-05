@@ -12,7 +12,7 @@ import {
   type SemanticNode,
 } from "@real-a11y-dev/core";
 
-import { imageAltMessage } from "./image-alt-message.js";
+import { imageAltFindings } from "./image-alt.js";
 import { locate } from "./locate.js";
 import { uniqueInteractiveNamesFindings } from "./unique-names.js";
 
@@ -456,26 +456,6 @@ function labelTitleOnlyFindings(
       message: tag
         ? `Form element <${tag}> is labeled only by title or aria-describedby — add a visible <label>, aria-label, or aria-labelledby.`
         : `Form element is labeled only by title or aria-describedby — add a visible <label>, aria-label, or aria-labelledby.`,
-      ...locate(node, tree),
-    });
-  }
-}
-
-/** `image-alt`: an `img` node with no accessible name. Appends to `findings`. */
-function imageAltFindings(tree: ExtractionResult, findings: Finding[]): void {
-  for (const node of linearize(tree)) {
-    if (node.a11y.role !== "img") continue;
-    if (node.a11y.name.trim().length > 0) continue;
-    // Contract: report every exposed image with no name. The rule relies on
-    // the producers to keep decorative `alt=""` images out of the tree
-    // (HTML-AAM §3.5.57). A focusable image with no name is reported too.
-    const tag = node.dom?.tagName;
-    findings.push({
-      rule: "image-alt",
-      severity: "warning",
-      role: "img",
-      ...(tag ? { tagName: tag } : {}),
-      message: imageAltMessage(tag),
       ...locate(node, tree),
     });
   }
