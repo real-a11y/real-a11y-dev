@@ -185,6 +185,12 @@ also emits grouped `::error` annotations and a job summary.
 
 With no URL, it audits every entry in `A11Y_PAGES` or the config's `urls`.
 
+`image-alt` skips an unnamed image inside a named element whose children are
+presentational in WAI-ARIA (`button`, `checkbox`, `radio`, `switch`, `tab`,
+`option` and the like): a screen reader meets `<button aria-label="Open
+settings"><svg>…</svg></button>` by the button's name, never the icon. An
+unnamed image inside a link, or inside a button with no name, is still reported.
+
 ```sh
 real-a11y audit http://localhost:3000
 real-a11y audit https://stage.example.com --device "iPhone 13" --fail-on warning

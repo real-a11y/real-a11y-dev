@@ -58,6 +58,8 @@ console.log(listByRole(document.body, "image"));
 // img  [main > figure:nth-of-type(2) > img]   ← no accessible name
 ```
 
+The list shows every image in the tree, including an unnamed icon inside a named button. The `image-alt` rule does not report that one: a button's children are presentational in WAI-ARIA, so a screen reader meets the button by its name and never the icon.
+
 ## `assertNoUnlabeledInteractive(root)`
 
 Throws if any interactive element (button, link, textbox, combobox, checkbox, radio, etc.), or any `treeitem`, `tooltip`, `meter` or `progressbar` (WAI-ARIA 1.2 requires a name for these), has an empty accessible name. A glyph, emoji, or `title=` on a button is a **non-empty** name (what a screen reader announces) and does **not** fail this assertion — same as axe-core `button-name`. Form controls labeled only by `title` are a separate warning, `label-title-only`, via `collectFindings` / `assertRules`, not this helper.

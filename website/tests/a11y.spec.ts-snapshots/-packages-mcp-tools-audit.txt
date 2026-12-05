@@ -516,7 +516,7 @@ main
     code "audit_page"
   paragraph
     emphasis "Read-only · whole-document · the primary tool."
-  paragraph "Run the accessibility rules against the current page and return every violation — unlabeled interactive controls (and unnamed tree items, tooltips, meters and progress bars), form controls labeled only by title or aria-describedby, images missing alt text, skipped/missing/duplicate heading levels, unlabeled dialogs, broken landmark structure, and controls that share an accessible name. Findings come back grouped and counted (so "17 unlabeled links" is one row, each with its CSS locator) plus a machine-readable JSON block."
+  paragraph "Run the accessibility rules against the current page and return every violation — unlabeled interactive controls (and unnamed tree items, tooltips, meters and progress bars), form controls labeled only by title or aria-describedby, images missing alt text (not an icon inside a named button, tab or option, whose children are presentational), skipped/missing/duplicate heading levels, unlabeled dialogs, broken landmark structure, and controls that share an accessible name. Findings come back grouped and counted (so "17 unlabeled links" is one row, each with its CSS locator) plus a machine-readable JSON block."
   paragraph "Parameters:"
   list
     listitem

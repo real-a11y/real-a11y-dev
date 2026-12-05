@@ -12,6 +12,8 @@ import {
   ALL_RULES,
 } from "./index.js";
 
+const SVG_ICON = `<svg width="16" height="16"><circle cx="8" cy="8" r="6"/></svg>`;
+
 function mount(html: string): HTMLElement {
   document.body.innerHTML = "";
   const root = document.createElement("div");
@@ -600,6 +602,46 @@ describe("collectFindings — image-alt", () => {
     );
   });
 
+  // A button's, tab's or option's children are presentational (WAI-ARIA 1.2
+  // §5.2.9), so an image inside a named one is never met by AT.
+  it.each([
+    [
+      "a button named by aria-label",
+      `<button aria-label="Open settings">${SVG_ICON}</button>`,
+    ],
+    ["a button named by its text", `<button>Save ${SVG_ICON}</button>`],
+    ["a named tab", `<div role="tab" aria-label="Inbox">${SVG_ICON}</div>`],
+    [
+      "a named checkbox",
+      `<div role="checkbox" aria-checked="false" aria-label="Agree">${SVG_ICON}</div>`,
+    ],
+    [
+      "a named option",
+      `<div role="listbox" aria-label="L"><div role="option" aria-label="One">${SVG_ICON}</div></div>`,
+    ],
+    [
+      "a named button, nested deeper",
+      `<button aria-label="Go"><span>${SVG_ICON}</span></button>`,
+    ],
+  ])("skips an unnamed svg inside %s", (_label, html) => {
+    const root = mount(html);
+    expect(collectFindings(root, ["image-alt"])).toEqual([]);
+  });
+
+  // A link's children are not presentational, and an unnamed button's image
+  // is what would name it, so both are still reported.
+  it.each([
+    ["a named link", `<a href="/x">Home ${SVG_ICON}</a>`],
+    ["an unnamed button", `<button>${SVG_ICON}</button>`],
+    [
+      "an unnamed button inside a named option",
+      `<div role="listbox" aria-label="L"><div role="option" aria-label="One"><button>${SVG_ICON}</button></div></div>`,
+    ],
+  ])("still flags an unnamed svg inside %s", (_label, html) => {
+    const root = mount(html);
+    expect(collectFindings(root, ["image-alt"])).toHaveLength(1);
+  });
+
   it("advises aria-label or aria-labelledby for a role=img on another element", () => {
     const root = mount(`<span role="img"></span>`);
     const findings = collectFindings(root, ["image-alt"]);
@@ -864,6 +906,48 @@ describe("collectFindings — locators on a pre-extracted tree", () => {
     expect(collectFindings(tree, ["image-alt"])[0]?.message).toBe(
       'Image has no accessible name: <svg> — add a <title> or aria-label, or aria-hidden="true" if it is decorative.',
     );
+  });
+
+  // Chromium keeps an icon <svg> as an unnamed image child of its button, but
+  // a button's children are presentational (WAI-ARIA 1.2 §5.2.9): AT meets the
+  // button by its name, never the image.
+  it("skips an unnamed image inside a named button on a native tree", () => {
+    const button = nativeNode("ax-dom-20", "button", {
+      tagName: "button",
+      name: "Open settings",
+    });
+    const icon = nativeNode("ax-dom-21", "img", { tagName: "svg" });
+    icon.parentId = button.id;
+    button.childIds = [icon.id];
+    const tree = nativeTree([button]);
+    tree.nodes.set(icon.id, icon);
+    expect(collectFindings(tree, ["image-alt"])).toEqual([]);
+  });
+
+  // The native producer grafts a frame's document under its iframe row, but
+  // a named button around the <iframe> does not make the frame's images
+  // presentational: the walk stops at the frame.
+  it("still flags an unnamed image inside a frame under a named button", () => {
+    const button = nativeNode("ax-dom-30", "button", {
+      tagName: "div",
+      name: "Preview",
+    });
+    const icon = nativeNode("ax-dom-31", "img", { tagName: "svg" });
+    const frame = nativeNode("ax-dom-32", "Iframe", { tagName: "iframe" });
+    const shot = nativeNode("ax-dom-33", "img", {
+      tagName: "img",
+      locator: "#preview >>> body > img",
+    });
+    icon.parentId = button.id;
+    frame.parentId = button.id;
+    button.childIds = [icon.id, frame.id];
+    shot.parentId = frame.id;
+    frame.childIds = [shot.id];
+    const tree = nativeTree([button]);
+    for (const n of [icon, frame, shot]) tree.nodes.set(n.id, n);
+    expect(collectFindings(tree, ["image-alt"]).map((f) => f.locator)).toEqual([
+      "#preview >>> body > img",
+    ]);
   });
 
   it("uses the locator the producer precomputed", () => {

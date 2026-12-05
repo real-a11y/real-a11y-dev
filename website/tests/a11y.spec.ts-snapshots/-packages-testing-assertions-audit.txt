@@ -139,6 +139,10 @@ main
     text "plus a best-effort locator, using the same role groups as the extension's filter tabs. Returns a formatted string; a token-efficient way to review one kind of element at a time."
   button "Copy Code"
   code "import { listByRole } from "@real-a11y-dev/testing"; console.log(listByRole(document.body, "image")); // img "Company logo" [#logo] // img [main > figure:nth-of-type(2) > img] ← no accessible name"
+  paragraph
+    text "The list shows every image in the tree, including an unnamed icon inside a named button. The"
+    code "image-alt"
+    text "rule does not report that one: a button's children are presentational in WAI-ARIA, so a screen reader meets the button by its name and never the icon."
   heading "assertNoUnlabeledInteractive(root)" (level 2)
     code "assertNoUnlabeledInteractive(root)"
   paragraph
