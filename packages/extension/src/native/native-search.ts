@@ -19,23 +19,26 @@ import { ROLE_FILTER_GROUPS, type RoleFilter } from "@real-a11y-dev/core";
 
 import type { NativeNode } from "./native-actions.js";
 
+/** Whether any key or value of `record` contains `lowerQuery`. */
+function entriesMatchQuery(
+  record: Record<string, unknown> | undefined,
+  lowerQuery: string,
+): boolean {
+  for (const [key, val] of Object.entries(record ?? {})) {
+    if (key.toLowerCase().includes(lowerQuery)) return true;
+    if (String(val).toLowerCase().includes(lowerQuery)) return true;
+  }
+  return false;
+}
+
 function matchesQuery(node: NativeNode, lowerQuery: string): boolean {
   if (node.role.toLowerCase().includes(lowerQuery)) return true;
   if (node.name.toLowerCase().includes(lowerQuery)) return true;
   if (node.description?.toLowerCase().includes(lowerQuery)) return true;
   if (node.value?.toLowerCase().includes(lowerQuery)) return true;
   if (node.placeholder?.toLowerCase().includes(lowerQuery)) return true;
-
-  for (const [key, val] of Object.entries(node.states ?? {})) {
-    if (key.toLowerCase().includes(lowerQuery)) return true;
-    if (String(val).toLowerCase().includes(lowerQuery)) return true;
-  }
-  for (const [key, val] of Object.entries(node.properties ?? {})) {
-    if (key.toLowerCase().includes(lowerQuery)) return true;
-    if (String(val).toLowerCase().includes(lowerQuery)) return true;
-  }
-
-  return false;
+  if (entriesMatchQuery(node.states, lowerQuery)) return true;
+  return entriesMatchQuery(node.properties, lowerQuery);
 }
 
 function matchesRoleFilter(node: NativeNode, roleFilter: RoleFilter): boolean {
@@ -62,6 +65,27 @@ function addAncestors(
     into.add(current);
     current = parentOf.get(current);
   }
+}
+
+/**
+ * Every node `matches` accepts, plus each one's ancestors: the visibility set
+ * for one filter. `direct`, when given, also collects the matches themselves.
+ */
+function matchesWithAncestors(
+  nodes: Map<string, NativeNode>,
+  parentOf: Map<string, string>,
+  matches: (node: NativeNode) => boolean,
+  direct?: Set<string>,
+): Set<string> {
+  const visible = new Set<string>();
+  for (const [id, node] of nodes) {
+    if (matches(node)) {
+      direct?.add(id);
+      visible.add(id);
+      addAncestors(parentOf, id, visible);
+    }
+  }
+  return visible;
 }
 
 export interface NativeSearchResult {
@@ -105,26 +129,20 @@ export function searchNativeTree(
   const lowerQuery = query.trim().toLowerCase();
 
   const queryDirectIds = new Set<string>();
-  const queryVisibleIds = new Set<string>();
-  if (hasQuery) {
-    for (const [id, node] of nodes) {
-      if (matchesQuery(node, lowerQuery)) {
-        queryDirectIds.add(id);
-        queryVisibleIds.add(id);
-        addAncestors(parentOf, id, queryVisibleIds);
-      }
-    }
-  }
+  const queryVisibleIds = hasQuery
+    ? matchesWithAncestors(
+        nodes,
+        parentOf,
+        (node) => matchesQuery(node, lowerQuery),
+        queryDirectIds,
+      )
+    : new Set<string>();
 
-  const roleVisibleIds = new Set<string>();
-  if (hasRoleFilter) {
-    for (const [id, node] of nodes) {
-      if (matchesRoleFilter(node, roleFilter)) {
-        roleVisibleIds.add(id);
-        addAncestors(parentOf, id, roleVisibleIds);
-      }
-    }
-  }
+  const roleVisibleIds = hasRoleFilter
+    ? matchesWithAncestors(nodes, parentOf, (node) =>
+        matchesRoleFilter(node, roleFilter),
+      )
+    : new Set<string>();
 
   const directIds = new Set<string>();
   const visibleIds = new Set<string>();

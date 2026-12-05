@@ -241,11 +241,6 @@
       "count": 3
     }
   },
-  "packages/extension/src/native/native-search.ts": {
-    "complexity": {
-      "count": 2
-    }
-  },
   "packages/extension/src/sidepanel/App.tsx": {
     "complexity": {
       "count": 6

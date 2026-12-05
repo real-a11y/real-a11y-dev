@@ -84,6 +84,21 @@ describe("searchNativeTree", () => {
     expect(result.directIds).toEqual(new Set(["button"]));
   });
 
+  it("matches by a state's value and by a property's key or value", () => {
+    const nodes = buildTree();
+    nodes.set("button", {
+      ...nodes.get("button")!,
+      states: { pressed: "mixed" },
+      properties: { keyshortcuts: "Alt+S" },
+    });
+    const parentOf = buildParentOf(nodes);
+    for (const query of ["mixed", "keyshortcuts", "alt+s"]) {
+      expect(searchNativeTree(nodes, parentOf, query, null).directIds).toEqual(
+        new Set(["button"]),
+      );
+    }
+  });
+
   it("matches by value and placeholder", () => {
     const nodes = buildTree();
     nodes.set("button", {
