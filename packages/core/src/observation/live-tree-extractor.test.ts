@@ -307,6 +307,7 @@ describe("LiveTreeExtractor", () => {
           () => document.querySelector("label")!.remove(),
         );
         expect(live).toEqual(fresh);
+        expect(live[0]).not.toContain("Resume");
       });
 
       it("is inserted", async () => {
@@ -320,6 +321,7 @@ describe("LiveTreeExtractor", () => {
           },
         );
         expect(live).toEqual(fresh);
+        expect(live[0]).toContain("Resume");
       });
 
       it("is inserted inside a wrapper", async () => {
@@ -331,6 +333,7 @@ describe("LiveTreeExtractor", () => {
           },
         );
         expect(live).toEqual(fresh);
+        expect(live[0]).toContain("Resume");
       });
     },
   );
