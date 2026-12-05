@@ -279,7 +279,7 @@ describe("buildNativeTree — what a screen reader announces, per kind of field 
   it.each([
     ["textbox", "Password"],
     ["textbox", "Card number"], // autocomplete="cc-number"
-    ["DateTime", "Expiry"], // autocomplete="cc-exp"
+    ["html-input-month", "Expiry"], // type="month" autocomplete="cc-exp"
     // …and the month and year INSIDE the expiry input: UA-shadow nodes whose
     // own <div> says nothing, classified by the field around them.
     ["spinbutton", "Month Month"],
@@ -293,9 +293,7 @@ describe("buildNativeTree — what a screen reader announces, per kind of field 
   it("keeps a sensitive value out of a container Chromium named from its contents", () => {
     // Chromium names `<td><input autocomplete="cc-number"></td>` after the
     // card number, and a cell around a password after its bullets.
-    const cells = nodesOf(buildValues()).filter(
-      (n) => n.a11y.role === "LayoutTableCell",
-    );
+    const cells = nodesOf(buildValues()).filter((n) => n.a11y.role === "cell");
     expect(cells.map((c) => c.a11y.name)).toEqual([
       "Card", // a cell that merely sits beside one keeps its text
       "[redacted]",
@@ -802,14 +800,14 @@ describe("buildNativeTree — R1: what stands in for a field with no node of its
     for (const held of ["4111", "4444", "April", "2030", '= "4"']) {
       expect(tree, held).not.toContain(held);
     }
-    expect(tree).toContain('LayoutTableCell "[redacted]"');
+    expect(tree).toContain('cell "[redacted]"');
     expect(tree).toContain('region "[redacted]"');
     expect(tree).toContain('spinbutton "Month" = "[redacted]"');
     expect(tree).toContain('spinbutton "Year" = "[redacted]"');
     // An empty field gives nothing away, and a value that isn't sensitive
     // still names what holds it.
-    expect(tree).toContain('LayoutTableCell "Card number"');
-    expect(tree).toContain('LayoutTableCell "plain-value"');
+    expect(tree).toContain('cell "Card number"');
+    expect(tree).toContain('cell "plain-value"');
     expect(tree).toContain('checkbox "Use label-secret"');
     // So does nativeAXView, which shares the redactions.
     expect(nativeAXView(raw(), dom()).tree).not.toContain("4111");
@@ -821,7 +819,7 @@ describe("buildNativeTree — R1: what stands in for a field with no node of its
       expect(tree, held).not.toContain(held);
     }
     expect(tree).toContain('checkbox "[redacted]"');
-    expect(tree).toContain('LayoutTableCell "Card number"');
+    expect(tree).toContain('cell "Card number"');
     expect(
       nativeAXView(raw(), dom(), { redactInput: true }).tree,
     ).not.toContain("plain-value");
@@ -936,7 +934,7 @@ describe("buildNativeTree — R1: what stands in for a field with no node of its
     ]);
     expect(
       serializeTree(buildNativeTree(masked, enrichment), { markFocus: false }),
-    ).toBe('LayoutTableCell "[redacted]"');
+    ).toBe('cell "[redacted]"');
   });
 
   it("keeps a button's own label in strict mode", () => {
@@ -960,9 +958,7 @@ describe("buildNativeTree — R1: what stands in for a field with no node of its
     const tree = buildNativeTree(button, enrichment, undefined, {
       redactInput: true,
     });
-    expect(serializeTree(tree, { markFocus: false })).toBe(
-      'LayoutTableCell "Pay now"',
-    );
+    expect(serializeTree(tree, { markFocus: false })).toBe('cell "Pay now"');
   });
 
   it("leaves a media player's own controls out of strict mode, as ever", () => {
@@ -996,8 +992,8 @@ describe("buildNativeTree — R1: what stands in for a field with no node of its
     unseen.delete(80);
     const tree = print(unseen, false);
     expect(tree).not.toContain("4111");
-    expect(tree).toContain('LayoutTableCell "[redacted]"');
-    expect(tree).toContain('LayoutTableCell "plain-value"');
+    expect(tree).toContain('cell "[redacted]"');
+    expect(tree).toContain('cell "plain-value"');
   });
 });
 
@@ -2916,7 +2912,7 @@ describe("buildNativeTree — names taken by reference (<label>, aria-labelledby
   });
 });
 
-describe("buildNativeTree — same-process frames under their Iframe rows", () => {
+describe("buildNativeTree — same-process frames under their html-iframe rows", () => {
   const CARD = "4111 1111 1111 1111";
   const FRAME_PASSWORD = "hunter2-FRAME-SECRET";
   const top = framesPayload.nodes as RawNodes;
@@ -2937,21 +2933,21 @@ describe("buildNativeTree — same-process frames under their Iframe rows", () =
     expect(JSON.stringify(framesPayload.enrich)).toContain(FRAME_PASSWORD);
   });
 
-  it("puts each frame's document under its Iframe row, and a nested frame under its own", () => {
+  it("puts each frame's document under its html-iframe row, and a nested frame under its own", () => {
     expect(serializeTree(framed(), { values: true })).toBe(
       [
         "document",
         "  banner",
         '    heading "Checkout" (level 1)',
         "  main",
-        '    Iframe "Payment"',
+        '    html-iframe "Payment"',
         "      main",
         '        heading "Pay" (level 1)',
         '        textbox "Card number" = "[redacted]"',
         '        textbox "Password" = "[redacted]"',
         '        textbox "Name on card" = "Ada Lovelace"',
         "        button",
-        '        Iframe "Help"',
+        '        html-iframe "Help"',
         '          button "Inner help"',
         '    paragraph "After the frame"',
       ].join("\n"),
@@ -2965,7 +2961,7 @@ describe("buildNativeTree — same-process frames under their Iframe rows", () =
     expect(tree.source.producer).toBe("native");
 
     const row = tree.nodes.get(payment.ownerId)!;
-    expect(row.a11y.role).toBe("Iframe");
+    expect(row.a11y.role).toBe("html-iframe");
     const [frameMain] = row.childIds.map((id) => tree.nodes.get(id)!);
     expect(frameMain.a11y.role).toBe("main");
     expect(frameMain.parentId).toBe(row.id);
@@ -3014,7 +3010,7 @@ describe("buildNativeTree — same-process frames under their Iframe rows", () =
         ),
     );
     expect(view.tree).toContain(
-      '      Iframe "Help"\n        button "Inner help"',
+      '      html-iframe "Help"\n        button "Inner help"',
     );
     expect(view.tree).not.toContain(CARD);
   });
@@ -3057,7 +3053,7 @@ describe("buildNativeTree — same-process frames under their Iframe rows", () =
       expect(printed).not.toContain(`"${text}"`);
     }
     // Still the frame's structure, with nothing the user wrote in it.
-    expect(serializeTree(strict)).toContain('Iframe "Payment"');
+    expect(serializeTree(strict)).toContain('html-iframe "Payment"');
     expect(serializeTree(strict)).toContain('heading "[redacted]" (level 1)');
     expect(
       nativeAXView(editableMain, dom, { redactInput: true, frames }).tree,

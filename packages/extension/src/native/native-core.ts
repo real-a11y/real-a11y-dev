@@ -57,7 +57,6 @@ import {
   valueRegions,
   withholdBrowserText,
   withholdSensitiveFieldNames,
-  type FieldHostOf,
   type FieldStandIn,
   type NativeAXNode,
   type NativeAXIndex,
@@ -286,7 +285,7 @@ let fieldReadCount = 0;
 
 /** Read + normalize the whole native AX tree over any CDP transport: the
  *  top frame's document, with every frame it can read grafted under its
- *  `Iframe` row (see {@link readFrames}). */
+ *  `html-iframe` row (see {@link readFrames}). */
 export async function readNativeTree(
   transport: CdpTransport,
   options: ReadNativeTreeOptions = {},
@@ -410,7 +409,7 @@ interface NumberedDocument {
  * so its own document is among those read, and of two neither is matched.
  *
  * A frame's numbers name elements of its own document only, so its rows
- * also carry the frame (`pageFrame`), and its `Iframe` row the frame it
+ * also carry the frame (`pageFrame`), and its `html-iframe` row the frame it
  * shows (`embedsPageFrame`). True when any document was numbered.
  *
  * Only a document's shape is used: which element sits where, its local
@@ -666,11 +665,7 @@ async function readDocument(
   // First of all, the text a form control draws inside itself, which the AX
   // tree can't tell from a `<div>` of the page's.
   const internals = await walk;
-  const hostOf: FieldHostOf | undefined =
-    internals &&
-    ((backendDOMNodeId) =>
-      internals.hosts.get(backendDOMNodeId) ??
-      (internals.seen.has(backendDOMNodeId) ? null : undefined));
+  const hostOf = internals?.hostOf;
   // What stands in for a field the tree has no node of its own for, found
   // before its text is blanked: it counts by what it holds.
   const rawIndex = indexNativeAX(rawDocument);
@@ -684,7 +679,8 @@ async function readDocument(
   // card field's value), then normalize what is left. Names have to be
   // withheld before normalizing, while each still says which node it came
   // from; a text run blanked there is never promoted into anything.
-  const firstPass = normalizeNativeAX(full.nodes);
+  // The walk also says each `<input>`'s type, for a `DateTime`'s role.
+  const firstPass = normalizeNativeAX(full.nodes, internals);
   const firstRawById = new Map(full.nodes.map((raw) => [nativeIdOf(raw), raw]));
 
   // Field values (see `fieldFacets`) — each candidate classified in-page by
@@ -855,7 +851,9 @@ async function readDocument(
     internals,
   );
   const nodes =
-    rawNodes === full.nodes ? firstPass : normalizeNativeAX(rawNodes);
+    rawNodes === full.nodes
+      ? firstPass
+      : normalizeNativeAX(rawNodes, internals);
   // The structural walk (which nodes survive, roles, names, tree shape) is
   // the genuinely shared part — `normalizeNativeAX` doesn't read `properties`
   // at all, so this enrichment pass is additive, not a duplicate of it. One
@@ -901,7 +899,7 @@ async function readDocument(
 }
 
 /** One frame's document, enriched and with its ids final, and the id of the
- *  `Iframe` row it belongs under. */
+ *  `html-iframe` row it belongs under. */
 interface FrameDocument {
   ownerId: string;
   nodes: EnrichedNativeNode[];
@@ -963,7 +961,7 @@ const UNFILLABLE_DOCUMENTS_KEPT = 16;
  * names the row each frame belongs under. A frame that fails to read is
  * left out, and its row keeps showing as embedded.
  *
- * `parentDocument` is the session's own document, read already. Every `Iframe`
+ * `parentDocument` is the session's own document, read already. Every `html-iframe`
  * row in it, or in its same-process frames, that no same-process frame
  * owns stands for an out-of-process frame: that count is what the session
  * waits to have announced, and with none the session is never asked.

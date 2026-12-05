@@ -242,7 +242,7 @@ function timelineFor(
  * frame is a single `group` node and its contents are absent from every
  * snapshot and assertion. So a page embedding a checkout or payment iframe
  * audits **clean while that content is never checked**. The native producer
- * (`{ tree: "native" }`) reads every frame, under its `Iframe` row. With the
+ * (`{ tree: "native" }`) reads every frame, under its `html-iframe` row. With the
  * DOM producer, audit a frame by attaching to it directly:
  *
  * ```ts

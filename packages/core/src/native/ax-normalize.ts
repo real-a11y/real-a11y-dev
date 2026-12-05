@@ -23,6 +23,7 @@ import { collapseAscii } from "../utils/ascii-whitespace.js";
 
 import {
   mapNativeAXRole,
+  mapNativeDateTimeRole,
   NATIVE_AX_AUTHOR_NAMED_ROLES,
   NATIVE_AX_DROP_ROLES,
   NATIVE_AX_DROP_UNLESS_NAMED,
@@ -369,6 +370,17 @@ function textBlock(
   return directText(node, byId);
 }
 
+/** What a transport can tell {@link normalizeNativeAX} beyond the AX tree. */
+export interface NormalizeNativeAXOptions {
+  /**
+   * The `type` attribute of the `<input>` behind backend DOM node `id`, from
+   * the transport's own DOM read. Read only for Chromium's `DateTime` token,
+   * which it shares between three input types (see `mapNativeDateTimeRole`).
+   * Without it, or when it answers `undefined`, a `DateTime` prints raw.
+   */
+  inputTypeOf?: (backendDOMNodeId: number) => string | undefined;
+}
+
 /**
  * Normalize a flat `getFullAXTree` node list: drop vocabulary noise and
  * ignored nodes, re-parent surviving descendants to the nearest kept
@@ -376,7 +388,20 @@ function textBlock(
  * promote names off dropped text children, and map Blink roles to engine
  * roles. Returns kept nodes in document order (parents before their children).
  */
-export function normalizeNativeAX(rawNodes: RawNativeAXNode[]): NativeAXNode[] {
+export function normalizeNativeAX(
+  rawNodes: RawNativeAXNode[],
+  options: NormalizeNativeAXOptions = {},
+): NativeAXNode[] {
+  const { inputTypeOf } = options;
+  /** The role `raw` prints as: see `mapNativeAXRole`. */
+  const printedRole = (raw: RawNativeAXNode): string => {
+    const role = ruleRole(raw);
+    if (role !== "DateTime") return mapNativeAXRole(role);
+    const element = raw.backendDOMNodeId;
+    return mapNativeDateTimeRole(
+      typeof element === "number" ? inputTypeOf?.(element) : undefined,
+    );
+  };
   const byId = new Map(rawNodes.map((n) => [n.nodeId, n]));
   const out: NativeAXNode[] = [];
   const rawOf = new Map<NativeAXNode, RawNativeAXNode>();
@@ -456,7 +481,7 @@ export function normalizeNativeAX(rawNodes: RawNativeAXNode[]): NativeAXNode[] {
     }
     const node: NativeAXNode = {
       id: idOf(raw),
-      role: mapNativeAXRole(ruleRole(raw)),
+      role: printedRole(raw),
       name: block ? text : collapseWhitespace(raw.name?.value ?? ""),
       depth,
       backendDOMNodeId:
@@ -487,8 +512,7 @@ export function normalizeNativeAX(rawNodes: RawNativeAXNode[]): NativeAXNode[] {
         const child = byId.get(childId);
         return (
           child !== undefined &&
-          ((isKept(child, byId) &&
-            mapNativeAXRole(ruleRole(child)) !== "generic") ||
+          ((isKept(child, byId) && printedRole(child) !== "generic") ||
             hasPrintedBelow(child))
         );
       });

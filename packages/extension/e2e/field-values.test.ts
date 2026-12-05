@@ -109,7 +109,9 @@ test("NATIVE: a select reads its label, a sensitive field [redacted], over the w
   expect(node(tree, "textbox", "Card number").value).toBe("[redacted]");
   // A sensitive field Chromium builds from parts: the field says it once,
   // and its Month and Year spinbuttons (UA shadow DOM) say nothing.
-  expect(node(tree, "DateTime", "Card expiry").value).toBe("[redacted]");
+  expect(node(tree, "html-input-month", "Card expiry").value).toBe(
+    "[redacted]",
+  );
   for (const part of nodes(tree, "spinbutton")) {
     expect(part.value, part.name).toBeUndefined();
   }

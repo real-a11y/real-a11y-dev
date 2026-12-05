@@ -66,7 +66,7 @@ export type EnrichedNativeNode = NativeAXNode &
     /** The frame whose document numbered `pageKey`, as the extension knows
      *  it, when that isn't the top frame (0). */
     pageFrame?: number;
-    /** On an `Iframe` row: the frame it shows, when the read numbered that
+    /** On an `html-iframe` row: the frame it shows, when the read numbered that
      *  frame's document. Focus inside the frame on an element with no row
      *  above it in the frame selects this row. */
     embedsPageFrame?: number;

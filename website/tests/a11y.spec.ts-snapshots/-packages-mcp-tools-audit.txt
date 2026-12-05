@@ -102,7 +102,7 @@ main
     text ", which runs in the page, where a selector means something. It includes the page's"
     code "<iframe>"
     text "s: each frame's document sits under its"
-    code "Iframe"
+    code "html-iframe"
     text "row, and the audit checks the controls inside it, while"
     code "heading-order"
     text "and"

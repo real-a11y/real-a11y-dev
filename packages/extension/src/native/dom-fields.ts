@@ -11,6 +11,7 @@ import {
   domLabels,
   isSensitiveFieldAttributes,
   opensFieldInternals,
+  type FieldHostOf,
   type LabelsOf,
 } from "@real-a11y-dev/core";
 
@@ -117,6 +118,35 @@ export interface FieldInternals {
    * pressed state.
    */
   chosen: ReadonlySet<number>;
+  /**
+   * Each `<input>`'s `type` attribute, as the markup gives it: what core's
+   * `normalizeNativeAX` reads (a walk is its `NormalizeNativeAXOptions`) to
+   * tell a month, week and local date-time input apart, which Chromium's
+   * tree names alike (`DateTime`).
+   */
+  inputTypeOf: (backendDOMNodeId: number) => string | undefined;
+  /**
+   * Core's `FieldHostOf` over this walk: for a node in a form control's own
+   * internals, that control; `null` for any other node the walk saw; and
+   * `undefined` for one it never saw.
+   */
+  hostOf: FieldHostOf;
+}
+
+/** Record an `<input>`'s `type` attribute, as `DOM.getDocument` describes
+ *  it, in `inputTypes`. */
+function recordInputType(
+  node: CdpDomNode,
+  inputTypes: Map<number, string>,
+): void {
+  if (node.localName !== "input") return;
+  const attributes = node.attributes ?? [];
+  for (let i = 0; i + 1 < attributes.length; i += 2) {
+    if (attributes[i] === "type") {
+      inputTypes.set(node.backendNodeId, attributes[i + 1]);
+      return;
+    }
+  }
 }
 
 /** The documents `transport` reads, whole, or `undefined` when the DOM agent
@@ -195,6 +225,7 @@ async function fieldInternals(
   const seen = new Set<number>();
   const hosts = new Map<number, number>();
   const sensitive = new Set<number>();
+  const inputTypes = new Map<number, string>();
   // What each node sits in as Chromium lays it out: its parent, a shadow
   // root's host, and the `<slot>` that shows it. A frame's document sits in
   // nothing here: its fields are its own.
@@ -207,6 +238,7 @@ async function fieldInternals(
     const id = node.backendNodeId;
     seen.add(id);
     if (isSensitiveMarkup(node)) sensitive.add(id);
+    recordInputType(node, inputTypes);
     if (host !== undefined) hosts.set(id, host);
     // eslint-disable-next-line no-restricted-properties -- a field of CDP's plain object, not the element's: nothing on the page shadows it
     const slot = node.assignedSlot;
@@ -234,6 +266,8 @@ async function fieldInternals(
     labelsOf: domLabels(root),
     choiceTargets: reads.targets,
     chosen: reads.chosen,
+    inputTypeOf: (id) => inputTypes.get(id),
+    hostOf: (id) => hosts.get(id) ?? (seen.has(id) ? null : undefined),
   };
 }
 

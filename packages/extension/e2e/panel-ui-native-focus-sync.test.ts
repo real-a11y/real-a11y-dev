@@ -52,7 +52,9 @@ test("a native read numbers the page's rows, and those of its srcdoc frame, by a
   );
   expect(inner?.pageKey).toEqual(expect.any(Number));
   expect(inner?.pageKey).toBeLessThan(pageKey("Alpha")!);
-  const frame = result.nodes!.find((n) => n.role === "Iframe")?.embedsPageFrame;
+  const frame = result.nodes!.find(
+    (n) => n.role === "html-iframe",
+  )?.embedsPageFrame;
   expect(frame).toEqual(expect.any(Number));
   expect(frame).not.toBe(0);
   expect(inner?.pageFrame).toBe(frame);

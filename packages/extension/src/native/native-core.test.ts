@@ -3876,7 +3876,7 @@ describe("readNativeTree across frames", () => {
     expect(res.serialized).toBe(
       [
         'heading "Outer"',
-        'Iframe "Frame"',
+        'html-iframe "Frame"',
         '  button "Inner save"',
         'button "Outer button"',
       ].join("\n"),
@@ -3887,7 +3887,7 @@ describe("readNativeTree across frames", () => {
   it("puts an out-of-process frame's content under its iframe row, with ids of its own", async () => {
     const res = await readNativeTree(withOutOfProcessFrame(frameDocument()));
     const frame = res.nodes.find((n) => n.id === "ax-dom-8")!;
-    expect(frame.role).toBe("Iframe");
+    expect(frame.role).toBe("html-iframe");
     expect(frame.childIds).toEqual(["ax-dom-7@OOPIF", "ax-dom-8@OOPIF"]);
     const inner = findNative(res.nodes, "button", "Inner save")!;
     expect(inner.id).toBe("ax-dom-8@OOPIF");
@@ -4153,7 +4153,7 @@ describe("readNativeTree across frames", () => {
     const res = await readNativeTree(t);
     expect(readFrameIds(t)).toHaveLength(20);
     const filled = res.nodes.filter(
-      (n) => n.role === "Iframe" && n.childIds.length > 0,
+      (n) => n.role === "html-iframe" && n.childIds.length > 0,
     );
     expect(filled).toHaveLength(20);
   });
@@ -5698,7 +5698,7 @@ describe("what stands in for a field with no node of its own", () => {
   it("withholds the cell's name when the page reads the field as sensitive", async () => {
     const t = read(CARD, { classified: true, sensitive: true });
     const res = await readNativeTree(t);
-    expect(findNative(res.nodes, "LayoutTableCell")?.name).toBe("[redacted]");
+    expect(findNative(res.nodes, "cell")?.name).toBe("[redacted]");
     expect(JSON.stringify(res)).not.toContain(CARD);
     // Read through the inner box, never the cell.
     expect(readsOf(t)).toEqual([7]);
@@ -5706,12 +5706,12 @@ describe("what stands in for a field with no node of its own", () => {
 
   it("keeps the cell's name around a field that isn't sensitive", async () => {
     const res = await readNativeTree(read("plain-value", { classified: true }));
-    expect(findNative(res.nodes, "LayoutTableCell")?.name).toBe("plain-value");
+    expect(findNative(res.nodes, "cell")?.name).toBe("plain-value");
   });
 
   it("withholds the cell's name when the field's read fails", async () => {
     const res = await readNativeTree(read(CARD, {}));
-    expect(findNative(res.nodes, "LayoutTableCell")?.name).toBe("[redacted]");
+    expect(findNative(res.nodes, "cell")?.name).toBe("[redacted]");
   });
 
   it("withholds a region's name taken from the field by reference", async () => {
@@ -5771,7 +5771,7 @@ describe("what stands in for a field with no node of its own", () => {
     // password: the bullets give its length away, whatever the read says.
     const t = read("••••••", { classified: true });
     const res = await readNativeTree(t);
-    expect(findNative(res.nodes, "LayoutTableCell")?.name).toBe("[redacted]");
+    expect(findNative(res.nodes, "cell")?.name).toBe("[redacted]");
     expect(readsOf(t)).toEqual([]);
   });
 
@@ -5849,7 +5849,7 @@ describe("what stands in for a field with no node of its own", () => {
     // With no walk, any bare generic holding text may be a field's inner box.
     const t = read(CARD, { classified: true }, false);
     const res = await readNativeTree(t);
-    expect(findNative(res.nodes, "LayoutTableCell")?.name).toBe("[redacted]");
+    expect(findNative(res.nodes, "cell")?.name).toBe("[redacted]");
     expect(JSON.stringify(res)).not.toContain(CARD);
     expect(readsOf(t)).toEqual([]);
   });
