@@ -82,6 +82,104 @@ describe("native AX vocabulary", () => {
     expect(mapNativeAXRole("InputTime")).toBe("html-input-time");
   });
 
+  it("maps every other Blink element token to the role HTML-AAM names", () => {
+    // The WAI-ARIA role where HTML-AAM gives one (`table`, `row`, `cell`,
+    // `caption`; `math` is WAI-ARIA's own), its computed role where it says
+    // "No corresponding role" (§3.5.1), and SVG-AAM's for a root `<svg>`.
+    const expected: Record<string, string> = {
+      Abbr: "html-abbr",
+      Canvas: "html-canvas",
+      ColorWell: "html-input-color",
+      DisclosureTriangle: "html-summary",
+      DisclosureTriangleGrouped: "html-summary",
+      EmbeddedObject: "html-embed",
+      Figcaption: "caption",
+      Iframe: "html-iframe",
+      IframePresentational: "html-iframe",
+      LayoutTable: "table",
+      LayoutTableCell: "cell",
+      LayoutTableRow: "row",
+      Legend: "html-legend",
+      MathMLMath: "math",
+      PluginObject: "html-object",
+      Ruby: "html-ruby",
+      SvgRoot: "graphics-document",
+    };
+    for (const [token, role] of Object.entries(expected)) {
+      expect([token, mapNativeAXRole(token)]).toEqual([token, role]);
+    }
+  });
+
+  it("maps DateTime by the input's type, and leaves it raw when none is known", () => {
+    // One Blink token for three input types (HTML-AAM 3.5.62, 3.5.67, 3.5.80).
+    expect(mapNativeAXRole("DateTime", "month")).toBe("html-input-month");
+    expect(mapNativeAXRole("DateTime", "WEEK")).toBe("html-input-week");
+    expect(mapNativeAXRole("DateTime", "datetime-local")).toBe(
+      "html-input-datetime-local",
+    );
+    expect(mapNativeAXRole("DateTime")).toBe("DateTime");
+    expect(mapNativeAXRole("DateTime", "text")).toBe("DateTime");
+    // The type is read for DateTime only.
+    expect(mapNativeAXRole("textbox", "month")).toBe("textbox");
+  });
+
+  it("reads a DateTime's type through the caller's lookup", () => {
+    const nodes = normalizeNativeAX(
+      [
+        raw("1", "main", { childIds: ["2", "3", "4"] }),
+        {
+          ...raw("2", "DateTime", { parentId: "1", name: "Month" }),
+          backendDOMNodeId: 12,
+        },
+        {
+          ...raw("3", "DateTime", { parentId: "1", name: "Meeting" }),
+          backendDOMNodeId: 13,
+        },
+        {
+          ...raw("4", "DateTime", { parentId: "1", name: "Unknown" }),
+          backendDOMNodeId: 14,
+        },
+      ],
+      { inputTypeOf: (id) => ({ 12: "month", 13: "datetime-local" })[id] },
+    );
+    expect(serializeNativeAX(nodes)).toBe(
+      [
+        "main",
+        '  html-input-month "Month"',
+        '  html-input-datetime-local "Meeting"',
+        '  DateTime "Unknown"',
+      ].join("\n"),
+    );
+  });
+
+  it("keeps the raw token for the rules: a layout cell still names from content, a legend still owns its text", () => {
+    const nodes = normalizeNativeAX([
+      raw("1", "LayoutTable", { childIds: ["2"] }),
+      raw("2", "LayoutTableRow", { parentId: "1", childIds: ["3"] }),
+      raw("3", "LayoutTableCell", {
+        parentId: "2",
+        childIds: ["4"],
+        name: "A",
+      }),
+      raw("4", "generic", { parentId: "3", childIds: ["5"] }),
+      raw("5", "StaticText", { parentId: "4", name: "A" }),
+      raw("6", "group", { childIds: ["7", "9"], name: "Shipping" }),
+      raw("7", "Legend", { parentId: "6", childIds: ["8"] }),
+      raw("8", "StaticText", { parentId: "7", name: "Shipping" }),
+      raw("9", "textbox", { parentId: "6", name: "Street" }),
+    ]);
+    expect(serializeNativeAX(nodes)).toBe(
+      [
+        "table",
+        "  row",
+        '    cell "A"',
+        'group "Shipping"',
+        '  html-legend "Shipping"',
+        '  textbox "Street"',
+      ].join("\n"),
+    );
+  });
+
   it("does not keep an unnamed form as a landmark (HTML-AAM 3.5.45)", () => {
     const nodes = normalizeNativeAX([
       raw("1", "RootWebArea", { childIds: ["2", "5"] }),
@@ -998,9 +1096,9 @@ describe("normalizeNativeAX (recorded loose text)", () => {
         '    link "lnk"',
         "  progressbar",
         '    img "p"',
-        "  LayoutTable",
-        "    LayoutTableRow",
-        '      LayoutTableCell "Line 1 Edit"',
+        "  table",
+        "    row",
+        '      cell "Line 1 Edit"',
         '        button "Edit"',
         'generic "Outside every landmark"',
       ].join("\n"),

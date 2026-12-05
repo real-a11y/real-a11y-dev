@@ -360,7 +360,7 @@ test.describe("with Follow page changes on", () => {
   test("a change inside a frame the page shows reaches the native tree", async ({
     nav,
   }) => {
-    // The native read puts a frame's content under its Iframe row, so the
+    // The native read puts a frame's content under its html-iframe row, so the
     // frame changing is the page changing.
     const page = await nav.showNative("pick-mode.html");
     await followPageChanges(nav.panel);

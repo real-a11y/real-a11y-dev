@@ -570,7 +570,7 @@ describe("registerNativeMode: a read numbers the page for focus sync", () => {
     const r = await read();
     const inner = r.nodes?.find((n) => n.name === "Inner save");
     expect([inner?.pageKey, inner?.pageFrame]).toEqual([2, 3]);
-    const owner = r.nodes?.find((n) => n.role === "Iframe");
+    const owner = r.nodes?.find((n) => n.role === "html-iframe");
     expect([owner?.pageKey, owner?.embedsPageFrame]).toEqual([3, 3]);
     expect(r.nodes?.find((n) => n.name === "Save")?.pageFrame).toBeUndefined();
   });
@@ -704,7 +704,7 @@ describe("registerNativeMode: a read numbers the page for focus sync", () => {
     expect(asked()).toEqual([0, 3, 4]);
     const inner = r.nodes?.find((n) => n.name === "Inner save");
     expect(inner?.pageKey).toBeUndefined();
-    const owner = r.nodes?.find((n) => n.role === "Iframe");
+    const owner = r.nodes?.find((n) => n.role === "html-iframe");
     expect(owner?.embedsPageFrame).toBeUndefined();
     expect(r.nodes?.find((n) => n.name === "Save")?.pageKey).toBe(2);
   });
@@ -801,9 +801,9 @@ describe("registerNativeMode: a read numbers the page for focus sync", () => {
       const r = await read();
       expect(asked()).toEqual([0, 3]);
       expect([innerOf(r)?.pageKey, innerOf(r)?.pageFrame]).toEqual([2, 3]);
-      expect(r.nodes?.find((n) => n.role === "Iframe")?.embedsPageFrame).toBe(
-        3,
-      );
+      expect(
+        r.nodes?.find((n) => n.role === "html-iframe")?.embedsPageFrame,
+      ).toBe(3);
     });
 
     it("is never numbered by its document's URL, though no other frame shows it", async () => {

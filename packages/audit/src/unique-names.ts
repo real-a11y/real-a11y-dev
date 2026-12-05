@@ -74,18 +74,21 @@ function groupScopes(group: SemanticNode, role: string): boolean {
  * every `<video controls>` a "play", in Chromium's user-agent shadow DOM. No
  * author can rename those, so a control inside one is compared only with the
  * others it draws. The roles a native tree prints for what Chromium 14x puts
- * controls under: HTML-AAM's computed roles where the native vocabulary maps
- * one (`html-input-date`, `html-input-time`), the raw Blink role where it
- * keeps it (`DateTime`, `ColorWell`). Text, number and search fields show
- * none, and the DOM producer's fields have no children at all.
+ * controls under: HTML-AAM's computed roles for the date, time and color
+ * inputs, and the raw `DateTime` a month, week or local date-time input keeps
+ * when the transport could not read its `type`. Text, number and search
+ * fields show none, and the DOM producer's fields have no children at all.
  */
 const CONTROL_HOST_ROLES: ReadonlySet<string> = new Set([
   "video",
   "audio",
+  "html-input-color",
   "html-input-date",
+  "html-input-datetime-local",
+  "html-input-month",
   "html-input-time",
+  "html-input-week",
   "DateTime",
-  "ColorWell",
 ]);
 
 /** Landmark roles, for saying which part of the page a finding is in. */
@@ -198,7 +201,7 @@ function scopesItem(parent: SemanticNode, role: string): boolean {
  * {@link CONTROL_HOST_ROLES}), else its document. `up` is a node's owner when
  * an `aria-owns` claims it, else its parent. A native tree's frame is a
  * document of its own (as `heading-order` treats it), so the walk stops at its
- * `Iframe` row: two embeds of one widget each have a "Play" button, and
+ * `html-iframe` row: two embeds of one widget each have a "Play" button, and
  * neither is the page author's to rename.
  */
 function placementOf(
@@ -388,7 +391,7 @@ function contextOf({ node, landmark }: Candidate): string | undefined {
 function findingFor(candidate: Candidate, locator?: string): Finding {
   const { node, name, container } = candidate;
   const role = node.a11y.role;
-  // A control host's role (`html-input-time`, `DateTime`) is not one to print.
+  // A control host's role (`html-input-time`, `video`) is not one to print.
   const within = !container
     ? ""
     : CONTROL_HOST_ROLES.has(container)

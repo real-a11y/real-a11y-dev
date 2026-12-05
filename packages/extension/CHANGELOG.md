@@ -19,6 +19,14 @@
 
 ## Unreleased
 
+- Chrome's tree prints the specs' role for the elements Chrome gives a role
+  name of its own: a month, week or local date-time input is
+  `html-input-month`, `html-input-week` or `html-input-datetime-local` (not
+  `DateTime`), a color input `html-input-color` (not `ColorWell`), a layout
+  table `table` / `row` / `cell`, a `<legend>` `html-legend`, a
+  `<figcaption>` `caption`, a `<summary>` `html-summary`, an `<iframe>`
+  `html-iframe`, and `<math>` `math`
+  ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
 - The TAB view names a `<button>` from its `<label>`, ahead of its content,
   as Chrome's tree already does: a `<button role="combobox">` named by
   `<label for>` no longer shows as an unnamed combobox

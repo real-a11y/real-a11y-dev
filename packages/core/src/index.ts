@@ -233,7 +233,11 @@ export {
   withNativeIdSuffix,
 } from "./native/frames.js";
 export type { NativeFrameRef, NativeGraftNode } from "./native/frames.js";
-export type { NativeAXNode, RawNativeAXNode } from "./native/ax-normalize.js";
+export type {
+  NativeAXNode,
+  NormalizeNativeAXOptions,
+  RawNativeAXNode,
+} from "./native/ax-normalize.js";
 // Where a withheld field's value reaches other nodes' names, and the rule that
 // keeps it out — shared by every native transport (@internal).
 export {

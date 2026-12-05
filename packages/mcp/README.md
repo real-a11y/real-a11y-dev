@@ -158,7 +158,7 @@ except the one exception below. There is no `producer` parameter: each surface
 has exactly one correct producer, so there was nothing left to choose.
 
 It includes the page's `<iframe>`s: each frame's document sits under its
-`Iframe` row, the audit checks the controls inside it, and a finding there is
+`html-iframe` row, the audit checks the controls inside it, and a finding there is
 located from the frame's own `<iframe>`, then ` >>> `, then its path inside the
 frame. `heading-order` and `landmark-structure` judge the page's own document
 only, and `unique-interactive-names` compares each frame's controls on their

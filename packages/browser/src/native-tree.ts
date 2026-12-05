@@ -116,7 +116,7 @@ interface NativeDocument {
 /**
  * How {@link buildNativeTree} and {@link nativeAXView} assemble a recorded
  * read: {@link NativeTreeOptions}, plus the payloads of the page's frames,
- * each to go under its `Iframe` row. Each frame is classified as a document
+ * each to go under its `html-iframe` row. Each frame is classified as a document
  * of its own, by the DOM walk of the process it runs in: the page's
  * `enrichment` for a same-process frame, its own for one in another process
  * ({@link NativeFramePayload}).
@@ -127,7 +127,7 @@ export interface NativeBuildOptions extends NativeTreeOptions {
 
 /**
  * Normalize the page's document and each frame's on its own, then graft each
- * frame under its `Iframe` row. Separately, because core treats every raw
+ * frame under its `html-iframe` row. Separately, because core treats every raw
  * node without a parent as a top-level root: concatenated, a frame's content
  * would land after the page instead of under its row. A frame whose row the
  * tree does not keep is dropped, along with the frames inside it.
@@ -157,9 +157,9 @@ function normalizeDocuments(
     for (const raw of prepared.insideEditor) {
       inEditor.add(`${nativeIdOf(raw)}${suffix}`);
     }
-    const normalized = normalizeNativeAX(prepared.nodes).map((n) =>
-      withNativeIdSuffix(n, suffix),
-    );
+    const normalized = normalizeNativeAX(prepared.nodes, {
+      inputTypeOf: (id) => inputTypeOf(dom, id),
+    }).map((n) => withNativeIdSuffix(n, suffix));
     return { prepared, normalized, enrichment: dom, suffix };
   };
   const page = read(rawNodes, enrichment, "");
@@ -178,6 +178,17 @@ function normalizeDocuments(
     }
   }
   return { skeleton, documents };
+}
+
+/** The `type` of the `<input>` behind backend node `id`, as the DOM walk
+ *  recorded it: what core's normalizer needs to tell a month, week and
+ *  local date-time input apart (Chromium names all three `DateTime`). */
+function inputTypeOf(
+  dom: ReadonlyMap<number, NativeDomInfo>,
+  id: number,
+): string | undefined {
+  const element = dom.get(id);
+  return element?.tagName === "input" ? element.attributes.type : undefined;
 }
 
 /** A frame's payload with its root marked `editable`, so everything in the
@@ -216,7 +227,7 @@ const EDITABLE_CONTENT_ATTRIBUTES = new Set(["href", "src", "poster", "id"]);
  *
  * Vocabulary and names both come from core's shared `normalizeNativeAX`, after
  * the same name redactions as {@link buildNativeTree}, with each frame under
- * its `Iframe` row the same way — so this view and the `ExtractionResult` one
+ * its `html-iframe` row the same way — so this view and the `ExtractionResult` one
  * can never disagree about what is on a page.
  */
 export function nativeAXView(
@@ -322,7 +333,7 @@ export async function nativeAXViewOf(
  * DOM node id to its (already allowlist-filtered) tag + attributes; a
  * DOM-backed node missing from it has any value withheld, since there is
  * nothing to classify it by. `options.frames` are the page's frames
- * ({@link NativeBuildOptions}), each under its `Iframe` row.
+ * ({@link NativeBuildOptions}), each under its `html-iframe` row.
  */
 export function buildNativeTree(
   rawNodes: RawAXNode[],

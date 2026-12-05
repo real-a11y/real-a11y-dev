@@ -21,7 +21,7 @@
  */
 
 /** Bump on any table/rule change that alters normalized output. */
-export const NATIVE_AX_VOCABULARY_VERSION = 15;
+export const NATIVE_AX_VOCABULARY_VERSION = 16;
 
 /**
  * Chromium AX roles that are structural noise relative to this engine's
@@ -112,12 +112,29 @@ export const NATIVE_AX_EXPOSING_PROPERTIES: ReadonlySet<string> = new Set([
  * producer already computes `video`/`audio` for media elements, so mapping
  * keeps the two producers speaking one language.
  *
- * `DescriptionList`, `Date` and `InputTime` are Blink tokens for elements
- * HTML-AAM maps itself: `<dl>` to `list` (§3.5.36), and a date or time input
- * to the computed roles `html-input-date` / `html-input-time` (§3.5.61,
- * §3.5.78) the DOM producer prints. `DateTime` stays raw: Chromium uses it for
- * three input types (`datetime-local`, `month`, `week`), so its role needs the
- * element's `type`, which this pure table does not see.
+ * Every other entry is a Blink token for an element the specs map
+ * themselves. Where HTML-AAM gives a WAI-ARIA role, that role: `<dl>` is a
+ * `list` (§3.5.36), `<figcaption>` a `caption` (§3.5.41), and `<table>`,
+ * `<tr>`, `<td>` are `table`, `row`, `cell` (§3.5.127, §3.5.141, §3.5.129) —
+ * including a table Chromium takes for layout, since HTML-AAM makes no
+ * exception for one. Where it says "No corresponding role", the computed role
+ * §3.5.1 defines for it (`html-input-date`, `html-legend`, `html-iframe`,
+ * …), as the DOM producer prints for the inputs. `<math>` is WAI-ARIA's
+ * `math` role, and a root `<svg>` SVG-AAM's `graphics-document`.
+ *
+ * `<summary>` is `html-summary` (§3.5.124). Chromium uses its disclosure
+ * tokens only for the first `<summary>` of a `<details>` and exposes any other
+ * as `generic`, which is the line HTML-AAM draws.
+ *
+ * An `<iframe>` with `role="none"` (`IframePresentational`) prints as
+ * `html-iframe` too: an iframe has no WAI-ARIA role for the author to remove,
+ * and the row is what holds the frame's document in the tree.
+ *
+ * Not here: Chromium's MathML tokens below `<math>` (`MathMLIdentifier`,
+ * `MathMLFraction`, …). HTML-AAM defers MathML to MathML-AAM, and no spec this
+ * project follows names a role for them, so they print as Chromium names them.
+ * `DateTime` is mapped by {@link mapNativeAXRole}, which needs the input's
+ * `type`.
  *
  * Mapped at the output only: the other tables here, and the normalizer's
  * rules, read the RAW Blink token.
@@ -129,11 +146,56 @@ export const NATIVE_AX_ROLE_MAP: Readonly<Record<string, string>> = {
   DescriptionList: "list",
   Date: "html-input-date",
   InputTime: "html-input-time",
+  ColorWell: "html-input-color",
+  Abbr: "html-abbr",
+  Canvas: "html-canvas",
+  EmbeddedObject: "html-embed",
+  PluginObject: "html-object",
+  Ruby: "html-ruby",
+  Legend: "html-legend",
+  Figcaption: "caption",
+  DisclosureTriangle: "html-summary",
+  DisclosureTriangleGrouped: "html-summary",
+  Iframe: "html-iframe",
+  IframePresentational: "html-iframe",
+  LayoutTable: "table",
+  LayoutTableRow: "row",
+  LayoutTableCell: "cell",
+  MathMLMath: "math",
+  SvgRoot: "graphics-document",
 };
 
-/** Map a raw Blink AX role to the engine's printed role. */
-export function mapNativeAXRole(role: string): string {
-  return NATIVE_AX_ROLE_MAP[role] ?? role;
+/**
+ * The input types Chromium exposes as one `DateTime` token, each with the
+ * computed role HTML-AAM gives it (§3.5.62, §3.5.67, §3.5.80).
+ */
+const DATE_TIME_INPUT_ROLES: Readonly<Record<string, string>> = {
+  "datetime-local": "html-input-datetime-local",
+  month: "html-input-month",
+  week: "html-input-week",
+};
+
+/**
+ * Map a raw Blink AX role to the engine's printed role. `inputType` is the
+ * element's `type` attribute, read only for `DateTime`, the one token Chromium
+ * shares between three input types. Without it a `DateTime` stays raw: the
+ * accessibility tree alone can't say which of the three it is.
+ */
+export function mapNativeAXRole(role: string, inputType?: string): string {
+  if (role === "DateTime" && inputType !== undefined) {
+    return ownEntry(DATE_TIME_INPUT_ROLES, inputType.toLowerCase()) ?? role;
+  }
+  return ownEntry(NATIVE_AX_ROLE_MAP, role) ?? role;
+}
+
+/** `table[key]`, never an `Object.prototype` member such as `constructor`. */
+function ownEntry(
+  table: Readonly<Record<string, string>>,
+  key: string,
+): string | undefined {
+  return Object.prototype.hasOwnProperty.call(table, key)
+    ? table[key]
+    : undefined;
 }
 
 /**

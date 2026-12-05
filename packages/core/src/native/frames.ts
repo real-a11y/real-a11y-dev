@@ -1,6 +1,6 @@
 /**
  * Frames in a native tree: the id a node of an out-of-process frame carries,
- * and how a frame's nodes join the tree under its `Iframe` row. Pure — which
+ * and how a frame's nodes join the tree under its `html-iframe` row. Pure — which
  * frames there are, and the CDP reads that find and read them, stay in each
  * transport (the extension's debugger mode reads them; `browser` still reads
  * the top frame only), so a transport that grows frames later shares the id
@@ -16,9 +16,15 @@
  * @internal
  */
 
-/** Chromium's roles for an `<iframe>` element's row. */
+/** An `<iframe>` element's row: the role the native tree prints for it
+ *  (`html-iframe`, HTML-AAM §3.5.55), or one of Chromium's raw tokens, which
+ *  code reading the raw payload meets. */
 export function isNativeIframeRole(role: string): boolean {
-  return role === "Iframe" || role === "IframePresentational";
+  return (
+    role === "html-iframe" ||
+    role === "Iframe" ||
+    role === "IframePresentational"
+  );
 }
 
 /** How deep nested frames are followed, by a read or a pick: deep enough for

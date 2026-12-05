@@ -844,7 +844,7 @@ describe("a block of text beside other content", () => {
         expect(tree, `${held} (strict: ${redactInput})`).not.toContain(held);
       }
       // An empty field gives nothing away: its placeholder names its cell.
-      expect(tree).toContain('LayoutTableCell "Card number"');
+      expect(tree).toContain('cell "Card number"');
       expect(tree).toContain('region "[redacted]"');
       expect(tree).toContain('link "[redacted]"');
     }
@@ -853,7 +853,7 @@ describe("a block of text beside other content", () => {
     const shown = serializeTree(await session.nativeTree(), {
       markFocus: false,
     });
-    expect(shown).toContain('LayoutTableCell "plain-value"');
+    expect(shown).toContain('cell "plain-value"');
     expect(shown).toContain('checkbox "Use label-secret"');
     const strict = serializeTree(
       await session.nativeTree({ redactInput: true }),
@@ -949,12 +949,8 @@ describe("a block of text beside other content", () => {
         markFocus: false,
       });
       expect(tree, `strict: ${redactInput}`).not.toMatch(/[•●]/);
-      expect(tree, `strict: ${redactInput}`).toContain(
-        'LayoutTableCell "Pay now"',
-      );
-      expect(tree, `strict: ${redactInput}`).toContain(
-        'LayoutTableCell "Required: Name"',
-      );
+      expect(tree, `strict: ${redactInput}`).toContain('cell "Pay now"');
+      expect(tree, `strict: ${redactInput}`).toContain('cell "Required: Name"');
       expect(tree, `strict: ${redactInput}`).toContain('link "Docs (opens)"');
       expect(tree, `strict: ${redactInput}`).toContain('button "+ Add"');
     }

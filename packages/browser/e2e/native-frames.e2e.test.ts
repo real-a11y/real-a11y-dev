@@ -111,9 +111,9 @@ const nodesOf = (tree: ExtractionResult) => [...tree.nodes.values()];
 /** The row of the `<iframe>` titled `title`. */
 function rowOf(tree: ExtractionResult, title: string): SemanticNode {
   const row = nodesOf(tree).find(
-    (n) => n.a11y.role === "Iframe" && n.a11y.name === title,
+    (n) => n.a11y.role === "html-iframe" && n.a11y.name === title,
   );
-  if (!row) throw new Error(`no Iframe "${title}" row`);
+  if (!row) throw new Error(`no html-iframe "${title}" row`);
   return row;
 }
 
@@ -159,7 +159,7 @@ describe("native tree — frames in the page's own process", () => {
     await browser.close();
   });
 
-  it("puts each frame's content under its Iframe row, one level deeper", () => {
+  it("puts each frame's content under its html-iframe row, one level deeper", () => {
     expect(inside(tree, rowOf(tree, "srcdoc"))).toEqual([
       'button "Srcdoc button"',
       "button",
@@ -174,7 +174,7 @@ describe("native tree — frames in the page's own process", () => {
     }
     expect(inside(tree, rowOf(tree, "nested"))).toEqual([
       'paragraph "Level 1"',
-      'Iframe "inner"',
+      'html-iframe "inner"',
       ...CHILD_CONTENT,
     ]);
     expect(rowOf(tree, "blank").childIds).toEqual([]);
@@ -191,8 +191,8 @@ describe("native tree — frames in the page's own process", () => {
 
   it("leaves out a frame whose row the tree drops (display:none, aria-hidden)", () => {
     const printed = serializeTree(tree);
-    expect(printed).not.toContain('Iframe "hidden"');
-    expect(printed).not.toContain('Iframe "aria-hidden"');
+    expect(printed).not.toContain('html-iframe "hidden"');
+    expect(printed).not.toContain('html-iframe "aria-hidden"');
     expect(
       nodesOf(tree).filter((n) => n.a11y.name === "Child button"),
     ).toHaveLength(5); // same-origin, cross-origin, cross-site, sandboxed, nested's inner
@@ -414,7 +414,7 @@ describe("native tree — a site-isolated Chrome (--site-per-process)", () => {
     }
     expect(inside(tree, rowOf(tree, "nested"))).toEqual([
       'paragraph "Level 1"',
-      'Iframe "inner"',
+      'html-iframe "inner"',
       ...CHILD_CONTENT,
     ]);
     expect(inside(tree, rowOf(tree, "srcdoc"))).toHaveLength(2);
