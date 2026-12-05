@@ -26,6 +26,7 @@ import type {
   Browser,
   BrowserContext,
   BrowserContextOptions,
+  BrowserType,
   Page,
 } from "playwright";
 
@@ -139,6 +140,26 @@ function bundleExpression(): string {
     cachedExpr = `(function(){\n${readBundle()}\n;globalThis.__realA11y__=__realA11y__;})()`;
   }
   return cachedExpr;
+}
+
+/** The emulation a page is opened under — see {@link OpenOptions}. */
+type Emulation = Pick<OpenOptions, "device" | "viewport">;
+
+/**
+ * Context options for `emu`: the named device's descriptor, with an explicit
+ * viewport layered on top. Throws on a device Playwright doesn't know.
+ */
+function emulationOptions(
+  devices: Readonly<Record<string, BrowserContextOptions>>,
+  emu: Emulation,
+): BrowserContextOptions {
+  const descriptor = emu.device ? devices[emu.device] : {};
+  if (!descriptor) {
+    throw new Error(
+      `Unknown device "${emu.device}". Use a Playwright device name such as "iPhone 13", "Pixel 7", or "iPad Pro 11".`,
+    );
+  }
+  return emu.viewport ? { ...descriptor, viewport: emu.viewport } : descriptor;
 }
 
 export interface BrowserSessionOptions {
@@ -739,9 +760,33 @@ export class BrowserSession implements A11ySession {
       : options;
   }
 
-  private async ensurePage(
-    emu: { device?: string; viewport?: { width: number; height: number } } = {},
+  /**
+   * CDP: attach to the running browser's context. Device emulation can't be
+   * applied to an already-open browser, so reject it explicitly.
+   */
+  private async attachOverCdp(
+    chromium: BrowserType,
+    endpoint: string,
+    emu: Emulation,
   ): Promise<Page> {
+    if (emu.device || emu.viewport) {
+      throw new Error(
+        "Device / viewport emulation is not supported over a CDP connection — it reuses the running browser's own context.",
+      );
+    }
+    if (this.page && !this.page.isClosed()) return this.page;
+    if (!this.browser || !this.browser.isConnected()) {
+      this.browser = await chromium.connectOverCDP(endpoint);
+    }
+    this.context =
+      this.browser.contexts()[0] ?? (await this.browser.newContext());
+    // Create our OWN tab rather than hijacking the user's oldest one.
+    this.page = await this.context.newPage();
+    this.ownsPage = true;
+    return this.page;
+  }
+
+  private async ensurePage(emu: Emulation = {}): Promise<Page> {
     // playwright is a peer dep; load lazily so importing the server API
     // (types, buildServer) never requires playwright to be installed.
     // createRequire + file URL, not bare `import("playwright")` — see
@@ -749,24 +794,8 @@ export class BrowserSession implements A11ySession {
     const { loadPlaywright } = await import("./playwright-load.js");
     const { chromium, devices } = await loadPlaywright();
 
-    // CDP: attach to the running browser's context. Device emulation can't be
-    // applied to an already-open browser, so reject it explicitly.
     if (this.opts.cdpEndpoint) {
-      if (emu.device || emu.viewport) {
-        throw new Error(
-          "Device / viewport emulation is not supported over a CDP connection — it reuses the running browser's own context.",
-        );
-      }
-      if (this.page && !this.page.isClosed()) return this.page;
-      if (!this.browser || !this.browser.isConnected()) {
-        this.browser = await chromium.connectOverCDP(this.opts.cdpEndpoint);
-      }
-      this.context =
-        this.browser.contexts()[0] ?? (await this.browser.newContext());
-      // Create our OWN tab rather than hijacking the user's oldest one.
-      this.page = await this.context.newPage();
-      this.ownsPage = true;
-      return this.page;
+      return this.attachOverCdp(chromium, this.opts.cdpEndpoint, emu);
     }
 
     // Reuse the current page only when it's live and the emulation is unchanged.
@@ -792,17 +821,7 @@ export class BrowserSession implements A11ySession {
 
     // Resolve the device descriptor BEFORE tearing down the old context, so a
     // mistyped device name doesn't destroy the current session.
-    let ctxOpts: BrowserContextOptions = {};
-    if (emu.device) {
-      const descriptor = devices[emu.device];
-      if (!descriptor) {
-        throw new Error(
-          `Unknown device "${emu.device}". Use a Playwright device name such as "iPhone 13", "Pixel 7", or "iPad Pro 11".`,
-        );
-      }
-      ctxOpts = descriptor;
-    }
-    if (emu.viewport) ctxOpts = { ...ctxOpts, viewport: emu.viewport };
+    let ctxOpts = emulationOptions(devices, emu);
     // Load the session into every launched context — including this one when a
     // device change rebuilds it, so auth is never silently dropped by emulation.
     if (this.opts.storageState) {

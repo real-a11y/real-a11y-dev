@@ -1,9 +1,4 @@
 {
-  "packages/browser/src/browser.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "packages/browser/src/native-tree.ts": {
     "complexity": {
       "count": 1
