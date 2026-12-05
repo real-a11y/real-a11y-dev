@@ -36,6 +36,17 @@ export const A11Y_PROPERTIES: readonly A11yPropertyInfo[] = [
   { key: "roledescription", aria: "aria-roledescription", producers: "both" },
   { key: "orientation", aria: "aria-orientation", producers: "both" },
   { key: "autocomplete", aria: "aria-autocomplete", producers: "both" },
+  // CDP never sends these, so only the DOM producer carries them.
+  { key: "posinset", aria: "aria-posinset", producers: "dom" },
+  { key: "setsize", aria: "aria-setsize", producers: "dom" },
+  { key: "sort", aria: "aria-sort", producers: "dom" },
+  { key: "colindex", aria: "aria-colindex", producers: "dom" },
+  { key: "colcount", aria: "aria-colcount", producers: "dom" },
+  { key: "colspan", aria: "aria-colspan", producers: "dom" },
+  { key: "rowindex", aria: "aria-rowindex", producers: "dom" },
+  { key: "rowcount", aria: "aria-rowcount", producers: "dom" },
+  { key: "rowspan", aria: "aria-rowspan", producers: "dom" },
+  { key: "placeholder", aria: "aria-placeholder", producers: "dom" },
   { key: "captions", aria: null, producers: "dom" },
 ];
 
