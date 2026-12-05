@@ -63,16 +63,16 @@ test("clicking an expanded trigger collapses it", async ({ nav }) => {
  * A real, currently-open gap in the native path, pinned so it stays a known
  * quantity rather than a surprise.
  *
- * Chromium reports a `<details>`/`<summary>` disclosure as `DisclosureTriangle`
- * — a Chromium-internal role name, not an ARIA one — which is in neither
- * `ACTABLE` nor any other panel predicate, so the panel offers no affordance
- * for it. The DOM producer has a `toggle` action for this shape; the native
+ * Chromium reports a `<details>`/`<summary>` disclosure as `DisclosureTriangle`,
+ * which the native tree prints as HTML-AAM's computed role `html-summary` —
+ * not an ARIA one — which is in neither `ACTABLE` nor any other panel
+ * predicate, so the panel offers no affordance for it. The DOM producer has a `toggle` action for this shape; the native
  * path has no equivalent.
  *
  * Note the two halves are separate: the DISPATCH works (a click reaches the
  * summary and the browser toggles the element), it is only the AFFORDANCE that
  * is missing. So this asserts both — that dispatch succeeds if asked, and that
- * the role is a Chromium-internal one the panel's ARIA-keyed predicates were
+ * the role is not an ARIA one the panel's ARIA-keyed predicates were
  * never going to match. Closing the gap is a design decision, not a bug fix,
  * and is out of this suite's scope (see `e2e/README.md`).
  */
@@ -82,10 +82,10 @@ test("a native <details> disclosure has no ARIA role for the panel to match", as
   const { page, tabId } = await nav.open("accordion.html");
   const tree = await nav.readNodes(tabId);
 
-  expect(nodes(tree, "DisclosureTriangle").map((d) => d.name)).toEqual([
+  expect(nodes(tree, "html-summary").map((d) => d.name)).toEqual([
     "Shipping Address",
   ]);
-  const disclosure = node(tree, "DisclosureTriangle");
+  const disclosure = node(tree, "html-summary");
   expect(disclosure.states?.expanded).toBe(false);
   // Not `button`, `checkbox` or anything else `ACTABLE` knows about.
   expect(disclosure.role).not.toBe("button");

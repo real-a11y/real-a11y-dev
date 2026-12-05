@@ -102,7 +102,7 @@ in the order the page made them. See the
 [command reference](/packages/cli/commands) for the full set.
 
 An `<iframe>`'s content is part of that tree, the way a screen reader reads it:
-each frame's document sits under its `Iframe` row, and `audit` checks the
+each frame's document sits under its `html-iframe` row, and `audit` checks the
 controls inside it. A finding there is located from the frame's own
 `<iframe>`, then ` >>> `, then its path inside the frame
 (`#checkout >>> body > form > button`) — no single selector crosses a frame.

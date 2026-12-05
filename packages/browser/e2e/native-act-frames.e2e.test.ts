@@ -134,12 +134,12 @@ async function onPage(run: (session: BrowserSession) => Promise<void>) {
 
 const nodesOf = (tree: ExtractionResult) => [...tree.nodes.values()];
 
-/** The `Iframe` row titled `title`. */
+/** The `html-iframe` row titled `title`. */
 function rowOf(tree: ExtractionResult, title: string): SemanticNode {
   const row = nodesOf(tree).find(
-    (n) => n.a11y.role === "Iframe" && n.a11y.name === title,
+    (n) => n.a11y.role === "html-iframe" && n.a11y.name === title,
   );
-  if (!row) throw new Error(`no Iframe row "${title}"`);
+  if (!row) throw new Error(`no html-iframe row "${title}"`);
   return row;
 }
 
@@ -157,7 +157,7 @@ function ownNodes(tree: ExtractionResult, row?: SemanticNode): SemanticNode[] {
   const nodes = row ? below(tree, row) : nodesOf(tree);
   const nested = new Set(
     nodes
-      .filter((n) => n.a11y.role === "Iframe")
+      .filter((n) => n.a11y.role === "html-iframe")
       .flatMap((n) => below(tree, n).map((c) => c.id)),
   );
   return nodes.filter((n) => !nested.has(n.id));

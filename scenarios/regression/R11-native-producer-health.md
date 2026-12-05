@@ -121,13 +121,15 @@ is native now — so these are plain invocations. An earlier version of this row
   `aria-label`, which is the old behaviour.)
 - **6c** — a disabled field with `role="none"` has no node of its own in
   Chromium's tree, and still nothing around it is named after what it holds: the
-  cell prints `LayoutTableCell "[redacted]"` and the card sentinel appears
+  cell prints `cell "[redacted]"` and the card sentinel appears
   **nowhere**; the month input's parts print `spinbutton "Month" = "[redacted]"`
   and `spinbutton "Year" = "[redacted]"`, and bare with `--redact-input`; the
   region it labels prints `region "[redacted]"` in both. cli 0.1.0-beta.8
   printed the cell as `LayoutTableCell "<card sentinel>"`, the parts as
   `= "April"` and `= "2030"`, and the region as `region "April 2030"`, which is
-  the old behaviour, not a fail
+  the old behaviour, not a fail. Against cli 0.1.0-beta.15 or earlier the cell
+  prints as `LayoutTableCell`, Chromium's token for a cell of a table it takes
+  for layout: the same check, under the old role
 - **6d** — a field in its own `aria-labelledby` is named after its own value by
   Chromium (`"Card <card sentinel>"`), and so is a month input named through an
   `aria-labelledby` around it (`"Expiry April 2030 …"`). Both print
@@ -152,15 +154,16 @@ is native now — so these are plain invocations. An earlier version of this row
   watermark — 88.7% at time of writing. It is a floor, not equality: the two
   producers are never byte-identical
 - **9** — the frame's document sits under its row, one level deeper:
-  `Iframe "Payment"` > `main` > `heading "Pay" (level 1)`,
+  `html-iframe "Payment"` > `main` > `heading "Pay" (level 1)`,
   `textbox "Card" = "[redacted]"` and a bare `button`. The card sentinel appears
   **nowhere**, and with `--redact-input` the textbox prints no value. `audit`
   reports `no-unlabeled-interactive` for the frame's button, located as
   `<the iframe's locator> >>> body > main > button`, and **no** second `<h1>` or
   second `<main>`: a frame is a document of its own. cli 0.1.0-beta.13 printed
   `Iframe "Payment"` with nothing under it and found nothing inside, which is the
-  old behaviour, not a fail. (A `srcdoc` frame runs in the page's process in every
-  Chrome.)
+  old behaviour, not a fail. Against cli 0.1.0-beta.15 or earlier the row prints
+  as `Iframe "Payment"`, Chromium's own token: the same check, under the old
+  role. (A `srcdoc` frame runs in the page's process in every Chrome.)
 - **9b** — under site isolation the cross-site frame runs in a process of its
   own, and reads the same: its card field `[redacted]`, and `button "Pay now"`
   under its row. `click` exits `0` and prints exactly one change,

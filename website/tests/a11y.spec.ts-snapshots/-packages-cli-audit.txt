@@ -188,7 +188,7 @@ main
     text "An"
     code "<iframe>"
     text "'s content is part of that tree, the way a screen reader reads it: each frame's document sits under its"
-    code "Iframe"
+    code "html-iframe"
     text "row, and"
     code "audit"
     text "checks the controls inside it. A finding there is located from the frame's own"

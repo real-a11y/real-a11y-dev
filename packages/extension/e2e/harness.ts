@@ -111,7 +111,7 @@ export interface NativeNode {
   pageKey?: number;
   /** The frame whose document numbered `pageKey`, when not the top one. */
   pageFrame?: number;
-  /** On an `Iframe` row: the frame it shows, when the read numbered it. */
+  /** On an `html-iframe` row: the frame it shows, when the read numbered it. */
   embedsPageFrame?: number;
 }
 

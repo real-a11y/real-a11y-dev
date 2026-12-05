@@ -25,7 +25,7 @@ export function nativeParentIndex(
 export interface NativePageRows {
   /** By frame (0: the top frame), each numbered row by its `pageKey`. */
   byFrame: Map<number, Map<number, string>>;
-  /** By frame, the `Iframe` row showing it: where focus inside the frame
+  /** By frame, the `html-iframe` row showing it: where focus inside the frame
    *  lands when nothing above the focused element in the frame has a row. */
   owners: Map<number, string>;
 }
@@ -57,7 +57,7 @@ export function nativeRowsByPageKey(
  * itself comes first, then the numbered elements above it, so an element with
  * no row of its own (an unnamed wrapper the tree drops) finds the nearest one
  * that has. In a frame, when none has (focus on the frame's `<body>`, an
- * editor's), the frame's own `Iframe` row. `undefined` when the tree wasn't
+ * editor's), the frame's own `html-iframe` row. `undefined` when the tree wasn't
  * numbered, the report has nothing for its read, or none of it names a row.
  */
 export function nativeRowForPageFocus(

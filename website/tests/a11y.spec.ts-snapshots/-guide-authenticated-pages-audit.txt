@@ -102,7 +102,7 @@ main
     text "The pin covers the page's"
     code "<iframe>"
     text "s as well. A frame whose document comes from an origin you didn't allow is not read — its"
-    code "Iframe"
+    code "html-iframe"
     text "row stays empty — since it would carry the same cookies into your report, and a step can't act inside it. A"
     code "srcdoc"
     text ","

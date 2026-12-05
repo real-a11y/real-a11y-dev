@@ -2,7 +2,7 @@
  * The native tree reads into frames: a same-origin `<iframe>`, in the top
  * frame's own renderer and debugger session, and a cross-origin one, which
  * Chromium runs out of process and the read reaches through a child session
- * of the same attach. Each frame's content sits under its `Iframe` row, an
+ * of the same attach. Each frame's content sits under its `html-iframe` row, an
  * action on it lands in that frame, and a card field inside it is withheld
  * the same as one in the top frame.
  */
@@ -31,7 +31,7 @@ async function openFrames(nav: NativeHarness) {
   };
 }
 
-/** The node named `name` with role `role` under the `Iframe` row `title`. */
+/** The node named `name` with role `role` under the `html-iframe` row `title`. */
 function inFrame(
   nodes: NativeNode[],
   title: string,
@@ -39,7 +39,7 @@ function inFrame(
   name: string,
 ): NativeNode | undefined {
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const row = nodes.find((n) => n.role === "Iframe" && n.name === title);
+  const row = nodes.find((n) => n.role === "html-iframe" && n.name === title);
   const stack = [...(row?.childIds ?? [])];
   while (stack.length > 0) {
     const n = byId.get(stack.pop()!);
@@ -67,7 +67,7 @@ test("reads a same-origin and a cross-origin frame under their iframe rows", asy
 
   // The empty frame has nothing to put under its row.
   const empty = nodes.find(
-    (n) => n.role === "Iframe" && n.name === "Empty frame",
+    (n) => n.role === "html-iframe" && n.name === "Empty frame",
   );
   expect(empty?.childIds ?? []).toEqual([]);
 });
@@ -266,7 +266,7 @@ test("a read numbers each frame's document on its own, and marks the row that sh
   expect(result.pageKeysReadId).toEqual(expect.any(String));
   const nodes = result.nodes!;
   const frameRow = (title: string) =>
-    nodes.find((n) => n.role === "Iframe" && n.name === title)!;
+    nodes.find((n) => n.role === "html-iframe" && n.name === title)!;
   const [same, cross] = ["Same origin frame", "Cross origin frame"].map(
     (title) => {
       const row = frameRow(title);

@@ -268,7 +268,7 @@ function requireRules(rules: readonly A11yRule[], fn: string): void {
 }
 
 /**
- * The nodes of a frame's document: everything under a native tree's `Iframe`
+ * The nodes of a frame's document: everything under a native tree's `html-iframe`
  * row. A frame is a document of its own — an embedded widget's `<h1>` or
  * `<main>` is not a second one of the page's — so the rules that describe
  * the page's document (`heading-order`, `landmark-structure`) leave these

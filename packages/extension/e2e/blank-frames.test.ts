@@ -218,7 +218,7 @@ test("a frame that loads long after the page around it was read still lands unde
 
 // ---- Chrome's tree -------------------------------------------------------
 
-/** The node named `name` with role `role` under the `Iframe` row `title`. */
+/** The node named `name` with role `role` under the `html-iframe` row `title`. */
 function inFrame(
   nodes: NativeNode[],
   title: string,
@@ -226,7 +226,7 @@ function inFrame(
   name: string,
 ): NativeNode | undefined {
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const row = nodes.find((n) => n.role === "Iframe" && n.name === title);
+  const row = nodes.find((n) => n.role === "html-iframe" && n.name === title);
   const stack = [...(row?.childIds ?? [])];
   while (stack.length > 0) {
     const n = byId.get(stack.pop()!);
@@ -246,7 +246,7 @@ test("a native read numbers each blank frame's document, and tells apart the one
   expect(result.ok).toBe(true);
   const nodes = result.nodes!;
   const frameRow = (title: string) =>
-    nodes.find((n) => n.role === "Iframe" && n.name === title)!;
+    nodes.find((n) => n.role === "html-iframe" && n.name === title)!;
 
   const frames = (["First", "Second", "Written"] as const).map((name) => {
     const row = frameRow(`${name} frame`);
@@ -328,7 +328,7 @@ test("focus inside a frame the page wrote over since the read selects the frame'
   // None of the new document's elements were there to be numbered: the
   // nearest row is the frame's.
   await inner.focus();
-  await expect(selected).toHaveAccessibleName(/^Iframe "Written frame"/);
+  await expect(selected).toHaveAccessibleName(/^html-iframe "Written frame"/);
 
   await page.locator("#outer").focus();
   await expect(selected).toHaveAccessibleName(/^button "Outer button"/);

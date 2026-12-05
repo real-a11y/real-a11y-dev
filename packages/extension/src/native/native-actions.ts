@@ -58,7 +58,7 @@ export type NativeNode = {
   pageKey?: number;
   /** The frame whose document numbered `pageKey`, when not the top frame. */
   pageFrame?: number;
-  /** On an `Iframe` row: the frame it shows, when the read numbered that
+  /** On an `html-iframe` row: the frame it shows, when the read numbered that
    *  frame's document. */
   embedsPageFrame?: number;
 };

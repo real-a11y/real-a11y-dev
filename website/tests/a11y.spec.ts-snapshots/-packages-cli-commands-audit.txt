@@ -968,7 +968,7 @@ main
     text ". It includes the content of the page's"
     code "<iframe>"
     text "s, each under its"
-    code "Iframe"
+    code "html-iframe"
     text "row, and a step acts inside a frame the same way, including one Chromium runs in a process of its own (under site isolation, a cross-site or"
     code "sandbox"
     text "ed one)."
