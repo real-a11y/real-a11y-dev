@@ -133,8 +133,8 @@ export const NATIVE_AX_EXPOSING_PROPERTIES: ReadonlySet<string> = new Set([
  * Not here: Chromium's MathML tokens below `<math>` (`MathMLIdentifier`,
  * `MathMLFraction`, …). HTML-AAM defers MathML to MathML-AAM, and no spec this
  * project follows names a role for them, so they print as Chromium names them.
- * `DateTime` is mapped by {@link mapNativeAXRole}, which needs the input's
- * `type`.
+ * `DateTime` is mapped by {@link mapNativeDateTimeRole}, which needs the
+ * input's `type`.
  *
  * Mapped at the output only: the other tables here, and the normalizer's
  * rules, read the RAW Blink token.
@@ -175,17 +175,23 @@ const DATE_TIME_INPUT_ROLES: Readonly<Record<string, string>> = {
   week: "html-input-week",
 };
 
-/**
- * Map a raw Blink AX role to the engine's printed role. `inputType` is the
- * element's `type` attribute, read only for `DateTime`, the one token Chromium
- * shares between three input types. Without it a `DateTime` stays raw: the
- * accessibility tree alone can't say which of the three it is.
- */
-export function mapNativeAXRole(role: string, inputType?: string): string {
-  if (role === "DateTime" && inputType !== undefined) {
-    return ownEntry(DATE_TIME_INPUT_ROLES, inputType.toLowerCase()) ?? role;
-  }
+/** Map a raw Blink AX role to the engine's printed role. */
+export function mapNativeAXRole(role: string): string {
   return ownEntry(NATIVE_AX_ROLE_MAP, role) ?? role;
+}
+
+/**
+ * The printed role of a node Chromium calls `DateTime`, the one token it
+ * shares between three input types, given the `<input>`'s `type` attribute.
+ * Without a type it knows, the token stays raw: the accessibility tree alone
+ * can't say which of the three the input is.
+ */
+export function mapNativeDateTimeRole(inputType: string | undefined): string {
+  return (
+    (inputType !== undefined &&
+      ownEntry(DATE_TIME_INPUT_ROLES, inputType.toLowerCase())) ||
+    "DateTime"
+  );
 }
 
 /** `table[key]`, never an `Object.prototype` member such as `constructor`. */

@@ -20,6 +20,7 @@ import {
 } from "./ax-normalize.js";
 import {
   mapNativeAXRole,
+  mapNativeDateTimeRole,
   NATIVE_AX_AUTHOR_NAMED_ROLES,
   NATIVE_AX_DROP_ROLES,
   NATIVE_AX_DROP_UNLESS_NAMED,
@@ -112,15 +113,17 @@ describe("native AX vocabulary", () => {
 
   it("maps DateTime by the input's type, and leaves it raw when none is known", () => {
     // One Blink token for three input types (HTML-AAM 3.5.62, 3.5.67, 3.5.80).
-    expect(mapNativeAXRole("DateTime", "month")).toBe("html-input-month");
-    expect(mapNativeAXRole("DateTime", "WEEK")).toBe("html-input-week");
-    expect(mapNativeAXRole("DateTime", "datetime-local")).toBe(
+    expect(mapNativeDateTimeRole("month")).toBe("html-input-month");
+    expect(mapNativeDateTimeRole("WEEK")).toBe("html-input-week");
+    expect(mapNativeDateTimeRole("datetime-local")).toBe(
       "html-input-datetime-local",
     );
+    expect(mapNativeDateTimeRole(undefined)).toBe("DateTime");
+    expect(mapNativeDateTimeRole("text")).toBe("DateTime");
+    expect(mapNativeDateTimeRole("constructor")).toBe("DateTime");
+    // Without the type, the plain map leaves the token alone.
     expect(mapNativeAXRole("DateTime")).toBe("DateTime");
-    expect(mapNativeAXRole("DateTime", "text")).toBe("DateTime");
-    // The type is read for DateTime only.
-    expect(mapNativeAXRole("textbox", "month")).toBe("textbox");
+    expect(mapNativeAXRole("constructor")).toBe("constructor");
   });
 
   it("reads a DateTime's type through the caller's lookup", () => {

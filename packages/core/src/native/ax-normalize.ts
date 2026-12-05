@@ -23,6 +23,7 @@ import { collapseAscii } from "../utils/ascii-whitespace.js";
 
 import {
   mapNativeAXRole,
+  mapNativeDateTimeRole,
   NATIVE_AX_AUTHOR_NAMED_ROLES,
   NATIVE_AX_DROP_ROLES,
   NATIVE_AX_DROP_UNLESS_NAMED,
@@ -374,7 +375,7 @@ export interface NormalizeNativeAXOptions {
   /**
    * The `type` attribute of the `<input>` behind backend DOM node `id`, from
    * the transport's own DOM read. Read only for Chromium's `DateTime` token,
-   * which it shares between three input types (see `mapNativeAXRole`).
+   * which it shares between three input types (see `mapNativeDateTimeRole`).
    * Without it, or when it answers `undefined`, a `DateTime` prints raw.
    */
   inputTypeOf?: (backendDOMNodeId: number) => string | undefined;
@@ -392,16 +393,13 @@ export function normalizeNativeAX(
   options: NormalizeNativeAXOptions = {},
 ): NativeAXNode[] {
   const { inputTypeOf } = options;
-  /** The role `raw` prints as (see `mapNativeAXRole`). */
+  /** The role `raw` prints as: see `mapNativeAXRole`. */
   const printedRole = (raw: RawNativeAXNode): string => {
     const role = ruleRole(raw);
-    return mapNativeAXRole(
-      role,
-      role === "DateTime" &&
-        inputTypeOf !== undefined &&
-        typeof raw.backendDOMNodeId === "number"
-        ? inputTypeOf(raw.backendDOMNodeId)
-        : undefined,
+    if (role !== "DateTime") return mapNativeAXRole(role);
+    const element = raw.backendDOMNodeId;
+    return mapNativeDateTimeRole(
+      typeof element === "number" ? inputTypeOf?.(element) : undefined,
     );
   };
   const byId = new Map(rawNodes.map((n) => [n.nodeId, n]));
