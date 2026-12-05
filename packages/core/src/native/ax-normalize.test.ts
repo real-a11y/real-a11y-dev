@@ -155,17 +155,14 @@ describe("native AX vocabulary", () => {
     );
   });
 
-  it("names a root svg from its author only, as graphics-document is", () => {
-    // `<svg><text>Label</text></svg>`: Chromium leaves the SvgRoot unnamed.
+  it("keeps a root svg's own text, as its name, when it maps to graphics-document", () => {
+    // `<svg><text>Revenue</text></svg>`: Chromium leaves the SvgRoot unnamed
+    // with its text on a child. Only the role changes; the text stays.
     const nodes = normalizeNativeAX([
       raw("1", "SvgRoot", { childIds: ["2"], name: "" }),
-      raw("2", "StaticText", { parentId: "1", name: "Label" }),
-      raw("3", "SvgRoot", { childIds: ["4"], name: "Chart" }),
-      raw("4", "StaticText", { parentId: "3", name: "Label" }),
+      raw("2", "StaticText", { parentId: "1", name: "Revenue" }),
     ]);
-    expect(serializeNativeAX(nodes)).toBe(
-      ["graphics-document", 'graphics-document "Chart"'].join("\n"),
-    );
+    expect(serializeNativeAX(nodes)).toBe('graphics-document "Revenue"');
   });
 
   it("keeps the raw token for the rules: a layout cell still names from content, a legend still owns its text", () => {
@@ -722,7 +719,6 @@ const AUTHOR_NAMED_LEAF_ROLES = [
   "doc-toc",
   "graphics-document",
   "graphics-symbol",
-  "SvgRoot",
 ];
 
 describe("author-named leaves", () => {
@@ -1886,7 +1882,6 @@ describe("text-owning roles", () => {
     "doc-toc",
     "graphics-document",
     "graphics-symbol",
-    "SvgRoot",
   ];
 
   it("are the vocabulary's two tables", () => {

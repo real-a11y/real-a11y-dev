@@ -326,9 +326,6 @@ export const NATIVE_AX_AUTHOR_NAMED_ROLES: ReadonlySet<string> = new Set([
   "doc-toc",
   "graphics-document",
   "graphics-symbol",
-  // A root `<svg>`, which prints as `graphics-document` (SVG-AAM). Chromium
-  // leaves it unnamed with its text on a child, as it does `graphics-document`.
-  "SvgRoot",
   // Landmarks, and HTML-AAM's scoped header/footer.
   "banner",
   "complementary",
