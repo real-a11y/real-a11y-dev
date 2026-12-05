@@ -250,6 +250,24 @@ describe("focus marker (markFocus)", () => {
     expect(out).not.toContain('button "Sign in" [focused]');
   });
 
+  it("keeps a focused generic, so the marker shows where focus went", () => {
+    // An unnamed `<form tabindex="-1">` (or `<div tabindex="-1">`) is a
+    // `generic`, which the tree leaves out by default. A page focuses one
+    // after a failed submit; dropping the line would drop the marker too.
+    document.body.innerHTML = `
+      <main>
+        <form id="f" tabindex="-1"><button>Save</button></form>
+      </main>`;
+    document.getElementById("f")!.focus();
+    const out = serializeTree(document.body);
+    expect(out).toContain("generic [focused]");
+    expect(out).toContain('button "Save"');
+    // Without the marker, the generic folds away as before.
+    expect(serializeTree(document.body, { markFocus: false })).not.toContain(
+      "generic",
+    );
+  });
+
   it("omits the marker when nothing is focused", () => {
     document.body.innerHTML = `<main><button>Go</button></main>`;
     expect(serializeTree(document.body)).not.toContain("[focused]");

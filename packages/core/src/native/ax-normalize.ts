@@ -99,11 +99,49 @@ function isEditingRoot(
   return !isEditable(node.parentId ? byId.get(node.parentId) : undefined);
 }
 
+/**
+ * The raw role the normalizer's rules read for `node`: Chromium's own, except
+ * that an unnamed `form` reads as `generic`. HTML-AAM §3.5.45: "If a form has
+ * no accessible name, do not expose the element as a landmark." Chromium
+ * exposes `<form>` with no name as `form` anyway; the DOM producer maps it to
+ * `generic` (`role-map.ts`), so reading it as one here drops it as a bare
+ * wrapper, or keeps it as a block of text, exactly as that producer does.
+ */
+function ruleRole(node: RawNativeAXNode): string {
+  const role = node.role?.value ?? "";
+  if (role === "form" && collapseWhitespace(node.name?.value ?? "") === "") {
+    return "generic";
+  }
+  return role;
+}
+
+function isFocusable(node: RawNativeAXNode): boolean {
+  return (node.properties ?? []).some(
+    (p) => p.name === "focusable" && p.value?.value === true,
+  );
+}
+
+/**
+ * Whether an unnamed `generic` is kept anyway: a field (see `isKept`), or an
+ * unnamed form that can take focus (`<form tabindex="-1">`, focused after a
+ * failed submit), which the DOM producer keeps as an interactive generic.
+ */
+function keepsUnnamedGeneric(
+  node: RawNativeAXNode,
+  byId: ReadonlyMap<string, RawNativeAXNode>,
+): boolean {
+  return (
+    isEditingRoot(node, byId) ||
+    carriesValue(node) ||
+    (node.role?.value === "form" && isFocusable(node))
+  );
+}
+
 function isKept(
   node: RawNativeAXNode,
   byId: ReadonlyMap<string, RawNativeAXNode>,
 ): boolean {
-  const role = node.role?.value ?? "";
+  const role = ruleRole(node);
   if (node.ignored || role === "" || NATIVE_AX_DROP_ROLES.has(role)) {
     return false;
   }
@@ -118,19 +156,20 @@ function isKept(
   // editor or cleared one. (A generic that carries a value without being
   // editable is kept too, the one other shape a field takes.) Its text still
   // never names it — see {@link carriesValue}.
+  // A focusable unnamed form is kept as the `generic` it reads as, too.
   if (NATIVE_AX_DROP_UNLESS_NAMED.has(role)) {
     return (
       collapseWhitespace(node.name?.value ?? "") !== "" ||
-      isEditingRoot(node, byId) ||
-      carriesValue(node)
+      keepsUnnamedGeneric(node, byId)
     );
   }
   if (NATIVE_AX_DROP_WHEN_BARE.has(role)) {
     if (collapseWhitespace(node.name?.value ?? "") !== "") return true;
-    return (node.properties ?? []).some(
-      (p) =>
-        (p.name === "focusable" && p.value?.value === true) ||
+    return (
+      isFocusable(node) ||
+      (node.properties ?? []).some((p) =>
         NATIVE_AX_EXPOSING_PROPERTIES.has(p.name),
+      )
     );
   }
   return true;
@@ -324,10 +363,7 @@ function textBlock(
   node: RawNativeAXNode,
   byId: Map<string, RawNativeAXNode>,
 ): string {
-  if (
-    node.ignored ||
-    !NATIVE_AX_DROP_UNLESS_NAMED.has(node.role?.value ?? "")
-  ) {
+  if (node.ignored || !NATIVE_AX_DROP_UNLESS_NAMED.has(ruleRole(node))) {
     return "";
   }
   return directText(node, byId);
@@ -387,7 +423,7 @@ export function normalizeNativeAX(rawNodes: RawNativeAXNode[]): NativeAXNode[] {
     // Named already, or no leaf: promotion never runs for it.
     if (parent.name !== "" || hasKeptBelow(parentRaw)) return null;
     // Named by its author only: it takes no name from any text.
-    if (NATIVE_AX_AUTHOR_NAMED_ROLES.has(parentRaw.role?.value ?? "")) {
+    if (NATIVE_AX_AUTHOR_NAMED_ROLES.has(ruleRole(parentRaw))) {
       return null;
     }
     // Named after its own text, which comes first, not a block's.
@@ -420,7 +456,7 @@ export function normalizeNativeAX(rawNodes: RawNativeAXNode[]): NativeAXNode[] {
     }
     const node: NativeAXNode = {
       id: idOf(raw),
-      role: mapNativeAXRole(raw.role?.value ?? ""),
+      role: mapNativeAXRole(ruleRole(raw)),
       name: block ? text : collapseWhitespace(raw.name?.value ?? ""),
       depth,
       backendDOMNodeId:
@@ -452,7 +488,7 @@ export function normalizeNativeAX(rawNodes: RawNativeAXNode[]): NativeAXNode[] {
         return (
           child !== undefined &&
           ((isKept(child, byId) &&
-            mapNativeAXRole(child.role?.value ?? "") !== "generic") ||
+            mapNativeAXRole(ruleRole(child)) !== "generic") ||
             hasPrintedBelow(child))
         );
       });
@@ -567,7 +603,7 @@ export function normalizeNativeAX(rawNodes: RawNativeAXNode[]): NativeAXNode[] {
     if (node.name || textRunHosts.has(node)) continue;
     const raw = rawOf.get(node);
     if (!raw) continue;
-    const role = raw.role?.value ?? "";
+    const role = ruleRole(raw);
     // Named by its author only: Chromium's empty name is the finding, and no
     // text inside it stands in for one, leaf or not. An unlabeled
     // `<span role="img">🎉</span>` stays a bare `img` — see

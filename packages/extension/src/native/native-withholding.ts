@@ -76,8 +76,10 @@ export function referencedOutsideTree(
     kept
       .filter((n) => {
         const raw = rawByNativeId.get(n.id);
+        // An unnamed `form` is a `generic` to the normalizer (HTML-AAM
+        // §3.5.45), kept for its text the same way.
         return !(
-          raw?.role?.value === "generic" &&
+          (raw?.role?.value === "generic" || raw?.role?.value === "form") &&
           cleanAXText(String(raw.name?.value ?? "")) === ""
         );
       })

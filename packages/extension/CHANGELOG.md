@@ -34,6 +34,16 @@
   Chrome's tree already does
   ([#778](https://github.com/real-a11y/real-a11y-dev/pull/778)).
 
+- **Chrome's tree prints HTML-AAM's roles for a description list, a date
+  input and a time input, and drops an unnamed form.** A `<dl>` reads `list`
+  (Chrome calls it `DescriptionList`), a date input `html-input-date` (`Date`)
+  and a time input `html-input-time` (`InputTime`), as the TAB view already
+  did. A `<form>` with no accessible name is no longer shown as a `form`
+  landmark (HTML-AAM §3.5.45); a named one still is. Copied and exported
+  tree text keeps a focused `generic` line, so `[focused]` shows where focus
+  went
+  ([#776](https://github.com/real-a11y/real-a11y-dev/pull/776)).
+
 ## 0.1.22
 
 ### Patch Changes

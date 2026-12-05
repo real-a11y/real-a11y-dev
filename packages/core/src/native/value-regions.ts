@@ -508,10 +508,12 @@ export type FieldHostOf = (
   backendDOMNodeId: number,
 ) => number | null | undefined;
 
-/** A `<div>` to Chromium: an unignored `generic` with no name and no value. */
+/** A `<div>` to Chromium: an unignored `generic` with no name and no value.
+ *  An unnamed `form` is one too: the normalizer reads it as `generic`
+ *  (HTML-AAM §3.5.45). */
 function isBareGeneric(raw: RawAXNameNode | undefined): boolean {
   return (
-    raw?.role?.value === "generic" &&
+    (raw?.role?.value === "generic" || raw?.role?.value === "form") &&
     !raw.ignored &&
     cleanAXText(String(raw.name?.value ?? "")) === "" &&
     !carriesAXValue(raw)

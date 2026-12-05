@@ -5,8 +5,10 @@
  * (`html-input-date`, ...), which HTML-AAM §3.5.1 defines for interoperability
  * testing, unless Chromium exposes an ARIA role the platform rows allow: a file
  * input is a `button` (Chromium's `computedRole`, and what the native producer
- * prints). Chromium's own CDP tokens (`ColorWell`, `Date`, `InputTime`, and
- * `DateTime` for three different types) are not used.
+ * prints). Chromium's own CDP tokens are not used here. The native
+ * vocabulary maps `Date` and `InputTime` to these same strings; `ColorWell`
+ * and `DateTime` (one token for three types) still print raw in a native
+ * tree.
  *
  * The `html-*` strings are engine vocabulary, not ARIA roles, so they stay out
  * of `RECOGNISED_ROLES`: an authored `role="html-input-date"` falls back to the

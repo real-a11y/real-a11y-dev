@@ -21,7 +21,7 @@
  */
 
 /** Bump on any table/rule change that alters normalized output. */
-export const NATIVE_AX_VOCABULARY_VERSION = 14;
+export const NATIVE_AX_VOCABULARY_VERSION = 15;
 
 /**
  * Chromium AX roles that are structural noise relative to this engine's
@@ -111,11 +111,24 @@ export const NATIVE_AX_EXPOSING_PROPERTIES: ReadonlySet<string> = new Set([
  * `Video`/`Audio` are Chromium-internal (no ARIA media roles exist); the DOM
  * producer already computes `video`/`audio` for media elements, so mapping
  * keeps the two producers speaking one language.
+ *
+ * `DescriptionList`, `Date` and `InputTime` are Blink tokens for elements
+ * HTML-AAM maps itself: `<dl>` to `list` (§3.5.36), and a date or time input
+ * to the computed roles `html-input-date` / `html-input-time` (§3.5.61,
+ * §3.5.78) the DOM producer prints. `DateTime` stays raw: Chromium uses it for
+ * three input types (`datetime-local`, `month`, `week`), so its role needs the
+ * element's `type`, which this pure table does not see.
+ *
+ * Mapped at the output only: the other tables here, and the normalizer's
+ * rules, read the RAW Blink token.
  */
 export const NATIVE_AX_ROLE_MAP: Readonly<Record<string, string>> = {
   Video: "video",
   Audio: "audio",
   image: "img",
+  DescriptionList: "list",
+  Date: "html-input-date",
+  InputTime: "html-input-time",
 };
 
 /** Map a raw Blink AX role to the engine's printed role. */
@@ -223,7 +236,11 @@ export const NATIVE_AX_OWN_TEXT_ROLES: ReadonlySet<string> = new Set([
  *
  * Checked against Chromium 151: each comes back unnamed with its text on a
  * child, except `region` and `role="form"`, which Chromium does not expose at
- * all until they are named. They are listed anyway, so a milestone that starts
+ * all until they are named. (A `<form>` element with no name it does expose,
+ * as `form`, but the normalizer reads any unnamed `form` as `generic` before
+ * this table is consulted — HTML-AAM §3.5.45, see `ruleRole` in the
+ * normalizer — so `form` here only ever meets a named one. It stays listed
+ * with the other landmarks.) They are listed anyway, so a milestone that starts
  * exposing them unnamed can't slip one past. (The native `<hr>`, `<progress>`
  * and `<meter>` expose no text child at all; their `role=` forms do.) Raw
  * Blink role strings.
