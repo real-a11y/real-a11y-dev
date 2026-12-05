@@ -37,7 +37,7 @@
 - Internal, no visible change: the bundled core now resolves a `<label for>`
   within a tree that isn't in the document. The extension only walks attached
   pages, so nothing it shows changes
-  ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
+  ([#792](https://github.com/real-a11y/real-a11y-dev/pull/792)).
 - The TAB view names a `<button>` from its `<label>`, ahead of its content,
   as Chrome's tree already does: a `<button role="combobox">` named by
   `<label for>` no longer shows as an unnamed combobox
