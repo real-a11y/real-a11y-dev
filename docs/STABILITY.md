@@ -50,7 +50,7 @@ If you have to make a breaking change to a public API:
 
 1. Open an issue with the proposal first if it's non-trivial — let the design get reviewed before code lands.
 2. In the PR, include a Changeset (`pnpm changeset`) with `minor` bump and a "Breaking change" section in its body explaining the migration path.
-3. If a deprecation path exists (you can keep the old API working alongside the new one), prefer that for at least one minor.
+3. If a deprecation path exists (you can keep the old API working alongside the new one), prefer that for at least one minor. While the packages are `0.1.x` betas, prefer a clean break instead, unless the shim is a few lines and saves every user a migration step.
 
 ## Reporting an unstable public API
 
