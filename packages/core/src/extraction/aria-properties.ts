@@ -310,6 +310,8 @@ const PLACEHOLDER_ROLES: ReadonlySet<string> = new Set([
   "textbox",
   "searchbox",
   "combobox",
+  // `<input type=number>` takes an HTML placeholder, but not aria-placeholder.
+  "spinbutton",
 ]);
 
 /**
@@ -344,9 +346,11 @@ function placeholderProperty(element: Element, role: string): string {
   const tag = safeTagName(element);
   if (tag === "input" || tag === "textarea") {
     const html = (element as HTMLInputElement).placeholder;
-    if (typeof html === "string" && html.trim() !== "") return html.trim();
+    // A non-empty attribute wins even when it is only whitespace
+    // (HTML-AAM), so test it before trimming.
+    if (typeof html === "string" && html !== "") return html.trim();
   }
-  if (role === "combobox") return "";
+  if (role !== "textbox" && role !== "searchbox") return "";
   return safeGetAttribute(element, "aria-placeholder")?.trim() ?? "";
 }
 
