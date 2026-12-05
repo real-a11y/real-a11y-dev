@@ -17,6 +17,12 @@
   also touches dogfood code.
 -->
 
+## Unreleased
+
+- Internal refactor, no behaviour change: the native tree's field-role tables
+  moved from `native-core.ts` to `native-withholding.ts`
+  ([#780](https://github.com/real-a11y/real-a11y-dev/pull/780)).
+
 ## 0.1.22
 
 ### Patch Changes

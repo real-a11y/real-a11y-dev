@@ -167,3 +167,48 @@ export function nameWithholdingRoots(
   }
   return [...roots];
 }
+
+/**
+ * Roles whose backing DOM element could be an `<input>`/`<textarea>`/
+ * `<select>` — the read-side counterpart of DOM producer's own tag check in
+ * `getKeyAttributes` (`core/src/extraction/dom-extractor.ts`), approximated
+ * from role since the AX tree carries no tag name. Matches
+ * `core/src/extraction/role-map.ts`'s own input-type → role table
+ * (`textbox`, `searchbox`, `spinbutton`, `slider`) plus `<select>`'s
+ * single/multiple split (`combobox`/`listbox`).
+ *
+ * These are read in-page even while EMPTY, which Chromium reports with no AX
+ * value at all: an empty field still has a placeholder to show and a raw
+ * value (none) to prefill a retype with. Every other node is read only when
+ * Chromium reports a value for it — an editor, a progress bar, a colour well.
+ */
+export const VALUE_BEARING_ROLES = new Set([
+  "textbox",
+  "searchbox",
+  "combobox",
+  "listbox",
+  "spinbutton",
+  "slider",
+]);
+
+/** Roles whose checked/pressed STATE is what's announced — never a value.
+ *  Mirrors core's `STATE_ONLY_ROLES` (`dom-extractor.ts`). */
+export const STATE_ONLY_ROLES = new Set([
+  "checkbox",
+  "radio",
+  "switch",
+  "menuitemcheckbox",
+  "menuitemradio",
+]);
+
+/** Chromium's AX value for a node, when it reports a usable one. A `0` is a
+ *  value; an empty or whitespace-only string is none. */
+export function announcedAXValue(
+  raw: RawAXNode | undefined,
+): string | number | undefined {
+  const value = raw?.value?.value;
+  if (typeof value === "number")
+    return Number.isFinite(value) ? value : undefined;
+  if (typeof value === "string") return cleanAXText(value) ? value : undefined;
+  return undefined;
+}
