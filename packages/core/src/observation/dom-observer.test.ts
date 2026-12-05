@@ -1280,6 +1280,19 @@ describe("DomObserver", () => {
       ["aria-roledescription", "slide", '<button id="e">x</button>'],
       ["aria-autocomplete", "list", '<input id="e" aria-label="a">'],
       ["aria-keyshortcuts", "Alt+S", '<button id="e">x</button>'],
+      ["aria-sort", "ascending", '<div id="e" role="columnheader">H</div>'],
+      [
+        "aria-posinset",
+        "2",
+        '<div role="listbox" aria-label="l"><div id="e" role="option">o</div></div>',
+      ],
+      ["aria-setsize", "4", '<div id="e" role="tab">t</div>'],
+      ["aria-colindex", "2", '<div id="e" role="gridcell">c</div>'],
+      ["aria-colcount", "3", '<div id="e" role="grid" aria-label="g"></div>'],
+      ["aria-colspan", "2", '<div id="e" role="gridcell">c</div>'],
+      ["aria-rowindex", "2", '<div id="e" role="row"></div>'],
+      ["aria-rowcount", "3", '<div id="e" role="grid" aria-label="g"></div>'],
+      ["aria-rowspan", "2", '<div id="e" role="gridcell">c</div>'],
     ])("fires when %s changes in place", async (attr, value, html) => {
       document.body.innerHTML = html;
       observer = new DomObserver(document.body, onTreeChange, 100);

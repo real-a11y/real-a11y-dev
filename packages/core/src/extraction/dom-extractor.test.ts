@@ -3154,6 +3154,124 @@ describe("extractDomTree", () => {
     });
   });
 
+  describe("properties CDP never sends", () => {
+    const attached = (html: string) => {
+      const root = createPage(html);
+      document.body.appendChild(root);
+      return root;
+    };
+    afterEach(() => {
+      document.body.innerHTML = "";
+    });
+    const props = (html: string, pick = 0) => {
+      const { nodes, rootId } = extractDomTree(attached(html));
+      const all = [...nodes.values()].filter((n) => n.id !== rootId);
+      return all[pick]!.a11y.properties;
+    };
+    const tree = (v: string) =>
+      `<div role="tree" aria-label="t"><div role="treeitem" ${v}>x</div></div>`;
+
+    it("reads authored posinset and setsize, keeping an unknown setsize", () => {
+      const p = props(
+        tree('aria-level="2" aria-posinset="3" aria-setsize="5"'),
+        1,
+      );
+      expect(p).toMatchObject({ level: "2", posinset: "3", setsize: "5" });
+      expect(props(tree('aria-setsize="-1"'), 1)["setsize"]).toBe("-1");
+    });
+
+    it.each([
+      ["posinset", "0"],
+      ["posinset", "x"],
+      ["posinset", "1.5"],
+      ["setsize", "-2"],
+      ["setsize", ""],
+    ])("drops %s=%j", (name, value) => {
+      expect(props(tree(`aria-${name}="${value}"`), 1)[name]).toBeUndefined();
+    });
+
+    it("gives posinset only to roles that take it", () => {
+      expect(
+        props('<div role="button" aria-posinset="2">x</div>')["posinset"],
+      ).toBeUndefined();
+    });
+
+    it("reads sort on a column or row header, and no other token", () => {
+      const sort = (v: string, tag = "th") =>
+        props(`<table><tr><${tag} aria-sort="${v}">H</${tag}></tr></table>`, 3)[
+          "sort"
+        ];
+      expect(sort("ascending")).toBe("ascending");
+      expect(sort("descending")).toBe("descending");
+      expect(sort("other")).toBe("other");
+      expect(sort("none")).toBeUndefined();
+      expect(sort("garbage")).toBeUndefined();
+      expect(sort("")).toBeUndefined();
+      expect(
+        props('<div role="button" aria-sort="ascending">x</div>')["sort"],
+      ).toBeUndefined();
+    });
+
+    it("reads the col and row keys on the roles that support them", () => {
+      const grid =
+        '<div role="grid" aria-label="g" aria-colcount="-1" aria-rowcount="9">' +
+        '<div role="row" aria-rowindex="2"><div role="gridcell" aria-colindex="3" aria-colspan="2" aria-rowspan="0">c</div></div></div>';
+      expect(props(grid, 0)).toMatchObject({ colcount: "-1", rowcount: "9" });
+      expect(props(grid, 1)).toEqual({ rowindex: "2" });
+      expect(props(grid, 2)).toEqual({
+        colindex: "3",
+        colspan: "2",
+        rowspan: "0",
+      });
+    });
+
+    it("drops a col or row key that is not an integer", () => {
+      const cell = (v: string) =>
+        `<div role="grid" aria-label="g"><div role="row"><div role="gridcell" aria-colindex="${v}" aria-colspan="${v}">c</div></div></div>`;
+      for (const v of ["a", "1.5", "0", "-1", ""]) {
+        expect(props(cell(v), 2)).toEqual({});
+      }
+      // colcount is not a cell property.
+      expect(props('<div role="gridcell" aria-colcount="3">c</div>')).toEqual(
+        {},
+      );
+    });
+
+    it("reads a placeholder, the HTML one winning over aria-placeholder", () => {
+      expect(props('<input placeholder="Search">')["placeholder"]).toBe(
+        "Search",
+      );
+      expect(
+        props('<textarea placeholder="Reply"></textarea>')["placeholder"],
+      ).toBe("Reply");
+      expect(
+        props('<div role="textbox" aria-placeholder="Type"></div>')[
+          "placeholder"
+        ],
+      ).toBe("Type");
+      expect(
+        props('<input placeholder="HTML" aria-placeholder="ARIA">')[
+          "placeholder"
+        ],
+      ).toBe("HTML");
+      expect(
+        props('<input placeholder="" aria-placeholder="ARIA">')["placeholder"],
+      ).toBe("ARIA");
+      expect(props("<input>")["placeholder"]).toBeUndefined();
+      expect(
+        props('<button aria-placeholder="x">b</button>')["placeholder"],
+      ).toBeUndefined();
+    });
+
+    it("never carries valuenow or valuetext", () => {
+      const p = props(
+        '<div role="slider" tabindex="0" aria-valuenow="3" aria-valuetext="three"></div>',
+      );
+      expect(p).not.toHaveProperty("valuenow");
+      expect(p).not.toHaveProperty("valuetext");
+    });
+  });
+
   describe("range bounds", () => {
     const only = (html: string) => {
       const { nodes, rootId } = extractDomTree(createPage(html));
