@@ -1293,6 +1293,12 @@ describe("DomObserver", () => {
       ["aria-rowindex", "2", '<div id="e" role="row"></div>'],
       ["aria-rowcount", "3", '<div id="e" role="grid" aria-label="g"></div>'],
       ["aria-rowspan", "2", '<div id="e" role="gridcell">c</div>'],
+      ["placeholder", "x", '<input id="e" aria-label="a">'],
+      [
+        "aria-placeholder",
+        "x",
+        '<div id="e" role="textbox" aria-label="a"></div>',
+      ],
     ])("fires when %s changes in place", async (attr, value, html) => {
       document.body.innerHTML = html;
       observer = new DomObserver(document.body, onTreeChange, 100);

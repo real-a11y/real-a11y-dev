@@ -9,7 +9,6 @@
 import { ariaOwner } from "./aria-owner.js";
 import { safeGetAttribute, safeTagName } from "./clobber-safe.js";
 import { flatParentElement } from "./flat-tree.js";
-import { placeholderName } from "./host-names.js";
 import { getExplicitRole, inputHasDatalist } from "./role-map.js";
 
 /**
@@ -335,6 +334,23 @@ const INTEGER_PROPERTIES: ReadonlyArray<{
 const INTEGER = /^[+-]?\d+$/;
 
 /**
+ * A text field's placeholder: the HTML `placeholder` of an `<input>` or
+ * `<textarea>` when not empty, else `aria-placeholder` on a textbox or
+ * searchbox, which are the roles ARIA 1.2 lists for it. The IDL property is
+ * read on those two tags only, and only when it is a string: a custom element
+ * with `role="textbox"` may expose any `placeholder` it likes.
+ */
+function placeholderProperty(element: Element, role: string): string {
+  const tag = safeTagName(element);
+  if (tag === "input" || tag === "textarea") {
+    const html = (element as HTMLInputElement).placeholder;
+    if (typeof html === "string" && html.trim() !== "") return html.trim();
+  }
+  if (role === "combobox") return "";
+  return safeGetAttribute(element, "aria-placeholder")?.trim() ?? "";
+}
+
+/**
  * The properties CDP never sends, which only the DOM producer carries:
  * authored positions and spans, `sort`, and `placeholder`. Anything that is
  * not an integer at or above its minimum, or not on a role that supports it,
@@ -356,7 +372,7 @@ function domOnlyProperties(element: Element, role: string) {
     }
   }
   if (PLACEHOLDER_ROLES.has(role)) {
-    const placeholder = placeholderName(element).trim();
+    const placeholder = placeholderProperty(element, role);
     if (placeholder !== "") out["placeholder"] = placeholder;
   }
   return out;
