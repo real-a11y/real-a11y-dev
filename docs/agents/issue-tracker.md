@@ -91,6 +91,14 @@ on the board, but the GitHub issue is what gets the reply and the close —
 mirroring it and walking away leaves the reporter watching a thread nobody will
 touch again.
 
+**Two routines work the GitHub issues.** Triage posts a verdict on each new
+issue, checked against the specs and Chromium. The issue resolver then takes
+judged issues one per run, settles their open decisions with
+[the decision rubric](./decision-rubric.md), and opens the PR, posts a plan, or
+says why not. When it splits an issue, the parts are GitHub issues too
+(`Part of #<n>`), so the reporter can follow them. Label an issue `agent:hold` to
+keep the resolver off it, or `agent:next` to have it go first.
+
 ## When a skill says "publish to the issue tracker"
 
 Create a page in the Tasks data source.

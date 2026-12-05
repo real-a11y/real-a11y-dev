@@ -353,3 +353,11 @@ Tasks data source. See `docs/agents/triage-labels.md`.
 Single-context: one root `CONTEXT.md` (created lazily) plus the ADRs, which live
 in **Notion** (Engineering → ADRs), not in `docs/adr/`. See
 `docs/agents/domain.md`.
+
+### Decision rubric
+
+When an issue leaves more than one sound fix, choose with
+`docs/agents/decision-rubric.md`: what the tools are for, the tiebreak order
+(the spec, then Chromium, then truthful output, then the purpose test), what is
+not up for decision, and the `## Decisions` record a PR carries. The triage and
+issue-resolver routines both work from it.
