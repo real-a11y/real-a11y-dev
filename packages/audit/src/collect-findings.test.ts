@@ -924,6 +924,32 @@ describe("collectFindings — locators on a pre-extracted tree", () => {
     expect(collectFindings(tree, ["image-alt"])).toEqual([]);
   });
 
+  // The native producer grafts a frame's document under its iframe row, but
+  // a named button around the <iframe> does not make the frame's images
+  // presentational: the walk stops at the frame.
+  it("still flags an unnamed image inside a frame under a named button", () => {
+    const button = nativeNode("ax-dom-30", "button", {
+      tagName: "div",
+      name: "Preview",
+    });
+    const icon = nativeNode("ax-dom-31", "img", { tagName: "svg" });
+    const frame = nativeNode("ax-dom-32", "Iframe", { tagName: "iframe" });
+    const shot = nativeNode("ax-dom-33", "img", {
+      tagName: "img",
+      locator: "#preview >>> body > img",
+    });
+    icon.parentId = button.id;
+    frame.parentId = button.id;
+    button.childIds = [icon.id, frame.id];
+    shot.parentId = frame.id;
+    frame.childIds = [shot.id];
+    const tree = nativeTree([button]);
+    for (const n of [icon, frame, shot]) tree.nodes.set(n.id, n);
+    expect(collectFindings(tree, ["image-alt"]).map((f) => f.locator)).toEqual([
+      "#preview >>> body > img",
+    ]);
+  });
+
   it("uses the locator the producer precomputed", () => {
     const tree = nativeTree([
       nativeNode("ax-dom-10", "button", {

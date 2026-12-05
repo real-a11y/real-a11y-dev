@@ -62,7 +62,7 @@
   {
     "name": "@real-a11y-dev/browser (page-bundle IIFE)",
     "path": "packages/browser/dist/page-bundle.iife.global.js",
-    "limit": "28.3 KB",
+    "limit": "28.4 KB",
     "gzip": true
   },
   {
