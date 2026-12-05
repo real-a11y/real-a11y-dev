@@ -619,7 +619,8 @@ export function fieldValueOwner(el: Element): Element | null {
 
 /** A range widget's value: `aria-valuetext`, else `aria-valuenow`, else the
  *  native control's own. */
-function readRangeValue(element: Element, tag: string): string | undefined {
+function readRangeValue(element: Element, role: string): string | undefined {
+  const tag = safeTagName(element);
   const valuetext = safeGetAttribute(element, "aria-valuetext");
   if (valuetext?.trim()) return valuetext;
   const valuenow = safeGetAttribute(element, "aria-valuenow");
@@ -632,7 +633,9 @@ function readRangeValue(element: Element, tag: string): string | undefined {
   ) {
     return String((element as HTMLProgressElement).value);
   }
-  return undefined;
+  // WAI-ARIA 1.2: a spinbutton's implicit aria-valuenow is 0; no other range
+  // role has a default.
+  return role === "spinbutton" ? "0" : undefined;
 }
 
 /** The raw text a field holds, before sensitivity, collapse and cap. */
@@ -645,7 +648,7 @@ export function readFieldValue(
   const tag = safeTagName(element);
   if (STATE_ONLY_ROLES.has(role)) return undefined;
 
-  if (RANGE_VALUE_ROLES.has(role)) return readRangeValue(element, tag);
+  if (RANGE_VALUE_ROLES.has(role)) return readRangeValue(element, role);
 
   if (tag === "input") {
     const input = element as HTMLInputElement;

@@ -209,6 +209,92 @@ describe("an embedded control lends its value (AccName 2C)", () => {
   });
 });
 
+describe("a spinbutton's implicit value (WAI-ARIA 1.2: aria-valuenow defaults to 0)", () => {
+  /** The node a selector names, with its announced value. */
+  const valueOf = (html: string, selector: string, redactInput = false) => {
+    mounted?.remove();
+    const root = document.createElement("div");
+    root.innerHTML = html;
+    document.body.appendChild(root);
+    mounted = root;
+    const tree = extractDomTree(root, { redactInput });
+    const refs = getElementRefs();
+    const target = root.querySelector(selector)!;
+    return [...tree.nodes.values()].find((n) => refs.get(n.id) === target)!.a11y
+      .value;
+  };
+
+  it.each([
+    [`<div id="t" role="spinbutton" aria-label="sp"></div>`, "sp"],
+    [
+      `<label><input id="t" type="checkbox"> Repeat <div role="spinbutton" tabindex="0" aria-label="n"></div> times</label>`,
+      "Repeat 0 times",
+    ],
+    [
+      `<h2 id="t">Qty <span role="spinbutton" tabindex="0"></span></h2>`,
+      "Qty 0",
+    ],
+    [
+      `<button id="t">Open <div role="spinbutton">Inner</div> end</button>`,
+      "Open 0 end",
+    ],
+    [
+      `<button id="t" aria-labelledby="s">b</button><div role="spinbutton" id="s" tabindex="0"></div>`,
+      "0",
+    ],
+  ])("names %s", (html, name) => {
+    expect(nameOf(html)).toBe(name);
+  });
+
+  it("holds the value 0", () => {
+    expect(
+      valueOf(`<div id="t" role="spinbutton" aria-label="sp"></div>`, "#t"),
+    ).toBe("0");
+  });
+
+  it("leaves an authored value, and aria-valuetext ahead of it, alone", () => {
+    expect(
+      valueOf(`<div id="t" role="spinbutton" aria-valuenow="3"></div>`, "#t"),
+    ).toBe("3");
+    expect(
+      nameOf(
+        `<h2 id="t">Qty <span role="spinbutton" tabindex="0" aria-valuetext="three"></span></h2>`,
+      ),
+    ).toBe("Qty three");
+  });
+
+  it("gives an empty <input type=number> no value", () => {
+    expect(valueOf(`<input id="t" type="number">`, "#t")).toBeUndefined();
+    expect(
+      nameOf(
+        `<label><input id="t" type="checkbox"> Repeat <input type="number"> times</label>`,
+      ),
+    ).toBe("Repeat times");
+  });
+
+  it("invents no value for the other range roles", () => {
+    for (const control of [
+      `<div id="t" role="slider" tabindex="0"></div>`,
+      `<div id="t" role="scrollbar" tabindex="0" aria-controls="x"></div>`,
+      `<div id="t" role="separator" tabindex="0"></div>`,
+      `<div id="t" role="meter"></div>`,
+      `<div id="t" role="progressbar"></div>`,
+    ]) {
+      expect(valueOf(control, "#t"), control).toBeUndefined();
+    }
+  });
+
+  it("withholds the implicit value in strict mode, as it does an authored one", () => {
+    const html = `<label><input id="t" type="checkbox"> Repeat <div role="spinbutton" tabindex="0" aria-label="n"></div> times</label>`;
+    const authored = html.replace(
+      `aria-label="n"`,
+      `aria-label="n" aria-valuenow="3"`,
+    );
+    expect(nameOf(authored, "#t", true)).toBe(REDACTED_VALUE);
+    expect(nameOf(html, "#t", true)).toBe(REDACTED_VALUE);
+  });
+});
+
 describe("what an embedded control never lends", () => {
   it("is the named control's own value, in its own label", () => {
     expect(nameOf(`<label>Name <input id="t" value="x"></label>`)).toBe("Name");

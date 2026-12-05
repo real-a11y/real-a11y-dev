@@ -13,6 +13,7 @@
  * Run: `pnpm --filter @real-a11y-dev/browser test:e2e embedded-control`
  */
 
+import { nativeTree } from "@real-a11y-dev/browser";
 import { REDACTED_VALUE } from "@real-a11y-dev/core";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -165,6 +166,42 @@ describe("an embedded control's value, against Chromium", () => {
     for (const id of [...VARIANTS.map(([id]) => id), "owned", "owned-wrap"]) {
       expect(dom[id]?.name, id).toBe(raw[id]?.name);
     }
+  });
+
+  it("reads a spinbutton's implicit value of 0, as Chromium does", async () => {
+    await page.setContent(`
+      <div id="s1" role="spinbutton" aria-label="sp"></div>
+      <label><input id="s2" type="checkbox"> Repeat <div role="spinbutton" tabindex="0" aria-label="n"></div> times</label>
+      <h2 id="s3">Qty <span role="spinbutton" tabindex="0"></span></h2>
+      <button id="s4">Open <div role="spinbutton">Inner</div> end</button>
+      <button id="s5" aria-labelledby="s5-c">b</button><div role="spinbutton" id="s5-c" tabindex="0"></div>
+    `);
+    const [dom, native, raw] = [
+      await domById(page, false),
+      await nativeById(page, false),
+      await rawById(page),
+    ];
+    expect(raw["s2"]?.name?.trim()).toBe("Repeat 0 times");
+    for (const id of ["s1", "s2", "s3", "s4", "s5"]) {
+      expect(dom[id]?.name, `dom ${id}`).toBe(raw[id]?.name?.trim());
+      expect(native[id]?.name, `native ${id}`).toBe(raw[id]?.name?.trim());
+    }
+    // The bare spinbutton holds the value 0 in both producers.
+    const domValue = await page.evaluate(() => {
+      const ra = (globalThis as Record<string, unknown>).__realA11y__ as {
+        extractA11yTree(root: Element): {
+          nodes: Map<string, { a11y: { value?: string } }>;
+        };
+      };
+      return [
+        ...ra.extractA11yTree(document.getElementById("s1")!).nodes.values(),
+      ].map((n) => n.a11y.value);
+    });
+    expect(domValue).toContain("0");
+    const nativeValue = [
+      ...(await nativeTree(page, { redactInput: false })).nodes.values(),
+    ].find((n) => n.dom?.attributes["id"] === "s1")?.a11y.value;
+    expect(nativeValue).toBe("0");
   });
 
   it("reads nothing from a combobox that cannot take focus, as Chromium does", async () => {
