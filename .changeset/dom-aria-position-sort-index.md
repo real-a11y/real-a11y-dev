@@ -10,7 +10,7 @@ The DOM producer now records the ARIA properties Chromium never sends over CDP, 
 - `posinset` and `setsize` (`aria-posinset`, `aria-setsize`), authored integers only; a `setsize` of `-1` (unknown) is kept.
 - `sort` (`ascending`, `descending` or `other`) on a column or row header. `none` and unknown tokens give nothing.
 - `colindex`, `colcount`, `colspan`, `rowindex`, `rowcount` and `rowspan`, authored integers on the table and grid roles that support them.
-- `placeholder` on a text field: the HTML `placeholder` when it is not empty, else `aria-placeholder`.
+- `placeholder` on a text field or number input: the HTML `placeholder` when it is not empty, else `aria-placeholder`.
 
 ```ts
 // <div role="treeitem" aria-posinset="3" aria-setsize="5">

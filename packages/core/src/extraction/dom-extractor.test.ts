@@ -3258,6 +3258,23 @@ describe("extractDomTree", () => {
         props('<input placeholder="" aria-placeholder="ARIA">')["placeholder"],
       ).toBe("ARIA");
       expect(props("<input>")["placeholder"]).toBeUndefined();
+      // A whitespace-only HTML placeholder still wins over aria-placeholder.
+      expect(
+        props('<input placeholder=" " aria-placeholder="Search">')[
+          "placeholder"
+        ],
+      ).toBeUndefined();
+      // A number input is a spinbutton, and takes the HTML placeholder only.
+      expect(
+        props('<input type="number" aria-label="Qty" placeholder="e.g. 5">')[
+          "placeholder"
+        ],
+      ).toBe("e.g. 5");
+      expect(
+        props('<input type="number" aria-label="Qty" aria-placeholder="x">')[
+          "placeholder"
+        ],
+      ).toBeUndefined();
       // ARIA 1.2 lists aria-placeholder on textbox and searchbox only.
       expect(
         props('<div role="combobox" aria-placeholder="Pick"></div>')[
