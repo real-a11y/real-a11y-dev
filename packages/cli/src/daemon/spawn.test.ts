@@ -1,4 +1,11 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -6,18 +13,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CliError } from "../exit.js";
 
+import { DaemonTimeoutError, DaemonTransportError } from "./client.js";
+
 const mocks = vi.hoisted(() => ({
   version: vi.fn(),
   readPidfile: vi.fn(),
   isProcessAlive: vi.fn(),
   stopDaemonProcess: vi.fn(),
+  quit: vi.fn(),
+  waitForSocketRelease: vi.fn(),
 }));
 
 vi.mock("./client.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./client.js")>();
   class FakeDaemonClient {
     version = mocks.version;
-    quit = vi.fn();
+    quit = mocks.quit;
   }
   return { ...actual, DaemonClient: FakeDaemonClient };
 });
@@ -31,11 +42,15 @@ vi.mock("./pidfile.js", async (importOriginal) => {
 });
 vi.mock("./stop-process.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./stop-process.js")>();
-  return { ...actual, stopDaemonProcess: mocks.stopDaemonProcess };
+  return {
+    ...actual,
+    stopDaemonProcess: mocks.stopDaemonProcess,
+    waitForSocketRelease: mocks.waitForSocketRelease,
+  };
 });
 
 import { sessionPaths } from "./session-paths.js";
-import { ensureDaemonClient } from "./spawn.js";
+import { ensureDaemonClient, stopSession } from "./spawn.js";
 
 // Characterizes how ensureDaemonClient treats a live daemon it cannot reuse:
 // every route that finds a live pidfile process must stop it, and refuse to go
@@ -164,5 +179,110 @@ describe("ensureDaemonClient's session lock", () => {
     });
     await expect(ensureDaemonClient("scout", "/nope")).rejects.toBe(boom);
     expect(await readLockPid()).toBe(4242);
+  });
+});
+
+// Characterizes what stopSession reports for each way it can find (or not
+// find) a daemon, and that it removes the session directory only when no
+// daemon is left running.
+describe("stopSession", () => {
+  let home: string;
+  let prevHome: string | undefined;
+  let prevProfile: string | undefined;
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), "real-a11y-spawn-stop-"));
+    prevHome = process.env["HOME"];
+    prevProfile = process.env["USERPROFILE"];
+    process.env["HOME"] = home;
+    process.env["USERPROFILE"] = home; // os.homedir() on Windows
+    vi.clearAllMocks();
+    await mkdir(sessionPaths("scout").sessionDir, { recursive: true });
+    mocks.readPidfile.mockResolvedValue(undefined);
+    mocks.isProcessAlive.mockReturnValue(true);
+    mocks.quit.mockResolvedValue(undefined);
+    mocks.waitForSocketRelease.mockResolvedValue(undefined);
+  });
+
+  afterEach(async () => {
+    // Both stubs are file-wide; don't leave this block's answers to the
+    // ensureDaemonClient tests.
+    mocks.quit.mockReset();
+    mocks.waitForSocketRelease.mockReset();
+    if (prevHome === undefined) delete process.env["HOME"];
+    else process.env["HOME"] = prevHome;
+    if (prevProfile === undefined) delete process.env["USERPROFILE"];
+    else process.env["USERPROFILE"] = prevProfile;
+    await rm(home, { recursive: true, force: true });
+  });
+
+  const sessionDirGone = (): Promise<boolean> =>
+    stat(sessionPaths("scout").sessionDir).then(
+      () => false,
+      () => true,
+    );
+
+  it("stops a live pidfile daemon and removes the session", async () => {
+    mocks.readPidfile.mockResolvedValue({ pid: 4242, startedAt: "t0" });
+    mocks.stopDaemonProcess.mockResolvedValue(true);
+    await expect(stopSession("scout")).resolves.toBe("stopped");
+    expect(mocks.stopDaemonProcess).toHaveBeenCalledWith(
+      expect.anything(),
+      4242,
+      "t0",
+      undefined,
+    );
+    expect(mocks.quit).not.toHaveBeenCalled();
+    expect(await sessionDirGone()).toBe(true);
+  });
+
+  it("fails, keeping the session, when a live pidfile daemon will not exit", async () => {
+    mocks.readPidfile.mockResolvedValue({ pid: 4242, startedAt: "t0" });
+    mocks.stopDaemonProcess.mockResolvedValue(false);
+    await expect(stopSession("scout")).resolves.toBe("failed");
+    expect(await sessionDirGone()).toBe(false);
+  });
+
+  it("reports a dead pidfile process as stopped without probing", async () => {
+    mocks.readPidfile.mockResolvedValue({ pid: 4242, startedAt: "t0" });
+    mocks.isProcessAlive.mockReturnValue(false);
+    await expect(stopSession("scout")).resolves.toBe("stopped");
+    expect(mocks.stopDaemonProcess).not.toHaveBeenCalled();
+    expect(mocks.quit).not.toHaveBeenCalled();
+    expect(await sessionDirGone()).toBe(true);
+  });
+
+  it("with no pidfile, stops a daemon that answers quit", async () => {
+    await expect(stopSession("scout")).resolves.toBe("stopped");
+    expect(mocks.quit).toHaveBeenCalledTimes(1);
+    expect(mocks.waitForSocketRelease).toHaveBeenCalledTimes(1);
+    expect(await sessionDirGone()).toBe(true);
+  });
+
+  it("with no pidfile, fails when the answering daemon keeps its socket", async () => {
+    mocks.waitForSocketRelease.mockRejectedValue(new Error("still bound"));
+    await expect(stopSession("scout")).resolves.toBe("failed");
+    expect(await sessionDirGone()).toBe(false);
+  });
+
+  it("with no pidfile and nothing listening, reports not-running", async () => {
+    mocks.quit.mockRejectedValue(new DaemonTransportError("ENOENT"));
+    await expect(stopSession("scout")).resolves.toBe("not-running");
+    expect(mocks.waitForSocketRelease).not.toHaveBeenCalled();
+    expect(await sessionDirGone()).toBe(true);
+  });
+
+  it("with no pidfile, fails on a quit that times out", async () => {
+    mocks.quit.mockRejectedValue(new DaemonTimeoutError("timed out"));
+    await expect(stopSession("scout")).resolves.toBe("failed");
+    expect(mocks.waitForSocketRelease).not.toHaveBeenCalled();
+    expect(await sessionDirGone()).toBe(false);
+  });
+
+  it("with no pidfile, fails when something answers quit with an error", async () => {
+    mocks.quit.mockRejectedValue(new CliError("bad token"));
+    await expect(stopSession("scout")).resolves.toBe("failed");
+    expect(mocks.waitForSocketRelease).not.toHaveBeenCalled();
+    expect(await sessionDirGone()).toBe(false);
   });
 });
