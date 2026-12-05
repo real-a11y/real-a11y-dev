@@ -424,6 +424,38 @@ export async function resolveSessionPaths(name: string): Promise<SessionPaths> {
 export type StopSessionResult = "stopped" | "not-running" | "locked" | "failed";
 
 /**
+ * Stop a daemon the session has no pidfile for. The pidfile may be missing or
+ * unwritten yet, so probe the socket by asking it to quit rather than `rm -rf`
+ * a live daemon's files. Only a transport-level "not listening" error means
+ * the daemon is absent; anything else (timeout, auth/command error, etc.)
+ * means a daemon answered and its bookkeeping must stay.
+ */
+async function quitUnrecordedDaemon(
+  paths: SessionPaths,
+  token: string | undefined,
+): Promise<"stopped" | "not-running" | "failed"> {
+  const client = new DaemonClient({
+    socketPath: paths.socketPath,
+    authToken: token,
+    tokenFile: paths.tokenFile,
+  });
+  try {
+    await client.quit();
+  } catch (err) {
+    // A timeout is a DaemonTransportError too, but it means a daemon is there
+    // and slow, so it has to be ruled out first.
+    if (err instanceof DaemonTimeoutError) return "failed";
+    return err instanceof DaemonTransportError ? "not-running" : "failed";
+  }
+  try {
+    await waitForSocketRelease(paths.socketPath, 15_000);
+  } catch {
+    return "failed";
+  }
+  return "stopped";
+}
+
+/**
  * Stop the daemon for `name` and remove its session directory.
  */
 export async function stopSession(name: string): Promise<StopSessionResult> {
@@ -466,35 +498,10 @@ export async function stopSession(name: string): Promise<StopSessionResult> {
       // The pidfile exists but the process is already gone: this is a stale
       // session. We are about to clean up its files, so report it as stopped.
       found = true;
-    } else if (!pidInfo) {
-      // The pidfile may be missing or unwritten yet; fall back to a socket probe
-      // so we don't `rm -rf` a live daemon's files. Only a transport-level "not
-      // listening" error means the daemon is absent; anything else (timeout,
-      // auth/command error, etc.) means a daemon answered and we should not delete
-      // its bookkeeping.
-      const client = new DaemonClient({
-        socketPath: paths.socketPath,
-        authToken: token,
-        tokenFile: paths.tokenFile,
-      });
-      try {
-        await client.quit();
-        found = true;
-      } catch (err) {
-        if (err instanceof DaemonTimeoutError) return "failed";
-        if (err instanceof DaemonTransportError) {
-          // not listening
-        } else {
-          return "failed";
-        }
-      }
-      if (found) {
-        try {
-          await waitForSocketRelease(paths.socketPath, 15_000);
-        } catch {
-          return "failed";
-        }
-      }
+    } else {
+      const probed = await quitUnrecordedDaemon(paths, token);
+      if (probed === "failed") return "failed";
+      found = probed === "stopped";
     }
 
     try {
