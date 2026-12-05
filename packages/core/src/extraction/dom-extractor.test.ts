@@ -8701,6 +8701,51 @@ describe("host-language name sources: label attribute, labelled output/meter/pro
     ).toBe("50");
   });
 
+  it.each([
+    [
+      "a label[for], ahead of its content",
+      '<label for="x">Tone</label><button id="x">Warm</button>',
+      "Tone",
+    ],
+    [
+      "a label[for] when it is a combobox",
+      '<label for="x">Size</label><button id="x" type="button" role="combobox" aria-expanded="false">Medium</button>',
+      "Size",
+    ],
+    [
+      "a wrapping label, leaving its own content out",
+      "<label>Tone <button>Warm</button></label>",
+      "Tone",
+    ],
+    [
+      "every associated label, in DOM order",
+      '<label for="x">A</label><label for="x">B</label><button id="x">Warm</button>',
+      "A B",
+    ],
+    [
+      "a label[for], ahead of its title",
+      '<label for="x">Tone</label><button id="x" title="T"></button>',
+      "Tone",
+    ],
+    [
+      "its content when its label is empty",
+      '<label for="x"></label><button id="x">Warm</button>',
+      "Warm",
+    ],
+    [
+      "aria-label, ahead of its label",
+      '<label for="x">Tone</label><button id="x" aria-label="AL">Warm</button>',
+      "AL",
+    ],
+    [
+      "its content when a wrapping label's first control is another",
+      "<label>Name <input> <button>Warm</button></label>",
+      "Warm",
+    ],
+  ])("names a <button> from %s", (_case, html, name) => {
+    expect(nameOfTag(html, "button")).toBe(name);
+  });
+
   it("names a text input from aria-placeholder, last", () => {
     expect(nameOfTag('<input aria-placeholder="Ph">', "input")).toBe("Ph");
     expect(

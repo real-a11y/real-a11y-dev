@@ -8,8 +8,12 @@ import { safeGetAttribute } from "./clobber-safe.js";
 import { buttonInputName } from "./input-names.js";
 import { isSensitiveField } from "./sensitivity.js";
 
-/** Elements a `<label>` names (HTML-AAM §4.1.1, §4.1.6, §4.1.7). */
+/**
+ * Elements a `<label>` names (HTML-AAM §4.1.1, §4.1.4, §4.1.6, §4.1.7): HTML's
+ * labelable elements. A `<button>`'s labels come ahead of its content.
+ */
 export const LABELED_TAGS: ReadonlySet<string> = new Set([
+  "button",
   "input",
   "select",
   "textarea",
