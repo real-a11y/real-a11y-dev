@@ -28,6 +28,17 @@ export const ARIA_PROPERTY_ATTRIBUTES: readonly string[] = [
   "aria-keyshortcuts",
   // `<input list>` is the implicit `autocomplete=list`.
   "list",
+  "aria-posinset",
+  "aria-setsize",
+  "aria-sort",
+  "aria-colindex",
+  "aria-colcount",
+  "aria-colspan",
+  "aria-rowindex",
+  "aria-rowcount",
+  "aria-rowspan",
+  // `placeholder` is already a key attribute, and `aria-placeholder` is
+  // already observed for the last-resort name.
 ];
 
 /** Roles that take authored `aria-valuemin`/`aria-valuemax`. */
@@ -267,6 +278,110 @@ function autocompleteProperty(
   return {};
 }
 
+/** The roles ARIA 1.2 lists for each integer property, with those inheriting. */
+const POSITION_ROLES: ReadonlySet<string> = new Set([
+  "article",
+  "listitem",
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "option",
+  "radio",
+  "row",
+  "tab",
+  "treeitem",
+]);
+const SORT_ROLES: ReadonlySet<string> = new Set(["columnheader", "rowheader"]);
+const INDEX_ROLES: ReadonlySet<string> = new Set([
+  "cell",
+  "row",
+  "columnheader",
+  "gridcell",
+  "rowheader",
+]);
+const SPAN_ROLES: ReadonlySet<string> = new Set([
+  "cell",
+  "columnheader",
+  "gridcell",
+  "rowheader",
+]);
+const COUNT_ROLES: ReadonlySet<string> = new Set(["table", "grid", "treegrid"]);
+const PLACEHOLDER_ROLES: ReadonlySet<string> = new Set([
+  "textbox",
+  "searchbox",
+  "combobox",
+  // `<input type=number>` takes an HTML placeholder, but not aria-placeholder.
+  "spinbutton",
+]);
+
+/**
+ * Authored integer attributes, each with the roles that support it and its
+ * lowest valid value. `-1` is kept where ARIA defines it as "unknown".
+ */
+const INTEGER_PROPERTIES: ReadonlyArray<{
+  key: string;
+  roles: ReadonlySet<string>;
+  min: number;
+}> = [
+  { key: "posinset", roles: POSITION_ROLES, min: 1 },
+  { key: "setsize", roles: POSITION_ROLES, min: -1 },
+  { key: "colindex", roles: INDEX_ROLES, min: 1 },
+  { key: "colcount", roles: COUNT_ROLES, min: -1 },
+  { key: "colspan", roles: SPAN_ROLES, min: 1 },
+  { key: "rowindex", roles: INDEX_ROLES, min: 1 },
+  { key: "rowcount", roles: COUNT_ROLES, min: -1 },
+  { key: "rowspan", roles: SPAN_ROLES, min: 0 },
+];
+
+const INTEGER = /^[+-]?\d+$/;
+
+/**
+ * A text field's placeholder: the HTML `placeholder` of an `<input>` or
+ * `<textarea>` when not empty, else `aria-placeholder` on a textbox or
+ * searchbox, which are the roles ARIA 1.2 lists for it. The IDL property is
+ * read on those two tags only, and only when it is a string: a custom element
+ * with `role="textbox"` may expose any `placeholder` it likes.
+ */
+function placeholderProperty(element: Element, role: string): string {
+  const tag = safeTagName(element);
+  if (tag === "input" || tag === "textarea") {
+    const html = (element as HTMLInputElement).placeholder;
+    // A non-empty attribute wins even when it is only whitespace
+    // (HTML-AAM), so test it before trimming.
+    if (typeof html === "string" && html !== "") return html.trim();
+  }
+  if (role !== "textbox" && role !== "searchbox") return "";
+  return safeGetAttribute(element, "aria-placeholder")?.trim() ?? "";
+}
+
+/**
+ * The properties CDP never sends, which only the DOM producer carries:
+ * authored positions and spans, `sort`, and `placeholder`. Anything that is
+ * not an integer at or above its minimum, or not on a role that supports it,
+ * is absent.
+ */
+function domOnlyProperties(element: Element, role: string) {
+  const out: Record<string, string> = {};
+  for (const { key, roles, min } of INTEGER_PROPERTIES) {
+    if (!roles.has(role)) continue;
+    const raw = safeGetAttribute(element, `aria-${key}`)?.trim();
+    if (raw === undefined || !INTEGER.test(raw)) continue;
+    const n = Number(raw);
+    if (Number.isSafeInteger(n) && n >= min) out[key] = String(n);
+  }
+  if (SORT_ROLES.has(role)) {
+    const t = token(element, "aria-sort");
+    if (t === "ascending" || t === "descending" || t === "other") {
+      out["sort"] = t;
+    }
+  }
+  if (PLACEHOLDER_ROLES.has(role)) {
+    const placeholder = placeholderProperty(element, role);
+    if (placeholder !== "") out["placeholder"] = placeholder;
+  }
+  return out;
+}
+
 /**
  * The next ancestor in the accessibility tree: an `aria-owns` owner, else the
  * flat-tree parent (through shadow roots and slots), as role resolution climbs.
@@ -340,5 +455,6 @@ export function getAriaProperties(
     ...orientationProperty(element, role, style),
     ...autocompleteProperty(element, role),
     ...levelProperty(element, role),
+    ...domOnlyProperties(element, role),
   };
 }

@@ -69,7 +69,13 @@ A node's `a11y.properties` holds descriptive ARIA properties. Each key is the AR
 | `autocomplete` | `aria-autocomplete` | `both` |
 | `keyshortcuts` | `aria-keyshortcuts` | `both` |
 | `valuemin`, `valuemax` | `aria-valuemin`, `aria-valuemax` | `both` |
+| `posinset`, `setsize` | `aria-posinset`, `aria-setsize` | `dom` (authored integers only; `setsize` `-1` means unknown) |
+| `sort` | `aria-sort` | `dom` (`ascending`, `descending` or `other`, on a column or row header) |
+| `colindex`, `colcount`, `colspan`, `rowindex`, `rowcount`, `rowspan` | `aria-colindex` and its siblings | `dom` (authored integers, on the table and grid roles that support each) |
+| `placeholder` | `placeholder`, else `aria-placeholder` | `dom` (a text field; the HTML attribute wins when it is not empty) |
 | `captions` | none (a media element's `<track>`) | `dom` |
+
+The keys marked `dom` are DOM-only because Chromium's accessibility tree never sends them over CDP, not even `aria-sort` on a real column header (probed on Chromium 157). That is the spec-correct side of the gap, so a native tree has no `posinset`, `sort` or `placeholder`, and the cross-producer comparison does not count their absence. They do not print in tree text.
 
 The native tree's `haspopup` was spelled `hasPopup` before this release; rename it in any code that reads a native tree's `a11y.properties`. The printed tree text is unchanged for a native tree, except that a node whose `roledescription` is only whitespace no longer prints one. A DOM tree now prints these keys too: `haspopup`, `roledescription` and the others show in a node's `{…}` block, and a tree item or a tree grid row prints `(level N)`. The one known difference is a `<select>`, whose `haspopup` is `listbox` (its combobox default) in a DOM tree and `menu` in Chromium's.
 

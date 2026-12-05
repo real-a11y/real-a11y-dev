@@ -164,4 +164,53 @@ describe("ARIA properties, against Chromium", () => {
     const { dom } = await propsById();
     expect(dom["s"]?.["haspopup"]).toBe("listbox");
   });
+
+  it("carries posinset, setsize, sort, the col/row keys and placeholder in the DOM tree only (CDP never sends them)", async () => {
+    await page.setContent(`
+      <div role="tree" aria-label="t">
+        <div id="ti" role="treeitem" aria-level="2" aria-posinset="3" aria-setsize="5">x</div>
+      </div>
+      <table><tr><th id="th" aria-sort="ascending">H</th></tr></table>
+      <div id="g" role="grid" aria-label="g" aria-colcount="4" aria-rowcount="-1">
+        <div id="r" role="row" aria-rowindex="2">
+          <div id="c" role="gridcell" aria-colindex="3" aria-colspan="2" aria-rowspan="1">c</div>
+        </div>
+      </div>
+      <input id="ph" placeholder="Search">
+      <div id="aph" role="textbox" tabindex="0" aria-label="a" aria-placeholder="Type"></div>
+    `);
+    const { dom, native } = await propsById();
+    expect(dom["ti"]).toMatchObject({ posinset: "3", setsize: "5" });
+    expect(dom["th"]?.["sort"]).toBe("ascending");
+    expect(dom["g"]).toMatchObject({ colcount: "4", rowcount: "-1" });
+    expect(dom["r"]?.["rowindex"]).toBe("2");
+    expect(dom["c"]).toMatchObject({
+      colindex: "3",
+      colspan: "2",
+      rowspan: "1",
+    });
+    expect(dom["ph"]?.["placeholder"]).toBe("Search");
+    expect(dom["aph"]?.["placeholder"]).toBe("Type");
+    // Chromium sends none of these over CDP, so native carries none: the
+    // spec-correct side of the gap, not a parity regression.
+    const DOM_ONLY = [
+      "posinset",
+      "setsize",
+      "sort",
+      "colindex",
+      "colcount",
+      "colspan",
+      "rowindex",
+      "rowcount",
+      "rowspan",
+      "placeholder",
+    ];
+    for (const props of Object.values(native)) {
+      for (const key of DOM_ONLY) expect(props).not.toHaveProperty(key);
+    }
+    for (const props of Object.values(dom)) {
+      expect(props).not.toHaveProperty("valuenow");
+      expect(props).not.toHaveProperty("valuetext");
+    }
+  });
 });
