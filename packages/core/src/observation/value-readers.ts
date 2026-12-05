@@ -120,6 +120,9 @@ export function addLabelledControls(
   label: Element,
   dirty: Set<Element>,
   hostOf: (el: Element) => Element,
+  // Where a `for` resolves. The label's own tree by default; a label just
+  // removed has none, so its old container's tree is passed instead.
+  scope: Document | ShadowRoot = idScope(label),
 ): boolean {
   const before = dirty.size;
   const forId = safeGetAttribute(label, "for");
@@ -127,7 +130,7 @@ export function addLabelledControls(
   // every bundle that imports core, used or not.
   const labelable = [...LABELED_TAGS].join(",");
   const controls = forId
-    ? [safeGetElementById(idScope(label), forId)]
+    ? [safeGetElementById(scope, forId)]
     : [...safeQuerySelectorAll(label, labelable)].filter(
         (control) => closestLabel(control) === label,
       );
@@ -139,6 +142,22 @@ export function addLabelledControls(
     }
   }
   return dirty.size !== before;
+}
+
+/**
+ * Add, when a `<label for>` was added to or removed from `container`, the
+ * control it names and every name that control lends itself to (a heading
+ * around a button), as an edit inside the label does. The `for` resolves in
+ * the container's tree: a removed label is in none.
+ */
+export function addMovedLabel(
+  el: Element,
+  container: Element,
+  dirty: Set<Element>,
+  hostOf: (el: Element) => Element,
+): void {
+  if (safeTagName(el) !== "label" || !safeGetAttribute(el, "for")) return;
+  addLabelledControls(el, dirty, hostOf, idScope(container));
 }
 
 /** The name host and the `<label>` a lending `field`'s value reaches. */

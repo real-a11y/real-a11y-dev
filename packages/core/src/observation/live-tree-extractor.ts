@@ -40,6 +40,7 @@ import {
 } from "./live-tree-attrs.js";
 import {
   addLabelledControls,
+  addMovedLabel,
   addMovedNativeStates,
   type WithheldStates,
   addValueReaders,
@@ -570,6 +571,8 @@ export class LiveTreeExtractor {
           for (const ref of referrers) this.markReferrer(ref, id, dirty);
         }
       }
+
+      addMovedLabel(el, target, dirty, (c) => this.nameRelevantAncestor(c));
 
       for (const attr of ["aria-labelledby", "aria-describedby", "for"]) {
         const value = safeGetAttribute(el, attr);
