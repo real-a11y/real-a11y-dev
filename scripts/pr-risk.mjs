@@ -18,7 +18,7 @@
 //
 // It is a rubric rather than a score on purpose. A number invites tuning until
 // the thing you wanted to catch falls under the threshold; a named reason —
-// "this touches .github/workflows, which holds NPM_TOKEN" — either applies or
+// "this touches publish.yml, which can mint npm's publish token" — either applies or
 // doesn't, and a reviewer can argue with it. Every rule below cites the concrete
 // damage it is guarding against, and a rule nobody can justify that way should
 // be deleted rather than down-weighted.
@@ -1386,7 +1386,7 @@ const RULES = [
     id: "ci-workflows",
     tier: "high",
     title: "CI or Actions machinery",
-    why: "`publish.yml` holds `NPM_TOKEN` and pushes to the registry; `release-tag.yml` cuts tags. A wrong line here publishes, deletes, or leaks — and none of it is caught by the test suite, because the test suite is the thing being edited.",
+    why: "`publish.yml` can mint npm's publish token and pushes to the registry; `release-tag.yml` cuts tags. A wrong line here publishes, deletes, or leaks — and none of it is caught by the test suite, because the test suite is the thing being edited.",
     match: (f) => any(f.files, /^\.github\/(workflows|actions)\//),
   },
   {
@@ -1422,7 +1422,7 @@ const RULES = [
     id: "verification-machinery",
     tier: "high",
     title: "What the gate actually checks",
-    why: "`scripts/` is run by the workflows (`advance-latest.mjs` with `NPM_TOKEN` in scope, `list-publishable-packages.mjs` deciding what gets tagged), and `vitest.workspace.ts`, `tsconfig*`, `eslint.config.mjs`, `.size-limit.json` and `.husky/` decide what `pnpm verify` covers. Deleting one workspace entry makes `pnpm test` pass green while running none of that package's tests — the same damage the root manifest rule names, one level down.",
+    why: "`scripts/` is run by the workflows (`advance-latest.mjs` in the job that can mint npm's publish token, `list-publishable-packages.mjs` deciding what gets tagged), and `vitest.workspace.ts`, `tsconfig*`, `eslint.config.mjs`, `.size-limit.json` and `.husky/` decide what `pnpm verify` covers. Deleting one workspace entry makes `pnpm test` pass green while running none of that package's tests — the same damage the root manifest rule names, one level down.",
     match: (f) =>
       any(
         f.files,

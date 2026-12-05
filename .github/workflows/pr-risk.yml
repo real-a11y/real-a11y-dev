@@ -196,9 +196,10 @@ jobs:
       # Runs FIRST, before anything can grade the diff: a review recorded
       # against one tree must not carry over to a different one. Otherwise a
       # maintainer approves a `feat!:` PR, its author force-pushes a tree adding
-      # `curl $NPM_TOKEN` to publish.yml, and the gate stays green. This is the
-      # label analogue of `dismiss_stale_reviews`, and the header's A REVIEW
-      # LABEL COUNTS ONLY FOR THE COMMIT IT WAS APPLIED AT has the why.
+      # a step to publish.yml's publish job that spends its OIDC publish token,
+      # and the gate stays green. This is the label analogue of
+      # `dismiss_stale_reviews`, and the header's A REVIEW LABEL COUNTS ONLY FOR
+      # THE COMMIT IT WAS APPLIED AT has the why.
       #
       # One read of the PR and its run history, two answers:
       #

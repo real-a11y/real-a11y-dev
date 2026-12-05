@@ -266,6 +266,19 @@ the draft GitHub Release once the CWS submission is in.
 - **Don't hand-move `latest`.** If it looks wrong (e.g. pointing at a stray
   preview build), a normal beta publish fixes it via `advance-latest.mjs` — a
   re-run of the publish is the fix, not `npm dist-tag`.
+- **Publishing holds no token.** `publish.yml` authenticates with npm trusted
+  publishing (OIDC). Each package's settings on npmjs.com bind it to
+  `publish.yml` and must allow both `npm publish` and `npm dist-tag`; the
+  workflow's header has the exact fields. `ENEEDAUTH` ("requires you to be
+  logged in") in **Publish**, or an auth error in **Advance latest dist-tag**,
+  means that package's binding doesn't match: fix it on npmjs.com and re-run
+  the failed jobs, with no new commit.
+- **A package's first version is published by hand.** Trusted publishing can't
+  create a package: its binding lives in the package's own npmjs.com settings,
+  which don't exist yet. `publish.yml` refuses to start when a public package
+  isn't on npm (**Check every package is already on npm**). Publish that one
+  version yourself with `npm publish` and 2FA, add its trusted publisher, then
+  re-run.
 - **`--frozen-lockfile` in CI** means the committed `pnpm-lock.yaml` must match.
   `workspace:*` bumps usually don't touch it, but if `pnpm install --lockfile-only`
   changed it, commit that too.
