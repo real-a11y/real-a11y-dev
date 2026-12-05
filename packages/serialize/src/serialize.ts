@@ -259,7 +259,10 @@ export function serializeTree(
       (values && node.a11y.value !== undefined) ||
       // Likewise a `generic` with a state, such as a `<details>` summary's
       // `expanded`: with states on, the state is what a line is for.
-      (states && carriesState(node.a11y)),
+      (states && carriesState(node.a11y)) ||
+      // And the focused one (an unnamed `<form tabindex="-1">` focused after a
+      // failed submit): its line is where the `[focused]` marker goes.
+      node.id === focusedId,
   );
   const depths = printedDepths(tree, printed);
 

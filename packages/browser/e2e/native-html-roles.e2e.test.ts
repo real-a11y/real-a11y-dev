@@ -13,6 +13,7 @@
  */
 
 import { nativeTree, pageBundleSource } from "@real-a11y-dev/browser";
+import { serializeTree } from "@real-a11y-dev/serialize";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -79,6 +80,18 @@ describe("HTML-AAM roles Chromium exposes under its own tokens", () => {
         token,
       ).toBe(false);
     }
+  });
+
+  it("marks a focused unnamed form in a default native snapshot", async () => {
+    // A page focuses `<form tabindex="-1">` after a failed submit. It is no
+    // landmark, but the snapshot still shows where focus went.
+    await page.setContent(
+      `<main><form id="f" tabindex="-1"><button>Save</button></form></main>`,
+    );
+    await page.focus("#f");
+    const out = serializeTree(await nativeTree(page));
+    expect(out).toContain("generic [focused]");
+    expect(out).not.toMatch(/^\s*form\b/m);
   });
 
   it("keeps no unnamed form as a landmark in either producer", async () => {
