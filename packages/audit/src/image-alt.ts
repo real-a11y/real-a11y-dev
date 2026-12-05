@@ -36,10 +36,11 @@ const PRESENTATIONAL_CHILDREN_ROLES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * True when an ancestor of `node` has presentational children and a name of
- * its own. Assistive technology meets that ancestor by its name and never the
- * image inside it, even though Chromium keeps the image (an icon `<svg>` in a
- * named `<button>`) in its tree.
+ * True when the nearest ancestor of `node` with presentational children has a
+ * name of its own. Assistive technology meets that ancestor by its name and
+ * never the image inside it, even though Chromium keeps the image (an icon
+ * `<svg>` in a named `<button>`) in its tree. Only the nearest one counts, so an
+ * image in an unnamed button is reported wherever that button sits.
  */
 function insideNamedPresentationalParent(
   tree: ExtractionResult,
@@ -50,11 +51,8 @@ function insideNamedPresentationalParent(
     parent;
     parent = parent.parentId ? tree.nodes.get(parent.parentId) : undefined
   ) {
-    if (
-      PRESENTATIONAL_CHILDREN_ROLES.has(parent.a11y.role) &&
-      parent.a11y.name.trim().length > 0
-    )
-      return true;
+    if (PRESENTATIONAL_CHILDREN_ROLES.has(parent.a11y.role))
+      return parent.a11y.name.trim().length > 0;
   }
   return false;
 }

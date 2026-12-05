@@ -633,6 +633,10 @@ describe("collectFindings — image-alt", () => {
   it.each([
     ["a named link", `<a href="/x">Home ${SVG_ICON}</a>`],
     ["an unnamed button", `<button>${SVG_ICON}</button>`],
+    [
+      "an unnamed button inside a named option",
+      `<div role="listbox" aria-label="L"><div role="option" aria-label="One"><button>${SVG_ICON}</button></div></div>`,
+    ],
   ])("still flags an unnamed svg inside %s", (_label, html) => {
     const root = mount(html);
     expect(collectFindings(root, ["image-alt"])).toHaveLength(1);
