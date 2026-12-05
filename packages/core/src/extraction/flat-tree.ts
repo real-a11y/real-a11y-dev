@@ -294,6 +294,21 @@ export function idScope(element: Element): Document | ShadowRoot {
 }
 
 /**
+ * The tree a `<label for>` that names `element` is looked up in: the tree
+ * `element` is in (HTML's `label.control` reads the label's own tree). Unlike
+ * {@link idScope}, a tree that is not in any document, such as a fixture a
+ * test built and never appended, is its own scope rather than the owner
+ * document's: a label beside the control in that fixture names it, and a
+ * label in the page that happens to carry the same id does not.
+ */
+export function labelScope(element: Element): Document | ShadowRoot | Element {
+  const root = safeRootNode(element);
+  return safeNodeType(root) === ELEMENT_NODE
+    ? (root as Element)
+    : idScope(element);
+}
+
+/**
  * `querySelectorAll` that also searches every open shadow root under `root`.
  * Used for the extraction-wide IDREF pre-pass, which has to see references
  * made from inside components. Like `querySelectorAll`, `root` itself is not
