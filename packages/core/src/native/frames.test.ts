@@ -30,7 +30,8 @@ describe("native frame node ids", () => {
     expect(nativeFrameSuffix(null)).toBe("");
   });
 
-  it("knows Chromium's iframe roles", () => {
+  it("knows an iframe's printed role and Chromium's raw ones", () => {
+    expect(isNativeIframeRole("html-iframe")).toBe(true);
     expect(isNativeIframeRole("Iframe")).toBe(true);
     expect(isNativeIframeRole("IframePresentational")).toBe(true);
     expect(isNativeIframeRole("region")).toBe(false);

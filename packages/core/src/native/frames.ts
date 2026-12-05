@@ -101,7 +101,7 @@ export function withNativeIdSuffix<T extends NativeGraftNode>(
 }
 
 /**
- * Put a frame's nodes under its `Iframe` row (`ownerId`): the frame's
+ * Put a frame's nodes under its `html-iframe` row (`ownerId`): the frame's
  * top-level nodes become the row's children, and every node goes one level
  * deeper than the row, right after it in document order. Skipped, returning
  * false, when the row isn't in `nodes` or already has content, or the frame

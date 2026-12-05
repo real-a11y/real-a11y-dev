@@ -25,7 +25,10 @@
   `DateTime`), a color input `html-input-color` (not `ColorWell`), a layout
   table `table` / `row` / `cell`, a `<legend>` `html-legend`, a
   `<figcaption>` `caption`, a `<summary>` `html-summary`, an `<iframe>`
-  `html-iframe`, and `<math>` `math`
+  (with `role="none"` too) `html-iframe`, `<math>` `math`, a root `<svg>`
+  `graphics-document`, and an `<abbr>`, `<ruby>`, `<canvas>`, `<object>` or
+  `<embed>` `html-abbr`, `html-ruby`, `html-canvas`, `html-object` or
+  `html-embed`
   ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
 - The TAB view names a `<button>` from its `<label>`, ahead of its content,
   as Chrome's tree already does: a `<button role="combobox">` named by
