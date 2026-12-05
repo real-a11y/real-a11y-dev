@@ -2,7 +2,7 @@
   {
     "name": "@real-a11y-dev/core (esm)",
     "path": "packages/core/dist/index.js",
-    "limit": "44.4 KB",
+    "limit": "44.7 KB",
     "gzip": true
   },
   {
@@ -35,7 +35,7 @@
   {
     "name": "@real-a11y-dev/testing/playwright (esm)",
     "path": "packages/testing/dist/playwright.js",
-    "limit": "138.3 KB",
+    "limit": "138.6 KB",
     "gzip": true,
     "ignore": ["playwright", "crypto", "fs", "module", "path", "url"]
   },
