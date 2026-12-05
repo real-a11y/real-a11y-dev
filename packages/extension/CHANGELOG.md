@@ -19,6 +19,10 @@
 
 ## Unreleased
 
+- The TAB view names a `<button>` from its `<label>`, ahead of its content,
+  as Chrome's tree already does: a `<button role="combobox">` named by
+  `<label for>` no longer shows as an unnamed combobox
+  ([#785](https://github.com/real-a11y/real-a11y-dev/pull/785)).
 - Internal refactor, no behaviour change: `searchNativeTree` in
   `native-search.ts` matches a node's states and properties with one helper,
   and builds each filter's visibility set with another

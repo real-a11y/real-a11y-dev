@@ -87,3 +87,50 @@ describe("every associated label names the control, against Chromium", () => {
     expect(dom["x"]).toBe(name);
   });
 });
+
+describe("a label names a <button>, against Chromium", () => {
+  // HTML-AAM §4.1.4: a button is named by aria-labelledby, aria-label, then
+  // its associated labels, ahead of its content and title.
+  it.each([
+    [
+      "a label[for], ahead of its content",
+      `<label for="x">Tone</label><button id="x">Warm</button>`,
+      "Tone",
+    ],
+    [
+      "a label[for] on a button with role=combobox",
+      `<label for="x">Size</label><button id="x" type="button" role="combobox" aria-expanded="false" aria-haspopup="listbox">Medium</button>`,
+      "Size",
+    ],
+    [
+      "a wrapping label",
+      `<label>Tone <button id="x">Warm</button></label>`,
+      "Tone",
+    ],
+    [
+      "a wrapping label then a label[for]",
+      `<label>Wrap <button id="x">Warm</button></label><label for="x">After</label>`,
+      "Wrap After",
+    ],
+    [
+      "a label[for], ahead of its title",
+      `<label for="x">Tone</label><button id="x" title="T"></button>`,
+      "Tone",
+    ],
+    [
+      "aria-label, ahead of its label",
+      `<label for="x">Tone</label><button id="x" aria-label="AL">Warm</button>`,
+      "AL",
+    ],
+    [
+      "its content, under a label whose first control is another",
+      `<label>Name <input> <button id="x">Warm</button></label>`,
+      "Warm",
+    ],
+  ])("%s", async (_case, html, name) => {
+    await page.setContent(html);
+    const { dom, native } = await namesById();
+    expect(native["x"]).toBe(name);
+    expect(dom["x"]).toBe(name);
+  });
+});

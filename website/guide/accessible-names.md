@@ -18,7 +18,7 @@ For any element, the accessible name is picked from the **first non-empty source
 1. `aria-labelledby` — the name of each element it references, computed as for that element alone except that its own `aria-labelledby` is ignored. Its content is read whatever its role, and its `title` comes last. A referenced form control gives its value, else its own name: `<button aria-labelledby="c">` over `<label for="c">Agree</label><input type="checkbox" id="c">` is `"Agree"` (see [A control inside a label or heading](#a-control-inside-a-label-or-heading))
 2. `aria-label` — literal string on the element itself. One that is only spaces is skipped
 3. Native host-language label:
-   - `<label for="…">` or ancestor `<label>` for form controls. A control with several labels is named from all of them, joined with spaces in document order
+   - `<label for="…">` or ancestor `<label>` for form controls. A control with several labels is named from all of them, joined with spaces in document order. A `<button>` is a form control too: its label wins over its content and `title`, so `<label for="size">Size</label><button id="size" role="combobox">Medium</button>` is `combobox "Size"`. A `<label>` without `for` names a `<button>` only when the button is the first control inside it
    - `<fieldset><legend>` for grouped controls
    - `<caption>` for tables
    - `alt` for images and `<input type="image">`, the first `<title>` for an `<svg>`, `title` for iframes

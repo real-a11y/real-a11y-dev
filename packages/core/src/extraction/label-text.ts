@@ -9,7 +9,12 @@
  * stays free of the name walk it sits inside.
  */
 import { isAriaHiddenValue } from "./aria-tokens.js";
-import { safeGetAttribute, safeNodeType, safeTagName } from "./clobber-safe.js";
+import {
+  safeGetAttribute,
+  safeNodeType,
+  safeParentElement,
+  safeTagName,
+} from "./clobber-safe.js";
 import { readGeneratedText } from "./generated-content.js";
 import { isOpaqueNameChild, isTextVisible } from "./name-spacing.js";
 import {
@@ -129,6 +134,20 @@ function edgeSpace(
 }
 
 /**
+ * The `<label>` around `control`, read with a clobber-safe climb.
+ * `closest()` is no use here: jsdom's selector engine climbs through each
+ * ancestor's own `parentElement`, which a `<form>` holding
+ * `<input name="parentElement">` answers with that input, so the climb from a
+ * button in such a form went round the form and the input forever.
+ */
+export function closestLabel(control: Element): Element | null {
+  for (let up = safeParentElement(control); up; up = safeParentElement(up)) {
+    if (safeTagName(up) === "label") return up;
+  }
+  return null;
+}
+
+/**
  * Every label of `control` in tree order: the `<label for>` elements that name
  * its id, plus the label that wraps it. A label with a `for` belongs to the
  * control that id names, wrapping or not, so a wrapper pointing elsewhere is
@@ -139,15 +158,16 @@ export function associatedLabels(
   forLabels: readonly Element[],
 ): { labels: Element[]; wrappingLabel: Element | null } {
   const labels = [...forLabels];
-  const closest = control.closest("label");
+  const closest = closestLabel(control);
   const id = control.getAttribute("id");
   // A label with no `for` labels its first labelable descendant only. Held for
-  // output, meter and progress, so `<label>Volume <input> <output>` leaves the
-  // output unnamed as Chromium does; two inputs under one label are unchanged.
+  // button, output, meter and progress, so `<label>Volume <input> <output>`
+  // leaves the output unnamed as Chromium does, and a button beside the field a
+  // label names keeps its content; two inputs under one label are unchanged.
   const wrappingLabel =
     closest &&
     (!closest.hasAttribute("for") || closest.getAttribute("for") === id) &&
-    (!/^(output|meter|progress)$/.test(control.localName) ||
+    (!/^(button|output|meter|progress)$/.test(control.localName) ||
       (closest as HTMLLabelElement).control === control)
       ? closest
       : null;
