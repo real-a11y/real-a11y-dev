@@ -31,6 +31,7 @@ import {
 } from "../extraction/field-text.js";
 import { idScope } from "../extraction/flat-tree.js";
 import { LABELED_TAGS } from "../extraction/host-names.js";
+import { closestLabel } from "../extraction/label-text.js";
 import { getImplicitRole } from "../extraction/role-map.js";
 import { withholdsState } from "../extraction/strict-mode.js";
 import type { SemanticNode } from "../types.js";
@@ -123,7 +124,7 @@ export function addLabelledControls(
   const controls = forId
     ? [safeGetElementById(idScope(label), forId)]
     : [...safeQuerySelectorAll(label, labelable)].filter(
-        (control) => control.closest("label") === label,
+        (control) => closestLabel(control) === label,
       );
   for (const control of controls) {
     if (!control) continue;
