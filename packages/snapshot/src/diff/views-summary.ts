@@ -200,29 +200,27 @@ function soleRolePairs(
 
 // ── the pipeline ─────────────────────────────────────────────────────────────
 
-export function summarizeViews(input: SummarizeViewsInput): ViewChange[] {
-  const { views, base, pr, ignore } = input;
-  const changes: ViewChange[] = [];
+/** What every stage reads and the changes it appends to. */
+interface PipelineCtx {
+  m: StageMultisets;
+  base: RawViews;
+  pr: RawViews;
+  ignore: SummarizeViewsInput["ignore"];
+  baseStops: ReturnType<typeof tabStops>;
+  prStops: ReturnType<typeof tabStops>;
+  changes: ViewChange[];
+  /** A stop or landmark renamed whose block changed too reports a state
+   * change as well; tallied here, pushed once the stages that rename are
+   * done. */
+  renameStates: StateTally;
+}
 
-  // Focus is stripped from the multiset views (see page-diff.ts) so it never
-  // shows as add/remove churn — surface the transition as its own statement.
-  const focus = focusChange(base.tree, pr.tree, ignore);
-  if (focus) changes.push(focus);
-
-  const treeAdded = toMultiset(views.tree.added);
-  const treeRemoved = toMultiset(views.tree.removed);
-  const outlineAdded = toMultiset(views.outline.added);
-  const outlineRemoved = toMultiset(views.outline.removed);
-  const tabsAdded = toMultiset(views.tabs.added);
-  const tabsRemoved = toMultiset(views.tabs.removed);
-
-  const baseStops = tabStops(base.tabs, ignore);
-  const prStops = tabStops(pr.tabs, ignore);
-
-  // 0 — sentinels. An added sentinel is a headline; a removed sentinel (the
-  // page gained its first heading/stop) is dropped silently — the individual
-  // added statements tell that story.
-  if (take(tabsAdded, NOTHING_FOCUSABLE)) {
+/** 0 — sentinels. An added sentinel is a headline; a removed sentinel (the
+ * page gained its first heading/stop) is dropped silently — the individual
+ * added statements tell that story. */
+function sentinelStage(ctx: PipelineCtx): void {
+  const { m, base, ignore, baseStops, changes } = ctx;
+  if (take(m.tabsAdded, NOTHING_FOCUSABLE)) {
     const was = baseStops.length;
     changes.push({
       kind: "tabs-emptied",
@@ -231,8 +229,8 @@ export function summarizeViews(input: SummarizeViewsInput): ViewChange[] {
       count: was,
     });
   }
-  take(tabsRemoved, NOTHING_FOCUSABLE);
-  if (take(outlineAdded, NO_HEADINGS)) {
+  take(m.tabsRemoved, NOTHING_FOCUSABLE);
+  if (take(m.outlineAdded, NO_HEADINGS)) {
     const was = outlineHeadings(base.outline, ignore).length;
     changes.push({
       kind: "headings-emptied",
@@ -241,39 +239,24 @@ export function summarizeViews(input: SummarizeViewsInput): ViewChange[] {
       count: was,
     });
   }
-  take(outlineRemoved, NO_HEADINGS);
+  take(m.outlineRemoved, NO_HEADINGS);
+}
 
-  // The stages consume these multisets in place.
-  const m: StageMultisets = {
-    treeAdded,
-    treeRemoved,
-    outlineAdded,
-    outlineRemoved,
-    tabsAdded,
-    tabsRemoved,
-  };
-
-  // 0b — state changes, before anything pairs lines by role and name: a line
-  // whose only difference is its `{…}` states block is one element whose
-  // states changed.
-  stateChanges(m, changes);
-
-  // A stop or landmark renamed whose block changed too reports a state change
-  // as well; tallied here, pushed once the stages that rename are done.
-  const renameStates: StateTally = new Map();
-
-  // 1 — tabs stage (positions make these the richest statements; they consume
-  // the matching tree lines so the tree stage never re-reports the element).
-  // 1a: renames — same role, exactly one removed + one added, both named.
-  for (const { role, before, after } of soleRolePairs(tabsAdded, tabsRemoved)) {
+/** 1a: renames — same role, exactly one removed + one added, both named. */
+function tabRenameStage(ctx: PipelineCtx): void {
+  const { m, changes, renameStates } = ctx;
+  for (const { role, before, after } of soleRolePairs(
+    m.tabsAdded,
+    m.tabsRemoved,
+  )) {
     const oldName = parseRoleLine(before).name ?? "";
     const newName = parseRoleLine(after).name ?? "";
     if (oldName === "" || newName === "") continue; // bare lines are indistinguishable
-    take(tabsRemoved, before);
-    take(tabsAdded, after);
+    take(m.tabsRemoved, before);
+    take(m.tabsAdded, after);
     tallyBlockChange(renameStates, { view: "tabs", before, after });
-    takeByRoleName(treeRemoved, role, oldName);
-    takeByRoleName(treeAdded, role, newName);
+    takeByRoleName(m.treeRemoved, role, oldName);
+    takeByRoleName(m.treeAdded, role, newName);
     changes.push({
       kind: "focus-stop-renamed",
       view: "tabs",
@@ -283,15 +266,19 @@ export function summarizeViews(input: SummarizeViewsInput): ViewChange[] {
       to: newName,
     });
   }
-  // 1b: removed stops — position from the BASE side; the still-on-page
-  // cross-check against the PR tree picks the variant (an element that stays
-  // visible but leaves the tab order is the most dangerous structural change).
-  // Grouped by role and name, so stops that differ only in their block make
-  // one statement.
-  for (const group of groupByRoleName(tabsRemoved)) {
+}
+
+/** 1b: removed stops — position from the BASE side; the still-on-page
+ * cross-check against the PR tree picks the variant (an element that stays
+ * visible but leaves the tab order is the most dangerous structural change).
+ * Grouped by role and name, so stops that differ only in their block make
+ * one statement. */
+function tabRemovedStage(ctx: PipelineCtx): void {
+  const { m, pr, ignore, baseStops, changes } = ctx;
+  for (const group of groupByRoleName(m.tabsRemoved)) {
     const { role, name, keys, n } = group;
-    takeGroup(tabsRemoved, group);
-    takeByRoleName(treeRemoved, role, name, n);
+    takeGroup(m.tabsRemoved, group);
+    takeByRoleName(m.treeRemoved, role, name, n);
     const { position, of } =
       keys.length === 1
         ? findStop(baseStops, keys[0])
@@ -320,11 +307,15 @@ export function summarizeViews(input: SummarizeViewsInput): ViewChange[] {
       ...(n > 1 ? { count: n } : {}),
     });
   }
-  // 1c: added stops — position from the PR side.
-  for (const group of groupByRoleName(tabsAdded)) {
+}
+
+/** 1c: added stops — position from the PR side. */
+function tabAddedStage(ctx: PipelineCtx): void {
+  const { m, prStops, changes } = ctx;
+  for (const group of groupByRoleName(m.tabsAdded)) {
     const { role, name, keys, n } = group;
-    takeGroup(tabsAdded, group);
-    takeByRoleName(treeAdded, role, name, n);
+    takeGroup(m.tabsAdded, group);
+    takeByRoleName(m.treeAdded, role, name, n);
     const { position, of } =
       keys.length === 1 ? findStop(prStops, keys[0]) : { of: prStops.length };
     const pos =
@@ -344,19 +335,20 @@ export function summarizeViews(input: SummarizeViewsInput): ViewChange[] {
       ...(n > 1 ? { count: n } : {}),
     });
   }
+}
 
-  // 2 — tree stage: landmarks, then interactive leftovers. Tree lines with
-  // role `heading` are untouched here — the outline stage owns headings.
-  // 2a: landmark renames — same role, exactly one removed + one added.
+/** 2a: landmark renames — same role, exactly one removed + one added. */
+function landmarkRenameStage(ctx: PipelineCtx): void {
+  const { m, changes, renameStates } = ctx;
   for (const { role, before, after } of soleRolePairs(
-    treeAdded,
-    treeRemoved,
+    m.treeAdded,
+    m.treeRemoved,
     LANDMARK_ROLES,
   )) {
     const oldName = parseRoleLine(before).name ?? "";
     const newName = parseRoleLine(after).name ?? "";
-    take(treeRemoved, before);
-    take(treeAdded, after);
+    take(m.treeRemoved, before);
+    take(m.treeAdded, after);
     // A renamed landmark whose block changed too reports both.
     tallyBlockChange(renameStates, { view: "tree", before, after });
     changes.push({
@@ -368,59 +360,117 @@ export function summarizeViews(input: SummarizeViewsInput): ViewChange[] {
       to: newName,
     });
   }
-  // 2b: landmark add/remove.
-  const drainTreeRoles = (
-    ms: Multiset,
-    roles: ReadonlySet<string>,
-    kind: ViewChangeKind,
-    describe: (role: string, name: string) => string,
-  ) => {
-    // Grouped by role and name, so lines that differ only in their level or
-    // block make one statement.
-    for (const group of groupByRoleName(ms)) {
-      const { role, name, n } = group;
-      if (!roles.has(role)) continue;
-      takeGroup(ms, group);
-      changes.push({
-        kind,
-        view: "tree",
-        message: withCount(describe(role, name), n),
-        role,
-        ...(name !== "" ? { name } : {}),
-        ...(n > 1 ? { count: n } : {}),
-      });
-    }
-  };
-  drainTreeRoles(
-    treeRemoved,
-    LANDMARK_ROLES,
-    "landmark-removed",
-    (role, name) =>
+}
+
+interface TreeDrain {
+  roles: ReadonlySet<string>;
+  kind: ViewChangeKind;
+  describe: (role: string, name: string) => string;
+}
+
+/** Drain the tree lines whose role is in `roles` into one statement per role
+ * and name. Grouped by role and name, so lines that differ only in their
+ * level or block make one statement. */
+function drainTreeRoles(
+  changes: ViewChange[],
+  ms: Multiset,
+  { roles, kind, describe }: TreeDrain,
+): void {
+  for (const group of groupByRoleName(ms)) {
+    const { role, name, n } = group;
+    if (!roles.has(role)) continue;
+    takeGroup(ms, group);
+    changes.push({
+      kind,
+      view: "tree",
+      message: withCount(describe(role, name), n),
+      role,
+      ...(name !== "" ? { name } : {}),
+      ...(n > 1 ? { count: n } : {}),
+    });
+  }
+}
+
+/** 2b: landmark add/remove. 2c: interactive elements the tabs view can't see
+ * (menuitem, option, tab — arrow-key targets inside composite widgets).
+ * Focusable ones were already consumed by the tabs stage. */
+function treeAddRemoveStage(ctx: PipelineCtx): void {
+  const { changes, m } = ctx;
+  drainTreeRoles(changes, m.treeRemoved, {
+    roles: LANDMARK_ROLES,
+    kind: "landmark-removed",
+    describe: (role, name) =>
       role === "main"
         ? 'Landmark removed: main — skip-to-content and "jump to main" navigation may break'
         : `Landmark removed: ${landmarkDesc(role, name)}`,
-  );
-  drainTreeRoles(
-    treeAdded,
-    LANDMARK_ROLES,
-    "landmark-added",
-    (role, name) => `New landmark: ${landmarkDesc(role, name)}`,
-  );
-  // 2c: interactive elements the tabs view can't see (menuitem, option, tab —
-  // arrow-key targets inside composite widgets). Focusable ones were already
-  // consumed by the tabs stage.
-  drainTreeRoles(
-    treeRemoved,
-    INTERACTIVE_ROLES,
-    "interactive-removed",
-    (role, name) => `Interactive element removed: ${controlDesc(role, name)}`,
-  );
-  drainTreeRoles(
-    treeAdded,
-    INTERACTIVE_ROLES,
-    "interactive-added",
-    (role, name) => `Interactive element added: ${controlDesc(role, name)}`,
-  );
+  });
+  drainTreeRoles(changes, m.treeAdded, {
+    roles: LANDMARK_ROLES,
+    kind: "landmark-added",
+    describe: (role, name) => `New landmark: ${landmarkDesc(role, name)}`,
+  });
+  drainTreeRoles(changes, m.treeRemoved, {
+    roles: INTERACTIVE_ROLES,
+    kind: "interactive-removed",
+    describe: (role, name) =>
+      `Interactive element removed: ${controlDesc(role, name)}`,
+  });
+  drainTreeRoles(changes, m.treeAdded, {
+    roles: INTERACTIVE_ROLES,
+    kind: "interactive-added",
+    describe: (role, name) =>
+      `Interactive element added: ${controlDesc(role, name)}`,
+  });
+}
+
+export function summarizeViews(input: SummarizeViewsInput): ViewChange[] {
+  const { views, base, pr, ignore } = input;
+  const changes: ViewChange[] = [];
+
+  // Focus is stripped from the multiset views (see page-diff.ts) so it never
+  // shows as add/remove churn — surface the transition as its own statement.
+  const focus = focusChange(base.tree, pr.tree, ignore);
+  if (focus) changes.push(focus);
+
+  // The stages consume these multisets in place.
+  const m: StageMultisets = {
+    treeAdded: toMultiset(views.tree.added),
+    treeRemoved: toMultiset(views.tree.removed),
+    outlineAdded: toMultiset(views.outline.added),
+    outlineRemoved: toMultiset(views.outline.removed),
+    tabsAdded: toMultiset(views.tabs.added),
+    tabsRemoved: toMultiset(views.tabs.removed),
+  };
+  const baseStops = tabStops(base.tabs, ignore);
+  const prStops = tabStops(pr.tabs, ignore);
+  const ctx: PipelineCtx = {
+    m,
+    base,
+    pr,
+    ignore,
+    baseStops,
+    prStops,
+    changes,
+    renameStates: new Map(),
+  };
+
+  sentinelStage(ctx);
+
+  // 0b — state changes, before anything pairs lines by role and name: a line
+  // whose only difference is its `{…}` states block is one element whose
+  // states changed.
+  stateChanges(m, changes);
+
+  // 1 — tabs stage (positions make these the richest statements; they consume
+  // the matching tree lines so the tree stage never re-reports the element).
+  tabRenameStage(ctx);
+  tabRemovedStage(ctx);
+  tabAddedStage(ctx);
+
+  // 2 — tree stage: landmarks, then interactive leftovers. Tree lines with
+  // role `heading` are untouched here — the outline stage owns headings.
+  landmarkRenameStage(ctx);
+  treeAddRemoveStage(ctx);
 
   // Order matters: each outline stage consumes lines the previous one left.
   outlineLevelChanges(m, changes);
@@ -428,7 +478,7 @@ export function summarizeViews(input: SummarizeViewsInput): ViewChange[] {
   outlineLeftovers(m, changes);
   reorderChanges({ views, base, pr, ignore, baseStops, prStops }, changes);
   swappedStates({ views, base, pr, ignore }, changes);
-  flushStateTally(renameStates, changes);
+  flushStateTally(ctx.renameStates, changes);
   rollupChange(m, changes);
 
   changes.sort(
