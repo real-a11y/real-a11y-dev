@@ -636,7 +636,11 @@ captured before the blocks existed, or one taken with
 [`--no-states`](#no-states) — every node with a state or description reads as a
 changed line, and a `generic` kept for its state shows up as a new line with
 its subtree nested under it. So `diff` warns on stderr that only the base (or
-the PR) snapshot carries them. Neither warning shows when the report compares
+the PR) snapshot carries them. The same note is in the report, not only on stderr: pretty prints it,
+`--format md` adds it as an italic footer line (so a CI comment explains the
+churn), and `--format json` lists it in a `notes` array (empty on a
+like-for-like pair).
+Neither warning shows when the report compares
 no tree line: under [`--only findings`](#only-axis), for two artifacts with no
 page in common, or when every common page failed to open on one side.
 Re-capture the baseline, or capture both sides with `--no-states`.

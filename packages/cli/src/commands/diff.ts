@@ -88,25 +88,26 @@ function readArtifact(path: string, label: string) {
 }
 
 /**
- * Why a pair captured two different ways churns, one stderr line per way:
+ * Why a pair captured two different ways churns, one note per way (printed on
+ * stderr and carried by the report itself):
  * field values (`snapshot --values`) and `{…}` states blocks (`--no-states`,
  * or a baseline from before the blocks existed). Either one makes a whole
  * class of tree lines read as changed while the page didn't. Findings are
  * unaffected by both.
  */
-function mixedPairWarnings(
+function mixedPairNotes(
   base: SnapshotArtifact,
   pr: SnapshotArtifact,
 ): string[] {
-  const warnings: string[] = [];
+  const notes: string[] = [];
   // Field values are an opt-in per capture. Without this, a wall of `= "…"`
   // churn reads as a regression.
   if (carriesValues(base) !== carriesValues(pr)) {
     const which = carriesValues(base) ? "base" : "PR";
-    warnings.push(
-      `real-a11y: warning: only the ${which} snapshot carries field values ` +
+    notes.push(
+      `Only the ${which} snapshot carries field values ` +
         "(captured with --values), so every filled field reads as a changed " +
-        "tree line; capture both sides the same way for a like-for-like diff\n",
+        "tree line; capture both sides the same way for a like-for-like diff.",
     );
   }
   // The states block is on by default, so this mostly fires once: a baseline
@@ -114,15 +115,15 @@ function mixedPairWarnings(
   // its state (a <details> summary) is then a new line nesting its subtree.
   if (carriesStates(base) !== carriesStates(pr)) {
     const which = carriesStates(base) ? "base" : "PR";
-    warnings.push(
-      `real-a11y: warning: only the ${which} snapshot carries {…} states ` +
+    notes.push(
+      `Only the ${which} snapshot carries {…} states ` +
         "blocks (one captured before they existed, or with --no-states, has " +
         "none), so every node with a state or description reads as a changed " +
         "tree line, and a generic kept for its state as a new line nesting its " +
-        "subtree; capture both sides the same way for a like-for-like diff\n",
+        "subtree; capture both sides the same way for a like-for-like diff.",
     );
   }
-  return warnings;
+  return notes;
 }
 
 export const diffCommand: CommandFn = async (positionals, flags) => {
@@ -191,26 +192,39 @@ export const diffCommand: CommandFn = async (positionals, flags) => {
 
   const result = diffArtifacts(base, pr, { ignoreViewLine });
 
-  // The mixed-pair warnings explain tree lines, so they're for a report that
+  // The mixed-pair notes explain tree lines, so they're for a report that
   // compares some: not under `--only findings`, and not when no page pair was
   // compared (no page in common, or every common page failed on one side).
-  if (only !== "findings" && result.pages.some((p) => p.status === "ok")) {
-    for (const warning of mixedPairWarnings(base, pr)) {
-      process.stderr.write(warning);
-    }
+  // They go to stderr for the job log and into the report itself, which is
+  // what a PR comment or a json consumer reads.
+  const notes =
+    only !== "findings" && result.pages.some((p) => p.status === "ok")
+      ? mixedPairNotes(base, pr)
+      : [];
+  for (const note of notes) {
+    process.stderr.write(
+      `real-a11y: warning: ${note.charAt(0).toLowerCase()}${note.slice(1)}\n`,
+    );
   }
 
   const explain = flags.explain === true;
   const content =
     format === "json"
-      ? renderDiffJson(result, only)
+      ? renderDiffJson(result, only, notes)
       : format === "md"
-        ? renderDiffMarkdown(result, { explain, maxLines, maxPages, only })
+        ? renderDiffMarkdown(result, {
+            explain,
+            maxLines,
+            maxPages,
+            notes,
+            only,
+          })
         : renderDiffPretty(result, {
             color: output === undefined && colorEnabled(),
             explain,
             maxLines,
             maxPages,
+            notes,
             only,
           });
   writeReport(output, content);
