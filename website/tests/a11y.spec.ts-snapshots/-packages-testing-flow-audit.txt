@@ -988,11 +988,44 @@ main
   paragraph
     text "Call"
     code "stop()"
-    text "even when the test fails before it, in a"
+    text "even when the test fails before it: until then, the recorder keeps listening to the document, and reads the root's tree on every later focus move. Do it in a"
     code "finally"
-    text "or an"
+    text ", or stop every recorder still running in an"
     code "afterEach"
-    text ": until then, the recorder keeps listening to the document, and reads the root's tree on every later focus move."
+    text "with"
+    code "stopAllTimelines()"
+    text ":"
+  button "Copy Code"
+  code "import { afterEach } from "vitest"; import { stopAllTimelines } from "@real-a11y-dev/testing"; afterEach(() => { stopAllTimelines(); });"
+  paragraph
+    text "It returns how many recorders it stopped, so"
+    code "expect(stopAllTimelines()).toBe(0)"
+    text "checks that every test stopped its own. A recorder it stopped keeps what it recorded until then, and its own"
+    code "stop()"
+    text "still returns that box. It's an export you call, not a hook"
+    link "registerA11yMatchers"
+      code "registerA11yMatchers"
+    text "installs, so a suite that keeps a recorder running across tests on purpose isn't affected."
+  list
+    listitem
+      strong "What it reaches."
+      text "Every recorder"
+      code "recordTimeline"
+      text "started in the test's realm, in jsdom or a browser-mode runner, from either build of the package (ESM or CJS). A copy of an older version, without"
+      code "stopAllTimelines"
+      text ", doesn't register its recorders. The"
+      link "Playwright adapter's"
+      text "recorder lives in the page, and a page Playwright closes ends it, so it isn't reached."
+    listitem
+      strong "Concurrent tests."
+      text "Under"
+      code "test.concurrent"
+      text "it also stops the recorders of tests still running beside the one that calls it. Stop those in a"
+      code "finally"
+      text "instead."
+    listitem
+      strong "A recorder that throws as it stops"
+      text ", possibly one an earlier test left running, doesn't keep the rest running: every one is stopped and detached, and the first error is thrown after them."
   heading "In a real browser, with Playwright" (level 3)
   paragraph
     text "The handle the Playwright adapter's"

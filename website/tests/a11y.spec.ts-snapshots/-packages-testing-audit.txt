@@ -281,6 +281,12 @@ main
       text ", in jsdom or,"
       link "on the Playwright handle"
       text ", in a real browser."
+      code "stopAllTimelines()"
+      text "stops every"
+      code "recordTimeline"
+      text "recorder still running (not the Playwright handle's), for an"
+      code "afterEach"
+      text "."
     listitem
       strong "See what a snapshot holds beyond its text"
       text "(states, tab stops, a diff marked on the tree) → the"
