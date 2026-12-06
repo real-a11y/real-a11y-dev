@@ -19,6 +19,8 @@
 
 ## Unreleased
 
+- Internal: the native read's per-frame numbering moved out of `native/index.ts` into its own module, with no change to behaviour
+  ([#805](https://github.com/real-a11y/real-a11y-dev/pull/805)).
 - Chrome's tree prints the specs' role for the elements Chrome gives a role
   name of its own: a month, week or local date-time input is
   `html-input-month`, `html-input-week` or `html-input-datetime-local` (not
