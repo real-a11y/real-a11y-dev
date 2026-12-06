@@ -8626,6 +8626,42 @@ describe("reference lookups come from one index per tree", () => {
       page.remove();
     }
   });
+
+  describe("in a tree that is not in the document", () => {
+    const nameIn = (html: string, id: string): string | undefined => {
+      const fixture = document.createElement("div");
+      fixture.innerHTML = html;
+      return [...extractDomTree(fixture).nodes.values()].find(
+        (n) => n.dom?.attributes["id"] === id,
+      )?.a11y.name;
+    };
+
+    it.each([
+      ["a text field", `<label for="x">Size</label><input id="x">`],
+      ["a button", `<label for="x">Size</label><button id="x">Medium</button>`],
+      [
+        "a select",
+        `<label for="x">Size</label><select id="x"><option>M</option></select>`,
+      ],
+    ])("names %s from a label[for] beside it", (_kind, html) => {
+      expect(nameIn(html, "x")).toBe("Size");
+    });
+
+    it("ignores a document label that names the same id", () => {
+      document.body.innerHTML = `<label for="x">Page</label><input id="x">`;
+      try {
+        expect(nameIn(`<button id="x">Medium</button>`, "x")).toBe("Medium");
+        expect(
+          nameIn(
+            `<label for="x">Size</label><button id="x">Medium</button>`,
+            "x",
+          ),
+        ).toBe("Size");
+      } finally {
+        document.body.innerHTML = "";
+      }
+    });
+  });
 });
 
 // AccName 1.2 §4.3.2 step 2I: the Tooltip step is last — "used only if nothing
