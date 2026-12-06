@@ -424,8 +424,16 @@ export function safeQuerySelectorAll(
 }
 
 /**
+ * Where an id resolves: the root of a node tree. A document, a shadow root, or
+ * for a tree in no document its top element (see `idScope`).
+ */
+export type IdScope = Document | ShadowRoot | Element;
+
+/**
  * Clobber-immune `scope.getElementById(id)`, on a document or shadow root —
- * the lookup behind every `aria-labelledby` and `aria-describedby`.
+ * the lookup behind every `aria-labelledby` and `aria-describedby`. A tree in
+ * no document has no `getElementById`: `elementById` in `aria-owner.ts`
+ * resolves an id in any id scope.
  */
 export function safeGetElementById(
   scope: Document | DocumentFragment,
@@ -433,4 +441,20 @@ export function safeGetElementById(
 ): Element | null {
   const own = scopeMethods(scope)?.getElementById;
   return own ? own.call(scope, id) : scope.getElementById(id);
+}
+
+/**
+ * What `selectors` matches in id scope `scope`: `querySelectorAll`, and for
+ * the top element of a tree in no document that top too, which
+ * `querySelectorAll` never returns but the tree's ids include.
+ */
+export function idScopeQuerySelectorAll(
+  scope: IdScope,
+  selectors: string,
+): Element[] {
+  const found = [...safeQuerySelectorAll(scope, selectors)];
+  return safeNodeType(scope) === 1 /* ELEMENT_NODE */ &&
+    safeMatches(scope as Element, selectors)
+    ? [scope as Element, ...found]
+    : found;
 }

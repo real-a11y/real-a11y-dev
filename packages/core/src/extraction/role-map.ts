@@ -6,14 +6,9 @@
 
 import { trimAscii } from "../utils/ascii-whitespace.js";
 
-import { ariaOwner } from "./aria-owner.js";
+import { ariaOwner, elementById } from "./aria-owner.js";
 import { isAriaHiddenValue } from "./aria-tokens.js";
-import {
-  safeGetAttribute,
-  safeGetElementById,
-  safeHidden,
-  safeTagName,
-} from "./clobber-safe.js";
+import { safeGetAttribute, safeHidden, safeTagName } from "./clobber-safe.js";
 import {
   flatParent,
   flatParentElement,
@@ -186,9 +181,7 @@ function hasAccessibleName(el: Element): boolean {
   const labelledBy = safeGetAttribute(el, "aria-labelledby")?.trim();
   if (
     labelledBy &&
-    labelledBy
-      .split(/\s+/)
-      .some((id) => safeGetElementById(idScope(el), id) !== null)
+    labelledBy.split(/\s+/).some((id) => elementById(idScope(el), id) !== null)
   ) {
     return true;
   }
