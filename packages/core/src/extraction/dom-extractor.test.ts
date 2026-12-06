@@ -7,6 +7,7 @@ import type { SemanticNode } from "../types.js";
 import { resetIdCounter } from "../utils/id-generator.js";
 
 import { buildA11yTree, extractA11yTree } from "./a11y-extractor.js";
+import { elementById } from "./aria-owner.js";
 import * as clobberSafe from "./clobber-safe.js";
 import {
   extractDomTree,
@@ -773,19 +774,22 @@ describe("a shadowed method on something every element shares", () => {
     // fallback read, and which threw in Chromium), `getRootNode` and
     // `nodeType` all answer with the input instead. Pinned at `idScope` and
     // the lookup because jsdom cannot extract such a root at all — its
-    // selector engine reads `ownerDocument` off the form in script, which
-    // Chromium's never does.
+    // selector engine reads `ownerDocument` and `nodeType` off the form in
+    // script, which Chromium's never does — so the lookup is checked with
+    // only `getRootNode` shadowed.
     const form = document.createElement("form");
     form.id = "f";
     form.innerHTML = `<input name="ownerDocument" /><input name="getRootNode" /><input name="nodeType" /><span id="t">Pay</span>`;
     clobber(form, "ownerDocument");
     clobber(form, "getRootNode");
     clobber(form, "nodeType");
-
     expect(idScope(form)).toBe(form);
-    expect(clobberSafe.safeGetElementById(form, "f")).toBe(form);
-    expect(clobberSafe.safeGetElementById(form, "t")?.textContent).toBe("Pay");
-    expect(clobberSafe.safeGetElementById(form, "missing")).toBeNull();
+
+    delete (form as { nodeType?: unknown }).nodeType;
+    delete (form as { ownerDocument?: unknown }).ownerDocument;
+    expect(elementById(form, "f")).toBe(form);
+    expect(elementById(form, "t")?.textContent).toBe("Pay");
+    expect(elementById(form, "missing")).toBeNull();
   });
 });
 

@@ -6,17 +6,17 @@
  */
 import {
   ariaOwner,
-  choiceCache,
-  withAriaOwnerIndex,
   type ChoiceCache,
+  choiceCache,
+  elementById,
   type RelationReach,
+  withAriaOwnerIndex,
 } from "./aria-owner.js";
 import { ariaCurrent, ariaTristate } from "./aria-tokens.js";
 import {
   type IdScope,
   idScopeQuerySelectorAll,
   safeGetAttribute,
-  safeGetElementById,
   safeDocumentElement,
   safeMatches,
   safeNodeType,
@@ -288,7 +288,7 @@ function indexSensitiveRelations(
  * otherwise leave the visible copy's popup out.
  */
 function elementsWithId(scope: IdScope, id: string): Element[] {
-  const top = scope.nodeType === 1 ? [scope as Element] : [];
+  const top = safeNodeType(scope) === 1 ? [scope as Element] : [];
   return [...top, ...safeQuerySelectorAll(scope, "[id]")].filter(
     (el) => safeGetAttribute(el, "id") === id,
   );
@@ -440,7 +440,7 @@ function ownedBy(element: Element): Element[] {
   const owns = (safeGetAttribute(element, "aria-owns") ?? "").trim();
   return owns
     .split(/\s+/)
-    .map((id) => (id ? safeGetElementById(scope, id) : null))
+    .map((id) => (id ? elementById(scope, id) : null))
     .filter((el): el is Element => el !== null);
 }
 
