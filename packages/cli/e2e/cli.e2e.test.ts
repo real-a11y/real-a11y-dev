@@ -1084,8 +1084,32 @@ describe("the states block (built bin)", () => {
       expect(mixed.stderr).toContain(
         "only the PR snapshot carries {…} states blocks",
       );
+      // The report itself carries the note, not only the job log.
+      const mixedMd = await runCli([
+        "diff",
+        without,
+        withBlocks,
+        "--format",
+        "md",
+      ]);
+      expect(mixedMd.stdout).toContain(
+        "_Only the PR snapshot carries {…} states blocks",
+      );
+      const mixedJson = JSON.parse(
+        (await runCli(["diff", without, withBlocks, "--format", "json"]))
+          .stdout,
+      ) as { notes: string[] };
+      expect(mixedJson.notes).toHaveLength(1);
+      expect(mixedJson.notes[0]).toContain(
+        "Only the PR snapshot carries {…} states blocks",
+      );
       const alike = await runCli(["diff", withBlocks, withBlocks]);
       expect(alike.stderr).not.toContain("states blocks");
+      const alikeJson = JSON.parse(
+        (await runCli(["diff", withBlocks, withBlocks, "--format", "json"]))
+          .stdout,
+      ) as { notes: string[] };
+      expect(alikeJson.notes).toEqual([]);
       // A findings-only report holds no tree line for the warning to explain.
       const findingsOnly = await runCli([
         "diff",
@@ -1336,6 +1360,15 @@ describe("field values (built bin)", () => {
     await runCli(["snapshot", FORM_PAGE, "-q", "--values", "-o", pr]);
     const { stderr } = await runCli(["diff", base, pr]);
     expect(stderr).toContain("only the PR snapshot carries field values");
+    const md = await runCli(["diff", base, pr, "--format", "md"]);
+    expect(md.stdout).toContain("_Only the PR snapshot carries field values");
+    const json = JSON.parse(
+      (await runCli(["diff", base, pr, "--format", "json"])).stdout,
+    ) as { notes: string[] };
+    expect(json.notes).toHaveLength(1);
+    expect(json.notes[0]).toContain(
+      "Only the PR snapshot carries field values",
+    );
   });
 });
 

@@ -630,3 +630,27 @@ describe("the not-compared note says why the view was skipped", () => {
     );
   });
 });
+
+describe("mixed-pair notes ride the report", () => {
+  const notes = ["Only the PR snapshot carries field values, so lines churn."];
+
+  it("pretty prints them, markdown italicises them, json lists them", () => {
+    expect(renderDiffPretty(result, { color: false, notes })).toContain(
+      notes[0],
+    );
+    expect(renderDiffMarkdown(result, { notes })).toContain(`_${notes[0]}_`);
+    const parsed = JSON.parse(renderDiffJson(result, undefined, notes)) as {
+      notes: string[];
+    };
+    expect(parsed.notes).toEqual(notes);
+  });
+
+  it("a like-for-like pair carries none", () => {
+    expect(renderDiffPretty(result, { color: false })).not.toContain(
+      "Only the",
+    );
+    expect(renderDiffMarkdown(result)).not.toContain("Only the");
+    const parsed = JSON.parse(renderDiffJson(result)) as { notes: string[] };
+    expect(parsed.notes).toEqual([]);
+  });
+});
