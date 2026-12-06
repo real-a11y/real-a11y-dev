@@ -12,6 +12,7 @@ import {
   treeInputError,
   type ExtractionResult,
   type SemanticNode,
+  withAriaOwnerIndex,
 } from "@real-a11y-dev/core";
 
 import { imageAltFindings } from "./image-alt.js";
@@ -449,21 +450,26 @@ function labelTitleOnlyFindings(
   tree: ExtractionResult,
   findings: Finding[],
 ): void {
-  for (const node of linearize(tree)) {
-    if (!isTitleOnlyFormControl(node)) continue;
-    const tag = node.dom?.tagName;
-    findings.push({
-      rule: "label-title-only",
-      severity: "warning",
-      role: node.a11y.role,
-      ...(node.a11y.name ? { name: node.a11y.name } : {}),
-      ...(tag ? { tagName: tag } : {}),
-      message: tag
-        ? `Form element <${tag}> is labeled only by title or aria-describedby — add a visible <label>, aria-label, or aria-labelledby.`
-        : `Form element is labeled only by title or aria-describedby — add a visible <label>, aria-label, or aria-labelledby.`,
-      ...locate(node, tree),
-    });
-  }
+  // One id index for the whole pass: a tree in no document has no
+  // getElementById, so each `aria-labelledby` lookup would otherwise rebuild
+  // the tree's id map. It lasts for this pass only.
+  withAriaOwnerIndex(() => {
+    for (const node of linearize(tree)) {
+      if (!isTitleOnlyFormControl(node)) continue;
+      const tag = node.dom?.tagName;
+      findings.push({
+        rule: "label-title-only",
+        severity: "warning",
+        role: node.a11y.role,
+        ...(node.a11y.name ? { name: node.a11y.name } : {}),
+        ...(tag ? { tagName: tag } : {}),
+        message: tag
+          ? `Form element <${tag}> is labeled only by title or aria-describedby — add a visible <label>, aria-label, or aria-labelledby.`
+          : `Form element is labeled only by title or aria-describedby — add a visible <label>, aria-label, or aria-labelledby.`,
+        ...locate(node, tree),
+      });
+    }
+  });
 }
 
 /** `dialog-labeled`: a `dialog` or `alertdialog` with no accessible name. Appends to `findings`. */
