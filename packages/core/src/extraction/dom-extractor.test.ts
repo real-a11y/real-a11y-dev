@@ -767,19 +767,25 @@ describe("a shadowed method on something every element shares", () => {
     });
   });
 
-  it("resolves a detached form root's ids when the form's ownerDocument is shadowed", () => {
-    // A detached subtree has no id scope of its own and falls back to its
-    // owner document — read off the form, where `<input name="ownerDocument">`
-    // answers instead. In Chromium the form's aria-labelledby lookup then threw
-    // and the per-element boundary dropped the root: an empty tree. Pinned at
-    // `idScope` because jsdom cannot extract such a root at all — its selector
-    // engine reads `ownerDocument` off the form in script, which Chromium's
-    // never does.
+  it("resolves a detached form root's ids in the form, whatever it shadows", () => {
+    // A tree in no document is its own id scope, its root included. The root
+    // is read clobber-safely: `<input name="ownerDocument">` (which an older
+    // fallback read, and which threw in Chromium), `getRootNode` and
+    // `nodeType` all answer with the input instead. Pinned at `idScope` and
+    // the lookup because jsdom cannot extract such a root at all — its
+    // selector engine reads `ownerDocument` off the form in script, which
+    // Chromium's never does.
     const form = document.createElement("form");
-    form.innerHTML = `<input name="ownerDocument" />`;
+    form.id = "f";
+    form.innerHTML = `<input name="ownerDocument" /><input name="getRootNode" /><input name="nodeType" /><span id="t">Pay</span>`;
     clobber(form, "ownerDocument");
+    clobber(form, "getRootNode");
+    clobber(form, "nodeType");
 
-    expect(idScope(form)).toBe(document);
+    expect(idScope(form)).toBe(form);
+    expect(clobberSafe.safeGetElementById(form, "f")).toBe(form);
+    expect(clobberSafe.safeGetElementById(form, "t")?.textContent).toBe("Pay");
+    expect(clobberSafe.safeGetElementById(form, "missing")).toBeNull();
   });
 });
 
@@ -8657,6 +8663,93 @@ describe("reference lookups come from one index per tree", () => {
             "x",
           ),
         ).toBe("Size");
+      } finally {
+        document.body.innerHTML = "";
+      }
+    });
+
+    // Every other ID reference resolves in the same tree as `label[for]`:
+    // HTML's ids are unique per node tree, and a detached fixture is one.
+    const nodeIn = (html: string, id: string, rootId?: string) => {
+      const fixture = document.createElement("div");
+      if (rootId) fixture.id = rootId;
+      fixture.innerHTML = html;
+      const tree = extractDomTree(fixture);
+      const node = [...tree.nodes.values()].find(
+        (n) => n.dom?.attributes["id"] === id,
+      );
+      return { tree, node };
+    };
+
+    it("names a field from aria-labelledby beside it", () => {
+      const { node } = nodeIn(
+        `<span id="lbl">Size</span><input id="x" aria-labelledby="lbl">`,
+        "x",
+      );
+      expect(node?.a11y.name).toBe("Size");
+    });
+
+    it("describes a field from aria-describedby beside it", () => {
+      const { node } = nodeIn(
+        `<span id="d">Hint</span><input id="x" aria-label="Size" aria-describedby="d">`,
+        "x",
+      );
+      expect(node?.a11y.description).toBe("Hint");
+    });
+
+    it("resolves a reference to the fixture's own root, as when attached", () => {
+      const html = `<input id="x" aria-label="Size" aria-describedby="root">`;
+      const detached = nodeIn(html, "x", "root").node?.a11y.description;
+      const fixture = document.createElement("div");
+      fixture.id = "root";
+      fixture.innerHTML = html;
+      document.body.appendChild(fixture);
+      try {
+        const attached = [...extractDomTree(fixture).nodes.values()].find(
+          (n) => n.dom?.attributes["id"] === "x",
+        )?.a11y.description;
+        expect(attached).not.toBe("");
+        expect(detached).toBe(attached);
+      } finally {
+        document.body.innerHTML = "";
+      }
+      const form = nodeIn(
+        `Checkout<form id="f" aria-labelledby="root"></form>`,
+        "f",
+        "root",
+      ).node;
+      expect(form?.a11y.role).toBe("form");
+    });
+
+    it("exposes a form named by aria-labelledby beside it", () => {
+      const { node } = nodeIn(
+        `<h2 id="t">Payment</h2><form id="f" aria-labelledby="t"></form>`,
+        "f",
+      );
+      expect(node?.a11y.role).toBe("form");
+      expect(node?.a11y.name).toBe("Payment");
+    });
+
+    it("finds a treeitem's tree through aria-owns beside it", () => {
+      const { node } = nodeIn(
+        `<div role="tree" aria-label="Sizes" aria-owns="i"></div><div id="i" role="treeitem">M</div>`,
+        "i",
+      );
+      expect(node?.a11y.properties["level"]).toBe("1");
+    });
+
+    it("ignores a document element that carries the same id", () => {
+      document.body.innerHTML = `<span id="lbl">Other</span><span id="d">Page hint</span>`;
+      try {
+        expect(
+          nodeIn(
+            `<span id="lbl">Size</span><input id="x" aria-labelledby="lbl" aria-describedby="d">`,
+            "x",
+          ).node?.a11y,
+        ).toMatchObject({ name: "Size", description: "" });
+        expect(
+          nodeIn(`<input id="x" aria-labelledby="lbl">`, "x").node?.a11y.name,
+        ).toBe("");
       } finally {
         document.body.innerHTML = "";
       }

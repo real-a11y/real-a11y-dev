@@ -1,0 +1,10 @@
+---
+"@real-a11y-dev/cli": patch
+"@real-a11y-dev/inspector": patch
+"@real-a11y-dev/mcp": patch
+"@real-a11y-dev/react": patch
+"@real-a11y-dev/storybook-addon": patch
+"@real-a11y-dev/testing": patch
+---
+
+Every ID reference now resolves inside a DOM-produced tree of an element that isn't in the document, such as a fixture a test builds and snapshots without appending it, the way `<label for>` already does. Inside a detached `<div>`, `<span id="lbl">Size</span><input aria-labelledby="lbl">` was an unnamed `textbox` and is now `textbox "Size"`; `aria-describedby` now gives the description, a `<form aria-labelledby>` is now a `form` rather than `generic`, and `aria-owns`, `aria-controls`, `aria-activedescendant` and `popovertarget` reach their targets too. The fixture's own root counts as a target. The lookup also no longer reaches into the page: a detached control whose `aria-labelledby` matched an unrelated element in the document took that element's text, and now gets its own or none. Saved snapshots of detached trees churn exactly on those names, descriptions and roles. A sensitive field's value is still withheld wherever one of these references now reaches it. Trees of attached elements, and Chromium's trees (the CLI's `tree` and `audit`, the MCP's tools), don't change. `cli` and `mcp` bundle the same core, but only ever walk attached pages, so their output doesn't change.

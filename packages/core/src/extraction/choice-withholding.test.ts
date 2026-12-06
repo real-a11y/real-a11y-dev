@@ -613,6 +613,39 @@ describe("the choice a sensitive field holds", () => {
       ).toEqual([undefined]);
     });
 
+    it.each([
+      ["controls", "aria-controls"],
+      ["owns", "aria-owns"],
+    ])(
+      "is withheld in a subtree that is not in a document, in the popup a field %s",
+      (_how, attr) => {
+        // The field's id references resolve in the subtree, not the page.
+        const root = document.createElement("div");
+        root.innerHTML =
+          `<input role="combobox" aria-label="Month" autocomplete="cc-exp-month" ${attr}="lb">` +
+          `<ul role="listbox" id="lb" aria-label="Months"><li role="option" aria-selected="true">03</li></ul>`;
+        expect(
+          [...extractDomTree(root).nodes.values()]
+            .filter((n) => n.a11y.role === "option")
+            .map((n) => n.a11y.states["selected"]),
+        ).toEqual([undefined]);
+      },
+    );
+
+    it("is withheld from a name or description in a subtree that is not in a document", () => {
+      // Its references used to resolve against the page and name nothing.
+      // Now that they reach the sensitive option beside them, they withhold it.
+      const root = document.createElement("div");
+      root.innerHTML =
+        `<select aria-label="Year" autocomplete="cc-exp-year">` +
+        `<option>2027</option><option id="o" selected>2031</option></select>` +
+        `<button aria-labelledby="o"></button><button aria-describedby="o">Pay</button>`;
+      expect(readOf(["button"], root)).toEqual([
+        ["button", "[redacted]", undefined],
+        ["button", "Pay", undefined],
+      ]);
+    });
+
     it("is withheld on an option a sensitive field controls itself", () => {
       // Only that option: what it points at is all that is reached.
       expect(

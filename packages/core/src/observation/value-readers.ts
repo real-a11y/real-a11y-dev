@@ -13,6 +13,7 @@
 import { ariaOwner, withAriaOwnerIndex } from "../extraction/aria-owner.js";
 import { inSensitiveChoice } from "../extraction/choice-withholding.js";
 import {
+  type IdScope,
   safeGetAttribute,
   safeGetElementById,
   safeParentElement,
@@ -122,7 +123,7 @@ export function addLabelledControls(
   hostOf: (el: Element) => Element,
   // Where a `for` resolves. The label's own tree by default; a label just
   // removed has none, so its old container's tree is passed instead.
-  scope: Document | ShadowRoot = idScope(label),
+  scope: IdScope = idScope(label),
 ): boolean {
   const before = dirty.size;
   const forId = safeGetAttribute(label, "for");

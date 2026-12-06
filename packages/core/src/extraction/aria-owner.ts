@@ -5,7 +5,11 @@
  */
 import { realmSingleton } from "../utils/realm-singleton.js";
 
-import { safeGetAttribute, safeQuerySelectorAll } from "./clobber-safe.js";
+import {
+  type IdScope,
+  idScopeQuerySelectorAll,
+  safeGetAttribute,
+} from "./clobber-safe.js";
 import { idScope } from "./flat-tree.js";
 
 /**
@@ -14,7 +18,7 @@ import { idScope } from "./flat-tree.js";
  * it and removes it again, so the page can change between extractions without
  * the index going stale.
  */
-type AriaOwnerIndex = WeakMap<Document | ShadowRoot, Map<string, Element>>;
+type AriaOwnerIndex = WeakMap<IdScope, Map<string, Element>>;
 
 /**
  * What a sensitive field, or a combobox around one, reaches by relation: the
@@ -31,8 +35,8 @@ export interface RelationReach {
     has(element: Element): boolean;
   };
   readonly ids: {
-    get(scope: Document | ShadowRoot): Set<string> | undefined;
-    set(scope: Document | ShadowRoot, ids: Set<string>): unknown;
+    get(scope: IdScope): Set<string> | undefined;
+    set(scope: IdScope, ids: Set<string>): unknown;
   };
 }
 
@@ -116,11 +120,11 @@ export function withAriaOwnerIndex<T>(fn: () => T): T {
   }
 }
 
-function ownersByScope(scope: Document | ShadowRoot): Map<string, Element> {
+function ownersByScope(scope: IdScope): Map<string, Element> {
   const owners = new Map<string, Element>();
   // Document order, and the first owner of an id wins, as the per-orphan scan
   // it replaces returned the first match.
-  for (const owner of safeQuerySelectorAll(scope, "[aria-owns]")) {
+  for (const owner of idScopeQuerySelectorAll(scope, "[aria-owns]")) {
     const owns = safeGetAttribute(owner, "aria-owns") ?? "";
     for (const id of owns.trim().split(/\s+/)) {
       if (id && !owners.has(id)) owners.set(id, owner);
@@ -141,7 +145,7 @@ export function ariaOwner(element: Element): Element | null {
   const index = activeOwnerIndex().current;
   if (!index) {
     // No extraction in progress: one lookup, so keep the early exit.
-    for (const owner of safeQuerySelectorAll(scope, "[aria-owns]")) {
+    for (const owner of idScopeQuerySelectorAll(scope, "[aria-owns]")) {
       const owns = safeGetAttribute(owner, "aria-owns") ?? "";
       if (owns.trim().split(/\s+/).includes(id)) return owner;
     }

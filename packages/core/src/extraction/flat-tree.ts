@@ -35,6 +35,7 @@ import {
   safeShadowRoot,
   safeTagName,
 } from "./clobber-safe.js";
+import type { IdScope } from "./clobber-safe.js";
 
 const ELEMENT_NODE = 1;
 const DOCUMENT_NODE = 9;
@@ -272,40 +273,29 @@ export function renderingParent(element: Element): Element | null {
 }
 
 /**
- * The node IDREFs resolve against. `aria-labelledby`, `aria-describedby` and
- * `label[for]` are scoped to the element's own tree, so inside a shadow root
- * they must look in that root, not the document. A detached subtree has no
- * scope and falls back to its owner document, as before.
+ * The node IDREFs resolve against: the root of the element's own tree.
+ * `aria-labelledby`, `aria-describedby`, `aria-owns`, `label[for]` and the
+ * rest are scoped to it, since HTML's ids are unique per node tree: inside a
+ * shadow root they look in that root, not the document, and in a tree that is
+ * not in any document, such as a fixture a test built and never appended,
+ * they look in that tree, whose root is an element. An element there that
+ * carries the same id never names it, and the root itself is a candidate.
+ * {@link safeGetElementById} resolves an id in any of the three.
  *
  * The root is read clobber-safely: on a `<form>` holding
  * `<input name="getRootNode">` the method is that input, so calling it throws
  * and the labelled form is dropped from the tree with everything inside it.
- *
- * `root.nodeType` needs no clobber-safe read: a shadowed one reads as an
- * element, matching neither, and the fallback is then right for a detached
- * form root and for a document whose `<img name="nodeType">` shadows it alike.
+ * So is its `nodeType`: a document whose `<img name="nodeType">` shadows it
+ * still reads as a document.
  */
-export function idScope(element: Element): Document | ShadowRoot {
+export function idScope(element: Element): IdScope {
   const root = safeRootNode(element);
-  return root.nodeType === DOCUMENT_NODE ||
-    root.nodeType === DOCUMENT_FRAGMENT_NODE
-    ? (root as Document | ShadowRoot)
+  const type = safeNodeType(root);
+  return type === DOCUMENT_NODE ||
+    type === DOCUMENT_FRAGMENT_NODE ||
+    type === ELEMENT_NODE
+    ? (root as IdScope)
     : safeOwnerDocument(element);
-}
-
-/**
- * The tree a `<label for>` that names `element` is looked up in: the tree
- * `element` is in (HTML's `label.control` reads the label's own tree). Unlike
- * {@link idScope}, a tree that is not in any document, such as a fixture a
- * test built and never appended, is its own scope rather than the owner
- * document's: a label beside the control in that fixture names it, and a
- * label in the page that happens to carry the same id does not.
- */
-export function labelScope(element: Element): Document | ShadowRoot | Element {
-  const root = safeRootNode(element);
-  return safeNodeType(root) === ELEMENT_NODE
-    ? (root as Element)
-    : idScope(element);
 }
 
 /**

@@ -13,6 +13,8 @@ import {
 } from "./aria-owner.js";
 import { ariaCurrent, ariaTristate } from "./aria-tokens.js";
 import {
+  type IdScope,
+  idScopeQuerySelectorAll,
   safeGetAttribute,
   safeGetElementById,
   safeDocumentElement,
@@ -271,8 +273,7 @@ function indexSensitiveRelations(
     const activeId = (
       safeGetAttribute(host, "aria-activedescendant") ?? ""
     ).trim();
-    const searched = idSearchRoot(host);
-    for (const active of activeId ? elementsWithId(searched, activeId) : []) {
+    for (const active of activeId ? elementsWithId(scope, activeId) : []) {
       const containers = choiceContainersOf(active, host);
       for (const reached of containers.size > 0 ? containers : [active]) {
         reach.elements.add(reached);
@@ -286,24 +287,11 @@ function indexSensitiveRelations(
  * resolves: a page that renders a form twice, a hidden copy first, would
  * otherwise leave the visible copy's popup out.
  */
-function elementsWithId(
-  scope: Document | ShadowRoot | Element,
-  id: string,
-): Element[] {
+function elementsWithId(scope: IdScope, id: string): Element[] {
   const top = scope.nodeType === 1 ? [scope as Element] : [];
   return [...top, ...safeQuerySelectorAll(scope, "[id]")].filter(
     (el) => safeGetAttribute(el, "id") === id,
   );
-}
-
-/**
- * Where `host`'s IDREFs are searched for every element carrying one: its id
- * scope, or for a subtree in no document its top, which the owner document
- * its ids resolve against does not hold.
- */
-function idSearchRoot(host: Element): Document | ShadowRoot | Element {
-  const root = safeRootNode(host);
-  return root.nodeType === 1 ? (root as Element) : idScope(host);
 }
 
 /** `reach` takes in `element`: by its id in its scope, or as itself. */
@@ -331,7 +319,7 @@ export function controlledBySensitiveField(element: Element): boolean {
   if (!cache) {
     const reach: RelationReach = { elements: new Set(), ids: new Map() };
     const scope = idScope(element);
-    indexSensitiveRelations(safeQuerySelectorAll(scope, RELATIONS), reach);
+    indexSensitiveRelations(idScopeQuerySelectorAll(scope, RELATIONS), reach);
     return reaches(reach, element);
   }
   seePage(cache, element);
