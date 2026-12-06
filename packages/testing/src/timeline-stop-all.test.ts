@@ -65,4 +65,37 @@ describe("stopAllTimelines", () => {
     await tick();
     expect(timeline.stop().text).toBe("(nothing recorded)");
   });
+
+  it("stops the rest when one throws, then throws the first error", async () => {
+    vi.resetModules();
+    const stops: string[] = [];
+    vi.doMock("@real-a11y-dev/core", async (importOriginal) => {
+      const core = await importOriginal<typeof import("@real-a11y-dev/core")>();
+      let started = 0;
+      return {
+        ...core,
+        startTimeline: () => {
+          const n = ++started;
+          return {
+            stop: () => {
+              stops.push(`recorder ${n}`);
+              if (n === 1) throw new Error("recorder 1 failed");
+              return [];
+            },
+          };
+        },
+      };
+    });
+    try {
+      const mocked = await import("./timeline.js");
+      mocked.recordTimeline(page());
+      mocked.recordTimeline(page());
+      expect(() => mocked.stopAllTimelines()).toThrow("recorder 1 failed");
+      expect(stops).toEqual(["recorder 1", "recorder 2"]);
+      expect(mocked.stopAllTimelines()).toBe(0);
+    } finally {
+      vi.doUnmock("@real-a11y-dev/core");
+      vi.resetModules();
+    }
+  });
 });

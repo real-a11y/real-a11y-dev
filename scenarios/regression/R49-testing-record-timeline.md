@@ -56,7 +56,8 @@ From the packed tarball in a scratch Vitest project (`environment: "jsdom"`,
    `#s2` to `"Synced."`, `await tick()`. Insert
    `<p role="alert">Session expired.</p>`, `await tick()`. Insert
    `<div aria-live="polite">3 results</div>`, `await tick()`. Stop
-9. (testing ≥ 0.1.0-beta.26) A fresh mount. Start `const a =
+9. (testing ≥ 0.1.0-beta.26) A fresh mount. Call `stopAllTimelines()` once
+   to stop anything an earlier step left running. Start `const a =
    recordTimeline(main)` and `const b = recordTimeline(main, {
    announcements: false })`. Focus `#d`, `await tick()`. Call
    `stopAllTimelines()`, then call it again. Focus `#n`, set `#s` to
@@ -114,7 +115,8 @@ From the packed tarball in a scratch Vitest project (`environment: "jsdom"`,
   to a region already there. An `alert`, announced on arrival, prints no
   flag. A release before the flag prints the same four lines with no
   `{inserted}` anywhere
-- **9** — the first `stopAllTimelines()` returns `2`, the second `0`. Both
+- **9** — after the clearing call, the next `stopAllTimelines()` returns
+  `2`, and the one after it `0`. Both
   `a.stop()` and `b.stop()` print only `focus     button "Delete draft"`:
   nothing after the call is recorded, and what came before it is kept. A
   release before `stopAllTimelines` has no such export

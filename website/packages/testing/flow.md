@@ -344,7 +344,11 @@ afterEach(() => {
 });
 ```
 
-It returns how many recorders it stopped, so `expect(stopAllTimelines()).toBe(0)` checks that every test stopped its own. A recorder it stopped keeps what it recorded until then, and its own `stop()` still returns that box. It reaches every recorder `recordTimeline` started in the test's realm, from either build of the package. It's an export you call, not a hook [`registerA11yMatchers`](/packages/testing/matchers) installs, so a suite that keeps a recorder running across tests on purpose isn't affected. The [Playwright adapter's](#in-a-real-browser-with-playwright) recorder lives in the page, and a page Playwright closes ends it, so `stopAllTimelines()` doesn't reach it.
+It returns how many recorders it stopped, so `expect(stopAllTimelines()).toBe(0)` checks that every test stopped its own. A recorder it stopped keeps what it recorded until then, and its own `stop()` still returns that box. It's an export you call, not a hook [`registerA11yMatchers`](/packages/testing/matchers) installs, so a suite that keeps a recorder running across tests on purpose isn't affected.
+
+- **What it reaches.** Every recorder `recordTimeline` started in the test's realm, in jsdom or a browser-mode runner, from either build of the package (ESM or CJS). A copy of an older version, without `stopAllTimelines`, doesn't register its recorders. The [Playwright adapter's](#in-a-real-browser-with-playwright) recorder lives in the page, and a page Playwright closes ends it, so it isn't reached.
+- **Concurrent tests.** Under `test.concurrent` it also stops the recorders of tests still running beside the one that calls it. Stop those in a `finally` instead.
+- **A recorder that throws as it stops**, possibly one an earlier test left running, doesn't keep the rest running: every one is stopped and detached, and the first error is thrown after them.
 
 ### In a real browser, with Playwright
 

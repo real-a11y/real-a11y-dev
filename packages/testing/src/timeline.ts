@@ -154,12 +154,17 @@ export function recordTimeline(
  *
  * A recorder stopped this way keeps what it recorded until then: its own
  * `stop()` still returns that box. The count lets a suite check that every
- * test stopped its own: `expect(stopAllTimelines()).toBe(0)`. It reaches the
- * recorders this package's `recordTimeline` started in this realm, through
- * either build or another version of the package; the Playwright adapter's
- * `recordTimeline` runs in the page and ends with it. When one recorder
- * throws as it stops, the rest are still stopped, and the first error is
- * thrown after them.
+ * test stopped its own: `expect(stopAllTimelines()).toBe(0)`.
+ *
+ * It reaches every recorder `recordTimeline` started in this realm, through
+ * either build of the package (ESM or CJS), and through another copy of a
+ * version that has `stopAllTimelines` too. An older copy's recorders aren't
+ * registered, and the Playwright adapter's `recordTimeline` runs in the page
+ * and ends with it. Under concurrent tests (`test.concurrent`) it also stops
+ * the recorders of tests still running beside the one that calls it: stop
+ * those in a `finally` instead. When a recorder throws as it stops, possibly
+ * one an earlier test left running, the rest are still stopped and every
+ * one is detached, and the first error is thrown after them.
  */
 export function stopAllTimelines(): number {
   const running = runningTimelines();
