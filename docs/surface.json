@@ -169,6 +169,7 @@
             "recordTimeline",
             "serializeTree",
             "serializeTreeDiff",
+            "stopAllTimelines",
             "tabSequenceSnapshot",
             "treeSnapshot",
             "waitForMutations"

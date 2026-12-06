@@ -55,6 +55,10 @@ generic
 link "strict mode"
 link "Playwright adapter's"
 link "snapshot report"
+button "Copy Code"
+generic
+link "registerA11yMatchers"
+link "Playwright adapter's"
 link "recordTimeline of its own"
 button "Copy Code"
 generic

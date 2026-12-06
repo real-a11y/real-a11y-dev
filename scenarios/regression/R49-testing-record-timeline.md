@@ -8,7 +8,7 @@ priority: P1
 status: Active
 validFrom: "testing ≥ 0.1.0-beta.25. The live-region text it prints comes from `pageText` in `core`, which is PRIVATE and bundled, so assert against the published package only."
 validUntil: ""
-expected: "a delete that drops focus reads focus / announce / focus (none) / announce / focus, in order; a status set and cleared in one block prints nothing; the same text again prints nothing until the region empties; `{ announcements: false }` and `{ focus: false }` each print one half; both off throws; the main entry imports in plain Node; with `{ interactions: true }` a Tab, a click and typing print press / click / type lines in order, and nothing typed reaches a line; a status inserted holding its text prints `{inserted}`, one written into a region already there and an inserted `alert` don't"
+expected: "a delete that drops focus reads focus / announce / focus (none) / announce / focus, in order; a status set and cleared in one block prints nothing; the same text again prints nothing until the region empties; `{ announcements: false }` and `{ focus: false }` each print one half; both off throws; the main entry imports in plain Node; with `{ interactions: true }` a Tab, a click and typing print press / click / type lines in order, and nothing typed reaches a line; a status inserted holding its text prints `{inserted}`, one written into a region already there and an inserted `alert` don't; `stopAllTimelines()` stops two running recorders, returns 2 then 0, and each keeps what it heard before it"
 covers:
   - packages.@real-a11y-dev/testing
 notion: ""
@@ -56,6 +56,12 @@ From the packed tarball in a scratch Vitest project (`environment: "jsdom"`,
    `#s2` to `"Synced."`, `await tick()`. Insert
    `<p role="alert">Session expired.</p>`, `await tick()`. Insert
    `<div aria-live="polite">3 results</div>`, `await tick()`. Stop
+9. (testing ≥ 0.1.0-beta.26) A fresh mount. Call `stopAllTimelines()` once
+   to stop anything an earlier step left running. Start `const a =
+   recordTimeline(main)` and `const b = recordTimeline(main, {
+   announcements: false })`. Focus `#d`, `await tick()`. Call
+   `stopAllTimelines()`, then call it again. Focus `#n`, set `#s` to
+   `"Saved."`, `await tick()`. Then `a.stop()` and `b.stop()`
 
 ## Expected
 
@@ -109,6 +115,11 @@ From the packed tarball in a scratch Vitest project (`environment: "jsdom"`,
   to a region already there. An `alert`, announced on arrival, prints no
   flag. A release before the flag prints the same four lines with no
   `{inserted}` anywhere
+- **9** — after the clearing call, the next `stopAllTimelines()` returns
+  `2`, and the one after it `0`. Both
+  `a.stop()` and `b.stop()` print only `focus     button "Delete draft"`:
+  nothing after the call is recorded, and what came before it is kept. A
+  release before `stopAllTimelines` has no such export
 
 ## Why this exists
 
@@ -125,6 +136,12 @@ Step 8 exists because most screen readers don't announce a region that
 enters the page already holding its text: without the flag, a committed
 timeline shows a message nobody may hear, the false positive the timeline
 exists to catch.
+
+Step 9 exists because a test that throws before its own `stop()` leaves a
+recorder listening to the document, reading the tree on every later focus
+move, and `stopAllTimelines()` in an `afterEach` is the documented way out.
+It has to reach every recorder, including one the package's other build
+started, and must not throw away what a stopped recorder already heard.
 
 Step 6 exists because the first build of this feature read a DOM prototype at
 module scope, which made the whole main entry throw on import in plain Node,
