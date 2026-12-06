@@ -430,30 +430,17 @@ export function safeQuerySelectorAll(
 export type IdScope = Document | ShadowRoot | Element;
 
 /**
- * Clobber-immune `scope.getElementById(id)` — the lookup behind every
- * `aria-labelledby` and `aria-describedby` — on a document or shadow root,
- * and on the top element of a tree in no document, which has no
- * `getElementById`: the first element in tree order with that id, the top
- * itself included. Like `getElementById`, it does not enter shadow roots.
+ * Clobber-immune `scope.getElementById(id)`, on a document or shadow root —
+ * the lookup behind every `aria-labelledby` and `aria-describedby`. A tree in
+ * no document has no `getElementById`: `elementById` in `aria-owner.ts`
+ * resolves an id in any id scope.
  */
 export function safeGetElementById(
-  scope: IdScope | DocumentFragment,
+  scope: Document | DocumentFragment,
   id: string,
 ): Element | null {
-  if (safeNodeType(scope) === 1 /* ELEMENT_NODE */) {
-    if (!id) return null;
-    const top = scope as Element;
-    if (safeGetAttribute(top, "id") === id) return top;
-    // A scan rather than an `[id="…"]` selector, which would need the id
-    // escaped; a tree in no document is a test fixture, so it stays small.
-    for (const el of safeQuerySelectorAll(top, "[id]")) {
-      if (safeGetAttribute(el, "id") === id) return el;
-    }
-    return null;
-  }
   const own = scopeMethods(scope)?.getElementById;
-  const fragment = scope as Document | DocumentFragment;
-  return own ? own.call(fragment, id) : fragment.getElementById(id);
+  return own ? own.call(scope, id) : scope.getElementById(id);
 }
 
 /**

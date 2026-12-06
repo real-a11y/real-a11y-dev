@@ -34,9 +34,9 @@
   heading or cell around it, when a separate `<label for>` naming it is added
   or removed, rather than keeping the old name until the next full read
   ([#791](https://github.com/real-a11y/real-a11y-dev/pull/791)).
-- Internal, no visible change: the bundled core now resolves every ID
-  reference (`aria-labelledby`, `aria-describedby`, `aria-owns` and the rest)
-  within a tree that isn't in the document. The extension only walks attached
+- Internal, no visible change: the bundled core now resolves ID references
+  (`aria-labelledby`, `aria-describedby`, `aria-owns` and the like) within a
+  tree that isn't in the document. The extension only walks attached
   pages, so nothing it shows changes
   ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
 - Internal, no visible change: the bundled core now resolves a `<label for>`

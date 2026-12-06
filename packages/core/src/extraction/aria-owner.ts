@@ -9,6 +9,8 @@ import {
   type IdScope,
   idScopeQuerySelectorAll,
   safeGetAttribute,
+  safeGetElementById,
+  safeNodeType,
 } from "./clobber-safe.js";
 import { idScope } from "./flat-tree.js";
 
@@ -79,16 +81,19 @@ export interface ChoiceCache {
 interface ActiveOwnerIndex {
   current: AriaOwnerIndex | null;
   choices: ChoiceCache | null;
+  /** id → first element with it, per tree in no document ({@link elementById}). */
+  ids: WeakMap<Element, Map<string, Element>> | null;
 }
 
-// `@4`: the store gained `sensitiveControls` (`@2`) and `choiceHosts` (`@3`),
-// which became one `choices` cache. A copy of core that holds an older shape
-// keeps a store of its own rather than share one it can't read.
+// `@5`: the store gained `sensitiveControls` (`@2`), `choiceHosts` (`@3`),
+// which became one `choices` cache (`@4`), and `ids`. A copy of core that
+// holds an older shape keeps a store of its own rather than share one it
+// can't read.
 const activeOwnerIndex = (): ActiveOwnerIndex =>
   realmSingleton<ActiveOwnerIndex>(
     "role-map.aria-owner-index",
-    "aria-owner-index@4",
-    () => ({ current: null, choices: null }),
+    "aria-owner-index@5",
+    () => ({ current: null, choices: null, ids: null }),
   );
 
 /**
@@ -102,7 +107,9 @@ export function withAriaOwnerIndex<T>(fn: () => T): T {
   const holder = activeOwnerIndex();
   const previous = holder.current;
   const previousChoices = holder.choices;
+  const previousIds = holder.ids;
   holder.current = new WeakMap();
+  holder.ids = new WeakMap();
   holder.choices = {
     scopesSeen: new WeakSet(),
     sensitiveSeen: false,
@@ -117,6 +124,7 @@ export function withAriaOwnerIndex<T>(fn: () => T): T {
   } finally {
     holder.current = previous;
     holder.choices = previousChoices;
+    holder.ids = previousIds;
   }
 }
 
@@ -166,4 +174,30 @@ export function ariaOwner(element: Element): Element | null {
  */
 export function choiceCache(): ChoiceCache | null {
   return activeOwnerIndex().choices;
+}
+
+/**
+ * The element `id` names in id scope `scope` ({@link idScope}). A document or
+ * shadow root has `getElementById`; a tree in no document doesn't, so its
+ * ids are indexed: the first element in tree order with each, its top
+ * included. During an extraction the index is built once per tree, rather
+ * than for every reference a node in it makes.
+ *
+ * @internal
+ */
+export function elementById(scope: IdScope, id: string): Element | null {
+  if (safeNodeType(scope) !== 1 /* ELEMENT_NODE */) {
+    return safeGetElementById(scope as Document | ShadowRoot, id);
+  }
+  const index = activeOwnerIndex().ids;
+  let ids = index?.get(scope as Element);
+  if (!ids) {
+    ids = new Map();
+    for (const el of idScopeQuerySelectorAll(scope, "[id]")) {
+      const own = safeGetAttribute(el, "id");
+      if (own && !ids.has(own)) ids.set(own, el);
+    }
+    index?.set(scope as Element, ids);
+  }
+  return ids.get(id) ?? null;
 }

@@ -1,8 +1,8 @@
+import { elementById } from "./aria-owner.js";
 import { canExpand } from "./aria-state-roles.js";
 import {
   safeContains,
   safeGetAttribute,
-  safeGetElementById,
   safeRootNode,
 } from "./clobber-safe.js";
 import { idScope } from "./flat-tree.js";
@@ -37,7 +37,7 @@ function referencedElement(
   if (property in element)
     return (element as unknown as Record<string, Element | null>)[property];
   const id = safeGetAttribute(element, attr);
-  return id ? safeGetElementById(idScope(element), id) : null;
+  return id ? elementById(idScope(element), id) : null;
 }
 
 /**

@@ -10,12 +10,15 @@
  * changes, so the refresh adds the hosts these values reach. A reference to a
  * control reads its `<label>` too, so a label's change adds what it labels.
  */
-import { ariaOwner, withAriaOwnerIndex } from "../extraction/aria-owner.js";
+import {
+  ariaOwner,
+  elementById,
+  withAriaOwnerIndex,
+} from "../extraction/aria-owner.js";
 import { inSensitiveChoice } from "../extraction/choice-withholding.js";
 import {
   type IdScope,
   safeGetAttribute,
-  safeGetElementById,
   safeParentElement,
   safeQuerySelectorAll,
   safeTagName,
@@ -131,7 +134,7 @@ export function addLabelledControls(
   // every bundle that imports core, used or not.
   const labelable = [...LABELED_TAGS].join(",");
   const controls = forId
-    ? [safeGetElementById(scope, forId)]
+    ? [elementById(scope, forId)]
     : [...safeQuerySelectorAll(label, labelable)].filter(
         (control) => closestLabel(control) === label,
       );

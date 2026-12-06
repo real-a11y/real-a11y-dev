@@ -4,10 +4,10 @@
  * (ADR-0001), sensitivity included. Kept apart from the name walk in
  * dom-extractor.ts, which asks it for a field's value.
  */
+import { elementById } from "./aria-owner.js";
 import { ariaBoolean, isAriaHiddenValue } from "./aria-tokens.js";
 import {
   safeGetAttribute,
-  safeGetElementById,
   safeNodeType,
   safeParentElement,
   safeTagName,
@@ -513,7 +513,7 @@ function chosenAriaOptions(
   const owned = (safeGetAttribute(listbox, "aria-owns") ?? "")
     .split(/\s+/)
     .flatMap((id) => {
-      const el = id ? safeGetElementById(scope, id) : null;
+      const el = id ? elementById(scope, id) : null;
       return el ? [el] : [];
     });
   return [listbox, ...owned].flatMap((root) =>
