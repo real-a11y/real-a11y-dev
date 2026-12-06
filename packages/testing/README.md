@@ -158,6 +158,8 @@ expect(timeline.stop()).toMatchInlineSnapshot(`
 
 An announce line ends in `{inserted}` when the region arrived holding its text, inserted with it in one step (`announce  status "Saved." {inserted}`): most screen readers don't announce such a region, so the message may never be heard. Write the message into a region already on the page instead. An `alert`, which is announced on arrival with what it holds, prints no flag, nor does a region inside one, and nor does a region added to a live container already on the page, which announces it.
 
+Call `stop()` even when a test fails before it, or the recorder keeps listening. `stopAllTimelines()` stops every one still running, for an `afterEach`, and returns how many there were: `afterEach(() => { stopAllTimelines(); })`.
+
 Pass `{ interactions: true }` to see what the user did as well: `press     Tab` for a key that types no text, `click     button "Delete draft"` for a click the page received, and `type      textbox "Email"` for typing into a field, one line per run of typing in it, naming the field and never what was typed. They are off by default, so a timeline you already committed reads the same. See [Recording what happened in between](https://real-a11y.dev/packages/testing/flow#recording-what-happened-in-between).
 
 ## See snapshots as a tree

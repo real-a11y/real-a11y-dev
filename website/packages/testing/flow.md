@@ -333,7 +333,22 @@ type      textbox "Email"
 - **Other gestures** aren't recorded: a `pointerdown` with no click, a `dblclick` (its two clicks print two click lines), a context menu, a drag, a form's `submit`, and keys released (`keyup`).
 - **The [snapshot report](/packages/testing/snapshots#the-snapshot-report) doesn't draw a timeline.**
 
-Call `stop()` even when the test fails before it, in a `finally` or an `afterEach`: until then, the recorder keeps listening to the document, and reads the root's tree on every later focus move.
+Call `stop()` even when the test fails before it: until then, the recorder keeps listening to the document, and reads the root's tree on every later focus move. Do it in a `finally`, or stop every recorder still running in an `afterEach` with `stopAllTimelines()`:
+
+```ts
+import { afterEach } from "vitest";
+import { stopAllTimelines } from "@real-a11y-dev/testing";
+
+afterEach(() => {
+  stopAllTimelines();
+});
+```
+
+It returns how many recorders it stopped, so `expect(stopAllTimelines()).toBe(0)` checks that every test stopped its own. A recorder it stopped keeps what it recorded until then, and its own `stop()` still returns that box. It's an export you call, not a hook [`registerA11yMatchers`](/packages/testing/matchers) installs, so a suite that keeps a recorder running across tests on purpose isn't affected.
+
+- **What it reaches.** Every recorder `recordTimeline` started in the test's realm, in jsdom or a browser-mode runner, from either build of the package (ESM or CJS). A copy of an older version, without `stopAllTimelines`, doesn't register its recorders. The [Playwright adapter's](#in-a-real-browser-with-playwright) recorder lives in the page, and a page Playwright closes ends it, so it isn't reached.
+- **Concurrent tests.** Under `test.concurrent` it also stops the recorders of tests still running beside the one that calls it. Stop those in a `finally` instead.
+- **A recorder that throws as it stops**, possibly one an earlier test left running, doesn't keep the rest running: every one is stopped and detached, and the first error is thrown after them.
 
 ### In a real browser, with Playwright
 
