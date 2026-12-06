@@ -1,8 +1,10 @@
 import {
   describeTreeInput,
+  elementById,
   extractA11yTree,
   findAllByRole,
   getElementRefs,
+  idScope,
   isExtractionResult,
   isNativeIframeRole,
   linearize,
@@ -164,14 +166,17 @@ function namedBeyondTitle(
   return name !== "" && name !== title && name !== placeholder;
 }
 
-/** True when at least one `aria-labelledby` id points at an element with text. */
+/**
+ * True when at least one `aria-labelledby` id points at an element with text,
+ * resolved where the tree resolves it: the element's own tree, so a fixture
+ * that is in no document finds its label beside the control.
+ */
 function labelledByResolvesToText(el: Element): boolean {
   const raw = el.getAttribute("aria-labelledby");
   if (!raw?.trim()) return false;
-  const doc = el.ownerDocument;
-  if (!doc) return false;
+  const scope = idScope(el);
   for (const id of raw.trim().split(/\s+/)) {
-    if (doc.getElementById(id)?.textContent?.trim()) return true;
+    if (elementById(scope, id)?.textContent?.trim()) return true;
   }
   return false;
 }

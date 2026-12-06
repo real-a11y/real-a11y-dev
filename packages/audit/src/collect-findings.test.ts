@@ -206,6 +206,14 @@ describe("collectFindings — label-title-only", () => {
     ).toEqual([]);
   });
 
+  it("passes an aria-labelledby beside the field in a tree that is in no document", () => {
+    // The label's text equals the title, so only resolving the reference in
+    // the fixture's own tree tells them apart.
+    const root = document.createElement("div");
+    root.innerHTML = `<span id="n">Email</span><input aria-labelledby="n" title="Email">`;
+    expect(collectFindings(root, ["label-title-only"])).toEqual([]);
+  });
+
   // The label or reference names the field from an image's alt, with no text
   // of its own: Chromium names each of these fields "Email".
   it("passes a label or a reference that names the field through an image", () => {
