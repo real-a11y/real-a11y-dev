@@ -524,7 +524,8 @@ function isWithin(node: Element, ancestor: Element): boolean {
  * `aria-describedby`) reads what a sensitive field holds: the target sits in
  * one (a drop-down `<select>`'s option, whose text is the value), or is, or
  * sits in, a sensitive field's popup with a choice made in it
- * ({@link sensitivePopupAt}). Its name then reads `[redacted]`, its
+ * ({@link sensitivePopupAt}), or is a choice item the field reaches by
+ * itself. Its name then reads `[redacted]`, its
  * description is dropped. A reference from outside counts even to one
  * option: the page may point it at the chosen one (a combobox labelled by its
  * selected option). One is exempt: a node inside the popup, not the popup
@@ -542,6 +543,16 @@ export function readsSensitivePopup(
 ): boolean {
   if (!pageMayHoldSensitiveField(target)) return false;
   if (insideSensitiveField(target)) return true;
+  // A choice item the field reaches itself, as `aria-controls` naming the
+  // chosen option does: its selected state is withheld
+  // ({@link controlledBySensitiveField}), so its text is too, whether or not
+  // a popup holds it.
+  if (
+    controlledBySensitiveField(target) &&
+    CHOICE_ITEM_ROLES.has(getExplicitRole(target) ?? getImplicitRole(target))
+  ) {
+    return true;
+  }
   const popup = sensitivePopupAt(target);
   if (!popup) return false;
   const ownPart =
