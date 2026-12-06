@@ -38,7 +38,7 @@
   (`aria-labelledby`, `aria-describedby`, `aria-owns` and the like) within a
   tree that isn't in the document. The extension only walks attached
   pages, so nothing it shows changes
-  ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
+  ([#806](https://github.com/real-a11y/real-a11y-dev/pull/806)).
 - Internal, no visible change: the bundled core now resolves a `<label for>`
   within a tree that isn't in the document. The extension only walks attached
   pages, so nothing it shows changes
