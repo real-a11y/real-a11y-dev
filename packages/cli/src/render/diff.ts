@@ -175,6 +175,8 @@ export interface DiffRenderOptions {
   maxPages?: number;
   /** Render only one axis's per-page detail (--findings-only / --views-only). */
   only?: DiffSection;
+  /** Why the two snapshots were captured differently (mixed-pair notes). */
+  notes?: string[];
 }
 
 // ── pretty (terminal) ────────────────────────────────────────────────────────
@@ -320,6 +322,7 @@ export function renderDiffPretty(
       lines.push(c.dim(note));
     }
   }
+  for (const note of options.notes ?? []) lines.push(c.dim(note));
 
   const { new: n, changed: ch, removed } = result.summary;
   if (lines.length) lines.push("");
@@ -332,7 +335,11 @@ export function renderDiffPretty(
 
 // ── json (machine surface — only-filters omit one axis's detail arrays) ─────
 
-export function renderDiffJson(result: DiffResult, only?: DiffSection): string {
+export function renderDiffJson(
+  result: DiffResult,
+  only?: DiffSection,
+  notes: string[] = [],
+): string {
   const page = (p: PageDiff) => ({
     name: p.name,
     status: p.status,
@@ -375,6 +382,9 @@ export function renderDiffJson(result: DiffResult, only?: DiffSection): string {
       // snapshot never measured them. Empty on a like-for-like diff. A
       // consumer that ignores it sees exactly what it saw before.
       skippedViews: result.skippedViews,
+      // Additive: why the pair is not like-for-like (one side carries field
+      // values or `{…}` states blocks the other doesn't). Empty otherwise.
+      notes,
       pages: result.pages.map(page),
     },
     null,
@@ -471,6 +481,8 @@ export interface DiffMarkdownOptions {
   maxPages?: number;
   /** Render only one axis's per-page detail (--findings-only / --views-only). */
   only?: DiffSection;
+  /** Why the two snapshots were captured differently (mixed-pair notes). */
+  notes?: string[];
 }
 
 interface MdPageOptions {
@@ -506,6 +518,7 @@ function mdFooterNotes(
   result: DiffResult,
   explain: boolean,
   structPages: number,
+  notes: string[],
 ): string[] {
   const out: string[] = [];
   if (explain && structPages > 0) {
@@ -522,6 +535,7 @@ function mdFooterNotes(
   for (const note of skippedNotes(result, (cmd) => `\`${cmd}\``)) {
     out.push(`_${note}_`, "");
   }
+  for (const note of notes) out.push(`_${note}_`, "");
   return out;
 }
 
@@ -581,7 +595,10 @@ export function renderDiffMarkdown(
     );
   }
 
-  if (only !== "findings")
-    out.push(...mdFooterNotes(result, explain, structPages));
+  if (only !== "findings") {
+    out.push(
+      ...mdFooterNotes(result, explain, structPages, options.notes ?? []),
+    );
+  }
   return `${out.join("\n")}`;
 }
