@@ -537,6 +537,21 @@ export class LiveTreeExtractor {
     return dirty.size !== before;
   }
 
+  /**
+   * Seeds every referrer of `el`'s id into `dirty`, through `markReferrer`.
+   * Returns whether anything was added.
+   */
+  private markReferrersOf(el: Element, dirty: Set<Element>): boolean {
+    const id = safeGetAttribute(el, "id");
+    const referrers = id ? this.referrersById.get(id) : undefined;
+    if (!id || !referrers) return false;
+    let added = false;
+    for (const ref of referrers) {
+      if (this.markReferrer(ref, id, dirty)) added = true;
+    }
+    return added;
+  }
+
   private processChildList(
     record: MutationRecord,
     dirty: Set<Element>,
@@ -564,13 +579,7 @@ export class LiveTreeExtractor {
     dirty.add(this.nameRelevantAncestor(target));
 
     const markReferenced = (el: Element): void => {
-      const id = safeGetAttribute(el, "id");
-      if (id) {
-        const referrers = this.referrersById.get(id);
-        if (referrers) {
-          for (const ref of referrers) this.markReferrer(ref, id, dirty);
-        }
-      }
+      this.markReferrersOf(el, dirty);
 
       addMovedLabel(el, target, dirty, (c) => this.nameRelevantAncestor(c));
 
@@ -722,15 +731,7 @@ export class LiveTreeExtractor {
         const stopAt = this.effectiveRoot ?? this.root;
         let ancestor: Element | null = el;
         while (ancestor) {
-          const id = safeGetAttribute(ancestor, "id");
-          if (id) {
-            const referrers = this.referrersById.get(id);
-            if (referrers) {
-              for (const ref of referrers) {
-                if (this.markReferrer(ref, id, dirty)) changed = true;
-              }
-            }
-          }
+          if (this.markReferrersOf(ancestor, dirty)) changed = true;
           // A change inside a label renames what it labels, and what reads
           // that control's name.
           if (
