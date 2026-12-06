@@ -6,9 +6,9 @@ import {
   pageMayHoldSensitiveField,
 } from "../extraction/choice-withholding.js";
 import {
+  idScopeQuerySelectorAll,
   safeGetAttribute,
   safeMatches,
-  safeQuerySelectorAll,
   safeShadowRoot,
   safeTagName,
 } from "../extraction/clobber-safe.js";
@@ -179,7 +179,10 @@ function bringsActiveDescendant(subtree: Element): boolean {
   if (!pageMayHoldSensitiveField(subtree)) return false;
   const scope = idScope(subtree);
   const named = new Set<string>();
-  for (const host of safeQuerySelectorAll(scope, "[aria-activedescendant]")) {
+  for (const host of idScopeQuerySelectorAll(
+    scope,
+    "[aria-activedescendant]",
+  )) {
     const id = (safeGetAttribute(host, "aria-activedescendant") ?? "").trim();
     if (id && isSensitiveChoiceHost(host)) named.add(id);
   }

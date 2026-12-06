@@ -424,13 +424,50 @@ export function safeQuerySelectorAll(
 }
 
 /**
- * Clobber-immune `scope.getElementById(id)`, on a document or shadow root —
- * the lookup behind every `aria-labelledby` and `aria-describedby`.
+ * Where an id resolves: the root of a node tree. A document, a shadow root, or
+ * for a tree in no document its top element (see `idScope`).
+ */
+export type IdScope = Document | ShadowRoot | Element;
+
+/**
+ * Clobber-immune `scope.getElementById(id)` — the lookup behind every
+ * `aria-labelledby` and `aria-describedby` — on a document or shadow root,
+ * and on the top element of a tree in no document, which has no
+ * `getElementById`: the first element in tree order with that id, the top
+ * itself included. Like `getElementById`, it does not enter shadow roots.
  */
 export function safeGetElementById(
-  scope: Document | DocumentFragment,
+  scope: IdScope | DocumentFragment,
   id: string,
 ): Element | null {
+  if (safeNodeType(scope) === 1 /* ELEMENT_NODE */) {
+    if (!id) return null;
+    const top = scope as Element;
+    if (safeGetAttribute(top, "id") === id) return top;
+    // A scan rather than an `[id="…"]` selector, which would need the id
+    // escaped; a tree in no document is a test fixture, so it stays small.
+    for (const el of safeQuerySelectorAll(top, "[id]")) {
+      if (safeGetAttribute(el, "id") === id) return el;
+    }
+    return null;
+  }
   const own = scopeMethods(scope)?.getElementById;
-  return own ? own.call(scope, id) : scope.getElementById(id);
+  const fragment = scope as Document | DocumentFragment;
+  return own ? own.call(fragment, id) : fragment.getElementById(id);
+}
+
+/**
+ * What `selectors` matches in id scope `scope`: `querySelectorAll`, and for
+ * the top element of a tree in no document that top too, which
+ * `querySelectorAll` never returns but the tree's ids include.
+ */
+export function idScopeQuerySelectorAll(
+  scope: IdScope,
+  selectors: string,
+): Element[] {
+  const found = [...safeQuerySelectorAll(scope, selectors)];
+  return safeNodeType(scope) === 1 /* ELEMENT_NODE */ &&
+    safeMatches(scope as Element, selectors)
+    ? [scope as Element, ...found]
+    : found;
 }

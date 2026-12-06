@@ -25,7 +25,7 @@ import {
   embeddedValue,
   lendsValueOnly,
 } from "./field-text.js";
-import { flatChildNodes, idScope, labelScope } from "./flat-tree.js";
+import { flatChildNodes, idScope } from "./flat-tree.js";
 import { isUnfocusableAriaCombobox } from "./focusability.js";
 import * as host from "./host-names.js";
 import { associatedLabels, wrappingLabelText } from "./label-text.js";
@@ -362,7 +362,7 @@ export function labelsText(
   const { labels, wrappingLabel } = associatedLabels(
     element,
     (id &&
-      scopeReferenceIndex(styleCache, labelScope(element)).labelFor.get(id)) ||
+      scopeReferenceIndex(styleCache, idScope(element)).labelFor.get(id)) ||
       [],
   );
   const labelParts: string[] = [];
