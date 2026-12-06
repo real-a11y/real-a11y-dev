@@ -4,7 +4,11 @@
 // happens between them. The recorder is core's and the lines serialize's,
 // as on every surface (ADR-0002); this boxes them for a snapshot.
 
-import { startTimeline, timelineProblem } from "@real-a11y-dev/core";
+import {
+  realmSingleton,
+  startTimeline,
+  timelineProblem,
+} from "@real-a11y-dev/core";
 import { serializeTimeline } from "@real-a11y-dev/serialize";
 
 import { boxSnapshot, type A11ySnapshotBox } from "./snapshot-box.js";
@@ -25,6 +29,24 @@ export interface RecordTimelineOptions {
    * field, which names the field and never what was typed. Default `false`.
    */
   interactions?: boolean;
+}
+
+/**
+ * The recorders still running, each as the function that stops it, for
+ * {@link stopAllTimelines}. One set per realm rather than per module: this
+ * package ships an ESM and a CJS build, and an app can hold two versions,
+ * each with its own copy of this file, and one `afterEach` has to reach the
+ * recorders every copy started.
+ */
+type RunningTimelines = Set<() => void>;
+const RUNNING_TIMELINES_SHAPE = "set-of-stop-functions@1";
+
+function runningTimelines(): RunningTimelines {
+  return realmSingleton<RunningTimelines>(
+    "testing.running-timelines",
+    RUNNING_TIMELINES_SHAPE,
+    () => new Set(),
+  );
 }
 
 /** A running recorder, from {@link recordTimeline}. */
@@ -90,8 +112,9 @@ export interface A11yTimeline {
  * Only what the root holds is recorded, so pass `document.body` to hear the
  * whole page; a root not in the document throws. Changes inside a shadow
  * root aren't seen as they happen: a `MutationObserver` doesn't reach them.
- * Call `stop()` even when a test fails first (in a `finally` or
- * `afterEach`), or the recorder keeps listening.
+ * Call `stop()` even when a test fails first, or the recorder keeps
+ * listening: in a `finally`, or with {@link stopAllTimelines} in an
+ * `afterEach`.
  */
 export function recordTimeline(
   root: Element,
@@ -101,9 +124,56 @@ export function recordTimeline(
   const problem = timelineProblem(root, { focus, announcements, interactions });
   if (problem) throw new TypeError(`recordTimeline: ${problem}`);
   const recording = startTimeline(root, { focus, announcements, interactions });
+  const running = runningTimelines();
+  const halt = (): void => {
+    running.delete(halt);
+    recording.stop();
+  };
+  running.add(halt);
   let box: A11ySnapshotBox | undefined;
   return {
-    stop: () =>
-      (box ??= boxSnapshot(serializeTimeline(recording.stop(), { redact }))),
+    stop: () => {
+      running.delete(halt);
+      return (box ??= boxSnapshot(
+        serializeTimeline(recording.stop(), { redact }),
+      ));
+    },
   };
+}
+
+/**
+ * Stop every {@link recordTimeline} recorder still running, and return how
+ * many there were. For an `afterEach`, so a test that throws before its own
+ * `stop()` doesn't leave a recorder listening to the document:
+ *
+ * ```ts
+ * afterEach(() => {
+ *   stopAllTimelines();
+ * });
+ * ```
+ *
+ * A recorder stopped this way keeps what it recorded until then: its own
+ * `stop()` still returns that box. The count lets a suite check that every
+ * test stopped its own: `expect(stopAllTimelines()).toBe(0)`. It reaches the
+ * recorders this package's `recordTimeline` started in this realm, through
+ * either build or another version of the package; the Playwright adapter's
+ * `recordTimeline` runs in the page and ends with it. When one recorder
+ * throws as it stops, the rest are still stopped, and the first error is
+ * thrown after them.
+ */
+export function stopAllTimelines(): number {
+  const running = runningTimelines();
+  const halts = [...running];
+  let failed = false;
+  let error: unknown;
+  for (const halt of halts) {
+    try {
+      halt();
+    } catch (thrown) {
+      if (!failed) error = thrown;
+      failed = true;
+    }
+  }
+  if (failed) throw error;
+  return halts.length;
 }
