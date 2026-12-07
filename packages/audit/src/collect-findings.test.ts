@@ -246,6 +246,24 @@ describe("collectFindings — label-title-only", () => {
     });
   });
 
+  it("flags a field labelled only by itself, whose own title is its name", () => {
+    expect(
+      collectFindings(
+        mount(`<input id="email" aria-labelledby="email" title="Email">`),
+        ["label-title-only"],
+      ),
+    ).toHaveLength(1);
+    // Another reference beside it still labels the field.
+    expect(
+      collectFindings(
+        mount(
+          `<span id="l">Email</span><input id="email" aria-labelledby="l email" title="Email">`,
+        ),
+        ["label-title-only"],
+      ),
+    ).toEqual([]);
+  });
+
   it("passes a label that lends a withheld value", () => {
     // The label reads the select's value into the field's name. Read with
     // redaction it is withheld, but it was lent all the same.
