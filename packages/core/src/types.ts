@@ -127,13 +127,11 @@ export interface TreeSource {
   redactInput?: true;
   /**
    * The document the tree was read from, when `producer === "native"`: the
-   * top document's own node id (`ax-dom-<backendNodeId>` of its `#document`).
-   * Chromium allocates it afresh for every new document — a navigation or a
-   * reload — and keeps it for as long as the document lives, whatever the
-   * page does to the nodes inside it. So two reads with the same value came
-   * from one document even when they share no element, as when a modal
-   * dialog makes the rest of the page inert. Absent when the read didn't
-   * report it.
+   * main frame's loader id, which Chromium mints afresh for every navigation,
+   * a reload included, and keeps across a same-document one. Two reads with
+   * the same value came from one document even when they share no element,
+   * as when a modal dialog makes the rest of the page inert. Absent when the
+   * read couldn't tell, such as a navigation landing mid-read.
    */
   document?: string;
 }

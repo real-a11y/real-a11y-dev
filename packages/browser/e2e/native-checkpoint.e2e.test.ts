@@ -28,6 +28,8 @@
  */
 
 import { mkdtempSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -277,6 +279,54 @@ describe("native checkpoint — the whole visible tree goes inert, in one docume
       await session.nativeTree(),
       session.currentUrl() ?? "",
     );
+    expect(outcome.kind).toBe("replaced");
+  });
+});
+
+describe("native checkpoint — a new renderer process", () => {
+  // Backend node ids count up per renderer process, and a cross-site
+  // navigation can start a fresh one that numbers from the start again: in
+  // Chromium, `page.goto` between `127.0.0.1` and `localhost` gave every fresh
+  // process's `#document` the same id, and same-shaped pages the same element
+  // ids. A clicked link didn't collide in this run, but nothing promises it
+  // won't, which is why the document is identified by its loader id. This
+  // pins that the loader id still marks a cross-site hop as a new document.
+  let server: Server;
+  let port = 0;
+
+  beforeAll(async () => {
+    // Each page links to the same page on the other site.
+    server = createServer((req, res) => {
+      const other = req.headers.host?.startsWith("localhost")
+        ? "127.0.0.1"
+        : "localhost";
+      res.setHeader("content-type", "text/html");
+      res.end(
+        `<!doctype html><title>Same</title>
+        <header><h1>Same shape</h1></header>
+        <main><a id="cross" href="http://${other}:${port}/">Cross-site</a></main>
+        <footer><p>footer</p></footer>`,
+      );
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    port = (server.address() as AddressInfo).port;
+  });
+
+  afterAll(async () => {
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  it("reports a cross-site navigation between same-shaped pages as a replacement", async () => {
+    // One hop first, so the checkpoint is on a page that itself arrived
+    // cross-site.
+    const { outcome, urlChanged } = await afterClicking(
+      "cross",
+      `http://127.0.0.1:${port}/`,
+      ["cross"],
+    );
+    expect(urlChanged).toBe(true);
     expect(outcome.kind).toBe("replaced");
   });
 });

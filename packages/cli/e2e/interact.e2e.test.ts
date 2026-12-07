@@ -409,6 +409,36 @@ describe("real-a11y interact", () => {
     expect(page.navigated).toBe(false);
     expect(page.url).toBe(PAGE);
   });
+
+  it("diffs a step that opens a modal dialog instead of reporting a navigation", async () => {
+    // While a showModal() dialog is open the rest of the page is inert and
+    // leaves Chromium's tree, so the trees before and after share no element
+    // — in one document.
+    const res = await runCli([
+      "interact",
+      dataUrl(`<main>
+        <h1>Orders</h1>
+        <button type="button" onclick="dlg.showModal()">Edit order</button>
+      </main>
+      <dialog id="dlg" aria-label="Edit order">
+        <button type="button">Save</button>
+      </dialog>`),
+      "-q",
+      "-f",
+      "json",
+      "--step",
+      'click button "Edit order"',
+    ]);
+    expect(res.code).toBe(0);
+    const page = (
+      JSON.parse(res.stdout) as {
+        pages: { navigated?: boolean; diff: string }[];
+      }
+    ).pages[0];
+    expect(page.navigated).toBe(false);
+    expect(page.diff).toContain('+ dialog "Edit order"');
+    expect(page.diff).toContain('- heading "Orders" (level 1)');
+  });
 });
 
 describe("real-a11y click / type / focus", () => {
