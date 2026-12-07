@@ -89,9 +89,9 @@ jobs:
 
       - uses: pnpm/action-setup@v6
 
-      # The newest 22, as the publish job builds on, rather than 22.12: the gate
-      # runs on the release line that ships. 22.12, the floor, is covered on
-      # every PR by `test.yml`'s verify matrix.
+      # The newest 22, which the publish job builds on, rather than 22.12: the
+      # gate runs on the release line that ships. 22.12, the floor, is covered
+      # on every PR by `test.yml`'s verify matrix.
       - uses: actions/setup-node@v7
         with:
           node-version: 22

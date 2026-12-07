@@ -280,11 +280,16 @@ the draft GitHub Release once the CWS submission is in.
   on npm**, after the `verify` job). From an empty directory, publish a stub
   `package.json` holding only the package's `name` and a version like
   `0.0.0-placeholder` (`npm publish --access public --tag placeholder`, with
-  2FA), then `npm deprecate` it. Add its trusted publisher and re-run, so the
-  real first version is CI's build, with provenance. Don't publish the real
-  version by hand: `npm publish` from the workspace leaves `workspace:*` in its
-  manifest, which no consumer can install, and the re-run would then skip it as
-  already published.
+  2FA), then deprecate that one version:
+  `npm deprecate <name>@0.0.0-placeholder "Placeholder, not a release"` (a bare
+  `<name>` deprecates every version it has). Add its trusted publisher and
+  re-run the failed jobs **within 2 days**, before the new publisher expires,
+  so the real first version is CI's build, with provenance. Until then the
+  stub is `latest` (npm gives a package's first version `latest` whatever
+  `--tag` says), and the re-run moves it to the real version. Don't
+  publish the real version by hand: `npm publish` from the workspace leaves
+  `workspace:*` in its manifest, which no consumer can install, and the re-run
+  would then skip it as already published.
 - **`--frozen-lockfile` in CI** means the committed `pnpm-lock.yaml` must match.
   `workspace:*` bumps usually don't touch it, but if `pnpm install --lockfile-only`
   changed it, commit that too.
