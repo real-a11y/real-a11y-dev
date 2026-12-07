@@ -89,10 +89,18 @@ describe("the TIMELINE view", () => {
     chromeMock.sent.filter(
       (m) => (m as { type: string }).type === type,
     ) as Array<PanelToContent & { payload: { session: string } }>;
+  /** Each row's line, set back in `serializeTimeline`'s columns from what
+   *  its kind and the rest of it say: what Copy pastes for it. */
   const lines = () =>
     [...container.querySelectorAll(".sn-timeline-line")].map(
-      (el) => el.textContent,
+      (row) =>
+        `${row.querySelector(".sn-timeline-kind")!.textContent!.padEnd(10)}${
+          row.querySelector(".sn-timeline-body")!.textContent
+        }`,
     );
+  const rows = () => [
+    ...container.querySelectorAll<HTMLElement>(".sn-timeline-item"),
+  ];
   const status = () =>
     container.querySelector(".sn-timeline-status")?.textContent ?? "";
 
@@ -446,5 +454,153 @@ describe("the TIMELINE view", () => {
     );
     await press("Copy");
     expect(clipboard).toEqual([serializeTimeline([deleteDraft, nowhere])]);
+  });
+
+  it("marks what a tester should not miss, and says what each mark means", async () => {
+    const closeHidden: TimelineEvent = {
+      kind: "focus",
+      stop: { ...deleteDraft.stop!, name: "Close" },
+      hidden: true,
+    };
+    const remember: TimelineEvent = {
+      kind: "focus",
+      stop: {
+        ...deleteDraft.stop!,
+        role: "checkbox",
+        name: "Remember me",
+        states: { checked: true },
+      },
+      hidden: false,
+    };
+    const saved: TimelineEvent = {
+      kind: "announce",
+      role: "status",
+      text: "Saved.",
+      live: "polite",
+      inserted: true,
+    };
+    const failed: TimelineEvent = {
+      kind: "announce",
+      role: "status",
+      text: "Upload failed",
+      live: "assertive",
+    };
+    const events = [closeHidden, nowhere, remember, saved, failed];
+    await mountTimeline();
+    await press("● Record");
+    const session = sent("TIMELINE_START")[0]!.payload.session;
+    deliver(
+      session,
+      events.map((event) => ({ event })),
+    );
+
+    // Each row says its line, whatever it marks.
+    expect(lines()).toEqual(serializeTimeline(events).split("\n"));
+    expect(rows().map((row) => row.dataset.kind)).toEqual([
+      "focus",
+      "focus",
+      "focus",
+      "announce",
+      "announce",
+    ]);
+    const [hidden, none, checkbox, inserted, assertive] = rows();
+    expect(hidden!.dataset.flag).toBe("hidden");
+    expect(
+      hidden!.querySelector(".sn-timeline-hidden")!.getAttribute("title"),
+    ).toMatch(/can't reach/);
+    expect(none!.dataset.flag).toBe("none");
+    expect(
+      none!.querySelector(".sn-timeline-none")!.getAttribute("title"),
+    ).toMatch(/names nothing/);
+    // A state is the line's, and nothing to warn of.
+    expect(checkbox!.dataset.flag).toBeUndefined();
+    expect(checkbox!.querySelector(".sn-timeline-token")!.textContent).toBe(
+      "checked",
+    );
+    const warn = inserted!.querySelector(".sn-timeline-token--warn")!;
+    expect(warn.textContent).toBe("inserted");
+    expect(warn.getAttribute("title")).toMatch(/Most screen readers/);
+    expect(assertive!.dataset.live).toBe("assertive");
+    expect(
+      assertive!.querySelector(".sn-timeline-token--assertive")!.textContent,
+    ).toBe("live=assertive");
+  });
+
+  it("says what it records before the first line, and marks where the next lands while it records", async () => {
+    await mountTimeline();
+    expect(container.querySelector(".sn-timeline-empty")).not.toBeNull();
+    expect(container.querySelector('ol[aria-label="Timeline"]')).toBeNull();
+
+    await press("● Record");
+    // Nothing yet: still the explanation, and no mark on an empty rail.
+    expect(container.querySelector(".sn-timeline-empty")).not.toBeNull();
+    expect(container.querySelector(".sn-timeline-tail")).toBeNull();
+
+    const session = sent("TIMELINE_START")[0]!.payload.session;
+    deliver(session, [{ event: deleteDraft }]);
+    expect(container.querySelector(".sn-timeline-empty")).toBeNull();
+    expect(container.querySelector('ol[aria-label="Timeline"]')).not.toBeNull();
+    const tail = container.querySelector(".sn-timeline-tail");
+    expect(tail?.getAttribute("aria-hidden")).toBe("true");
+
+    await press("■ Stop");
+    expect(container.querySelector(".sn-timeline-tail")).toBeNull();
+  });
+
+  it("keeps the newest line in view, unless the user scrolled back to an earlier one", async () => {
+    await mountTimeline();
+    // jsdom lays nothing out: each line is 30px of a list 100px tall.
+    const list = container.querySelector<HTMLElement>(".sn-timeline-lines")!;
+    let top = 0;
+    Object.defineProperties(list, {
+      scrollHeight: {
+        get: () => container.querySelectorAll(".sn-timeline-item").length * 30,
+      },
+      clientHeight: { get: () => 100 },
+      scrollTop: {
+        get: () => top,
+        set: (value: number) => {
+          top = value;
+        },
+      },
+    });
+    const scrollTo = (value: number) =>
+      act(() => {
+        top = value;
+        list.dispatchEvent(new Event("scroll"));
+      });
+
+    await press("● Record");
+    const session = sent("TIMELINE_START")[0]!.payload.session;
+    deliver(
+      session,
+      Array.from({ length: 6 }, () => ({ event: deleteDraft })),
+    );
+    expect(top).toBe(180);
+
+    // Reading line 1: a new line leaves the list where it is.
+    scrollTo(0);
+    deliver(session, [{ event: nowhere }]);
+    expect(top).toBe(0);
+
+    // Back at the end: the next line scrolls into view.
+    scrollTo(110);
+    deliver(session, [{ event: nowhere }]);
+    expect(top).toBe(240);
+  });
+
+  it("keeps Record's and Stop's glyphs out of their names", async () => {
+    await mountTimeline();
+    expect(
+      button("● Record")
+        .querySelector(".sn-timeline-glyph")!
+        .getAttribute("aria-hidden"),
+    ).toBe("true");
+    await press("● Record");
+    expect(
+      button("■ Stop")
+        .querySelector(".sn-timeline-glyph")!
+        .getAttribute("aria-hidden"),
+    ).toBe("true");
   });
 });
