@@ -90,6 +90,9 @@ function TimelineBody({ payload }: { payload: TimelinePayload | null }) {
       {
         rows: payload ? timelineRows(payload) : [],
         recording: status === "recording",
+        // A run that ended before the panel showed it, as on opening the
+        // tab after the play function, reads from its first step.
+        finished: ended,
         // Not the tab's own name ("Semantic Timeline"), which the tab panel
         // around it already carries. Focusable, so a long timeline scrolls
         // from the keyboard in Safari, which doesn't make a scroll container

@@ -168,6 +168,69 @@ describe("TimelineList", () => {
     expect(container.querySelector(".sn-timeline-tail")).toBeNull();
   });
 
+  describe("scrolling", () => {
+    /** Lays the list out, as jsdom doesn't: each row 30px, in a list 100px
+     *  tall. Returns where the list is scrolled to. */
+    function layOut() {
+      const list = container.querySelector<HTMLElement>(".sn-timeline-lines")!;
+      let top = 0;
+      Object.defineProperties(list, {
+        clientHeight: { get: () => 100 },
+        scrollTop: {
+          get: () => top,
+          set: (value: number) => {
+            top = value;
+          },
+        },
+      });
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+        function (this: Element) {
+          // Where the rows end, on screen: below the list's top by as much
+          // as they reach, less what has scrolled out of view.
+          const y = this.classList.contains("sn-timeline-run")
+            ? items().length * 30 - top
+            : 0;
+          return { top: y, bottom: y } as DOMRect;
+        },
+      );
+      return () => top;
+    }
+    const saves = (count: number) =>
+      rowsOf(Array.from({ length: count }, () => save));
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("follows the newest of rows that can go on", () => {
+      show({ rows: [], recording: false });
+      const top = layOut();
+      show({ rows: saves(10), recording: false });
+      // The tenth row's end at the list's foot, with room under it.
+      expect(top()).toBe(300 - 100 + 8);
+    });
+
+    it("opens a finished run at its first line, and follows one being watched", () => {
+      show({ rows: [], recording: false });
+      const top = layOut();
+
+      // A run that ended before the list showed it: read from the start.
+      show({ rows: saves(10), recording: false, finished: true });
+      expect(top()).toBe(0);
+      // The same rows again: the list stays where it is.
+      show({ rows: saves(10), recording: false, finished: true });
+      expect(top()).toBe(0);
+
+      // A new run, watched as it records: each new row followed, the ones
+      // that come with its end too.
+      show({ rows: [], recording: true });
+      show({ rows: saves(6), recording: true });
+      expect(top()).toBe(180 - 100 + 8);
+      show({ rows: saves(8), recording: false, finished: true });
+      expect(top()).toBe(240 - 100 + 8);
+    });
+  });
+
   it("shows its children only while there is no row, and no empty list", () => {
     show({
       rows: [],

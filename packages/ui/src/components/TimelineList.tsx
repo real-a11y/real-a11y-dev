@@ -67,6 +67,12 @@ export interface TimelineListProps {
   rows: readonly TimelineRow[];
   /** More lines can come: the rail runs on to a mark where the next lands. */
   recording: boolean;
+  /** The run is over, and nothing more will be added to it. Rows that come
+   *  in already finished, where there were none, open at the first line, to
+   *  be read from the start, rather than at the newest. Rows added to a run
+   *  being watched are still followed, the last ones too. A view whose rows
+   *  can grow at any time, such as a live log, leaves this unset. */
+  finished?: boolean;
   /** Shows a row's node. A row with a `nodeId` is a button only with this. */
   onHighlight?: (nodeId: string) => void;
   /** Names the scroll area as a region the keyboard can focus, for a view
@@ -310,17 +316,24 @@ function runEnd(list: HTMLElement, run: HTMLElement): number {
   );
 }
 
+/** Whether `list` shows the end of `run`, or near enough to be reading it. */
+function atRunEnd(list: HTMLElement, run: HTMLElement): boolean {
+  return list.scrollTop + list.clientHeight >= runEnd(list, run) - AT_END_PX;
+}
+
 /**
  * The rows, scrolling, with the key under them, or `children` while there
  * are none. It follows the newest line: a new one scrolls into view, with
  * the key below it out of the way. Scrolled up to an earlier one, the list
  * stays put; scrolled on down into the key, it still follows. Only a new
  * line moves the list: a recording that stops, which takes the tail away
- * and adds nothing, leaves it where the reader has it.
+ * and adds nothing, leaves it where the reader has it. A `finished` run
+ * shown where there were no rows opens at its first line instead.
  */
 export function TimelineList({
   rows,
   recording,
+  finished = false,
   onHighlight,
   regionLabel,
   children,
@@ -332,10 +345,21 @@ export function TimelineList({
   const scroller = useRef<HTMLDivElement>(null);
   const run = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
+  /** How many rows the list showed before this change in their number. */
+  const shown = useRef(0);
   useLayoutEffect(() => {
     const list = scroller.current;
-    if (count === 0) atEnd.current = true;
-    else if (list && run.current && atEnd.current) {
+    const opening = shown.current === 0;
+    shown.current = count;
+    if (count === 0) {
+      atEnd.current = true;
+      return;
+    }
+    if (!list || !run.current) return;
+    if (opening && finished) {
+      list.scrollTop = 0;
+      atEnd.current = atRunEnd(list, run.current);
+    } else if (atEnd.current) {
       list.scrollTop = Math.max(
         0,
         runEnd(list, run.current) - list.clientHeight + FOLLOW_GAP_PX,
@@ -350,11 +374,7 @@ export function TimelineList({
         ? {}
         : { role: "region", "aria-label": regionLabel, tabIndex: 0 })}
       onScroll={(e) => {
-        const list = e.currentTarget;
-        if (!run.current) return;
-        atEnd.current =
-          list.scrollTop + list.clientHeight >=
-          runEnd(list, run.current) - AT_END_PX;
+        if (run.current) atEnd.current = atRunEnd(e.currentTarget, run.current);
       }}
     >
       {count > 0 && (

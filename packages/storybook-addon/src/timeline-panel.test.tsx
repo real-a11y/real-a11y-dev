@@ -259,6 +259,47 @@ describe("TimelinePanel", () => {
     expect(shadow().querySelector(".sn-timeline-tail")).toBeNull();
   });
 
+  it("opens a run that ended before it showed at the first step, and follows one it watches", async () => {
+    await resize(600, 300);
+    // jsdom lays nothing out: each row is 30px of a list 100px tall.
+    const list = shadow().querySelector<HTMLElement>(".sn-timeline-lines")!;
+    let top = 0;
+    Object.defineProperties(list, {
+      clientHeight: { get: () => 100 },
+      scrollTop: {
+        get: () => top,
+        set: (value: number) => {
+          top = value;
+        },
+      },
+    });
+    const layout = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        const y = this.classList.contains("sn-timeline-run")
+          ? rows().length * 30 - top
+          : 0;
+        return { top: y, bottom: y } as DOMRect;
+      });
+    const saves = (count: number) =>
+      recorded(Array.from({ length: count }, () => save));
+
+    try {
+      // The tab opened after the play function ran: its first step in view.
+      await fromPreview({ storyId: "a", status: "played", ...saves(10) });
+      expect(top).toBe(0);
+
+      // A rerun, watched: each new row followed, the last ones too.
+      await fromPreview({ storyId: "a", status: "recording", ...saves(0) });
+      await fromPreview({ storyId: "a", status: "recording", ...saves(6) });
+      expect(top).toBe(180 - 100 + 8);
+      await fromPreview({ storyId: "a", status: "played", ...saves(8) });
+      expect(top).toBe(240 - 100 + 8);
+    } finally {
+      layout.mockRestore();
+    }
+  });
+
   it("unmounts what it rendered in its shadow root when it unmounts", async () => {
     await resize(600, 300);
     const rendered = shadow();
