@@ -249,6 +249,44 @@ describe("where the DOM says a sensitive field's choice is made", () => {
     expect(domChoiceReads(doc(ordinary, list)).chosen.size).toBe(0);
   });
 
+  it("lists every choice item a sensitive field names by itself, with what it holds", () => {
+    const part = el("span");
+    const named = el("li", { id: "o3", role: "option" }, [part]);
+    const copy = el("li", { id: "o3", role: "option" });
+    const other = el("li", { role: "option" });
+    const list = el("ul", { role: "listbox" }, [other, named]);
+    const hidden = el("ul", { role: "listbox", hidden: "" }, [copy]);
+    const field = el("input", {
+      autocomplete: "cc-exp-month",
+      "aria-controls": "o3",
+    });
+    // Every copy of the id, hidden or not, and what sits inside one.
+    expect([...domChoiceReads(doc(field, hidden, list)).items].sort()).toEqual(
+      [copy, named, part].map((n) => n.backendNodeId).sort(),
+    );
+    // A list the field names is a popup, not an item.
+    const listField = el("input", {
+      autocomplete: "cc-exp-month",
+      "aria-controls": "l",
+    });
+    const named2 = el("ul", { id: "l", role: "listbox" }, [
+      el("li", { role: "option" }),
+    ]);
+    expect(domChoiceReads(doc(listField, named2)).items.size).toBe(0);
+    // An active descendant outside any choice container is one.
+    const bare = el("div", { id: "a", role: "option" });
+    const active = el("input", {
+      autocomplete: "cc-exp-month",
+      "aria-activedescendant": "a",
+    });
+    expect([...domChoiceReads(doc(active, bare)).items]).toEqual([
+      bare.backendNodeId,
+    ]);
+    // An ordinary field names nothing to withhold.
+    const ordinary = el("input", { "aria-controls": "o3" });
+    expect(domChoiceReads(doc(ordinary, list)).items.size).toBe(0);
+  });
+
   it("is the outermost choice container around the active element", () => {
     // A radio group nested in a grid: the grid's chosen row sits outside it.
     const radio = el("div", { id: "r1", role: "radio" });

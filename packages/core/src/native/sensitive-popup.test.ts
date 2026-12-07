@@ -675,6 +675,31 @@ describe("an option a sensitive field names by itself", () => {
     }
   });
 
+  it("is withheld when the field's active descendant is the option, outside any list", () => {
+    // `aria-activedescendant` on a bare option: no choice container around
+    // it, so the option itself is what the field points at.
+    const raw = page("activedescendant").map((n) =>
+      n.nodeId === "3" ? { ...n, role: { value: "group" } } : n,
+    );
+    const out = read(raw, ["2"]);
+    expect(out["6"]).toEqual(["[redacted]", undefined]);
+    expect(out["7"]).toEqual(["Pay", undefined]);
+  });
+
+  it("is withheld when the markup alone says the field names it", () => {
+    // Chromium reported no relation (a hidden option, or one id of several);
+    // the document walk did (`domChoiceReads`'s items, by backend id).
+    const raw = page("flowto");
+    const out = Object.fromEntries(
+      withholdSensitiveFieldNames(raw, ["2"], [], {
+        choiceItems: new Set([50]),
+      }).map((n) => [n.nodeId, [n.name?.value, n.description?.value]]),
+    );
+    expect(out["6"]).toEqual(["[redacted]", undefined]);
+    expect(out["7"]).toEqual(["Pay", undefined]);
+    expect(out["5"]).toEqual(["03", undefined]);
+  });
+
   it("is read as is when no sensitive field names it", () => {
     const out = read(page(), []);
     expect(out["6"]).toEqual(["03", undefined]);

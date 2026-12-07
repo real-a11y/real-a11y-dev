@@ -39,7 +39,8 @@
 - Chrome's tree withholds a sensitive field's choice when the field points at
   the chosen option itself (`aria-controls` naming the option, not the list
   around it): a button named or described by that option read "03", and now
-  reads `[redacted]` with its description dropped. The option keeps its own
+  reads `[redacted]` with its description dropped, hidden list or not, and
+  so does one named by a part of the option. The option keeps its own
   name ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
 - Internal: the native read's per-frame numbering moved out of `native/index.ts` into its own module, with no change to behaviour
   ([#805](https://github.com/real-a11y/real-a11y-dev/pull/805)).

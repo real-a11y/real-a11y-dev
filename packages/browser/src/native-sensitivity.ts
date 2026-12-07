@@ -105,6 +105,12 @@ export interface NativeDomInfo {
    */
   chosen?: true;
   /**
+   * Set at or under a choice item a sensitive field names by itself (core's
+   * `domChoiceReads`): `aria-controls` naming the chosen option. A name read
+   * from one by reference says which choice is made, hidden or not.
+   */
+  choiceItem?: true;
+  /**
    * A pseudo-element (`::before`, `::after`, `::marker`): content the page's
    * CSS generates, with no element of its own. The walk records it so its
    * node in the tree counts as seen, and gives it no `dom` facet.
@@ -148,6 +154,8 @@ export interface FieldSensitivity {
   choiceTargets: ReadonlySet<number>;
   /** Backend ids the DOM walk marked `chosen`. */
   chosen: ReadonlySet<number>;
+  /** Backend ids the DOM walk marked `choiceItem`. */
+  choiceItems: ReadonlySet<number>;
 }
 
 /** What the DOM walk recorded for `raw`'s backing element, if it saw one. */
@@ -232,9 +240,11 @@ function fieldSensitivity(
   const regions = valueRegions(index, fields, standIns, labelsIn(enrichment));
   const choiceTargets = new Set<number>();
   const chosen = new Set<number>();
+  const choiceItems = new Set<number>();
   for (const [id, info] of enrichment) {
     if (info.choiceTarget) choiceTargets.add(id);
     if (info.chosen) chosen.add(id);
+    if (info.choiceItem) choiceItems.add(id);
   }
   return {
     regions,
@@ -242,6 +252,7 @@ function fieldSensitivity(
     choiceReach: sensitiveChoiceReach(index, sensitiveFields, choiceTargets),
     choiceTargets,
     chosen,
+    choiceItems,
     withholdsValue: (raw) =>
       regions.inside(raw) ||
       regions.containing.has(raw.nodeId) ||
@@ -294,6 +305,7 @@ export function prepareRawNodes(
       labelsOf: labelsIn(enrichment),
       choiceTargets: sensitivity.choiceTargets,
       chosen: sensitivity.chosen,
+      choiceItems: sensitivity.choiceItems,
     },
   );
   // Last: it blanks text runs only, which no step above keeps by identity.

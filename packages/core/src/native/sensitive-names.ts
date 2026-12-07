@@ -43,6 +43,11 @@ export interface DomReads {
   choiceTargets?: ReadonlySet<number>;
   /** What the DOM marks chosen where the tree doesn't (`domChoiceReads`). */
   chosen?: ReadonlySet<number>;
+  /**
+   * What sits at or under a choice item a sensitive field names by itself,
+   * by the markup (`domChoiceReads`'s `items`).
+   */
+  choiceItems?: ReadonlySet<number>;
 }
 
 /**
@@ -139,33 +144,31 @@ export function withholdPopupChoiceNames<T extends RawAXNameNode>(
           const { description: _dropped, ...rest } = raw;
           return rest as T;
         });
-  const items = sensitiveChoiceItems(index, fieldIds);
-  return items.size === 0 ? named : withholdItemReads(named, index, items);
+  const items = sensitiveChoiceItems(index, fieldIds, dom.choiceItems);
+  return items.size === 0 ? named : withholdItemReads(named, items);
 }
 
 /**
- * Every name and description read by reference from one of `items`, choice
- * items a sensitive field reaches by itself (`sensitiveChoiceItems`),
- * withheld as {@link withholdRegionNames} withholds them: a name reads
- * `[redacted]` (a text run's goes empty), a description is dropped. The
- * items' own names stay, as in the DOM producer.
+ * Every name and description read by reference from a node at or under one
+ * of `items`, choice items a sensitive field reaches by itself
+ * (`sensitiveChoiceItems`, by backend id), withheld as
+ * {@link withholdRegionNames} withholds them: a name reads `[redacted]` (a
+ * text run's goes empty), a description is dropped. The items' own names
+ * stay, as in the DOM producer, and so does a name a node inside one reads
+ * from its own part (an option labelled by its own span).
  */
 function withholdItemReads<T extends RawAXNameNode>(
   rawNodes: T[],
-  index: NativeAXIndex<T>,
-  items: ReadonlySet<string>,
+  items: ReadonlySet<number>,
 ): T[] {
   const reads = (raw: T, property: "labelledby" | "describedby"): boolean =>
-    (nativeAXProperty(raw, property)?.relatedNodes ?? []).some((related) => {
-      const id = related.backendDOMNodeId;
-      const target =
-        typeof id === "number" ? index.byBackendId.get(id) : undefined;
-      return (
-        target !== undefined &&
-        target.nodeId !== raw.nodeId &&
-        items.has(target.nodeId)
-      );
-    });
+    (typeof raw.backendDOMNodeId !== "number" ||
+      !items.has(raw.backendDOMNodeId)) &&
+    (nativeAXProperty(raw, property)?.relatedNodes ?? []).some(
+      (related) =>
+        typeof related.backendDOMNodeId === "number" &&
+        items.has(related.backendDOMNodeId),
+    );
   return rawNodes.map((raw) => {
     let out = raw;
     if (hasAXText(String(raw.name?.value ?? "")) && reads(raw, "labelledby")) {

@@ -667,6 +667,21 @@ describe("the choice a sensitive field holds", () => {
       },
     );
 
+    it("is withheld from a name read from a part of an option a sensitive field controls itself", () => {
+      const root = document.createElement("div");
+      root.innerHTML =
+        `<input role="combobox" aria-label="Month" autocomplete="cc-exp-month" aria-controls="o3">` +
+        `<ul role="listbox" aria-label="Months">` +
+        `<li role="option" id="o3" aria-selected="true"><span id="o3t">03</span></li></ul>` +
+        `<button aria-labelledby="o3t"></button>`;
+      document.body.appendChild(root);
+      expect(readOf(["button", "option"], root)).toEqual([
+        // The option reads its own part: only a reader from outside withholds.
+        ["option", "03", undefined],
+        ["button", "[redacted]", undefined],
+      ]);
+    });
+
     it("is withheld on an option a sensitive field controls itself", () => {
       // Only that option: what it points at is all that is reached.
       expect(
