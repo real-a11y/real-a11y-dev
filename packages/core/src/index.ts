@@ -63,10 +63,9 @@ export { POPUP_CHOICE_ROLES } from "./extraction/sensitivity.js";
 // the live page outside core: audit's finding locators.
 export { insideEditor, withholdsState } from "./extraction/strict-mode.js";
 export { withAriaOwnerIndex } from "./extraction/aria-owner.js";
-// @internal — where an IDREF resolves, and what it resolves to, for a reader
-// of the page outside core that has to agree with the tree: audit's rules.
-export { elementById } from "./extraction/aria-owner.js";
-export { idScope } from "./extraction/flat-tree.js";
+// @internal — whether a field's references or labels lend its name text, read
+// as the tree reads them, for audit's `label-title-only`, which must agree.
+export { isLabelled } from "./extraction/accessible-name.js";
 // @internal — which rows of a read are of the page a panel was given, for the
 // change marks; not a stability promise.
 export { rootRowScope, type RowScope } from "./extraction/row-scope.js";

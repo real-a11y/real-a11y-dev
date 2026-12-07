@@ -398,6 +398,25 @@ export function labelsText(
   return labelParts.join(" ");
 }
 
+/**
+ * Whether `element`'s `aria-labelledby` references or `<label>`s lend its
+ * name any text, read the way the name is: what the walk skips (an
+ * `aria-hidden` child, a `display: none` one inside a shown label) lends
+ * nothing, and a label named by an image lends the image's alt. A yes or no,
+ * never the text, so no field value leaves through it.
+ *
+ * @internal — audit's `label-title-only`, which has to agree with the tree on
+ * whether a field is labelled beyond its `title`.
+ */
+export function isLabelled(element: Element): boolean {
+  const run = newNameRun(true, element);
+  run.visited.add(element);
+  return !!(
+    trimAscii(labelledByText(element, run)) ||
+    labelsText(element, safeTagName(element), run, null)
+  );
+}
+
 /** A text node's text, as the default mode reads it into a name. */
 export const textOf = (node: Node): string => node.textContent || "";
 

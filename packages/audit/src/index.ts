@@ -1,12 +1,11 @@
 import {
   describeTreeInput,
-  elementById,
   extractA11yTree,
   findAllByRole,
   getElementRefs,
-  idScope,
   isExtractionResult,
   isNativeIframeRole,
+  isLabelled,
   linearize,
   ROLE_FILTER_GROUPS,
   treeInputError,
@@ -119,8 +118,9 @@ function isTitleOnlyElement(
   el: Element,
 ): boolean {
   if (el.getAttribute("aria-label")?.trim()) return false;
-  if (labelledByResolvesToText(el)) return false;
-  if (hasAssociatedLabelText(el)) return false;
+  // What the references and labels actually lend the name, as the tree reads
+  // it: text the walk skips (an aria-hidden child) labels nothing.
+  if (isLabelled(el)) return false;
   // A label or a reference can name the field with no text of its own:
   // `<label for="e"><img alt="Email"></label>` names its field "Email" from
   // the image's alt. The computed name says so, as it does for a native tree.
@@ -165,35 +165,6 @@ function namedBeyondTitle(
   const placeholder = (dom.attributes["placeholder"] ?? "").trim();
   const name = node.a11y.name.trim();
   return name !== "" && name !== title && name !== placeholder;
-}
-
-/**
- * True when at least one `aria-labelledby` id points at an element with text,
- * resolved where the tree resolves it: the element's own tree, so a fixture
- * that is in no document finds its label beside the control.
- */
-function labelledByResolvesToText(el: Element): boolean {
-  const raw = el.getAttribute("aria-labelledby");
-  if (!raw?.trim()) return false;
-  const scope = idScope(el);
-  for (const id of raw.trim().split(/\s+/)) {
-    if (elementById(scope, id)?.textContent?.trim()) return true;
-  }
-  return false;
-}
-
-function hasAssociatedLabelText(el: Element): boolean {
-  const labels =
-    "labels" in el
-      ? (el as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)
-          .labels
-      : null;
-  if (labels) {
-    for (const lab of labels) {
-      if (lab.textContent?.trim()) return true;
-    }
-  }
-  return false;
 }
 
 /**
