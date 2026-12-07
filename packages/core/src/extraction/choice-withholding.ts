@@ -546,19 +546,23 @@ export function readsSensitivePopup(
   // A choice item the field reaches itself, as `aria-controls` naming the
   // chosen option does, or a part of one: its selected state is withheld
   // ({@link controlledBySensitiveField}), so its text is too, whether or not
-  // a popup holds it. Only a reader labelled by a part of itself (an option
-  // labelled by its own span) is let through, and then only to the popup
-  // check below, as there: a checkmark inside the chosen option labelled by
-  // a "chosen" span beside it still says which option is chosen.
-  const readsOwnPart = property === "labelledby" && isWithin(target, referrer);
-  if (!readsOwnPart) {
-    for (let el: Element | null = target; el; el = flatParentElement(el)) {
-      if (
-        controlledBySensitiveField(el) &&
-        CHOICE_ITEM_ROLES.has(getExplicitRole(el) ?? getImplicitRole(el))
-      ) {
-        return true;
-      }
+  // a popup holds it. Only a reader inside that item labelled by a part of
+  // itself (an option labelled by its own span) is let through, and then only
+  // to the popup check below. Not a reader around the item (a group labelled
+  // by the chosen option it holds), nor one beside the part it reads (a
+  // checkmark labelled by a "chosen" span next to it): both say which option
+  // is chosen.
+  for (let el: Element | null = target; el; el = flatParentElement(el)) {
+    if (
+      controlledBySensitiveField(el) &&
+      CHOICE_ITEM_ROLES.has(getExplicitRole(el) ?? getImplicitRole(el))
+    ) {
+      const readsOwnPart =
+        property === "labelledby" &&
+        isWithin(referrer, el) &&
+        isWithin(target, referrer);
+      if (!readsOwnPart) return true;
+      break;
     }
   }
   const popup = sensitivePopupAt(target);

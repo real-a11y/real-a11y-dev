@@ -134,6 +134,23 @@ describe("an option a sensitive field names directly, against Chromium", () => {
     }
   });
 
+  it("is withheld from a group labelled by the chosen option it holds", async () => {
+    await page.setContent(`
+      <input role="combobox" aria-label="Month" aria-expanded="true"
+        autocomplete="cc-exp-month" aria-controls="o3">
+      <div role="group" id="group" aria-labelledby="o3">
+        <ul role="listbox" aria-label="Months">
+          <li role="option" id="o1" aria-selected="false">01</li>
+          <li role="option" id="o3" aria-selected="true">03</li>
+        </ul>
+      </div>
+    `);
+    expect((await rawById(page))["group"]?.name).toBe("03");
+    for (const [at, read] of await readings()) {
+      expect(read["group"]?.name, at).toBe(REDACTED_VALUE);
+    }
+  });
+
   it("is read as Chromium reads it when the field is not sensitive", async () => {
     await page.setContent(markup("off"));
     for (const [at, read] of await readings()) {

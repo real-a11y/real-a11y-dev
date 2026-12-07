@@ -698,6 +698,19 @@ describe("the choice a sensitive field holds", () => {
       );
     });
 
+    it("is withheld from a group labelled by the chosen option it holds", () => {
+      const root = document.createElement("div");
+      root.innerHTML =
+        `<input role="combobox" aria-label="Month" autocomplete="cc-exp-month" aria-controls="o3">` +
+        `<div role="group" aria-labelledby="o3"><ul role="listbox" aria-label="Months">` +
+        `<li role="option" id="o1" aria-selected="false">01</li>` +
+        `<li role="option" id="o3" aria-selected="true">03</li></ul></div>`;
+      document.body.appendChild(root);
+      expect(readOf(["group"], root)).toEqual([
+        ["group", "[redacted]", undefined],
+      ]);
+    });
+
     it("is withheld on an option a sensitive field controls itself", () => {
       // Only that option: what it points at is all that is reached.
       expect(

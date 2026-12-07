@@ -163,8 +163,10 @@ function withholdItemReads<T extends RawAXNameNode>(
   index: NativeAXIndex<T>,
   items: ReadonlySet<number>,
 ): T[] {
-  // Only a reader labelled by a part of itself (an option by its own span)
-  // reads its own text; a target Chromium left out counts against it.
+  // Only a reader inside an item labelled by a part of itself (an option by
+  // its own span) reads its own text: not one around the item (a group
+  // labelled by the option it holds). A target Chromium left out counts
+  // against it.
   const reads = (raw: T, property: "labelledby" | "describedby"): boolean =>
     (nativeAXProperty(raw, property)?.relatedNodes ?? []).some((related) => {
       const id = related.backendDOMNodeId;
@@ -172,6 +174,8 @@ function withholdItemReads<T extends RawAXNameNode>(
       const target = index.byBackendId.get(id);
       return !(
         property === "labelledby" &&
+        typeof raw.backendDOMNodeId === "number" &&
+        items.has(raw.backendDOMNodeId) &&
         target !== undefined &&
         isWithin(index.byId, target.nodeId, raw.nodeId)
       );
