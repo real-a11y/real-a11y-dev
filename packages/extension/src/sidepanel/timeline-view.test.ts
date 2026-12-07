@@ -657,6 +657,11 @@ describe("the TIMELINE view", () => {
       scrollTo(300);
       deliver(session, [{ event: deleteDraft }]);
       expect(top).toBe(270 - 100 + 8);
+
+      // Reading the key, Stop: no new line, so the list stays where it is.
+      scrollTo(300);
+      await press("■ Stop");
+      expect(top).toBe(300);
     } finally {
       layout.mockRestore();
     }

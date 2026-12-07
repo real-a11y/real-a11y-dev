@@ -381,7 +381,9 @@ export function TimelineView(props: TimelineViewProps) {
   const run = useRef<HTMLDivElement>(null);
   // Reading the newest line: a new one scrolls into view, with the key
   // below it out of the way. Scrolled up to an earlier one, the list stays
-  // put; scrolled on down into the key, it still follows.
+  // put; scrolled on down into the key, it still follows. Only a new line
+  // moves the list: Stop, which takes the tail away and adds nothing,
+  // leaves it where the reader has it, the key included.
   const atEnd = useRef(true);
   useLayoutEffect(() => {
     const list = scroller.current;
@@ -392,7 +394,7 @@ export function TimelineView(props: TimelineViewProps) {
         runEnd(list, run.current) - list.clientHeight + FOLLOW_GAP_PX,
       );
     }
-  }, [count, running]);
+  }, [count]);
   return (
     <div class={`sn-timeline${running ? " sn-timeline--recording" : ""}`}>
       <TimelineControls {...props} />
