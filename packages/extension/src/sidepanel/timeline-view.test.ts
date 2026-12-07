@@ -89,10 +89,18 @@ describe("the TIMELINE view", () => {
     chromeMock.sent.filter(
       (m) => (m as { type: string }).type === type,
     ) as Array<PanelToContent & { payload: { session: string } }>;
+  /** Each row's line, set back in `serializeTimeline`'s columns from what
+   *  its kind and the rest of it say: what Copy pastes for it. */
   const lines = () =>
     [...container.querySelectorAll(".sn-timeline-line")].map(
-      (el) => el.textContent,
+      (row) =>
+        `${row.querySelector(".sn-timeline-kind")!.textContent!.padEnd(10)}${
+          row.querySelector(".sn-timeline-body")!.textContent
+        }`,
     );
+  const rows = () => [
+    ...container.querySelectorAll<HTMLElement>(".sn-timeline-item"),
+  ];
   const status = () =>
     container.querySelector(".sn-timeline-status")?.textContent ?? "";
 
@@ -446,5 +454,231 @@ describe("the TIMELINE view", () => {
     );
     await press("Copy");
     expect(clipboard).toEqual([serializeTimeline([deleteDraft, nowhere])]);
+  });
+
+  it("marks what a tester should not miss, and says what each mark means", async () => {
+    const closeHidden: TimelineEvent = {
+      kind: "focus",
+      stop: { ...deleteDraft.stop!, name: "Close" },
+      hidden: true,
+    };
+    const remember: TimelineEvent = {
+      kind: "focus",
+      stop: {
+        ...deleteDraft.stop!,
+        role: "checkbox",
+        name: "Remember me",
+        states: { checked: true },
+      },
+      hidden: false,
+    };
+    const saved: TimelineEvent = {
+      kind: "announce",
+      role: "status",
+      text: "Saved.",
+      live: "polite",
+      inserted: true,
+    };
+    const failed: TimelineEvent = {
+      kind: "announce",
+      role: "status",
+      text: "Upload failed",
+      live: "assertive",
+    };
+    const events = [closeHidden, nowhere, remember, saved, failed];
+    await mountTimeline();
+    await press("● Record");
+    const session = sent("TIMELINE_START")[0]!.payload.session;
+    deliver(session, [
+      { event: closeHidden, nodeId: "sn-7" },
+      { event: nowhere },
+      { event: remember, nodeId: "sn-9" },
+      { event: saved },
+      { event: failed },
+    ]);
+
+    // Each row says its line, whatever it marks.
+    expect(lines()).toEqual(serializeTimeline(events).split("\n"));
+    expect(rows().map((row) => row.dataset.kind)).toEqual([
+      "focus",
+      "focus",
+      "focus",
+      "announce",
+      "announce",
+    ]);
+    const [hidden, none, checkbox, inserted, assertive] = rows();
+    expect(hidden!.dataset.flag).toBe("hidden");
+    expect(
+      hidden!.querySelector(".sn-timeline-hidden")!.getAttribute("title"),
+    ).toMatch(/can't reach/);
+    // A span's title reaches only a mouse: the row's button says it too,
+    // where a keyboard and a screen reader find it.
+    expect(
+      hidden!.querySelector("button.sn-timeline-line")!.getAttribute("title"),
+    ).toMatch(/^Show on the page\. Assistive tech can't reach it/);
+    expect(
+      checkbox!.querySelector("button.sn-timeline-line")!.getAttribute("title"),
+    ).toBe("Show on the page");
+    expect(none!.dataset.flag).toBe("none");
+    expect(
+      none!.querySelector(".sn-timeline-none")!.getAttribute("title"),
+    ).toMatch(/names nothing/);
+    // A state is the line's, and nothing to warn of.
+    expect(checkbox!.dataset.flag).toBeUndefined();
+    expect(checkbox!.querySelector(".sn-timeline-token")!.textContent).toBe(
+      "checked",
+    );
+    const warn = inserted!.querySelector(".sn-timeline-token--warn")!;
+    expect(warn.textContent).toBe("inserted");
+    expect(warn.getAttribute("title")).toMatch(/Most screen readers/);
+    expect(assertive!.dataset.live).toBe("assertive");
+    expect(
+      assertive!.querySelector(".sn-timeline-token--assertive")!.textContent,
+    ).toBe("live=assertive");
+  });
+
+  it("says what each mark means under the rows, for a row no keyboard reaches", async () => {
+    const key = () =>
+      container.querySelector<HTMLElement>(
+        'ul.sn-timeline-key[aria-label="What the marks mean"]',
+      );
+    const alert: TimelineEvent = {
+      kind: "announce",
+      role: "alert",
+      text: "Couldn't save",
+      live: "assertive",
+    };
+    await mountTimeline();
+    await press("● Record");
+    const session = sent("TIMELINE_START")[0]!.payload.session;
+
+    // Nothing marked: no key.
+    deliver(session, [{ event: deleteDraft, nodeId: "sn-4" }]);
+    expect(key()).toBeNull();
+
+    // A focus drop is never a button, so its note can't be its row's
+    // description: the key says it, in the text a screen reader reads.
+    deliver(session, [{ event: nowhere }]);
+    expect(rows()[1]!.querySelector("button")).toBeNull();
+    expect(key()!.textContent).toBe(
+      "(none) Focus is on the page itself, or nowhere: a screen reader names nothing",
+    );
+
+    // An alert is assertive with no `live=assertive` on its line: the key
+    // says what its red mark means. Each mark once, in the key's order.
+    deliver(session, [{ event: alert }, { event: nowhere }]);
+    expect(lines()[2]).toBe('announce  alert "Couldn\'t save"');
+    expect(rows()[2]!.dataset.live).toBe("assertive");
+    expect(
+      [...key()!.querySelectorAll("li")].map((li) => li.dataset.mark),
+    ).toEqual(["none", "assertive"]);
+    // The key is not a line: Copy and the rows are as they were.
+    expect(lines()).toHaveLength(4);
+  });
+
+  it("says what it records before the first line, and marks where the next lands while it records", async () => {
+    await mountTimeline();
+    expect(container.querySelector(".sn-timeline-empty")).not.toBeNull();
+    expect(container.querySelector('ol[aria-label="Timeline"]')).toBeNull();
+
+    await press("● Record");
+    // Nothing yet: still the explanation, and no mark on an empty rail.
+    expect(container.querySelector(".sn-timeline-empty")).not.toBeNull();
+    expect(container.querySelector(".sn-timeline-tail")).toBeNull();
+
+    const session = sent("TIMELINE_START")[0]!.payload.session;
+    deliver(session, [{ event: deleteDraft }]);
+    expect(container.querySelector(".sn-timeline-empty")).toBeNull();
+    expect(container.querySelector('ol[aria-label="Timeline"]')).not.toBeNull();
+    const tail = container.querySelector(".sn-timeline-tail");
+    expect(tail?.getAttribute("aria-hidden")).toBe("true");
+
+    await press("■ Stop");
+    expect(container.querySelector(".sn-timeline-tail")).toBeNull();
+  });
+
+  it("keeps the newest line in view, unless the user scrolled back to an earlier one", async () => {
+    await mountTimeline();
+    // jsdom lays nothing out: each line is 30px of a list 100px tall, and
+    // the key under the lines is 200px, taller than the list.
+    const list = container.querySelector<HTMLElement>(".sn-timeline-lines")!;
+    const items = () => container.querySelectorAll(".sn-timeline-item").length;
+    let top = 0;
+    Object.defineProperties(list, {
+      scrollHeight: { get: () => items() * 30 + 200 },
+      clientHeight: { get: () => 100 },
+      scrollTop: {
+        get: () => top,
+        set: (value: number) => {
+          top = value;
+        },
+      },
+    });
+    const rect = (y: number) => ({ top: y, bottom: y }) as DOMRect;
+    const layout = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        // Where the lines end, on screen: below the list's top by as much
+        // as they reach, less what has scrolled out of view.
+        return this.classList.contains("sn-timeline-run")
+          ? rect(items() * 30 - top)
+          : rect(0);
+      });
+    const scrollTo = (value: number) =>
+      act(() => {
+        top = value;
+        list.dispatchEvent(new Event("scroll"));
+      });
+
+    try {
+      await press("● Record");
+      const session = sent("TIMELINE_START")[0]!.payload.session;
+      deliver(
+        session,
+        Array.from({ length: 6 }, () => ({ event: deleteDraft })),
+      );
+      // The sixth line's end at the list's foot, with room under it.
+      expect(top).toBe(180 - 100 + 8);
+
+      // Reading line 1: a new line leaves the list where it is.
+      scrollTo(0);
+      deliver(session, [{ event: nowhere }]);
+      expect(top).toBe(0);
+
+      // Back at the end: the next line scrolls into view. Its mark brings
+      // the key, which is not followed to: the newest line stays in view.
+      scrollTo(110);
+      deliver(session, [{ event: nowhere }]);
+      expect(container.querySelector(".sn-timeline-key")).not.toBeNull();
+      expect(top).toBe(240 - 100 + 8);
+
+      // Scrolled on down into the key, still following: the next line
+      // brings the list back up to it.
+      scrollTo(300);
+      deliver(session, [{ event: deleteDraft }]);
+      expect(top).toBe(270 - 100 + 8);
+
+      // Reading the key, Stop: no new line, so the list stays where it is.
+      scrollTo(300);
+      await press("■ Stop");
+      expect(top).toBe(300);
+    } finally {
+      layout.mockRestore();
+    }
+  });
+
+  it("keeps Record's and Stop's glyphs out of their names", async () => {
+    await mountTimeline();
+    expect(
+      button("● Record")
+        .querySelector(".sn-timeline-glyph")!
+        .getAttribute("aria-hidden"),
+    ).toBe("true");
+    await press("● Record");
+    expect(
+      button("■ Stop")
+        .querySelector(".sn-timeline-glyph")!
+        .getAttribute("aria-hidden"),
+    ).toBe("true");
   });
 });

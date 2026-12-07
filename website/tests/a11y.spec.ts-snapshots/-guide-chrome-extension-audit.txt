@@ -87,8 +87,16 @@ main
   button "Copy Code"
   code "focus button "Delete draft" focus (none) announce status "Draft deleted.""
   paragraph
+    text "Each line is a numbered row on a rail, its mark a circle for a focus move and a diamond for an announcement, red when it is assertive. The rest of the row is the line itself, coloured: a"
+    code "(none)"
+    text "in amber, with an empty mark, where focus went to nothing;"
+    code "[hidden]"
+    text "where it went somewhere assistive tech can't reach; and"
+    code "inserted"
+    text "where a region arrived holding its text, which most screen readers don't announce. Under the rows, a key says what each of these marks means, for the ones the recording has, and hovering one says it too. Long names wrap rather than run off the panel, and while it records the list keeps the newest line in view, unless you have scrolled back to an earlier one."
+  paragraph
     strong "Copy"
-    text "puts exactly these lines on the clipboard, the lines"
+    text "puts exactly the lines above on the clipboard, the lines"
     link "recordTimeline"
       code "recordTimeline"
     text "prints, so a finding pastes straight into a test."

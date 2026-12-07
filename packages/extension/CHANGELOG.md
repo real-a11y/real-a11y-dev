@@ -19,6 +19,19 @@
 
 ## Unreleased
 
+- **The TIMELINE view reads at a glance.** Each line is a numbered row on a
+  rail, marked with a circle for a focus move and a diamond for an
+  announcement (red when assertive), and its text is coloured part by part.
+  Focus going to nothing (`(none)`), focus somewhere assistive tech can't
+  reach (`[hidden]`) and a region that arrived holding its text (`inserted`)
+  stand out, and a key under the rows says what each one in the recording
+  means. Long names wrap instead of
+  running off the panel, the list keeps the newest line in view while it
+  records unless you scroll back, and before the first line it says what it
+  records. **Clear** and **Copy** sit with the status line, and Record's and
+  Stop's names leave out their `●` / `■`. **Copy** pastes the same lines as
+  before
+  ([#809](https://github.com/real-a11y/real-a11y-dev/pull/809)).
 - Internal: the native read's per-frame numbering moved out of `native/index.ts` into its own module, with no change to behaviour
   ([#805](https://github.com/real-a11y/real-a11y-dev/pull/805)).
 - Chrome's tree prints the specs' role for the elements Chrome gives a role
