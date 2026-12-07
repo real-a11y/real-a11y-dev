@@ -214,6 +214,88 @@ describe("collectFindings — label-title-only", () => {
     expect(collectFindings(root, ["label-title-only"])).toEqual([]);
   });
 
+  // A label or reference whose only text is aria-hidden lends no name, so the
+  // field is still named by its title alone. The title matches the hidden
+  // text on purpose: only where the name came from tells the cases apart.
+  describe("flags a field whose label lends only aria-hidden text", () => {
+    const cases = [
+      [
+        "aria-labelledby",
+        `<span id="l"><span aria-hidden="true">Email</span></span><input aria-labelledby="l" title="Email">`,
+      ],
+      [
+        "<label for>",
+        `<label for="e"><span aria-hidden="true">Email</span></label><input id="e" title="Email">`,
+      ],
+      [
+        "a wrapping <label>",
+        `<label><span aria-hidden="true">Email</span><input title="Email"></label>`,
+      ],
+    ] as const;
+
+    it.each(cases)("%s, attached", (_how, html) => {
+      expect(collectFindings(mount(html), ["label-title-only"])).toHaveLength(
+        1,
+      );
+    });
+
+    it.each(cases)("%s, in no document", (_how, html) => {
+      const root = document.createElement("div");
+      root.innerHTML = html;
+      expect(collectFindings(root, ["label-title-only"])).toHaveLength(1);
+    });
+  });
+
+  it("flags a field labelled only by itself, whose own title is its name", () => {
+    expect(
+      collectFindings(
+        mount(`<input id="email" aria-labelledby="email" title="Email">`),
+        ["label-title-only"],
+      ),
+    ).toHaveLength(1);
+    // Another reference beside it still labels the field.
+    expect(
+      collectFindings(
+        mount(
+          `<span id="l">Email</span><input id="email" aria-labelledby="l email" title="Email">`,
+        ),
+        ["label-title-only"],
+      ),
+    ).toEqual([]);
+  });
+
+  it("passes a label that lends a withheld value", () => {
+    // The label reads the select's value into the field's name. Read with
+    // redaction it is withheld, but it was lent all the same.
+    expect(
+      collectFindings(
+        mount(
+          `<label for="q"><select aria-label="Kind"><option selected>Email</option></select></label><input id="q" title="Email">`,
+        ),
+        ["label-title-only"],
+      ),
+    ).toEqual([]);
+  });
+
+  it("passes a label or reference with visible text beside hidden text", () => {
+    expect(
+      collectFindings(
+        mount(
+          `<span id="l"><span aria-hidden="true">✉</span> Email</span><input aria-labelledby="l" title="Email">`,
+        ),
+        ["label-title-only"],
+      ),
+    ).toEqual([]);
+    expect(
+      collectFindings(
+        mount(
+          `<label for="e"><span aria-hidden="true">✉</span> Email</label><input id="e" title="Email">`,
+        ),
+        ["label-title-only"],
+      ),
+    ).toEqual([]);
+  });
+
   // The label or reference names the field from an image's alt, with no text
   // of its own: Chromium names each of these fields "Email".
   it("passes a label or a reference that names the field through an image", () => {

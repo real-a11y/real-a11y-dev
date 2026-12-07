@@ -277,11 +277,15 @@ export function referenceText(
   );
 }
 
-/** The names of every element `element`'s aria-labelledby resolves to. */
+/**
+ * The names of every element `element`'s aria-labelledby resolves to, but
+ * `skip`'s, when given.
+ */
 export function labelledByText(
   element: Element,
   run: NameRun,
   styleCache?: StyleCache | null,
+  skip?: Element,
 ): string {
   const labelledBy = safeGetAttribute(element, "aria-labelledby");
   if (!labelledBy) return "";
@@ -290,7 +294,7 @@ export function labelledByText(
     .split(/\s+/)
     .map((id) => {
       const target = elementById(doc, id);
-      if (!target) return "";
+      if (!target || target === skip) return "";
       if (readsSensitivePopup(element, target, "labelledby"))
         return withhold(run);
       return referenceText(target, run, styleCache);
@@ -396,6 +400,35 @@ export function labelsText(
     if (text) labelParts.push(text);
   }
   return labelParts.join(" ");
+}
+
+/**
+ * Whether `element`'s `aria-labelledby` references or `<label>`s lend its
+ * name any text, read the way the name is: what the walk skips (an
+ * `aria-hidden` child, a `display: none` one inside a shown label) lends
+ * nothing, and a label named by an image lends the image's alt. A yes or no,
+ * never the text, so no field value leaves through it. Pass one
+ * `styleCache` for a whole pass, so the `label[for]` index and computed
+ * styles are read once per pass rather than once per field.
+ *
+ * @internal — audit's `label-title-only`, which has to agree with the tree on
+ * whether a field is labelled beyond its `title`.
+ */
+export function isLabelled(
+  element: Element,
+  styleCache: StyleCache | null = null,
+): boolean {
+  const run = newNameRun(true, element);
+  run.visited.add(element);
+  // A reference to the field itself lends only the field's own fallback (its
+  // `title`), which is no label; and text that is only spaces (a label's
+  // generated content) names nothing once the name is trimmed.
+  const text =
+    trimAscii(labelledByText(element, run, styleCache, element)) ||
+    trimAscii(labelsText(element, safeTagName(element), run, styleCache));
+  // Withheld text was lent all the same: a label that names a field with a
+  // sensitive value, or a popup's choice, is still a label.
+  return text !== "" || run.withheld;
 }
 
 /** A text node's text, as the default mode reads it into a name. */

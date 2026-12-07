@@ -1,12 +1,11 @@
 import {
   describeTreeInput,
-  elementById,
   extractA11yTree,
   findAllByRole,
   getElementRefs,
-  idScope,
   isExtractionResult,
   isNativeIframeRole,
+  isLabelled,
   linearize,
   ROLE_FILTER_GROUPS,
   treeInputError,
@@ -98,7 +97,10 @@ const INPUT_TYPES_WITHOUT_LABEL = new Set([
  * Buttons are out of scope, matching axe: `title` on a `<button>` passes
  * `button-name` / `no-unlabeled-interactive` and is not this check.
  */
-function isTitleOnlyFormControl(node: SemanticNode): boolean {
+function isTitleOnlyFormControl(
+  node: SemanticNode,
+  styleCache: WeakMap<Element, CSSStyleDeclaration>,
+): boolean {
   const dom = node.dom;
   if (!dom) return false;
   const tag = dom.tagName;
@@ -108,7 +110,7 @@ function isTitleOnlyFormControl(node: SemanticNode): boolean {
 
   const el = getElementRefs().get(node.id);
   return el
-    ? isTitleOnlyElement(node, dom, el)
+    ? isTitleOnlyElement(node, dom, el, styleCache)
     : isTitleOnlyWithoutElement(node, dom);
 }
 
@@ -117,18 +119,24 @@ function isTitleOnlyElement(
   node: SemanticNode,
   dom: NonNullable<SemanticNode["dom"]>,
   el: Element,
+  styleCache: WeakMap<Element, CSSStyleDeclaration>,
 ): boolean {
+  // Only a field with a title or a description can be labelled by nothing
+  // else; asked first, so a field with neither costs no name walk.
+  if (
+    !el.getAttribute("title")?.trim() &&
+    !el.getAttribute("aria-describedby")?.trim()
+  ) {
+    return false;
+  }
   if (el.getAttribute("aria-label")?.trim()) return false;
-  if (labelledByResolvesToText(el)) return false;
-  if (hasAssociatedLabelText(el)) return false;
+  // What the references and labels actually lend the name, as the tree reads
+  // it: text the walk skips (an aria-hidden child) labels nothing.
+  if (isLabelled(el, styleCache)) return false;
   // A label or a reference can name the field with no text of its own:
   // `<label for="e"><img alt="Email"></label>` names its field "Email" from
   // the image's alt. The computed name says so, as it does for a native tree.
-  if (namedBeyondTitle(node, dom)) return false;
-  return !!(
-    el.getAttribute("title")?.trim() ||
-    el.getAttribute("aria-describedby")?.trim()
-  );
+  return !namedBeyondTitle(node, dom);
 }
 
 /**
@@ -165,35 +173,6 @@ function namedBeyondTitle(
   const placeholder = (dom.attributes["placeholder"] ?? "").trim();
   const name = node.a11y.name.trim();
   return name !== "" && name !== title && name !== placeholder;
-}
-
-/**
- * True when at least one `aria-labelledby` id points at an element with text,
- * resolved where the tree resolves it: the element's own tree, so a fixture
- * that is in no document finds its label beside the control.
- */
-function labelledByResolvesToText(el: Element): boolean {
-  const raw = el.getAttribute("aria-labelledby");
-  if (!raw?.trim()) return false;
-  const scope = idScope(el);
-  for (const id of raw.trim().split(/\s+/)) {
-    if (elementById(scope, id)?.textContent?.trim()) return true;
-  }
-  return false;
-}
-
-function hasAssociatedLabelText(el: Element): boolean {
-  const labels =
-    "labels" in el
-      ? (el as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement)
-          .labels
-      : null;
-  if (labels) {
-    for (const lab of labels) {
-      if (lab.textContent?.trim()) return true;
-    }
-  }
-  return false;
 }
 
 /**
@@ -453,9 +432,11 @@ function labelTitleOnlyFindings(
   // One id index for the whole pass: a tree in no document has no
   // getElementById, so each `aria-labelledby` lookup would otherwise rebuild
   // the tree's id map. It lasts for this pass only.
+  // And one style cache, which also keys core's `label[for]` index.
+  const styleCache = new WeakMap<Element, CSSStyleDeclaration>();
   withAriaOwnerIndex(() => {
     for (const node of linearize(tree)) {
-      if (!isTitleOnlyFormControl(node)) continue;
+      if (!isTitleOnlyFormControl(node, styleCache)) continue;
       const tag = node.dom?.tagName;
       findings.push({
         rule: "label-title-only",
