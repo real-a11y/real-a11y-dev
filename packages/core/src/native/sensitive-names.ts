@@ -145,7 +145,7 @@ export function withholdPopupChoiceNames<T extends RawAXNameNode>(
           return rest as T;
         });
   const items = sensitiveChoiceItems(index, fieldIds, dom.choiceItems);
-  return items.size === 0 ? named : withholdItemReads(named, items);
+  return items.size === 0 ? named : withholdItemReads(named, index, items);
 }
 
 /**
@@ -154,21 +154,28 @@ export function withholdPopupChoiceNames<T extends RawAXNameNode>(
  * (`sensitiveChoiceItems`, by backend id), withheld as
  * {@link withholdRegionNames} withholds them: a name reads `[redacted]` (a
  * text run's goes empty), a description is dropped. The items' own names
- * stay, as in the DOM producer, and so does a name a node inside one reads
- * from its own part (an option labelled by its own span).
+ * stay, as in the DOM producer, and so does a name a node reads from a part
+ * of itself (an option labelled by its own span); a node inside an item
+ * reading a part beside it does not.
  */
 function withholdItemReads<T extends RawAXNameNode>(
   rawNodes: T[],
+  index: NativeAXIndex<T>,
   items: ReadonlySet<number>,
 ): T[] {
+  // Only a reader labelled by a part of itself (an option by its own span)
+  // reads its own text; a target Chromium left out counts against it.
   const reads = (raw: T, property: "labelledby" | "describedby"): boolean =>
-    (typeof raw.backendDOMNodeId !== "number" ||
-      !items.has(raw.backendDOMNodeId)) &&
-    (nativeAXProperty(raw, property)?.relatedNodes ?? []).some(
-      (related) =>
-        typeof related.backendDOMNodeId === "number" &&
-        items.has(related.backendDOMNodeId),
-    );
+    (nativeAXProperty(raw, property)?.relatedNodes ?? []).some((related) => {
+      const id = related.backendDOMNodeId;
+      if (typeof id !== "number" || !items.has(id)) return false;
+      const target = index.byBackendId.get(id);
+      return !(
+        property === "labelledby" &&
+        target !== undefined &&
+        isWithin(index.byId, target.nodeId, raw.nodeId)
+      );
+    });
   return rawNodes.map((raw) => {
     let out = raw;
     if (hasAXText(String(raw.name?.value ?? "")) && reads(raw, "labelledby")) {

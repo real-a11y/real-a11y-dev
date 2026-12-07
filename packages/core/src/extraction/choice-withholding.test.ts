@@ -682,6 +682,22 @@ describe("the choice a sensitive field holds", () => {
       ]);
     });
 
+    it("is withheld from a mark inside the chosen option labelled by a part beside it", () => {
+      // A checkmark labelled by a hidden "chosen" span, present only in the
+      // chosen option: the option the field points at both ways.
+      const root = document.createElement("div");
+      root.innerHTML =
+        `<input role="combobox" aria-label="Month" aria-expanded="true" autocomplete="cc-exp-month" aria-controls="o3" aria-activedescendant="o3">` +
+        `<ul role="listbox" aria-label="Months">` +
+        `<li role="option" id="o1" aria-selected="false">01</li>` +
+        `<li role="option" id="o3" aria-selected="true">03<span id="c" style="display:none">chosen</span><span role="img" aria-labelledby="c"></span></li></ul>`;
+      document.body.appendChild(root);
+      expect(readOf(["img"], root)).toEqual([["img", "[redacted]", undefined]]);
+      expect(readOf(["option"], root).map(([, name]) => name)).not.toContain(
+        "03 chosen",
+      );
+    });
+
     it("is withheld on an option a sensitive field controls itself", () => {
       // Only that option: what it points at is all that is reached.
       expect(

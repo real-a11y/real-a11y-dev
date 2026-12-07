@@ -110,6 +110,30 @@ describe("an option a sensitive field names directly, against Chromium", () => {
     }
   });
 
+  it("is withheld from a mark inside the chosen option labelled by a part beside it", async () => {
+    await page.setContent(`
+      <input role="combobox" aria-label="Month" aria-expanded="true"
+        autocomplete="cc-exp-month" aria-controls="o3" aria-activedescendant="o3">
+      <ul role="listbox" aria-label="Months">
+        <li role="option" id="o1" aria-selected="false">01</li>
+        <li role="option" id="o3" aria-selected="true">03<span id="c"
+          style="display:none">chosen</span><span role="img" id="mark"
+          aria-labelledby="c"></span></li>
+      </ul>
+    `);
+    expect((await rawById(page))["mark"]?.name).toBe("chosen");
+    for (const [at, read] of await readings()) {
+      expect(read["mark"]?.name, at).toBe(REDACTED_VALUE);
+      // The DOM producer withholds the option's name built around the mark
+      // too. The native one still prints Chromium's "03 chosen" for it, as on
+      // main: a name from content folding in a withheld child is a gap of the
+      // popup pass, not of this rule, and is left for its own fix.
+      if (at.startsWith("dom")) {
+        expect(read["o3"]?.name ?? "", at).not.toContain("chosen");
+      }
+    }
+  });
+
   it("is read as Chromium reads it when the field is not sensitive", async () => {
     await page.setContent(markup("off"));
     for (const [at, read] of await readings()) {
