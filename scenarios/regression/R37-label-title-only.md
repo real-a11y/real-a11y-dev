@@ -8,7 +8,7 @@ priority: P1
 status: Active
 validFrom: "testing ≥ the FIRST release after 0.1.0-beta.15. Running against beta.15 or earlier has no label-title-only id — unknown-rule is a load error, not a miss. The engine is private `audit` bundled into testing / cli / mcp; pin testing (and cli / mcp for those surfaces)."
 validUntil: ""
-expected: "title-only input is a warning; labelled/aria-label/resolving labelledby pass; broken labelledby does not; describedby-only warns on DOM and native; placeholder-only, glyph buttons, and title-only buttons do not fire this rule; empty-name still fires no-unlabeled-interactive"
+expected: "title-only input is a warning; labelled/aria-label/resolving labelledby pass; broken labelledby, or a label whose only text is aria-hidden, does not; describedby-only warns on DOM and native; placeholder-only, glyph buttons, and title-only buttons do not fire this rule; empty-name still fires no-unlabeled-interactive"
 twin: D5
 covers:
   - packages.@real-a11y-dev/testing
@@ -28,6 +28,7 @@ notion: ""
 7. `--rules label-title-only` on a page that also has an unlabeled button — only the title-only input is reported
 8. `<input aria-labelledby="missing" title="Email">` — broken labelledby must not count as a label
 9. Native producer (`audit` / `audit_page`): `<span id="hint">Email</span><input aria-describedby="hint">` — describedby-only still warns (AX `description`, no live element)
+10. `<label for="e"><span aria-hidden="true">Email</span></label><input id="e" title="Email">`, and the same with `aria-labelledby` pointing at the label — a label whose only text is `aria-hidden` lends no name
 
 ## Expected
 
@@ -40,6 +41,7 @@ notion: ""
 - **7** — the unlabeled button is absent from the subset run
 - **8** — one `label-title-only` warning (a non-resolving `aria-labelledby` is not a name)
 - **9** — one `label-title-only` warning. A name that is not the `title` / placeholder (a real `<label>` or labelledby) plus a description still passes — that description is title leftover, not the only label
+- **10** — one `label-title-only` warning each (from the testing release after this fix; earlier releases miss it on the DOM path)
 
 ## Why this exists
 

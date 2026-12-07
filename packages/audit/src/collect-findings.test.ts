@@ -246,6 +246,19 @@ describe("collectFindings — label-title-only", () => {
     });
   });
 
+  it("passes a label that lends a withheld value", () => {
+    // The label reads the select's value into the field's name. Read with
+    // redaction it is withheld, but it was lent all the same.
+    expect(
+      collectFindings(
+        mount(
+          `<label for="q"><select aria-label="Kind"><option selected>Email</option></select></label><input id="q" title="Email">`,
+        ),
+        ["label-title-only"],
+      ),
+    ).toEqual([]);
+  });
+
   it("passes a label or reference with visible text beside hidden text", () => {
     expect(
       collectFindings(
