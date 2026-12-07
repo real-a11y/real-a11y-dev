@@ -41,7 +41,7 @@
   around it): a button named or described by that option read "03", and now
   reads `[redacted]` with its description dropped, hidden list or not, and
   so does one named by a part of the option. The option keeps its own
-  name ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
+  name ([#808](https://github.com/real-a11y/real-a11y-dev/pull/808)).
 - Internal: the native read's per-frame numbering moved out of `native/index.ts` into its own module, with no change to behaviour
   ([#805](https://github.com/real-a11y/real-a11y-dev/pull/805)).
 - Chrome's tree prints the specs' role for the elements Chrome gives a role
