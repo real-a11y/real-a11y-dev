@@ -8,7 +8,7 @@ priority: P1
 status: Active
 validFrom: "extension ≥ 0.1.22. On 0.1.21 or earlier there is no TIMELINE view, so this row is Blocked, not Fail. Load unpacked from packages/extension/dist"
 validUntil: ""
-expected: "deleting the focused draft records focus / focus (none) / announce, in order, as it happens, each a row on the rail with (none) marked in amber; Stop records nothing more; Copy puts exactly those lines on the clipboard, as recordTimeline prints them; clicking a line outlines its element without moving focus; a navigation ends the recording and keeps its lines, none clickable; switching back to A11Y finds Chrome's tree as it was; no new permission prompt on update"
+expected: "deleting the focused draft records focus / focus (none) / announce, in order, as it happens, each a row on the rail with (none) marked in amber and explained in a key under the rows; Stop records nothing more; Copy puts exactly those lines on the clipboard, as recordTimeline prints them; clicking a line outlines its element without moving focus; a navigation ends the recording and keeps its lines, none clickable; switching back to A11Y finds Chrome's tree as it was; no new permission prompt on update"
 notion: ""
 ---
 
@@ -35,8 +35,8 @@ the e2e harness's), and open it with the side panel open on it.
 - **2–3** — the lines arrive as you click, before Stop, as three numbered
   rows on the rail: **FOCUS** `button "Delete draft"` (a blue circle),
   **FOCUS** `(none)` (amber, on an empty circle), **ANNOUNCE**
-  `status "Draft deleted."` (a purple diamond). The status reads
-  _Stopped — 3 lines._
+  `status "Draft deleted."` (a purple diamond). Under the rows, a key
+  says what `(none)` means. The status reads _Stopped — 3 lines._
 - **4** — no new line: a stopped recording records nothing
 - **5** — the clipboard holds exactly these three lines, no header, as
   `recordTimeline` in `@real-a11y-dev/testing` prints them:

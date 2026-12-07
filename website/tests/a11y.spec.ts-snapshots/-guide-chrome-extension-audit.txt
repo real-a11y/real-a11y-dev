@@ -93,7 +93,7 @@ main
     code "[hidden]"
     text "where it went somewhere assistive tech can't reach; and"
     code "inserted"
-    text "where a region arrived holding its text, which most screen readers don't announce. Hover one of these for what it means. Long names wrap rather than run off the panel, and while it records the list keeps the newest line in view, unless you have scrolled back to an earlier one."
+    text "where a region arrived holding its text, which most screen readers don't announce. Under the rows, a key says what each of these marks means, for the ones the recording has, and hovering one says it too. Long names wrap rather than run off the panel, and while it records the list keeps the newest line in view, unless you have scrolled back to an earlier one."
   paragraph
     strong "Copy"
     text "puts exactly the lines above on the clipboard, the lines"

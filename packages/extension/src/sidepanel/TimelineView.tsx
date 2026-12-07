@@ -15,7 +15,7 @@
  */
 
 import { Fragment } from "preact";
-import { useLayoutEffect, useMemo, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 
 import { NativeViewToggle, type NativeView } from "./NativeTabView.js";
 import { timelineParts, type TimelineParts } from "./timeline-parts.js";
@@ -125,15 +125,21 @@ function TimelineStatusBar({
   );
 }
 
-/** What a marker means, on hover. */
-const NOTES = {
+/** What a row can be marked for: something a tester should not miss. In
+ *  the order the key under the rows lists them. */
+const MARKS = ["none", "hidden", "inserted", "assertive"] as const;
+type Mark = (typeof MARKS)[number];
+
+/** What each mark means: on hover, in its row's description, and in the
+ *  key under the rows. */
+const NOTES: Record<Mark, string> = {
   none: "Focus is on the page itself, or nowhere: a screen reader names nothing",
   hidden:
     "Assistive tech can't reach it, as when it is inside aria-hidden, inert or hidden content",
   inserted:
     "The region arrived holding this text. Most screen readers announce only a change to a region already on the page",
   assertive: "Assertive: a screen reader interrupts itself to say it",
-} as const;
+};
 
 /** A `{…}` token's class and note, for the ones a tester should see. */
 function tokenLook(token: string): { mod?: string; note?: string } {
@@ -144,17 +150,32 @@ function tokenLook(token: string): { mod?: string; note?: string } {
   return {};
 }
 
-/** What a row's markers mean, for its button's description: a title on a
- *  span inside a button reaches only a mouse. */
-function rowNotes(parts: TimelineParts, none: boolean): string[] {
-  const notes: string[] = [];
-  if (none) notes.push(NOTES.none);
-  for (const token of parts.tokens) {
-    const { note } = tokenLook(token);
-    if (note) notes.push(note);
-  }
-  if (parts.hidden) notes.push(NOTES.hidden);
-  return notes;
+/** A line, read into the parts its row styles and the marks it carries. */
+interface TimelineRowData {
+  line: TimelineLine;
+  parts: TimelineParts;
+  /** An `alert`'s include `assertive`, though its line prints no
+   *  `live=assertive`: that is the level its role implies. */
+  marks: readonly Mark[];
+}
+
+/** Each line's reading, made once: a line doesn't change once it's in. */
+const READ = new WeakMap<TimelineLine, TimelineRowData>();
+
+function readLine(line: TimelineLine): TimelineRowData {
+  const known = READ.get(line);
+  if (known) return known;
+  const { event } = line;
+  const parts = timelineParts(event, line.text);
+  const has: Record<Mark, boolean> = {
+    none: event.kind === "focus" && event.stop === null,
+    hidden: parts.hidden,
+    inserted: parts.tokens.includes("inserted"),
+    assertive: event.kind === "announce" && event.live === "assertive",
+  };
+  const row = { line, parts, marks: MARKS.filter((mark) => has[mark]) };
+  READ.set(line, row);
+  return row;
 }
 
 /** A line's text after its kind, as spans: the same characters, in order. */
@@ -215,19 +236,18 @@ function LineBody({ parts, none }: { parts: TimelineParts; none: boolean }) {
 /** One line's row: its number, its mark on the rail, its kind, and the
  *  rest of the line. A button when it can show its node on the page. */
 function TimelineRow({
-  line,
+  row: { line, parts, marks },
   index,
   linked,
   onHighlight,
 }: {
-  line: TimelineLine;
+  row: TimelineRowData;
   index: number;
   linked: boolean;
   onHighlight: (nodeId: string) => void;
 }) {
-  const parts = useMemo(() => timelineParts(line.event, line.text), [line]);
   const { event } = line;
-  const none = event.kind === "focus" && event.stop === null;
+  const none = marks.includes("none");
   const content = (
     <>
       <span class="sn-timeline-num" aria-hidden="true">
@@ -248,10 +268,12 @@ function TimelineRow({
       data-live={event.kind === "announce" ? event.live : undefined}
       data-flag={none ? "none" : parts.hidden ? "hidden" : undefined}
     >
+      {/* Its marks' notes in its description, as the key says them for a
+          row that is no button. */}
       {linked && nodeId !== undefined ? (
         <button
           class="sn-timeline-line"
-          title={["Show on the page", ...rowNotes(parts, none)].join(". ")}
+          title={["Show on the page", ...marks.map((m) => NOTES[m])].join(". ")}
           onClick={() => onHighlight(nodeId)}
         >
           {content}
@@ -260,6 +282,42 @@ function TimelineRow({
         <span class="sn-timeline-line">{content}</span>
       )}
     </li>
+  );
+}
+
+/** A mark as the rows show it, for the key. */
+function MarkSample({ mark }: { mark: Mark }) {
+  switch (mark) {
+    case "none":
+      return <span class="sn-timeline-none">(none)</span>;
+    case "hidden":
+      return <span class="sn-timeline-hidden">[hidden]</span>;
+    case "inserted":
+      return (
+        <span class="sn-timeline-token sn-timeline-token--warn">inserted</span>
+      );
+    case "assertive":
+      // Its note starts with the word: the diamond is its picture.
+      return <span class="sn-timeline-key-diamond" aria-hidden="true" />;
+  }
+}
+
+/** Under the rows, what each mark the recording has means: on screen and
+ *  in reach of a keyboard and a screen reader, as a hover's title isn't, and
+ *  for a row that is no button, as a focus drop never is. */
+function TimelineKey({ marks }: { marks: readonly Mark[] }) {
+  if (marks.length === 0) return null;
+  return (
+    <ul class="sn-timeline-key" aria-label="What the marks mean">
+      {marks.map((mark) => (
+        <li key={mark} data-mark={mark}>
+          <span class="sn-timeline-key-mark">
+            <MarkSample mark={mark} />
+          </span>{" "}
+          <span>{NOTES[mark]}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -300,6 +358,10 @@ export function TimelineView(props: TimelineViewProps) {
   const { state, highlight: onHighlight } = props;
   const running = isRecording(state);
   const count = state.lines.length;
+  const rows = state.lines.map(readLine);
+  const marks = MARKS.filter((mark) =>
+    rows.some((row) => row.marks.includes(mark)),
+  );
   const scroller = useRef<HTMLDivElement>(null);
   // Reading the newest line: a new one scrolls into view. Scrolled up to an
   // earlier one, the list stays put.
@@ -325,10 +387,10 @@ export function TimelineView(props: TimelineViewProps) {
       >
         {count > 0 && (
           <ol class="sn-timeline-list" aria-label="Timeline">
-            {state.lines.map((line, index) => (
+            {rows.map((row, index) => (
               <TimelineRow
-                key={line.id}
-                line={line}
+                key={row.line.id}
+                row={row}
                 index={index}
                 linked={state.linked}
                 onHighlight={onHighlight}
@@ -343,6 +405,7 @@ export function TimelineView(props: TimelineViewProps) {
             <span class="sn-timeline-rail" />
           </div>
         )}
+        <TimelineKey marks={marks} />
         {count === 0 && <TimelineEmpty />}
       </div>
     </div>

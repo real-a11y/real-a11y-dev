@@ -24,8 +24,8 @@
   announcement (red when assertive), and its text is coloured part by part.
   Focus going to nothing (`(none)`), focus somewhere assistive tech can't
   reach (`[hidden]`) and a region that arrived holding its text (`inserted`)
-  stand out, and say what they mean on hover and in the row's description.
-  Long names wrap instead of
+  stand out, and a key under the rows says what each one in the recording
+  means. Long names wrap instead of
   running off the panel, the list keeps the newest line in view while it
   records unless you scroll back, and before the first line it says what it
   records. **Clear** and **Copy** sit with the status line, and Record's and

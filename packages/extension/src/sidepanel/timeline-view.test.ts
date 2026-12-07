@@ -537,6 +537,45 @@ describe("the TIMELINE view", () => {
     ).toBe("live=assertive");
   });
 
+  it("says what each mark means under the rows, for a row no keyboard reaches", async () => {
+    const key = () =>
+      container.querySelector<HTMLElement>(
+        'ul.sn-timeline-key[aria-label="What the marks mean"]',
+      );
+    const alert: TimelineEvent = {
+      kind: "announce",
+      role: "alert",
+      text: "Couldn't save",
+      live: "assertive",
+    };
+    await mountTimeline();
+    await press("● Record");
+    const session = sent("TIMELINE_START")[0]!.payload.session;
+
+    // Nothing marked: no key.
+    deliver(session, [{ event: deleteDraft, nodeId: "sn-4" }]);
+    expect(key()).toBeNull();
+
+    // A focus drop is never a button, so its note can't be its row's
+    // description: the key says it, in the text a screen reader reads.
+    deliver(session, [{ event: nowhere }]);
+    expect(rows()[1]!.querySelector("button")).toBeNull();
+    expect(key()!.textContent).toBe(
+      "(none) Focus is on the page itself, or nowhere: a screen reader names nothing",
+    );
+
+    // An alert is assertive with no `live=assertive` on its line: the key
+    // says what its red mark means. Each mark once, in the key's order.
+    deliver(session, [{ event: alert }, { event: nowhere }]);
+    expect(lines()[2]).toBe('announce  alert "Couldn\'t save"');
+    expect(rows()[2]!.dataset.live).toBe("assertive");
+    expect(
+      [...key()!.querySelectorAll("li")].map((li) => li.dataset.mark),
+    ).toEqual(["none", "assertive"]);
+    // The key is not a line: Copy and the rows are as they were.
+    expect(lines()).toHaveLength(4);
+  });
+
   it("says what it records before the first line, and marks where the next lands while it records", async () => {
     await mountTimeline();
     expect(container.querySelector(".sn-timeline-empty")).not.toBeNull();
