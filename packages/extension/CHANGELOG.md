@@ -36,7 +36,7 @@
   styles a line part by part, moved into the shared UI and line-format
   packages, so the Storybook addon's Semantic Timeline panel shows the same
   rows. A row's marks are now one `data-marks` attribute
-  ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
+  ([#812](https://github.com/real-a11y/real-a11y-dev/pull/812)).
 - Internal, no visible change: the bundled core gains a helper the audit's
   `label-title-only` rule uses to read what a field's labels lend its name.
   The extension runs no audit, so nothing it shows changes
