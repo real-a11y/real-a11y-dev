@@ -25,6 +25,7 @@ button "Copy Code"
 generic
 link "timeline view"
 table
+link "Chrome extension"
 link "strict mode"
 link "recordTimeline"
 button "Copy Code"
