@@ -9,9 +9,15 @@
  * @internal
  */
 
-import { nativeAXProperty } from "./ax-node.js";
+import { REDACTED_VALUE } from "../extraction/sensitivity.js";
+
+import { hasAXText, nativeAXProperty } from "./ax-node.js";
+import { NATIVE_AX_NAME_SOURCE_ROLES } from "./ax-vocabulary.js";
 import type { LabelsOf } from "./labels.js";
-import { sensitivePopupRoots } from "./sensitive-popup.js";
+import {
+  sensitiveChoiceItems,
+  sensitivePopupRoots,
+} from "./sensitive-popup.js";
 import {
   givesValueAway,
   indexNativeAX,
@@ -125,11 +131,52 @@ export function withholdPopupChoiceNames<T extends RawAXNameNode>(
   dom: DomReads = {},
 ): T[] {
   const regions = popupChoiceRegions(index, fieldIds, dom);
-  if (regions.roots.size === 0) return rawNodes;
-  return withholdRegionNames(rawNodes, regions).map((raw) => {
-    if (!raw.description || !regions.inside(raw)) return raw;
-    const { description: _dropped, ...rest } = raw;
-    return rest as T;
+  const named =
+    regions.roots.size === 0
+      ? rawNodes
+      : withholdRegionNames(rawNodes, regions).map((raw) => {
+          if (!raw.description || !regions.inside(raw)) return raw;
+          const { description: _dropped, ...rest } = raw;
+          return rest as T;
+        });
+  const items = sensitiveChoiceItems(index, fieldIds);
+  return items.size === 0 ? named : withholdItemReads(named, index, items);
+}
+
+/**
+ * Every name and description read by reference from one of `items`, choice
+ * items a sensitive field reaches by itself (`sensitiveChoiceItems`),
+ * withheld as {@link withholdRegionNames} withholds them: a name reads
+ * `[redacted]` (a text run's goes empty), a description is dropped. The
+ * items' own names stay, as in the DOM producer.
+ */
+function withholdItemReads<T extends RawAXNameNode>(
+  rawNodes: T[],
+  index: NativeAXIndex<T>,
+  items: ReadonlySet<string>,
+): T[] {
+  const reads = (raw: T, property: "labelledby" | "describedby"): boolean =>
+    (nativeAXProperty(raw, property)?.relatedNodes ?? []).some((related) => {
+      const id = related.backendDOMNodeId;
+      const target =
+        typeof id === "number" ? index.byBackendId.get(id) : undefined;
+      return (
+        target !== undefined &&
+        target.nodeId !== raw.nodeId &&
+        items.has(target.nodeId)
+      );
+    });
+  return rawNodes.map((raw) => {
+    let out = raw;
+    if (hasAXText(String(raw.name?.value ?? "")) && reads(raw, "labelledby")) {
+      const textRun = NATIVE_AX_NAME_SOURCE_ROLES.has(raw.role?.value ?? "");
+      out = { ...out, name: { value: textRun ? "" : REDACTED_VALUE } };
+    }
+    if (raw.description?.value && reads(raw, "describedby")) {
+      const { description: _dropped, ...rest } = out;
+      out = rest as T;
+    }
+    return out;
   });
 }
 

@@ -11,6 +11,7 @@
  */
 
 import {
+  CHOICE_ITEM_ROLES,
   isChoiceState,
   POPUP_CHOICE_ROLES,
 } from "../extraction/sensitivity.js";
@@ -189,6 +190,38 @@ export function sensitiveChoiceRoots<T extends RawAXNameNode>(
     }
   }
   return [...roots];
+}
+
+/**
+ * Raw ids of the choice items (`CHOICE_ITEM_ROLES`) a sensitive field reaches
+ * by itself, not through a popup around them: `aria-controls` or
+ * `aria-owns` naming the chosen option, or an active descendant outside any
+ * choice container. Pointed at as the choice, such an item's
+ * text is the field's value wherever something reads it by reference:
+ * Chromium names `<button aria-labelledby="o3">` "03". The item's own name
+ * says nothing on its own, since a tree carries no relation to it. The DOM
+ * producer's counterpart is `readsSensitivePopup`.
+ *
+ * @internal
+ */
+export function sensitiveChoiceItems<T extends RawAXNameNode>(
+  index: NativeAXIndex<T>,
+  fieldIds: Iterable<string>,
+): Set<string> {
+  // Only the relations themselves, not `choiceTargets`: those are whole
+  // subtrees, so every option of a controlled list would count as named.
+  const items = new Set<string>();
+  for (const host of sensitiveChoiceHosts(index.byId, fieldIds)) {
+    for (const root of [
+      ...fieldRelationRoots(index, host),
+      ...activeContainers(index, host),
+    ]) {
+      if (CHOICE_ITEM_ROLES.has(root.role?.value ?? "")) {
+        items.add(root.nodeId);
+      }
+    }
+  }
+  return items;
 }
 
 /**

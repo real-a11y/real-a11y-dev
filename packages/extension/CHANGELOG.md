@@ -36,6 +36,11 @@
   `label-title-only` rule uses to read what a field's labels lend its name.
   The extension runs no audit, so nothing it shows changes
   ([#807](https://github.com/real-a11y/real-a11y-dev/pull/807)).
+- Chrome's tree withholds a sensitive field's choice when the field points at
+  the chosen option itself (`aria-controls` naming the option, not the list
+  around it): a button named or described by that option read "03", and now
+  reads `[redacted]` with its description dropped. The option keeps its own
+  name ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
 - Internal: the native read's per-frame numbering moved out of `native/index.ts` into its own module, with no change to behaviour
   ([#805](https://github.com/real-a11y/real-a11y-dev/pull/805)).
 - Chrome's tree prints the specs' role for the elements Chrome gives a role
