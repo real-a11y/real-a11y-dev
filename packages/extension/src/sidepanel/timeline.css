@@ -183,7 +183,10 @@ button.sn-timeline-line:focus-visible {
   outline-offset: -2px;
 }
 
+/* The row's number is the view's, not the line's: kept out of a selection,
+   so what a mouse copies is nearer the line Copy writes. */
 .sn-timeline-num {
+  user-select: none;
   color: var(--sn-text-muted);
   font-size: 10px;
   font-variant-numeric: tabular-nums;

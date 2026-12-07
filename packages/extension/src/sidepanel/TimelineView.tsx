@@ -144,6 +144,19 @@ function tokenLook(token: string): { mod?: string; note?: string } {
   return {};
 }
 
+/** What a row's markers mean, for its button's description: a title on a
+ *  span inside a button reaches only a mouse. */
+function rowNotes(parts: TimelineParts, none: boolean): string[] {
+  const notes: string[] = [];
+  if (none) notes.push(NOTES.none);
+  for (const token of parts.tokens) {
+    const { note } = tokenLook(token);
+    if (note) notes.push(note);
+  }
+  if (parts.hidden) notes.push(NOTES.hidden);
+  return notes;
+}
+
 /** A line's text after its kind, as spans: the same characters, in order. */
 function LineBody({ parts, none }: { parts: TimelineParts; none: boolean }) {
   if (parts.rest !== undefined) {
@@ -238,7 +251,7 @@ function TimelineRow({
       {linked && nodeId !== undefined ? (
         <button
           class="sn-timeline-line"
-          title="Show on the page"
+          title={["Show on the page", ...rowNotes(parts, none)].join(". ")}
           onClick={() => onHighlight(nodeId)}
         >
           {content}

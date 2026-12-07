@@ -489,10 +489,13 @@ describe("the TIMELINE view", () => {
     await mountTimeline();
     await press("● Record");
     const session = sent("TIMELINE_START")[0]!.payload.session;
-    deliver(
-      session,
-      events.map((event) => ({ event })),
-    );
+    deliver(session, [
+      { event: closeHidden, nodeId: "sn-7" },
+      { event: nowhere },
+      { event: remember, nodeId: "sn-9" },
+      { event: saved },
+      { event: failed },
+    ]);
 
     // Each row says its line, whatever it marks.
     expect(lines()).toEqual(serializeTimeline(events).split("\n"));
@@ -508,6 +511,14 @@ describe("the TIMELINE view", () => {
     expect(
       hidden!.querySelector(".sn-timeline-hidden")!.getAttribute("title"),
     ).toMatch(/can't reach/);
+    // A span's title reaches only a mouse: the row's button says it too,
+    // where a keyboard and a screen reader find it.
+    expect(
+      hidden!.querySelector("button.sn-timeline-line")!.getAttribute("title"),
+    ).toMatch(/^Show on the page\. Assistive tech can't reach it/);
+    expect(
+      checkbox!.querySelector("button.sn-timeline-line")!.getAttribute("title"),
+    ).toBe("Show on the page");
     expect(none!.dataset.flag).toBe("none");
     expect(
       none!.querySelector(".sn-timeline-none")!.getAttribute("title"),
