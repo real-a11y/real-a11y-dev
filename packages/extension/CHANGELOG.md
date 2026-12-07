@@ -19,6 +19,10 @@
 
 ## Unreleased
 
+- Internal, no visible change: the native tree read's session, document and
+  frame types and its frame limits moved out of `native-core.ts` into their
+  own module
+  ([#814](https://github.com/real-a11y/real-a11y-dev/pull/814)).
 - **The TIMELINE view reads at a glance.** Each line is a numbered row on a
   rail, marked with a circle for a focus move and a diamond for an
   announcement (red when assertive), and its text is coloured part by part.
