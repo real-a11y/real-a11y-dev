@@ -267,6 +267,7 @@ export {
 } from "./native/file-input-name.js";
 export {
   withholdPopupChoiceNames,
+  withholdFoldedNames,
   withholdSensitiveFieldNames,
 } from "./native/sensitive-names.js";
 export type { DomReads } from "./native/sensitive-names.js";

@@ -11,7 +11,7 @@
 
 import { REDACTED_VALUE } from "../extraction/sensitivity.js";
 
-import { hasAXText, nativeAXProperty } from "./ax-node.js";
+import { hasAXText, nativeAncestry, nativeAXProperty } from "./ax-node.js";
 import { NATIVE_AX_NAME_SOURCE_ROLES } from "./ax-vocabulary.js";
 import type { LabelsOf } from "./labels.js";
 import {
@@ -23,6 +23,7 @@ import {
   indexNativeAX,
   isWithin,
   valueRegions,
+  winningNameSource,
   withholdRegionNames,
   type FieldStandIn,
   type NativeAXIndex,
@@ -195,6 +196,93 @@ function withholdItemReads<T extends RawAXNameNode>(
 }
 
 /**
+ * `after`, `before` with names withheld one for one, with the names those
+ * withheld names were folded into withheld too. Chromium builds a name from
+ * its descendants' names: the chosen option holding `<span role="img"
+ * aria-labelledby="c">` (a hidden "chosen" span) is "03 chosen", a link
+ * around an image labelled by a card field is "4111…". Withholding the inner
+ * name alone leaves its text in the outer one. The DOM producer withholds
+ * such a name whole: a name run that withholds anything reads `[redacted]`.
+ *
+ * An ancestor folds when its own name, as Chromium gave it, holds the
+ * withheld name's text and wasn't a literal the author wrote on it
+ * (`aria-label`, `title`): one built from its content, an `aria-labelledby`,
+ * a `<legend>` or a `<caption>`, or one Chromium says nothing of. The climb
+ * goes all the way up and never stops early: an ancestor named by its own
+ * `title` still has its content read into the name above it.
+ *
+ * A node labelled by something that holds a withheld node folds too, by the
+ * same test: Chromium reads a `<label>`'s inner references into the control
+ * it labels, which is not an ancestor of them.
+ *
+ * Run once over every pass, against the nodes before any of them
+ * ({@link withholdSensitiveFieldNames}; the browser package's
+ * `prepareRawNodes`), so a name either pass withheld is followed.
+ *
+ * @internal
+ */
+export function withholdFoldedNames<T extends RawAXNameNode>(
+  before: readonly T[],
+  after: T[],
+  index: NativeAXIndex<T>,
+): T[] {
+  // Who each node labels: `aria-labelledby`, and the `<label>` Chromium also
+  // reports as `labelledby`. A label holding a withheld node lends its text
+  // to the control it labels, which is no ancestor of it.
+  const labelled = new Map<string, T[]>();
+  for (const raw of before) {
+    for (const related of nativeAXProperty(raw, "labelledby")?.relatedNodes ??
+      []) {
+      const id = related.backendDOMNodeId;
+      const target =
+        typeof id === "number" ? index.byBackendId.get(id) : undefined;
+      if (!target) continue;
+      labelled.set(target.nodeId, [
+        ...(labelled.get(target.nodeId) ?? []),
+        raw,
+      ]);
+    }
+  }
+  const folded = new Set<string>();
+  const work: [string, string][] = [];
+  after.forEach((raw, i) => {
+    const was = before[i];
+    if (!was || raw.name?.value === was.name?.value) return;
+    const text = String(was.name?.value ?? "").trim();
+    if (hasAXText(text)) work.push([raw.nodeId, text]);
+  });
+  const fold = (node: T, text: string): void => {
+    if (folded.has(node.nodeId) || namedLiterally(node)) return;
+    if (!String(node.name?.value ?? "").includes(text)) return;
+    folded.add(node.nodeId);
+    work.push([node.nodeId, text]);
+  };
+  for (let next = work.pop(); next; next = work.pop()) {
+    const [id, text] = next;
+    for (const up of nativeAncestry(index.byId.get(id), index.byId)) {
+      if (up.nodeId !== id) fold(up, text);
+      for (const reader of labelled.get(up.nodeId) ?? []) fold(reader, text);
+    }
+  }
+  if (folded.size === 0) return after;
+  return after.map((raw) => {
+    if (!folded.has(raw.nodeId) || !hasAXText(String(raw.name?.value ?? ""))) {
+      return raw;
+    }
+    const textRun = NATIVE_AX_NAME_SOURCE_ROLES.has(raw.role?.value ?? "");
+    return { ...raw, name: { value: textRun ? "" : REDACTED_VALUE } };
+  });
+}
+
+/**
+ * `raw`'s name is a literal its author wrote on it (an attribute, as
+ * `aria-label` and `title` are), not one built from other nodes.
+ */
+function namedLiterally(raw: RawAXNameNode): boolean {
+  return winningNameSource(raw)?.type === "attribute";
+}
+
+/**
  * {@link withholdRegionNames} for a producer's sensitive fields: `fieldIds` are
  * the raw ids of the fields it classified as sensitive (or could not
  * classify). Only a field that {@link givesValueAway} withholds names around
@@ -225,5 +313,9 @@ export function withholdSensitiveFieldNames<T extends RawAXNameNode>(
     rawNodes,
     valueRegions(index, roots, standIns, dom.labelsOf),
   );
-  return withholdPopupChoiceNames(named, index, fieldIds, dom);
+  return withholdFoldedNames(
+    rawNodes,
+    withholdPopupChoiceNames(named, index, fieldIds, dom),
+    index,
+  );
 }

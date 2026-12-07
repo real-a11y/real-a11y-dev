@@ -264,7 +264,7 @@ prints `selected`, nor `checked` if it is an option, menu item or radio, nor
 items (an option, a radio, a day in a date grid) keeps its role but reads
 `"[redacted]"` (`option "[redacted]"`, `button "[redacted]"`):
 under a roving `tabindex` the popup's one stop is its chosen item, so its name
-would say which it is. `tree` still names every item. An empty field prints no
+would say which it is. `tree` still names every item. A name built around a withheld one (a button holding text labelled by the card field, an option holding a "chosen" mark) reads `[redacted]` too. An empty field prints no
 value:
 
 ```
