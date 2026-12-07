@@ -37,8 +37,18 @@ function phase(newPhase: string, renderId = 1, storyId = "form--default") {
   channel.emit("storyRenderPhaseChanged", { newPhase, renderId, storyId });
 }
 
-/** The last timeline the manager was sent. */
-const last = () => sent.at(-1);
+/** The last timeline the manager was sent: its story, status and lines.
+ *  Their readings are checked on their own, below. */
+const last = () => {
+  const payload = sent.at(-1);
+  return (
+    payload && {
+      storyId: payload.storyId,
+      status: payload.status,
+      lines: payload.lines,
+    }
+  );
+};
 
 beforeEach(() => {
   document.body.innerHTML = `
@@ -97,6 +107,64 @@ describe("wireTimeline", () => {
         'announce  status "Saved"',
       ],
     });
+  });
+
+  it("reads back each line it sends, for the panel to style its row", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("playing");
+    await play();
+    phase("played");
+
+    // Every payload, as each run settles and as the play function ends.
+    for (const payload of sent) {
+      expect(payload.readings).toHaveLength(payload.lines.length);
+    }
+    const { lines, readings } = sent.at(-1)!;
+    expect(readings!.map(({ parts }) => parts)).toEqual([
+      {
+        kind: "focus",
+        role: "textbox",
+        name: "Name",
+        tokens: [],
+        hidden: false,
+      },
+      {
+        kind: "type",
+        role: "textbox",
+        name: "Name",
+        tokens: [],
+        hidden: false,
+      },
+      {
+        kind: "focus",
+        role: "button",
+        name: "Save",
+        tokens: [],
+        hidden: false,
+      },
+      {
+        kind: "click",
+        role: "button",
+        name: "Save",
+        tokens: [],
+        hidden: false,
+      },
+      {
+        kind: "announce",
+        role: "status",
+        name: "Saved",
+        tokens: [],
+        hidden: false,
+      },
+    ]);
+    // A part is a slice of its line: the reading says nothing the line
+    // doesn't.
+    readings!.forEach(({ parts }, i) => {
+      expect(lines[i]).toBe(
+        `${parts.kind.padEnd(10)}${parts.role} "${parts.name}"`,
+      );
+    });
+    expect(readings!.flatMap(({ marks }) => marks)).toEqual([]);
   });
 
   it("never sends what was typed", async () => {

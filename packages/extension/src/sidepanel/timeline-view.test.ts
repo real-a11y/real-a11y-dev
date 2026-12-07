@@ -507,7 +507,7 @@ describe("the TIMELINE view", () => {
       "announce",
     ]);
     const [hidden, none, checkbox, inserted, assertive] = rows();
-    expect(hidden!.dataset.flag).toBe("hidden");
+    expect(hidden!.dataset.marks).toBe("hidden");
     expect(
       hidden!.querySelector(".sn-timeline-hidden")!.getAttribute("title"),
     ).toMatch(/can't reach/);
@@ -519,19 +519,19 @@ describe("the TIMELINE view", () => {
     expect(
       checkbox!.querySelector("button.sn-timeline-line")!.getAttribute("title"),
     ).toBe("Show on the page");
-    expect(none!.dataset.flag).toBe("none");
+    expect(none!.dataset.marks).toBe("none");
     expect(
       none!.querySelector(".sn-timeline-none")!.getAttribute("title"),
     ).toMatch(/names nothing/);
     // A state is the line's, and nothing to warn of.
-    expect(checkbox!.dataset.flag).toBeUndefined();
+    expect(checkbox!.dataset.marks).toBeUndefined();
     expect(checkbox!.querySelector(".sn-timeline-token")!.textContent).toBe(
       "checked",
     );
     const warn = inserted!.querySelector(".sn-timeline-token--warn")!;
     expect(warn.textContent).toBe("inserted");
     expect(warn.getAttribute("title")).toMatch(/Most screen readers/);
-    expect(assertive!.dataset.live).toBe("assertive");
+    expect(assertive!.dataset.marks).toBe("assertive");
     expect(
       assertive!.querySelector(".sn-timeline-token--assertive")!.textContent,
     ).toBe("live=assertive");
@@ -568,7 +568,7 @@ describe("the TIMELINE view", () => {
     // says what its red mark means. Each mark once, in the key's order.
     deliver(session, [{ event: alert }, { event: nowhere }]);
     expect(lines()[2]).toBe('announce  alert "Couldn\'t save"');
-    expect(rows()[2]!.dataset.live).toBe("assertive");
+    expect(rows()[2]!.dataset.marks).toBe("assertive");
     expect(
       [...key()!.querySelectorAll("li")].map((li) => li.dataset.mark),
     ).toEqual(["none", "assertive"]);

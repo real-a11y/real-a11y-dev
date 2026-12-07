@@ -14,6 +14,18 @@ const read = (file: string) =>
 /** esbuild's own printing of `css`: the same rules, laid out one way. */
 const rules = (css: string) => transformSync(css, { loader: "css" }).code;
 
+/** The tree's stylesheets as written: themes.css, tree.css less its
+ *  `@import` of it, then tree-changes.css. */
+function treeSource(): string {
+  const tree = read("./tree.css");
+  expect(tree).toContain('@import "./themes.css";');
+  return (
+    read("./themes.css") +
+    tree.replace('@import "./themes.css";', "") +
+    read("./tree-changes.css")
+  );
+}
+
 describe("buildInlineStyles", () => {
   const inlined = buildInlineStyles();
 
@@ -28,13 +40,18 @@ describe("buildInlineStyles", () => {
   });
 
   it("is themes.css, tree.css, then tree-changes.css, less only whitespace and comments", () => {
-    const tree = read("./tree.css");
-    expect(tree).toContain('@import "./themes.css";');
+    expect(rules(inlined)).toBe(rules(treeSource()));
+  });
 
-    const source =
-      read("./themes.css") +
-      tree.replace('@import "./themes.css";', "") +
-      read("./tree-changes.css");
-    expect(rules(inlined)).toBe(rules(source));
+  it("leaves the timeline's rows out unless asked for them", () => {
+    expect(inlined).not.toContain(".sn-timeline");
+  });
+
+  it("adds timeline.css after them when asked for it", () => {
+    const withTimeline = buildInlineStyles({ timeline: true });
+    expect(withTimeline).not.toContain("/*");
+    expect(rules(withTimeline)).toBe(
+      rules(treeSource() + read("./timeline.css")),
+    );
   });
 });

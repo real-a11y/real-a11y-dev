@@ -1,3 +1,10 @@
+import type { TimelineEvent } from "@real-a11y-dev/core";
+import { TIMELINE_NOTES } from "@real-a11y-dev/semantic-navigator-ui";
+import {
+  readTimelineLine,
+  serializeTimeline,
+  TIMELINE_MARKS,
+} from "@real-a11y-dev/serialize";
 import * as React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -35,7 +42,8 @@ vi.mock("storybook/manager-api", () => ({
   addons: { getChannel: () => sb.channel },
 }));
 
-const { TimelinePanel, STATUS_TEXT } = await import("./timeline-panel.js");
+const { TimelinePanel, STATUS_TEXT, timelineRows } =
+  await import("./timeline-panel.js");
 
 const observers = new Set<{ cb: ResizeObserverCallback }>();
 class FakeResizeObserver {
@@ -74,6 +82,8 @@ beforeEach(async () => {
     globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  // The stylesheet the build inlines.
+  vi.stubGlobal("__SN_STYLES__", ".sn-timeline{}");
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -86,12 +96,53 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const status = () => host.querySelector('[role="status"]')?.textContent;
+/** The panel's shadow root, where it renders. */
+const shadow = () => host.firstElementChild!.shadowRoot!;
+const status = () => shadow().querySelector('[role="status"]')?.textContent;
+const rows = () => [
+  ...shadow().querySelectorAll<HTMLElement>(
+    "ol[aria-label='Timeline'] > li.sn-timeline-item",
+  ),
+];
+/** Each row's kind, and its line as the row says it: the kind's column,
+ *  then the rest. */
 const items = () =>
-  [...host.querySelectorAll("ol[aria-label='Timeline'] > li")].map((li) => [
-    li.getAttribute("data-kind"),
-    li.textContent,
+  rows().map((li) => [
+    li.dataset.kind,
+    `${li.querySelector(".sn-timeline-kind")!.textContent!.padEnd(10)}${
+      li.querySelector(".sn-timeline-body")!.textContent
+    }`,
   ]);
+
+/** What the preview sends for `events`: each line, and its reading. */
+function recorded(
+  events: TimelineEvent[],
+): Pick<TimelinePayload, "lines" | "readings"> {
+  const lines = events.map((event) => serializeTimeline([event]));
+  return {
+    lines,
+    readings: lines.map((line, i) => readTimelineLine(events[i]!, line)),
+  };
+}
+
+const save: TimelineEvent = {
+  kind: "focus",
+  stop: {
+    role: "button",
+    name: "Save",
+    description: "",
+    states: {},
+    properties: {},
+    isExposedToAT: true,
+  },
+  hidden: false,
+};
+const failed: TimelineEvent = {
+  kind: "announce",
+  role: "status",
+  text: "Couldn't save",
+  live: "assertive",
+};
 
 describe("TimelinePanel", () => {
   it("asks for the timeline only while it can be seen", async () => {
@@ -111,37 +162,74 @@ describe("TimelinePanel", () => {
     ).toHaveLength(2);
   });
 
+  it("renders in a shadow root holding the inlined stylesheet", async () => {
+    expect(shadow().querySelector("style")?.textContent).toBe(".sn-timeline{}");
+    expect(
+      shadow().querySelector(".sn-sb-host > .sn-root.sn-timeline"),
+    ).not.toBeNull();
+  });
+
   it("is a named region the keyboard can scroll, holding a list", async () => {
     await resize(600, 300);
-    await fromPreview({
-      storyId: "a",
-      status: "played",
-      lines: ['focus     button "Save"'],
-    });
-    const region = host.querySelector('[role="region"]');
+    await fromPreview({ storyId: "a", status: "played", ...recorded([save]) });
+    const region = shadow().querySelector('[role="region"]');
     expect(region?.getAttribute("aria-label")).toBe("Play function timeline");
     expect(region?.getAttribute("tabindex")).toBe("0");
     // WebKit drops a markerless list's semantics without the role.
     expect(region?.querySelector("ol")?.getAttribute("role")).toBe("list");
   });
 
-  it("says no play function has run before one has", async () => {
+  it("says no play function has run before one has, and what each kind of line is", async () => {
     await resize(600, 300);
     expect(status()).toBe(STATUS_TEXT.idle);
     expect(items()).toEqual([]);
+    expect(
+      [...shadow().querySelectorAll(".sn-timeline-legend > li")].map((li) =>
+        li.getAttribute("data-kind"),
+      ),
+    ).toEqual(["focus", "announce", "click", "type", "press"]);
   });
 
-  it("lists the lines, one item each, with their kind", async () => {
+  it("lists the lines, one row each, styled from what the preview read", async () => {
     await resize(600, 300);
     await fromPreview({
       storyId: "form--default",
       status: "played",
-      lines: ['focus     button "Save"', 'announce  status "Saved"'],
+      ...recorded([save, failed]),
     });
     expect(status()).toBe(STATUS_TEXT.played);
+    // Each row says its line.
     expect(items()).toEqual([
-      ["focus", 'focus button "Save"'],
-      ["announce", 'announce status "Saved"'],
+      ["focus", 'focus     button "Save"'],
+      ["announce", 'announce  status "Couldn\'t save" {live=assertive}'],
+    ]);
+    const [, assertive] = rows();
+    expect(assertive!.dataset.marks).toBe("assertive");
+    expect(
+      assertive!.querySelector(".sn-timeline-token--assertive")?.textContent,
+    ).toBe("live=assertive");
+    // No row is a button: the panel can't show a line's node.
+    expect(shadow().querySelector("ol button")).toBeNull();
+    // What the mark means, in reach of a screen reader.
+    expect(
+      shadow().querySelector('[aria-label="What the marks mean"]')?.textContent,
+    ).toBe(" Assertive: a screen reader interrupts itself to say it");
+  });
+
+  it("shows each line whole from a preview that sends no readings", async () => {
+    await resize(600, 300);
+    await fromPreview({
+      storyId: "a",
+      status: "played",
+      lines: ['focus     button "Save"', "press     Tab"],
+    });
+    expect(items()).toEqual([
+      ["focus", 'focus     button "Save"'],
+      ["press", "press     Tab"],
+    ]);
+    expect(rows().map((li) => li.dataset.marks)).toEqual([
+      undefined,
+      undefined,
     ]);
   });
 
@@ -149,9 +237,55 @@ describe("TimelinePanel", () => {
     await resize(600, 300);
     await fromPreview({ storyId: "a", status: "errored", lines: [] });
     expect(status()).toBe(STATUS_TEXT.errored);
-    expect(host.textContent).toContain("(nothing recorded)");
+    expect(
+      shadow().querySelector(".sn-timeline-bar[data-note]"),
+    ).not.toBeNull();
+    expect(shadow().textContent).toContain("(nothing recorded)");
     await fromPreview({ storyId: "a", status: "recording", lines: [] });
     expect(status()).toBe(STATUS_TEXT.recording);
-    expect(host.textContent).not.toContain("(nothing recorded)");
+    expect(shadow().querySelector(".sn-timeline-bar[data-note]")).toBeNull();
+    expect(shadow().textContent).not.toContain("(nothing recorded)");
+  });
+
+  it("marks where the next line lands only while recording", async () => {
+    await resize(600, 300);
+    await fromPreview({
+      storyId: "a",
+      status: "recording",
+      ...recorded([save]),
+    });
+    expect(shadow().querySelector(".sn-timeline-tail")).not.toBeNull();
+    await fromPreview({ storyId: "a", status: "played", ...recorded([save]) });
+    expect(shadow().querySelector(".sn-timeline-tail")).toBeNull();
+  });
+
+  it("unmounts what it rendered in its shadow root when it unmounts", async () => {
+    await resize(600, 300);
+    const rendered = shadow();
+    await act(async () => root.unmount());
+    expect(rendered.querySelector(".sn-timeline")).toBeNull();
+    // For afterEach's own unmount.
+    root = createRoot(document.createElement("div"));
+  });
+});
+
+describe("timelineRows", () => {
+  it("has a note in the key for each mark the reader gives, in its order", () => {
+    // The UI package restates the reader's marks rather than depending on
+    // `serialize`: a mark added there fails to compile where a reading is
+    // handed to the rows, and one reordered fails here.
+    expect(Object.keys(TIMELINE_NOTES)).toEqual([...TIMELINE_MARKS]);
+  });
+
+  it("reads each line whole when the readings don't match the lines", () => {
+    const { readings } = recorded([save]);
+    const rows = timelineRows({
+      lines: ['focus     button "Save"', "press     Tab"],
+      readings,
+    });
+    expect(rows.map((row) => row.reading.parts)).toEqual([
+      { kind: "focus", tokens: [], hidden: false, rest: 'button "Save"' },
+      { kind: "press", tokens: [], hidden: false, rest: "Tab" },
+    ]);
   });
 });

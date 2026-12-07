@@ -96,3 +96,14 @@ export { KeyStatesForReaders } from "./components/KeyStatesForReaders.js";
 export { useInputModality } from "./hooks/useInputModality.js";
 export type { InputModality } from "./hooks/useInputModality.js";
 export { useVirtualTree } from "./hooks/useVirtualTree.js";
+export {
+  TimelineList,
+  TimelineLegend,
+  TIMELINE_NOTES,
+  plainTimelineReading,
+} from "./components/TimelineList.js";
+export type {
+  TimelineListProps,
+  TimelineLegendEntry,
+  TimelineRow,
+} from "./components/TimelineList.js";

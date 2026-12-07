@@ -43,7 +43,11 @@ import {
   type TimelineEvent,
   type TimelineRecording,
 } from "@real-a11y-dev/core";
-import { serializeTimeline } from "@real-a11y-dev/serialize";
+import {
+  readTimelineLine,
+  serializeTimeline,
+  type TimelineReading,
+} from "@real-a11y-dev/serialize";
 import type { Channel } from "storybook/internal/channels";
 
 import {
@@ -79,9 +83,17 @@ export function isTestEnvironment(): boolean {
   }
 }
 
-/** `events` as the timeline's lines, none for no events. */
-function linesOf(events: readonly TimelineEvent[]): string[] {
-  return events.length ? serializeTimeline(events).split("\n") : [];
+/** What a payload says of `events`: a line each, and each line read back
+ *  for its row. */
+type Rows = Required<Pick<TimelinePayload, "lines" | "readings">>;
+
+/** `events` as the timeline's lines and their readings, none for no events. */
+function rowsOf(events: readonly TimelineEvent[]): Rows {
+  const lines = events.map((event) => serializeTimeline([event]));
+  return {
+    lines,
+    readings: lines.map((line, i) => readTimelineLine(events[i]!, line)),
+  };
 }
 
 /** Stops `recording`; its events, or null if stopping it threw. */
@@ -96,18 +108,20 @@ function stopQuietly(
 }
 
 /**
- * Starts recording `doc`'s body, interactions included, and hands `onLines`
- * every line so far each time a run of events settles, for as long as
- * `current()` is the recording. Null under a test runner, or if the recorder
- * can't start: it never stands between a story and its play function.
+ * Starts recording `doc`'s body, interactions included, and hands `onRows`
+ * every line so far, with its reading, each time a run of events settles,
+ * for as long as `current()` is the recording. Null under a test runner, or
+ * if the recorder can't start: it never stands between a story and its play
+ * function.
  */
 function record(
   doc: Document,
   current: () => TimelineRecording | undefined,
-  onLines: (lines: string[]) => void,
+  onRows: (rows: Rows) => void,
 ): TimelineRecording | null {
   if (isTestEnvironment() || !doc.body) return null;
   const lines: string[] = [];
+  const readings: TimelineReading[] = [];
   let recording: TimelineRecording | undefined;
   try {
     recording = startTimeline(doc.body, {
@@ -116,8 +130,10 @@ function record(
         // A run handed over after it was stopped, or by a recorder a rerun
         // replaced, belongs to no timeline the panel shows.
         if (current() !== recording) return;
-        lines.push(...linesOf(events));
-        onLines([...lines]);
+        const run = rowsOf(events);
+        lines.push(...run.lines);
+        readings.push(...run.readings);
+        onRows({ lines: [...lines], readings: [...readings] });
       },
     });
   } catch {
@@ -133,7 +149,7 @@ function record(
  */
 class PlayTimeline {
   wanted = false;
-  payload: TimelinePayload = { storyId: null, status: "idle", lines: [] };
+  payload: TimelinePayload = { storyId: null, status: "idle", ...rowsOf([]) };
   /** The run being recorded, and the render it plays in. */
   run: { recording: TimelineRecording; renderId: unknown } | null = null;
   /** The render of the run that ended last, until that render starts again
@@ -167,20 +183,17 @@ class PlayTimeline {
     // settled yet, so the lines are rebuilt from it; if it throws, the
     // lines already sent stay.
     const events = this.stopRun();
-    this.update({
-      status,
-      lines: events ? linesOf(events) : this.payload.lines,
-    });
+    this.update(events ? { status, ...rowsOf(events) } : { status });
   }
 
   begin(change: PhaseChange) {
     this.stopRun();
     const storyId = change.storyId ?? this.payload.storyId;
-    this.payload = { storyId, status: "idle", lines: [] };
+    this.payload = { storyId, status: "idle", ...rowsOf([]) };
     const recording = record(
       this.doc,
       () => this.run?.recording,
-      (lines) => this.update({ lines }),
+      (rows) => this.update(rows),
     );
     if (recording) this.run = { recording, renderId: change.renderId };
     this.update({ status: recording ? "recording" : "idle" });
@@ -224,7 +237,7 @@ class PlayTimeline {
     // Threw before `mount()`: nothing recorded, and whatever the panel
     // shows, maybe the last run's lines, is no longer this story's.
     const storyId = cause.storyId ?? this.payload.storyId;
-    this.update({ storyId, status: "errored", lines: [] });
+    this.update({ storyId, status: "errored", ...rowsOf([]) });
   }
 
   /** Errors the page raised while a play function played end its run, when
@@ -241,7 +254,7 @@ class PlayTimeline {
     this.stopRun();
     this.errored = null;
     this.hasEnded = false;
-    this.update({ storyId: storyId ?? null, status: "idle", lines: [] });
+    this.update({ storyId: storyId ?? null, status: "idle", ...rowsOf([]) });
   }
 
   /** The first story the preview opens comes with no `storyChanged`. */

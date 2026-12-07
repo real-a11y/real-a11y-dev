@@ -4,10 +4,19 @@
  * the play function's own clicks, keys and typing — in the order the page
  * made them. The preview records it (`preview-timeline.ts`); this shows it.
  *
- * Plain React, without the tree's Preact panel or its stylesheet: a list of
- * lines needs neither. It adds only its own code to the manager bundle; the
- * recorder and the line format stay in the preview.
+ * Its rows are the extension's TIMELINE view's (`TimelineList`, and the
+ * stylesheet the build inlines), rendered with Preact in a shadow root as
+ * the tree panel is: a mark on a rail for each line, its shape the line's
+ * kind, then the line, styled from the reading the preview sends with it.
+ * The recorder and the line format stay in the preview.
  */
+import {
+  plainTimelineReading,
+  TimelineLegend,
+  TimelineList,
+  type TimelineRow,
+} from "@real-a11y-dev/semantic-navigator-ui";
+import { h, render } from "preact";
 import * as React from "react";
 import { useEffect, useRef, useState } from "react";
 import { addons } from "storybook/manager-api";
@@ -17,6 +26,7 @@ import {
   type TimelinePayload,
   type TimelineStatus,
 } from "./constants.js";
+import { shadowHost } from "./shadow-host.js";
 import { useShown } from "./use-shown.js";
 
 /** What the panel says of each status, above the lines. */
@@ -28,32 +38,88 @@ export const STATUS_TEXT: Record<TimelineStatus, string> = {
   aborted: "The play function was stopped before it finished.",
 };
 
-/** `line`'s kind (`focus`, `announce`, …) and the rest of it. */
-function splitLine(line: string): [kind: string, text: string] {
-  const kind = line.slice(0, 10).trim();
-  return [kind, line.slice(10)];
+/** Each kind of line, before there is one. */
+const LEGEND = [
+  { kind: "focus", meaning: "focus came to rest on something" },
+  { kind: "announce", meaning: "a live region said something new" },
+  { kind: "click", meaning: "the play function clicked something" },
+  { kind: "type", meaning: "the play function typed into a field" },
+  { kind: "press", meaning: "the play function pressed a key" },
+];
+
+/**
+ * The payload's lines as rows: each styled from its reading, or shown whole
+ * when the preview sent none to match (one older than this manager).
+ */
+export function timelineRows({
+  lines,
+  readings,
+}: Pick<TimelinePayload, "lines" | "readings">): TimelineRow[] {
+  const read = readings?.length === lines.length ? readings : undefined;
+  return lines.map((line, index) => ({
+    // The lines of a run only ever grow, so an index names one line.
+    key: index,
+    reading: read?.[index] ?? plainTimelineReading(line),
+  }));
 }
 
-const LIST_STYLE: React.CSSProperties = {
-  margin: 0,
-  padding: "0 12px 12px",
-  listStyle: "none",
-  fontFamily:
-    'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
-  fontSize: 12,
-  lineHeight: 1.6,
-};
-
-const KIND_STYLE: React.CSSProperties = {
-  display: "inline-block",
-  minWidth: "9ch",
-  fontWeight: 600,
-};
+/** What the panel's shadow root shows: the status, then the rows. Preact. */
+function TimelineBody({ payload }: { payload: TimelinePayload | null }) {
+  const status = payload?.status ?? "idle";
+  const ended = status !== "idle" && status !== "recording";
+  return h(
+    "div",
+    { class: "sn-root sn-theme-auto sn-timeline" },
+    h(
+      "div",
+      {
+        class: "sn-timeline-bar",
+        "data-status": status,
+        // Ended by something other than its own end.
+        "data-note": status === "errored" || status === "aborted" ? "" : null,
+      },
+      h("span", { class: "sn-timeline-light", "aria-hidden": "true" }),
+      h(
+        "p",
+        { class: "sn-timeline-status", role: "status" },
+        STATUS_TEXT[status],
+      ),
+    ),
+    h(
+      TimelineList,
+      {
+        rows: payload ? timelineRows(payload) : [],
+        recording: status === "recording",
+        // Not the tab's own name ("Semantic Timeline"), which the tab panel
+        // around it already carries. Focusable, so a long timeline scrolls
+        // from the keyboard in Safari, which doesn't make a scroll container
+        // focusable on its own.
+        regionLabel: "Play function timeline",
+      },
+      h(
+        "div",
+        { class: "sn-timeline-empty" },
+        ended
+          ? h("p", null, "(nothing recorded)")
+          : h(TimelineLegend, { entries: LEGEND }),
+      ),
+    ),
+  );
+}
 
 export function TimelinePanel() {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [host, setHost] = useState<HTMLElement | null>(null);
   const shown = useShown(containerRef);
   const [payload, setPayload] = useState<TimelinePayload | null>(null);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const next = shadowHost(container);
+    setHost(next);
+    return () => render(null, next);
+  }, []);
 
   // While the panel can be seen: the preview records every play function
   // either way, and sends only to a panel that asked.
@@ -72,47 +138,16 @@ export function TimelinePanel() {
     };
   }, [shown]);
 
-  const status = payload?.status ?? "idle";
-  const lines = payload?.lines ?? [];
+  useEffect(() => {
+    if (host) render(h(TimelineBody, { payload }), host);
+  }, [host, payload]);
 
+  // In flow, not `position: absolute`, as the tree panel's: from Storybook
+  // 10.1 the tab panel has no positioning of its own.
   return (
-    // Focusable and named, so a long timeline scrolls from the keyboard in
-    // Safari, which doesn't make a scroll container focusable on its own.
     <div
       ref={containerRef}
-      role="region"
-      // Not the tab's own name ("Semantic Timeline"), which the tab panel
-      // around it already carries.
-      aria-label="Play function timeline"
-      // A scroll container is what the rule calls non-interactive, but axe's
-      // `scrollable-region-focusable` asks for exactly this: Safari won't
-      // focus it otherwise, and its overflow can't be scrolled by keyboard.
-      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-      tabIndex={0}
-      style={{ height: "100%", overflow: "auto", fontSize: 13 }}
-    >
-      <p role="status" style={{ margin: 0, padding: "10px 12px" }}>
-        {STATUS_TEXT[status]}
-      </p>
-      {lines.length > 0 && (
-        // Not redundant here: WebKit drops a list's semantics along with its
-        // markers (`list-style: none`) unless the role is explicit.
-        // eslint-disable-next-line jsx-a11y/no-redundant-roles
-        <ol role="list" aria-label="Timeline" style={LIST_STYLE}>
-          {lines.map((line, index) => {
-            const [kind, text] = splitLine(line);
-            return (
-              // The lines of a run only ever grow, so an index names one line.
-              <li key={index} data-kind={kind}>
-                <span style={KIND_STYLE}>{kind}</span> {text}
-              </li>
-            );
-          })}
-        </ol>
-      )}
-      {status !== "idle" && status !== "recording" && lines.length === 0 && (
-        <p style={{ margin: 0, padding: "0 12px 12px" }}>(nothing recorded)</p>
-      )}
-    </div>
+      style={{ position: "relative", height: "100%", overflow: "hidden" }}
+    />
   );
 }

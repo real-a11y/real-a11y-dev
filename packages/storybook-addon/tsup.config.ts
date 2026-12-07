@@ -101,8 +101,10 @@ export default defineConfig([
       options.jsxFragment = "React.Fragment";
     },
     define: {
-      // Minified here: nothing minifies a string literal later.
-      __SN_STYLES__: JSON.stringify(buildInlineStyles()),
+      // Minified here: nothing minifies a string literal later. With the
+      // timeline's rows, which the Semantic Timeline panel shows. Used once,
+      // in `shadow-host.ts`: a `define` is inlined wherever it is used.
+      __SN_STYLES__: JSON.stringify(buildInlineStyles({ timeline: true })),
     },
   },
 ]);
