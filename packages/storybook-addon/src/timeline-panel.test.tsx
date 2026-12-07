@@ -259,32 +259,50 @@ describe("TimelinePanel", () => {
     expect(shadow().querySelector(".sn-timeline-tail")).toBeNull();
   });
 
-  it("opens a run that ended before it showed at the first step, and follows one it watches", async () => {
-    await resize(600, 300);
-    // jsdom lays nothing out: each row is 30px of a list 100px tall.
-    const list = shadow().querySelector<HTMLElement>(".sn-timeline-lines")!;
-    let top = 0;
-    Object.defineProperties(list, {
-      clientHeight: { get: () => 100 },
-      scrollTop: {
-        get: () => top,
-        set: (value: number) => {
-          top = value;
-        },
-      },
-    });
-    const layout = vi
-      .spyOn(Element.prototype, "getBoundingClientRect")
-      .mockImplementation(function (this: Element) {
-        const y = this.classList.contains("sn-timeline-run")
-          ? rows().length * 30 - top
-          : 0;
-        return { top: y, bottom: y } as DOMRect;
-      });
+  describe("scrolling", () => {
+    /** Where the panel's list is scrolled to, as `layOut` lays it out. */
+    let top: number;
+    const isList = (el: Element) => el.classList.contains("sn-timeline-lines");
     const saves = (count: number) =>
       recorded(Array.from({ length: count }, () => save));
 
-    try {
+    // jsdom lays nothing out: each row is 30px of a list 100px tall. On the
+    // prototype, so a list the panel mounts afresh is laid out too.
+    beforeEach(() => {
+      top = 0;
+      vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(
+        function (this: Element) {
+          return isList(this) ? 100 : 0;
+        },
+      );
+      vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(
+        function (this: Element) {
+          return isList(this) ? top : 0;
+        },
+      );
+      vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(
+        function (this: Element, value: number) {
+          if (isList(this)) top = value;
+        },
+      );
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+        function (this: Element) {
+          // Where the rows end, on screen: below the list's top by as much
+          // as they reach, less what has scrolled out of view.
+          const y = this.classList.contains("sn-timeline-run")
+            ? rows().length * 30 - top
+            : 0;
+          return { top: y, bottom: y } as DOMRect;
+        },
+      );
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("opens a run that ended before it showed at the first step, and follows one it watches", async () => {
+      await resize(600, 300);
       // The tab opened after the play function ran: its first step in view.
       await fromPreview({ storyId: "a", status: "played", ...saves(10) });
       expect(top).toBe(0);
@@ -295,9 +313,19 @@ describe("TimelinePanel", () => {
       expect(top).toBe(180 - 100 + 8);
       await fromPreview({ storyId: "a", status: "played", ...saves(8) });
       expect(top).toBe(240 - 100 + 8);
-    } finally {
-      layout.mockRestore();
-    }
+    });
+
+    it("opens another story's run, played while the tab was hidden, at its first step", async () => {
+      await resize(600, 300);
+      // Three rows fit: the list is at their end.
+      await fromPreview({ storyId: "a", status: "played", ...saves(3) });
+      // Hidden, the panel hears nothing of the story changing, or of the
+      // new story's play function; shown again, it gets where that ended.
+      await resize(0, 0);
+      await resize(600, 300);
+      await fromPreview({ storyId: "b", status: "played", ...saves(10) });
+      expect(top).toBe(0);
+    });
   });
 
   it("unmounts what it rendered in its shadow root when it unmounts", async () => {

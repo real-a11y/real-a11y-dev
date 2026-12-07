@@ -88,6 +88,10 @@ function TimelineBody({ payload }: { payload: TimelinePayload | null }) {
     h(
       TimelineList,
       {
+        // A list of its own for each story. While the tab is hidden the
+        // preview sends nothing, so a story chosen meanwhile comes in
+        // without the empty timeline between it and the last story's.
+        key: payload?.storyId ?? "",
         rows: payload ? timelineRows(payload) : [],
         recording: status === "recording",
         // A run that ended before the panel showed it, as on opening the
