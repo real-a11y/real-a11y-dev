@@ -8,13 +8,10 @@
 
 import { collapseAscii, trimAscii } from "../utils/ascii-whitespace.js";
 
+import { elementById } from "./aria-owner.js";
+
 import { readsSensitivePopup } from "./choice-withholding.js";
-import {
-  safeGetAttribute,
-  safeGetElementById,
-  safeNodeType,
-  safeTagName,
-} from "./clobber-safe.js";
+import { safeGetAttribute, safeNodeType, safeTagName } from "./clobber-safe.js";
 import {
   computeAccessibleName,
   getAccessibleTextContent,
@@ -25,7 +22,7 @@ import {
   embeddedValue,
   lendsValueOnly,
 } from "./field-text.js";
-import { flatChildNodes, idScope, labelScope } from "./flat-tree.js";
+import { flatChildNodes, idScope } from "./flat-tree.js";
 import { isUnfocusableAriaCombobox } from "./focusability.js";
 import * as host from "./host-names.js";
 import { associatedLabels, wrappingLabelText } from "./label-text.js";
@@ -73,7 +70,7 @@ export function computeAccessibleDescription(
       .split(/\s+/)
       .filter(Boolean)
       .map((id) => {
-        const target = safeGetElementById(doc, id);
+        const target = elementById(doc, id);
         if (!target) return undefined;
         // The same borrowing as aria-labelledby: Chromium describes
         // `<button aria-describedby="d">` over `<span id="d"><img alt="Warning">
@@ -292,7 +289,7 @@ export function labelledByText(
   return labelledBy
     .split(/\s+/)
     .map((id) => {
-      const target = safeGetElementById(doc, id);
+      const target = elementById(doc, id);
       if (!target) return "";
       if (readsSensitivePopup(element, target, "labelledby"))
         return withhold(run);
@@ -362,7 +359,7 @@ export function labelsText(
   const { labels, wrappingLabel } = associatedLabels(
     element,
     (id &&
-      scopeReferenceIndex(styleCache, labelScope(element)).labelFor.get(id)) ||
+      scopeReferenceIndex(styleCache, idScope(element)).labelFor.get(id)) ||
       [],
   );
   const labelParts: string[] = [];

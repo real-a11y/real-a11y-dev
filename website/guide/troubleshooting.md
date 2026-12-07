@@ -149,6 +149,14 @@ and Enzyme both do — and the component teleports a dialog to `document.body`,
 that dialog is outside your root and stays outside it. Assert on it by passing
 a root that contains it (`document.body`), or mount into the document first.
 
+ID references stay inside a detached root too. `aria-labelledby`,
+`aria-describedby`, `<label for>`, `aria-owns`, `aria-controls`,
+`aria-activedescendant` and `popovertarget` resolve within the root's own tree, the root itself included, the way HTML resolves an id within
+a node tree — never against the page. So a label or description that lives in
+the page, outside the fixture, doesn't name or describe a control inside it,
+and an element in the page that happens to share an id can't either. Build
+the label into the fixture, or append the fixture to the document.
+
 ---
 
 ## Content inside a web component is missing or stale

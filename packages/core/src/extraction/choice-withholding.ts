@@ -6,15 +6,17 @@
  */
 import {
   ariaOwner,
-  choiceCache,
-  withAriaOwnerIndex,
   type ChoiceCache,
+  choiceCache,
+  elementById,
   type RelationReach,
+  withAriaOwnerIndex,
 } from "./aria-owner.js";
 import { ariaCurrent, ariaTristate } from "./aria-tokens.js";
 import {
+  type IdScope,
+  idScopeQuerySelectorAll,
   safeGetAttribute,
-  safeGetElementById,
   safeDocumentElement,
   safeMatches,
   safeNodeType,
@@ -271,8 +273,7 @@ function indexSensitiveRelations(
     const activeId = (
       safeGetAttribute(host, "aria-activedescendant") ?? ""
     ).trim();
-    const searched = idSearchRoot(host);
-    for (const active of activeId ? elementsWithId(searched, activeId) : []) {
+    for (const active of activeId ? elementsWithId(scope, activeId) : []) {
       const containers = choiceContainersOf(active, host);
       for (const reached of containers.size > 0 ? containers : [active]) {
         reach.elements.add(reached);
@@ -286,24 +287,11 @@ function indexSensitiveRelations(
  * resolves: a page that renders a form twice, a hidden copy first, would
  * otherwise leave the visible copy's popup out.
  */
-function elementsWithId(
-  scope: Document | ShadowRoot | Element,
-  id: string,
-): Element[] {
-  const top = scope.nodeType === 1 ? [scope as Element] : [];
+function elementsWithId(scope: IdScope, id: string): Element[] {
+  const top = safeNodeType(scope) === 1 ? [scope as Element] : [];
   return [...top, ...safeQuerySelectorAll(scope, "[id]")].filter(
     (el) => safeGetAttribute(el, "id") === id,
   );
-}
-
-/**
- * Where `host`'s IDREFs are searched for every element carrying one: its id
- * scope, or for a subtree in no document its top, which the owner document
- * its ids resolve against does not hold.
- */
-function idSearchRoot(host: Element): Document | ShadowRoot | Element {
-  const root = safeRootNode(host);
-  return root.nodeType === 1 ? (root as Element) : idScope(host);
 }
 
 /** `reach` takes in `element`: by its id in its scope, or as itself. */
@@ -331,7 +319,7 @@ export function controlledBySensitiveField(element: Element): boolean {
   if (!cache) {
     const reach: RelationReach = { elements: new Set(), ids: new Map() };
     const scope = idScope(element);
-    indexSensitiveRelations(safeQuerySelectorAll(scope, RELATIONS), reach);
+    indexSensitiveRelations(idScopeQuerySelectorAll(scope, RELATIONS), reach);
     return reaches(reach, element);
   }
   seePage(cache, element);
@@ -452,7 +440,7 @@ function ownedBy(element: Element): Element[] {
   const owns = (safeGetAttribute(element, "aria-owns") ?? "").trim();
   return owns
     .split(/\s+/)
-    .map((id) => (id ? safeGetElementById(scope, id) : null))
+    .map((id) => (id ? elementById(scope, id) : null))
     .filter((el): el is Element => el !== null);
 }
 
@@ -536,7 +524,8 @@ function isWithin(node: Element, ancestor: Element): boolean {
  * `aria-describedby`) reads what a sensitive field holds: the target sits in
  * one (a drop-down `<select>`'s option, whose text is the value), or is, or
  * sits in, a sensitive field's popup with a choice made in it
- * ({@link sensitivePopupAt}). Its name then reads `[redacted]`, its
+ * ({@link sensitivePopupAt}), or is a choice item the field reaches by
+ * itself. Its name then reads `[redacted]`, its
  * description is dropped. A reference from outside counts even to one
  * option: the page may point it at the chosen one (a combobox labelled by its
  * selected option). One is exempt: a node inside the popup, not the popup
@@ -554,6 +543,16 @@ export function readsSensitivePopup(
 ): boolean {
   if (!pageMayHoldSensitiveField(target)) return false;
   if (insideSensitiveField(target)) return true;
+  // A choice item the field reaches itself, as `aria-controls` naming the
+  // chosen option does: its selected state is withheld
+  // ({@link controlledBySensitiveField}), so its text is too, whether or not
+  // a popup holds it.
+  if (
+    controlledBySensitiveField(target) &&
+    CHOICE_ITEM_ROLES.has(getExplicitRole(target) ?? getImplicitRole(target))
+  ) {
+    return true;
+  }
   const popup = sensitivePopupAt(target);
   if (!popup) return false;
   const ownPart =
