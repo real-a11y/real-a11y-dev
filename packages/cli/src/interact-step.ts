@@ -106,6 +106,44 @@ function readQuoted(
   );
 }
 
+/**
+ * Skip what a line pasted from the tree carries after the name and a step
+ * ignores: its `{…}` states block, then its `[focused]` marker.
+ */
+function skipPastedMarkers(rest: string): string {
+  const after = leadingStatesBlock(rest).rest.trimStart();
+  return after.startsWith("[focused]")
+    ? after.slice("[focused]".length).trimStart()
+    : after;
+}
+
+/** Only `type` takes an `= value`, and it needs a non-empty one. */
+function checkStepValue(
+  verb: StepVerb,
+  role: string,
+  name: string | undefined,
+  text: string | undefined,
+): void {
+  if (verb === "type") {
+    if (text === undefined) {
+      fail(
+        `step "type" needs a value — e.g. type textbox "Email" = someone@example.com`,
+      );
+    }
+    if (text === "") {
+      fail(
+        `step "type" was given an empty value`,
+        "to clear a field, pass a value; there is no clear verb yet",
+      );
+    }
+  } else if (text !== undefined) {
+    fail(
+      `step "${verb}" takes no "= value" — only type does`,
+      `did you mean: type ${role}${name === undefined ? "" : ` "${name}"`} = …`,
+    );
+  }
+}
+
 /** Parse one `--step` string into a validated {@link InteractStep}. */
 export function parseStep(raw: string): InteractStep {
   const input = raw.trim();
@@ -144,9 +182,7 @@ export function parseStep(raw: string): InteractStep {
   }
 
   // ── a pasted line's {…} block and [focused] marker, both ignored ───────
-  rest = leadingStatesBlock(rest).rest.trimStart();
-  if (rest.startsWith("[focused]"))
-    rest = rest.slice("[focused]".length).trimStart();
+  rest = skipPastedMarkers(rest);
 
   // ── optional nth= ───────────────────────────────────────────────────────
   let nth: number | undefined;
@@ -179,24 +215,7 @@ export function parseStep(raw: string): InteractStep {
     );
   }
 
-  if (verb === "type") {
-    if (text === undefined) {
-      fail(
-        `step "type" needs a value — e.g. type textbox "Email" = someone@example.com`,
-      );
-    }
-    if (text === "") {
-      fail(
-        `step "type" was given an empty value`,
-        "to clear a field, pass a value; there is no clear verb yet",
-      );
-    }
-  } else if (text !== undefined) {
-    fail(
-      `step "${verb}" takes no "= value" — only type does`,
-      `did you mean: type ${role}${name === undefined ? "" : ` "${name}"`} = …`,
-    );
-  }
+  checkStepValue(verb, role, name, text);
 
   return {
     verb,
