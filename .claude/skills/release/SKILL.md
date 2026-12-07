@@ -273,12 +273,23 @@ the draft GitHub Release once the CWS submission is in.
   logged in") in **Publish**, or an auth error in **Advance latest dist-tag**,
   means that package's binding doesn't match: fix it on npmjs.com and re-run
   the failed jobs, with no new commit.
-- **A package's first version is published by hand.** Trusted publishing can't
-  create a package: its binding lives in the package's own npmjs.com settings,
-  which don't exist yet. `publish.yml` refuses to start when a public package
-  isn't on npm (**Check every package is already on npm**). Publish that one
-  version yourself with `npm publish` and 2FA, add its trusted publisher, then
-  re-run.
+- **A new public package needs its name reserved by hand.** Trusted publishing
+  can't create a package: its binding lives in the package's own npmjs.com
+  settings, which don't exist yet. The publish job stops before publishing
+  anything when a public package isn't on npm (**Check every package is already
+  on npm**, after the `verify` job). From an empty directory, publish a stub
+  `package.json` holding only the package's `name` and a version like
+  `0.0.0-placeholder` (`npm publish --access public --tag placeholder`, with
+  2FA), then deprecate that one version:
+  `npm deprecate <name>@0.0.0-placeholder "Placeholder, not a release"` (a bare
+  `<name>` deprecates every version it has). Add its trusted publisher and
+  re-run the failed jobs **within 2 days**, before the new publisher expires,
+  so the real first version is CI's build, with provenance. Until then the
+  stub is `latest` (npm gives a package's first version `latest` whatever
+  `--tag` says), and the re-run moves it to the real version. Don't
+  publish the real version by hand: `npm publish` from the workspace leaves
+  `workspace:*` in its manifest, which no consumer can install, and the re-run
+  would then skip it as already published.
 - **`--frozen-lockfile` in CI** means the committed `pnpm-lock.yaml` must match.
   `workspace:*` bumps usually don't touch it, but if `pnpm install --lockfile-only`
   changed it, commit that too.

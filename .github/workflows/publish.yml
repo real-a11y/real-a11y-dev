@@ -89,8 +89,9 @@ jobs:
 
       - uses: pnpm/action-setup@v6
 
-      # The newest 22, the same Node the publish job builds the release on, so
-      # the gate tests the runtime that produces what ships.
+      # The newest 22, which the publish job builds on, rather than 22.12: the
+      # gate runs on the release line that ships. 22.12, the floor, is covered
+      # on every PR by `test.yml`'s verify matrix.
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -205,7 +206,7 @@ jobs:
             name="${spec%@*}"
             if ! out="$(npm view "$name" name 2>&1)"; then
               if grep -q E404 <<<"$out"; then
-                echo "::error::$name is not on npm yet, and trusted publishing can't publish a first version. Publish it by hand (npm publish, with 2FA), add its trusted publisher (see this file's header), then re-run."
+                echo "::error::$name is not on npm yet, and trusted publishing can't create a package. Reserve the name with a stub version by hand, add its trusted publisher (see this file's header), then re-run; the release skill has the steps."
                 missing=1
               else
                 echo "$out"
