@@ -447,6 +447,8 @@ Under [`REAL_A11Y_REDACT_INPUT=1`](#real-a11y-redact-input) no value line appear
 
 If the page navigated or reloaded in between, this says so — naming where the page started and where it ended up — instead of emitting a diff in which every node was removed and every node added. Call `checkpoint_tree` again to start a new comparison.
 
+A page that stays put is diffed, however much of it left the tree. Opening a modal `<dialog>` makes the rest of the page inert, so Chromium's tree holds only the dialog: the diff shows the dialog added and everything behind it removed, because that is what a screen reader can now reach. Closing it shows the reverse.
+
 Errors if no checkpoint exists for the session yet.
 
 ## Act

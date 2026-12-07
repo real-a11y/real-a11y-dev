@@ -241,3 +241,50 @@ describe("act tools end-to-end (checkpoint → act → diff)", () => {
     expect(textOf(missed)).toMatch(/other names exist/);
   });
 });
+
+describe("diff_tree across a modal dialog", () => {
+  // While a `showModal()` dialog is open the rest of the page is inert and
+  // leaves Chromium's tree, so a checkpoint on one side of opening or closing
+  // it shares no element with the tree on the other. The document survives,
+  // and diff_tree must say what changed rather than report a navigation.
+  const MODAL =
+    "data:text/html," +
+    encodeURIComponent(`<!doctype html><html><head><title>Orders</title></head><body>
+  <main>
+    <h1>Orders</h1>
+    <button type="button" onclick="dlg.showModal()">Edit order</button>
+    <p role="status" id="st"></p>
+  </main>
+  <dialog id="dlg" aria-labelledby="t">
+    <h2 id="t">Edit order</h2>
+    <label>Quantity <input value="1"></label>
+    <button type="button" onclick="dlg.close(); st.textContent = 'Order saved.'">Save</button>
+  </dialog>
+</body></html>`);
+
+  it("diffs the dialog opening and closing instead of reporting a navigation", async () => {
+    await client.callTool({ name: "open_page", arguments: { url: MODAL } });
+    await client.callTool({ name: "checkpoint_tree", arguments: {} });
+    await client.callTool({
+      name: "click_element",
+      arguments: { role: "button", name: "Edit order" },
+    });
+    const opened = textOf(
+      await client.callTool({ name: "diff_tree", arguments: {} }),
+    );
+    expect(opened).not.toMatch(/navigated/);
+    expect(opened).toContain('+ dialog "Edit order"');
+
+    await client.callTool({ name: "checkpoint_tree", arguments: {} });
+    await client.callTool({
+      name: "click_element",
+      arguments: { role: "button", name: "Save" },
+    });
+    const closed = textOf(
+      await client.callTool({ name: "diff_tree", arguments: {} }),
+    );
+    expect(closed).not.toMatch(/navigated/);
+    expect(closed).toContain('- dialog "Edit order"');
+    expect(closed).toContain('+ status "Order saved."');
+  });
+});

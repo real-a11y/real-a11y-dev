@@ -449,7 +449,7 @@ describe("MCP end-to-end against a real browser", () => {
     // every node was removed and every node added.
     //
     // This runs the navigation through `open_page` on purpose. The detection
-    // is `documentWasReplaced`'s backend-id overlap, which knows nothing about
+    // is `documentWasReplaced`'s document identity, which knows nothing about
     // which tool moved the page, and an explicit navigation is the one an
     // earlier revision special-cased into a bare "no checkpoint" error.
     await client.callTool({

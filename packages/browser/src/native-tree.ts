@@ -571,6 +571,28 @@ export function buildNativeTree(
     nodes,
     rootId,
     ...(focused ? { focusedId: focused.id } : {}),
-    source: treeSource("native", { chrome, redactInput }),
+    source: treeSource("native", {
+      chrome,
+      redactInput,
+      document: topDocumentId(rawNodes),
+    }),
   };
+}
+
+/**
+ * The top document's own node id: the `backendDOMNodeId` of the read's first
+ * parentless `RootWebArea`, the main frame's `#document`. Core's normalizer
+ * drops that row from the tree, so it is recorded on the tree's `source`
+ * instead (`TreeSource.document`), where a checkpoint diff reads it to tell
+ * a replaced document from one whose every element left the tree.
+ */
+export function topDocumentId(
+  rawNodes: readonly RawAXNode[],
+): string | undefined {
+  const root = rawNodes.find(
+    (n) => n.role?.value === "RootWebArea" && !n.parentId,
+  );
+  return typeof root?.backendDOMNodeId === "number"
+    ? `ax-dom-${root.backendDOMNodeId}`
+    : undefined;
 }

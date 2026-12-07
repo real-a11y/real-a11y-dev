@@ -38,8 +38,25 @@
  *
  * Shared node ids get all five right, and not as a tuned threshold: a replaced
  * document means Chromium allocates every `backendDOMNodeId` afresh, so the
- * overlap is *exactly* zero, while any same-document change keeps at least one
- * surviving element. The URL is used only to report where the page ended up.
+ * overlap is *exactly* zero. The URL is used only to report where the page
+ * ended up.
+ *
+ * ## The document's own id comes first
+ *
+ * Shared element ids assume a same-document change keeps at least one element
+ * in the tree, and inertness breaks that. While a `showModal()` dialog is open
+ * the rest of the document is inert, and inert nodes aren't exposed (WHATWG
+ * HTML, "inert subtrees"), so Chromium's tree holds only the dialog; closing
+ * it brings the page back and removes every dialog node. A checkpoint on one
+ * side of that shares no element with a tree on the other — in one document.
+ * An `inert` wrapper around everything but a new region does the same.
+ *
+ * So the detector asks the document first. A native tree carries the top
+ * document's own node id (`source.document`, the `#document`'s
+ * `backendDOMNodeId`), which a navigation or a reload reallocates like every
+ * other id and nothing short of one changes. When both sides carry it, it
+ * decides alone. When either lacks it, the shared-id test above still
+ * answers, as it did before trees carried one.
  *
  * ## Only backend-derived ids count
  *
@@ -99,9 +116,11 @@ function backendIds(tree: ExtractionResult): Set<string> {
 }
 
 /**
- * True when `after` came from a different document than `before` — every
- * backend-derived node id reallocated. See the module docstring for why this
- * beats a URL check, and why synthesized ids are excluded.
+ * True when `after` came from a different document than `before`: their
+ * documents' own ids differ or, where either tree lacks one, every
+ * backend-derived node id was reallocated. See the module docstring for why
+ * this beats a URL check, why the document's id comes first, and why
+ * synthesized ids are excluded.
  *
  * A side with no backend-derived ids at all can't answer the question, so it
  * reports `false` rather than guessing. That is the conservative direction:
@@ -114,6 +133,10 @@ export function documentWasReplaced(
   before: ExtractionResult,
   after: ExtractionResult,
 ): boolean {
+  const beforeDocument = before.source?.document;
+  const afterDocument = after.source?.document;
+  if (beforeDocument && afterDocument) return beforeDocument !== afterDocument;
+
   const beforeIds = backendIds(before);
   if (beforeIds.size === 0) return false;
   const afterIds = backendIds(after);

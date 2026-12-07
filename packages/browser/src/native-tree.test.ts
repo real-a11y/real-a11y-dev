@@ -29,6 +29,7 @@ import {
   allowlistAttributes,
   buildNativeTree,
   nativeAXView,
+  topDocumentId,
   type NativeDomInfo,
   type NativeFramePayload,
 } from "./native-tree.js";
@@ -107,9 +108,34 @@ describe("allowlistAttributes (R1 redaction gate)", () => {
 });
 
 describe("buildNativeTree — provenance + shape", () => {
-  it("stamps source.producer = native with the chrome version", () => {
+  it("stamps source.producer = native with the chrome version and the document", () => {
     const tree = build();
-    expect(tree.source).toEqual({ producer: "native", chrome: payload.chrome });
+    // The fixture's RootWebArea is backed by `#document` 1: the id a
+    // checkpoint diff compares to tell a replaced document from a live one.
+    expect(tree.source).toEqual({
+      producer: "native",
+      chrome: payload.chrome,
+      document: "ax-dom-1",
+    });
+  });
+
+  it("stamps no document when the read has no backed RootWebArea", () => {
+    expect(topDocumentId([])).toBeUndefined();
+    expect(
+      topDocumentId([{ nodeId: "1", role: { value: "RootWebArea" } }]),
+    ).toBeUndefined();
+    // A frame's own RootWebArea has a parent; only the top one counts.
+    expect(
+      topDocumentId([
+        {
+          nodeId: "9",
+          parentId: "8",
+          role: { value: "RootWebArea" },
+          backendDOMNodeId: 40,
+        },
+        { nodeId: "1", role: { value: "RootWebArea" }, backendDOMNodeId: 3 },
+      ]),
+    ).toBe("ax-dom-3");
   });
 
   it("produces a rooted, parent-linked SemanticNode tree", () => {

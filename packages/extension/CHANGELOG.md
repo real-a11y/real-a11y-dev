@@ -19,6 +19,10 @@
 
 ## Unreleased
 
+- **No change in the panel.** The shared tree type gains an optional
+  `source.document` (the id of the document a native tree was read from),
+  which the side panel doesn't set or read. PR_LINK_PLACEHOLDER
+
 - Internal, no visible change: the native tree read's session, document and
   frame types and its frame limits moved out of `native-core.ts` into their
   own module
