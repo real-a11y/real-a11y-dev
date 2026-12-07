@@ -599,13 +599,13 @@ describe("the TIMELINE view", () => {
 
   it("keeps the newest line in view, unless the user scrolled back to an earlier one", async () => {
     await mountTimeline();
-    // jsdom lays nothing out: each line is 30px of a list 100px tall.
+    // jsdom lays nothing out: each line is 30px of a list 100px tall, and
+    // the key under the lines is 200px, taller than the list.
     const list = container.querySelector<HTMLElement>(".sn-timeline-lines")!;
+    const items = () => container.querySelectorAll(".sn-timeline-item").length;
     let top = 0;
     Object.defineProperties(list, {
-      scrollHeight: {
-        get: () => container.querySelectorAll(".sn-timeline-item").length * 30,
-      },
+      scrollHeight: { get: () => items() * 30 + 200 },
       clientHeight: { get: () => 100 },
       scrollTop: {
         get: () => top,
@@ -614,29 +614,52 @@ describe("the TIMELINE view", () => {
         },
       },
     });
+    const rect = (y: number) => ({ top: y, bottom: y }) as DOMRect;
+    const layout = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        // Where the lines end, on screen: below the list's top by as much
+        // as they reach, less what has scrolled out of view.
+        return this.classList.contains("sn-timeline-run")
+          ? rect(items() * 30 - top)
+          : rect(0);
+      });
     const scrollTo = (value: number) =>
       act(() => {
         top = value;
         list.dispatchEvent(new Event("scroll"));
       });
 
-    await press("● Record");
-    const session = sent("TIMELINE_START")[0]!.payload.session;
-    deliver(
-      session,
-      Array.from({ length: 6 }, () => ({ event: deleteDraft })),
-    );
-    expect(top).toBe(180);
+    try {
+      await press("● Record");
+      const session = sent("TIMELINE_START")[0]!.payload.session;
+      deliver(
+        session,
+        Array.from({ length: 6 }, () => ({ event: deleteDraft })),
+      );
+      // The sixth line's end at the list's foot, with room under it.
+      expect(top).toBe(180 - 100 + 8);
 
-    // Reading line 1: a new line leaves the list where it is.
-    scrollTo(0);
-    deliver(session, [{ event: nowhere }]);
-    expect(top).toBe(0);
+      // Reading line 1: a new line leaves the list where it is.
+      scrollTo(0);
+      deliver(session, [{ event: nowhere }]);
+      expect(top).toBe(0);
 
-    // Back at the end: the next line scrolls into view.
-    scrollTo(110);
-    deliver(session, [{ event: nowhere }]);
-    expect(top).toBe(240);
+      // Back at the end: the next line scrolls into view. Its mark brings
+      // the key, which is not followed to: the newest line stays in view.
+      scrollTo(110);
+      deliver(session, [{ event: nowhere }]);
+      expect(container.querySelector(".sn-timeline-key")).not.toBeNull();
+      expect(top).toBe(240 - 100 + 8);
+
+      // Scrolled on down into the key, still following: the next line
+      // brings the list back up to it.
+      scrollTo(300);
+      deliver(session, [{ event: deleteDraft }]);
+      expect(top).toBe(270 - 100 + 8);
+    } finally {
+      layout.mockRestore();
+    }
   });
 
   it("keeps Record's and Stop's glyphs out of their names", async () => {

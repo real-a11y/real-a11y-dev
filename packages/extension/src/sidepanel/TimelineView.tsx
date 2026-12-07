@@ -349,6 +349,21 @@ function TimelineEmpty() {
 /** How near the end, in pixels, still counts as reading the newest line. */
 const AT_END_PX = 24;
 
+/** Room left under the newest line when following it. */
+const FOLLOW_GAP_PX = 8;
+
+/** Where `run` (the rows, and the tail while it records) ends, in `list`'s
+ *  scrolled content: what following keeps in view. The key under the rows
+ *  lies past it, so a long key never pushes the newest line out of view. */
+function runEnd(list: HTMLElement, run: HTMLElement): number {
+  return (
+    run.getBoundingClientRect().bottom -
+    list.getBoundingClientRect().top -
+    list.clientTop +
+    list.scrollTop
+  );
+}
+
 /** The recording (`useTimeline`): its state, and what each control does.
  *  `highlight` shows a line's node on the page.
  *
@@ -363,14 +378,20 @@ export function TimelineView(props: TimelineViewProps) {
     rows.some((row) => row.marks.includes(mark)),
   );
   const scroller = useRef<HTMLDivElement>(null);
-  // Reading the newest line: a new one scrolls into view. Scrolled up to an
-  // earlier one, the list stays put.
+  const run = useRef<HTMLDivElement>(null);
+  // Reading the newest line: a new one scrolls into view, with the key
+  // below it out of the way. Scrolled up to an earlier one, the list stays
+  // put; scrolled on down into the key, it still follows.
   const atEnd = useRef(true);
   useLayoutEffect(() => {
     const list = scroller.current;
-    if (!list) return;
     if (count === 0) atEnd.current = true;
-    else if (atEnd.current) list.scrollTop = list.scrollHeight;
+    else if (list && run.current && atEnd.current) {
+      list.scrollTop = Math.max(
+        0,
+        runEnd(list, run.current) - list.clientHeight + FOLLOW_GAP_PX,
+      );
+    }
   }, [count, running]);
   return (
     <div class={`sn-timeline${running ? " sn-timeline--recording" : ""}`}>
@@ -381,28 +402,32 @@ export function TimelineView(props: TimelineViewProps) {
         class="sn-timeline-lines"
         onScroll={(e) => {
           const list = e.currentTarget;
+          if (!run.current) return;
           atEnd.current =
-            list.scrollHeight - list.scrollTop - list.clientHeight <= AT_END_PX;
+            list.scrollTop + list.clientHeight >=
+            runEnd(list, run.current) - AT_END_PX;
         }}
       >
         {count > 0 && (
-          <ol class="sn-timeline-list" aria-label="Timeline">
-            {rows.map((row, index) => (
-              <TimelineRow
-                key={row.line.id}
-                row={row}
-                index={index}
-                linked={state.linked}
-                onHighlight={onHighlight}
-              />
-            ))}
-          </ol>
-        )}
-        {/* Where the next line lands, while one can. */}
-        {running && count > 0 && (
-          <div class="sn-timeline-tail" aria-hidden="true">
-            <span />
-            <span class="sn-timeline-rail" />
+          <div ref={run} class="sn-timeline-run">
+            <ol class="sn-timeline-list" aria-label="Timeline">
+              {rows.map((row, index) => (
+                <TimelineRow
+                  key={row.line.id}
+                  row={row}
+                  index={index}
+                  linked={state.linked}
+                  onHighlight={onHighlight}
+                />
+              ))}
+            </ol>
+            {/* Where the next line lands, while one can. */}
+            {running && (
+              <div class="sn-timeline-tail" aria-hidden="true">
+                <span />
+                <span class="sn-timeline-rail" />
+              </div>
+            )}
           </div>
         )}
         <TimelineKey marks={marks} />
