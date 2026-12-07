@@ -37,11 +37,10 @@ import {
   type TreeUpdatePayload,
   type SerializableTree,
 } from "./constants.js";
+import { shadowHost } from "./shadow-host.js";
 import { StoryTree, type StoryRead } from "./story-tree.js";
 import { TimelinePanel } from "./timeline-panel.js";
 import { useShown } from "./use-shown.js";
-
-declare const __SN_STYLES__: string;
 
 // ── Deserialization ───────────────────────────────────────────────────────────
 
@@ -124,31 +123,13 @@ function Panel() {
     const container = containerRef.current;
     if (!container) return;
 
-    // Re-use existing shadow root when StrictMode double-mounts.
-    const shadow =
-      container.shadowRoot ?? container.attachShadow({ mode: "open" });
-
-    if (!shadow.querySelector("style")) {
-      const style = document.createElement("style");
-      style.textContent = __SN_STYLES__;
-      shadow.appendChild(style);
-    }
-
-    let host = shadow.querySelector<HTMLElement>(".sn-sb-host");
-    if (!host) {
-      host = document.createElement("div");
-      host.className = "sn-sb-host";
-      // Absolutely fill the shadow host element so height resolves correctly.
-      host.style.cssText =
-        "position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;";
-      shadow.appendChild(host);
-    }
+    const host = shadowHost(container);
     preactHostRef.current = host;
     setIsReady(true);
 
     return () => {
       // Unmount Preact tree cleanly when the panel is hidden / component unmounts.
-      if (host) render(null, host);
+      render(null, host);
     };
   }, []);
 

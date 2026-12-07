@@ -65,6 +65,8 @@ click     button "Save"
 announce  status "Profile saved"
 ```
 
+Each line shows as a row on a rail, as in the Chrome extension's TIMELINE view: a circle marks a focus move, a diamond an announcement (red when assertive), and a square the play function's own click, typing or key. Focus that went to nothing, a node assistive tech can't reach and a region that arrived holding its text stand out, and a key under the rows says what each of those means. A row's text is its line, unchanged.
+
 The lines are in the format `@real-a11y-dev/testing`'s `recordTimeline` snapshots. No line holds a field's value, and no `press`, `click` or `type` line holds a typed character. There is no strict mode yet, so a focused node whose name is built from typed text prints that name, as it does in `recordTimeline`. Each run of the play function, a rerun from the Interactions panel included, starts a fresh timeline. If the play function throws, the timeline runs up to the error. A play function that calls `mount` itself is recorded from the mount on: Storybook signals that it plays only once the story has mounted. Nothing is recorded under a test runner (Vitest browser mode, the Storybook test runner): a test that wants a timeline records one itself with `recordTimeline`.
 
 ## Docs

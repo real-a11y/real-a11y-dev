@@ -2,6 +2,14 @@ import { fileURLToPath } from "node:url";
 
 import { buildSync } from "esbuild";
 
+/** What a bundle inlines besides the tree's own stylesheets. */
+export interface InlineStylesOptions {
+  /** `timeline.css`, for a timeline's rows (`TimelineList`): the Storybook
+   *  manager's Semantic Timeline panel. The inspector shows no timeline, so
+   *  it leaves this off and ships none of it. */
+  timeline?: boolean;
+}
+
 /**
  * The tree stylesheet, minified into one string for a bundle to inline.
  *
@@ -15,7 +23,7 @@ import { buildSync } from "esbuild";
  * Bundling `tree.css` follows its `@import` of `themes.css`, as Vite does, so
  * the string holds both files in order and no `@import` of its own. The change
  * marks' `tree-changes.css` comes after them, in the order the extension's
- * side panel imports the two.
+ * side panel imports the two, then `timeline.css` when asked for.
  *
  * Only whitespace and comments go (`minifyWhitespace`, not `minify`). The full
  * minifier also rewrites values, turning `hsl()` colours into rounded hex and
@@ -27,10 +35,14 @@ import { buildSync } from "esbuild";
  * but leaves bare imports for Node to resolve from the config's directory, so
  * each package whose config imports this declares `esbuild` itself.
  */
-export function buildInlineStyles(): string {
+export function buildInlineStyles({
+  timeline = false,
+}: InlineStylesOptions = {}): string {
+  const files = ["./tree.css", "./tree-changes.css"];
+  if (timeline) files.push("./timeline.css");
   // One build per file, so their order is this list's, whatever order a
-  // build of both would hand its outputs back in.
-  return ["./tree.css", "./tree-changes.css"]
+  // build of all of them would hand its outputs back in.
+  return files
     .map(
       (file) =>
         buildSync({

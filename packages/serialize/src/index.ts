@@ -9,6 +9,19 @@ export {
 // The timeline view's lines, from core's recorder's events (ADR-0002).
 // Internal: `testing`'s `recordTimeline` writes its snapshot with it.
 export { serializeTimeline } from "./timeline.js";
+// Those lines read back into the parts a view styles and the marks it shows,
+// so every view of them (the extension's TIMELINE view, the Storybook
+// addon's Semantic Timeline panel) reads a line one way. Internal.
+export {
+  readTimelineLine,
+  timelineParts,
+  TIMELINE_MARKS,
+} from "./timeline-parts.js";
+export type {
+  TimelineMark,
+  TimelineParts,
+  TimelineReading,
+} from "./timeline-parts.js";
 // `redact` applied to one string as the serializers apply it to a name.
 // Internal: the CLI's `timeline stop --format json` redacts its events with
 // it, so they match the lines.

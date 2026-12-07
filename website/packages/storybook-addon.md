@@ -140,6 +140,8 @@ The lines are the [timeline view](/packages/testing/flow#recordtimeline-root-opt
 | `press` | A key that types no text: `Tab`, `Escape`, an arrow, `Enter` or `Space` where it types nothing, or a `Ctrl`/`Meta` shortcut. |
 | `type` | Text was typed into this field. Never what was typed. |
 
+In the panel, each line is a row on a rail, as in the [Chrome extension](/guide/chrome-extension)'s TIMELINE view. Its mark's shape says its kind: a circle for `focus`, a diamond for `announce` (red when the region is assertive, an `alert`'s included), a square for the play function's own `click`, `type` and `press`. Focus that went to nothing (`(none)`), a node assistive tech can't reach (`[hidden]`) and a region that arrived holding its text (`{inserted}`), which most screen readers don't announce, stand out, and a key under the rows says what each one in the timeline means. A row's text is its line, unchanged; before a play function has run, the panel shows each kind's mark and what a line of it says.
+
 No line holds a field's value, no `press`, `click` or `type` line holds a typed character, and a sensitive field's chosen option is withheld, as the tab order withholds it. As with `recordTimeline`, there is no [strict mode](/packages/testing/snapshots#strict-mode) yet: a focused node whose name is built from typed text, or a live region that shows it, prints it. The panel has no `redact` option either; what it shows stays in your Storybook.
 
 - **When it records.** As the play function runs, whether the tab is open or not, so it is there when you open it. A story with no play function has no timeline. Rerunning the play function from the Interactions panel starts a fresh one; so does a new story.
@@ -264,6 +266,11 @@ channel.on(EVENTS.TIMELINE_UPDATED, (payload: TimelinePayload) => {
   console.log(payload.storyId); // the story it is of
   console.log(payload.status);  // "idle" | "recording" | "played" | "errored" | "aborted"
   console.log(payload.lines);   // ['focus     button "Save"', …]
+  // Each line read back, as the panel styles its row: its parts, each a
+  // slice of the line, and its marks ("none", "hidden", "inserted",
+  // "assertive"). Nothing the line doesn't print. Its shape is the panel's
+  // own and may change between releases: read `lines` for the timeline.
+  console.log(payload.readings); // [{ parts: { kind: "focus", role: "button", name: "Save", … }, marks: [] }, …]
 });
 channel.emit(EVENTS.REQUEST_TIMELINE);
 ```

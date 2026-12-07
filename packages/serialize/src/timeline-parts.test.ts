@@ -1,14 +1,21 @@
 import type { TimelineEvent } from "@real-a11y-dev/core";
 import { describe, expect, it } from "vitest";
 
-import { timelineParts, type TimelineParts } from "./timeline-parts.js";
-import { timelineLine } from "./timeline-state.js";
+import {
+  readTimelineLine,
+  timelineParts,
+  type TimelineParts,
+} from "./timeline-parts.js";
+import { serializeTimeline } from "./timeline.js";
 
 /**
- * A TIMELINE row styles its line's parts: each must be a slice of the line,
- * in order, so the row says what Copy pastes. A line that can't be read that
- * way is shown whole.
+ * A view styles a timeline line's parts: each must be a slice of the line,
+ * in order, so the row says what the line says. A line that can't be read
+ * that way is shown whole.
  */
+
+/** One event's line, as `serializeTimeline` writes it. */
+const timelineLine = (event: TimelineEvent) => serializeTimeline([event]);
 
 const stop = (role: string, name: string, states = {}) => ({
   role,
@@ -134,8 +141,11 @@ describe("timelineParts", () => {
       kind: "press",
       rest: "Shift+Tab",
     });
+    // The extension's line for a kind its serializer can't write.
     const later = { kind: "scroll" } as unknown as TimelineEvent;
-    expect(parts(later)).toMatchObject({
+    expect(
+      timelineParts(later, "scroll    (not shown in this version)"),
+    ).toMatchObject({
       kind: "scroll",
       rest: "(not shown in this version)",
     });
@@ -152,5 +162,36 @@ describe("timelineParts", () => {
       hidden: false,
       rest: 'button "[redacted]"',
     });
+  });
+});
+
+describe("readTimelineLine", () => {
+  const marks = (event: TimelineEvent) =>
+    readTimelineLine(event, timelineLine(event)).marks;
+
+  it("marks what a tester should not miss, in the key's order", () => {
+    expect(marks(EVENTS.none!)).toEqual(["none"]);
+    expect(marks(EVENTS.hidden!)).toEqual(["hidden"]);
+    expect(marks(EVENTS.flags!)).toEqual(["inserted", "assertive"]);
+    expect(marks(EVENTS.named!)).toEqual([]);
+    expect(marks(EVENTS.press!)).toEqual([]);
+  });
+
+  it("marks an alert assertive, though its line prints no live=assertive", () => {
+    const alert: TimelineEvent = {
+      kind: "announce",
+      role: "alert",
+      text: "Couldn't save",
+      live: "assertive",
+    };
+    const reading = readTimelineLine(alert, timelineLine(alert));
+    expect(reading.parts.tokens).toEqual([]);
+    expect(reading.marks).toEqual(["assertive"]);
+  });
+
+  it("reads the parts timelineParts reads", () => {
+    expect(
+      readTimelineLine(EVENTS.states!, timelineLine(EVENTS.states!)).parts,
+    ).toEqual(parts(EVENTS.states!));
   });
 });

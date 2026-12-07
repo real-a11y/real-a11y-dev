@@ -8,7 +8,7 @@ priority: P2
 status: Active
 validFrom: "storybook-addon ≥ 0.1.0-beta.25"
 validUntil: ""
-expected: "Save Profile's play function prints focus / click / type / press Tab / focus / click / announce, in order, with no typed character; a rerun from Interactions replaces the lines rather than adding to them; a play function that throws says so and keeps the lines up to the error; a story with no play function says none has run; one that calls `mount` itself and throws before it says it threw with nothing recorded; the timeline scrolls from the keyboard in Safari"
+expected: "Save Profile's play function prints focus / click / type / press Tab / focus / click / announce, in order, with no typed character, each a row on a rail marked by its kind (circle focus, diamond announce, square click/type/press) whose text is its line; a rerun from Interactions replaces the lines rather than adding to them; a play function that throws says so and keeps the lines up to the error; a story with no play function says none has run, over each kind's mark; one that calls `mount` itself and throws before it says it threw with nothing recorded; the timeline scrolls from the keyboard in Safari"
 covers:
   - packages.@real-a11y-dev/storybook-addon
 notion: ""
@@ -42,7 +42,8 @@ npx http-server examples/storybook/storybook-static -p 6006
 
 ## Expected
 
-1. The status reads "The play function finished.", over:
+1. The status reads "The play function finished.", by a grey light, over
+   seven numbered rows on a rail, whose text, kind column then the rest, is:
 
    ```
    focus     textbox "Display name"
@@ -54,11 +55,17 @@ npx http-server examples/storybook/storybook-static -p 6006
    announce  status "Profile saved"
    ```
 
+   Each row's mark says its kind: a blue circle for `focus`, a diamond for
+   `announce`, a square for `click`, `type` and `press`. No row is a button,
+   and there is no key under the rows: nothing in it is marked. The panel
+   follows the OS's light or dark scheme, as the Semantic Navigator tab does.
+
 2. `Ada Lovelace` appears nowhere in the panel.
 3. The same seven lines, once — not fourteen.
-4. "The play function threw. The timeline runs up to the error.", over the
-   `focus`, `click` and `type` lines for "Display name".
-5. "No play function has run for this story…", and no lines.
+4. "The play function threw. The timeline runs up to the error.", by an
+   amber light, over the `click`, `focus` and `type` rows for "Display name".
+5. "No play function has run for this story…", and no rows: instead, the
+   five kinds' marks, each with what a line of it says.
 6. "The play function threw. The timeline runs up to the error.", over
    "(nothing recorded)": the setup ran before Storybook entered `playing`.
    Back on Save Profile, the rerun shows the seven lines again.

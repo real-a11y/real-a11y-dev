@@ -1,4 +1,5 @@
 import type { SemanticNode, TreeViewMode } from "@real-a11y-dev/core";
+import type { TimelineReading } from "@real-a11y-dev/serialize";
 
 /** Unique addon id — used for the panel and the channel events. */
 export const ADDON_ID = "real-a11y/semantic-navigator";
@@ -63,6 +64,17 @@ export interface TimelinePayload {
    * nothing is recorded.
    */
   lines: string[];
+  /**
+   * Each line read back, for the panel to style its row: the line's parts
+   * (kind, role, name or announced text, `{…}` tokens, `[hidden]`), each a
+   * slice of the line, and what it marks (focus on nothing, a node assistive
+   * tech can't reach, a region that arrived holding its text, an assertive
+   * announcement). Nothing a line doesn't print. One per line, in order.
+   * Absent from a preview older than the manager, whose rows then show each
+   * line unstyled. Its shape is the panel's own and may change from one
+   * release to the next: tooling that reads the timeline reads `lines`.
+   */
+  readings?: TimelineReading[];
 }
 
 /**
