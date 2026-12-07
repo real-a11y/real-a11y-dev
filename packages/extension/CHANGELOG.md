@@ -35,7 +35,7 @@
 - Internal, no visible change: the bundled core gains a helper the audit's
   `label-title-only` rule uses to read what a field's labels lend its name.
   The extension runs no audit, so nothing it shows changes
-  ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
+  ([#807](https://github.com/real-a11y/real-a11y-dev/pull/807)).
 - Internal: the native read's per-frame numbering moved out of `native/index.ts` into its own module, with no change to behaviour
   ([#805](https://github.com/real-a11y/real-a11y-dev/pull/805)).
 - Chrome's tree prints the specs' role for the elements Chrome gives a role
