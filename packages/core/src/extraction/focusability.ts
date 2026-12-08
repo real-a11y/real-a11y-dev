@@ -24,10 +24,12 @@
  * A frame is a stop too, but only for the tab sequence: see
  * `hostsNestedDocument`, which `isFocusable` deliberately does not fold in.
  *
- * Two stops Chromium has are not listed yet: the default summary Chromium gives
+ * A scroller Chromium makes keyboard-focusable is a stop too, decided at
+ * extraction time from layout: see scroller-stop.ts.
+ *
+ * One stop Chromium has is not listed yet: the default summary Chromium gives
  * a `<details>` that has none of its own, which lives in a UA shadow root the
- * walk has no element for, and a scroller Chromium makes keyboard-focusable.
- * An `<embed>` is not modelled either.
+ * walk has no element for. An `<embed>` is not modelled either.
  */
 
 import { safeGetAttribute, safeTagName } from "./clobber-safe.js";

@@ -67,6 +67,7 @@ import {
   isSubtreeHidden,
   type StyleCache,
 } from "./role-map.js";
+import { markScrollerStop } from "./scroller-stop.js";
 import { warnSkippedElement } from "./skipped-element.js";
 import { isVisuallyHidden } from "./sr-only.js";
 import {
@@ -799,6 +800,16 @@ function walk(
     if (childId) {
       node.childIds.push(childId);
     }
+  }
+
+  // A scroller is a stop only when nothing inside it is, so it is decided here.
+  try {
+    markScrollerStop(element, node, nodes, {
+      styleCache: extraction.styleCache,
+      refs: getElementRefs(),
+    });
+  } catch {
+    // A layout read that throws leaves the node as it was.
   }
 
   return id;

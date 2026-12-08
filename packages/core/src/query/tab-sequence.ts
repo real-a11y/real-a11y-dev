@@ -31,9 +31,12 @@ import { nodesOf, type QueryInput } from "./types.js";
  * inside it. An approximation there: the inner stops do not follow the
  * frame's own `tabindex`.
  *
+ * A scroll container that overflows and holds no stop is one too, as in
+ * Chromium 130+. The walk reads it at extraction time (scroller-stop.ts), so
+ * an overflow that changes with no DOM mutation is stale until the next one.
+ *
  * This is an approximation: it does not replicate the browser's sequential
- * focus navigation precisely (shadow roots, dialog focus traps, `<embed>`,
- * keyboard-focusable scrollers), but it is good enough for snapshot-based
+ * focus navigation precisely (shadow roots, dialog focus traps, `<embed>`), but it is good enough for snapshot-based
  * tab-order audits on a document tree.
  */
 export function getTabSequence(input: QueryInput): SemanticNode[] {
