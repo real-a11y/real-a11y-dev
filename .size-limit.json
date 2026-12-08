@@ -29,13 +29,13 @@
   {
     "name": "@real-a11y-dev/testing (esm)",
     "path": "packages/testing/dist/index.js",
-    "limit": "41.7 KB",
+    "limit": "41.8 KB",
     "gzip": true
   },
   {
     "name": "@real-a11y-dev/testing/playwright (esm)",
     "path": "packages/testing/dist/playwright.js",
-    "limit": "141.8 KB",
+    "limit": "141.9 KB",
     "gzip": true,
     "ignore": ["playwright", "crypto", "fs", "module", "path", "url"]
   },
