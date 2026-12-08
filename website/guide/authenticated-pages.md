@@ -138,6 +138,40 @@ debugging on your main profile.
 The MCP server uses the same mechanism via the `REAL_A11Y_MCP_CDP` environment
 variable — see the [MCP configuration](/packages/mcp#configuration).
 
+### A browser on another machine
+
+`--cdp` (and `REAL_A11Y_MCP_CDP`) takes the browser's WebSocket endpoint —
+`ws://` or `wss://` — as well as the HTTP address above. So the Chrome doesn't
+have to be on your machine: it can run in a container, on another host, or in a
+hosted browser service you're authorized to control.
+
+```sh
+real-a11y audit https://app.example.com/dashboard \
+  --cdp "$A11Y_CDP_ENDPOINT"
+```
+
+A local Chrome prints its endpoint when it starts
+(`DevTools listening on ws://127.0.0.1:9222/devtools/browser/<id>`); a remote
+one is issued by whatever runs it. Everything above still holds: the session is
+whatever that browser holds, so a fresh remote browser audits the logged-out
+page.
+
+**A remote endpoint is a credential.** Whoever holds it controls that browser —
+every tab, and every site it's signed into — and a hosted service's endpoint
+usually carries an access token:
+
+- **Keep it in a secret or an environment variable**, never in a committed
+  script or workflow. `--cdp` deliberately has no config-file key, but a literal
+  in a workflow file is committed all the same.
+- **The CLI's errors hide only part of it.** They drop a username and password
+  from the URL and redact secret-named query parameters (`token`, `key`,
+  `apiKey`, …), but a token in the URL's **path** is printed as-is.
+- **It's still a command-line argument**, so other users of the same machine can
+  read it in the process list while the command runs.
+- **The dedicated-profile rule applies here too.** Attach only to a browser that
+  exists for the job — nothing signed in but the app you're auditing — and that
+  its owner has authorized you to drive.
+
 ## Security
 
 The saved session file is a **credential** — treat `auth.json` like a password:

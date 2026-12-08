@@ -6,6 +6,7 @@ h1 Auditing authenticated pages
     h3 Origin pinning
     h3 In the MCP server
   h2 Attach to your logged-in browser (--cdp)
+    h3 A browser on another machine
   h2 Security
     h3 In CI
   h2 See also

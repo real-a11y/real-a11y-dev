@@ -1081,7 +1081,11 @@ Show the browser window. Can't be combined with [`--cdp`](#cdp-endpoint).
   tree, outline, tabs, list, interact, click, type, focus, snapshot
 
 Attach to a running Chrome instead of launching one — the interactive way to
-audit a login. No emulation over CDP: can't be combined with
+audit a login. Takes its remote-debugging address (`http://localhost:9222`) or
+a browser WebSocket endpoint (`ws://` / `wss://`), which can be on another
+machine; a remote endpoint is a credential — see
+[A browser on another machine](/guide/authenticated-pages#a-browser-on-another-machine).
+No emulation over CDP: can't be combined with
 [`--headful`](#headful), [`--device`](#device-name),
 [`--viewport`](#viewport-wxh), [`--storage-state`](#storage-state-file), or
 [`--chrome-path`](#chrome-path-file).

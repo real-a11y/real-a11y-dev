@@ -395,6 +395,7 @@ generic
 link "--settle"
 link "--cdp"
 link "login"
+link "A browser on another machine"
 link "--headful"
 link "--device"
 link "--viewport"

@@ -582,7 +582,7 @@ Set these on the server process — most clients accept an `"env"` object alongs
 
 *string (URL) · optional.*
 
-Attach to an already-running Chrome over the DevTools protocol (e.g. `http://localhost:9222`) instead of launching a fresh browser — the interactive way to audit a login. Device/viewport emulation is **not** available over CDP (it reuses the running browser's own context). Use a throwaway profile, not your everyday Chrome:
+Attach to an already-running Chrome over the DevTools protocol (e.g. `http://localhost:9222`, or a `ws://` / `wss://` browser endpoint, which can be on another machine) instead of launching a fresh browser — the interactive way to audit a login. A remote endpoint is a credential: keep it out of a committed client config — see [A browser on another machine](/guide/authenticated-pages#a-browser-on-another-machine). Device/viewport emulation is **not** available over CDP (it reuses the running browser's own context). Use a throwaway profile, not your everyday Chrome:
 
 ```sh
 chrome --remote-debugging-port=9222 --user-data-dir=/tmp/a11y-cdp
