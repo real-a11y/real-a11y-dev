@@ -1747,6 +1747,22 @@ describe("recordTimeline interactions", () => {
       `);
     });
 
+    it("prints the focus a click's handler moved after the click, though the press's move came before it", async () => {
+      const main = await page(
+        `<button id="e">Edit</button><label>Name <input id="n"></label>`,
+      );
+      // No change to the page: only the move says where the handler's
+      // focus went, and no event tells of it.
+      byId("e").addEventListener("click", () => byId("n").focus());
+      const timeline = recordTimeline(main, { interactions: true });
+      await pointerClick(byId("e"));
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(`
+        click     button "Edit"
+        focus     textbox "Name"
+      `);
+    });
+
     it("prints a focus move once, where a block that settled read it", async () => {
       const main = await page(
         `<button id="a">A</button><button id="b">B</button><p role="status" id="s"></p>`,
