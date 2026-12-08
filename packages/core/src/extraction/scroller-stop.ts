@@ -38,12 +38,26 @@ import { isOwnVisibilityHidden } from "./visibility.js";
 
 const SCROLLING = new Set(["auto", "scroll"]);
 
+/**
+ * The major version of a Chrome or Chromium that says so in its user agent,
+ * else null (jsdom, another engine, a build with a reduced agent).
+ */
+function chromiumMajor(): number | null {
+  const ua = (globalThis as { navigator?: { userAgent?: string } }).navigator
+    ?.userAgent;
+  const m = /\bChrom(?:e|ium)\/(\d+)/.exec(ua ?? "");
+  return m ? Number(m[1]) : null;
+}
+
 /** Rules 1 and 2: an element that scrolls, overflows and has no `tabindex`. */
 export function overflowsAsScroller(
   element: Element,
   style: Pick<CSSStyleDeclaration, "overflowX" | "overflowY"> | null,
 ): boolean {
   if (!style) return false;
+  // Chrome made scrollers focusable in 130: before that Tab skips them.
+  const major = chromiumMajor();
+  if (major !== null && major < 130) return false;
   const x = SCROLLING.has(style.overflowX);
   const y = SCROLLING.has(style.overflowY);
   if (!x && !y) return false;
@@ -78,6 +92,18 @@ function isStopBelow(
   );
 }
 
+/** The parent element, or the host when `element` is a shadow root's child. */
+function flatParent(element: Element): Element | null {
+  const parent = safeParentElement(element);
+  if (parent) return parent;
+  try {
+    const root = element.getRootNode();
+    return root instanceof ShadowRoot ? root.host : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Not `visibility: hidden` and not `inert`, which the node records do not say. */
 function isReachable(
   id: string,
@@ -89,8 +115,13 @@ function isReachable(
   if (isOwnVisibilityHidden(el, getCachedComputedStyle(el, styleCache))) {
     return false;
   }
-  for (let e: Element | null = el; e; e = safeParentElement(e)) {
+  // Up through every shadow boundary: an `inert` host takes its tree with it.
+  for (let e: Element | null = el; e; e = flatParent(e)) {
     if (safeGetAttribute(e, "inert") !== null) return false;
+    // The CSS `interactivity: inert` property, inherited, where Chromium has it.
+    const cs = getCachedComputedStyle(e, styleCache) as
+      (CSSStyleDeclaration & { interactivity?: string }) | null;
+    if (cs?.interactivity === "inert") return false;
   }
   return true;
 }
@@ -113,6 +144,8 @@ export function markScrollerStop(
   ) {
     return;
   }
+  // Chromium focuses neither a `visibility: hidden` nor an `inert` scroller.
+  if (!isReachable(node.id, styleCache, refs)) return;
   if (node.childIds.some((id) => isStopBelow(nodes, id, styleCache, refs)))
     return;
   interaction.isFocusable = true;

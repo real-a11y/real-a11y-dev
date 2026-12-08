@@ -309,4 +309,21 @@ describe("keyboard-focusable scrollers in the tab sequence", () => {
     expect(await domSequence()).toEqual(["in", "end"]);
     expect(await chromiumSequence()).toEqual(["in", "end"]);
   });
+
+  it("leaves out a scroller inside an inert wrapper, even as the walk's root", async () => {
+    await page.setContent(
+      `<section inert>${SCROLLER(`id="log"`)}</section>${END}`,
+    );
+    await page.addScriptTag({ content: pageBundleSource() });
+    const names = await page.evaluate(() => {
+      const ra = (globalThis as Record<string, unknown>).__realA11y__ as {
+        extractA11yTree(root: Element): unknown;
+        getTabSequence(tree: unknown): Array<{ id: string }>;
+      };
+      return ra
+        .getTabSequence(ra.extractA11yTree(document.getElementById("log")!))
+        .map((n) => n.id);
+    });
+    expect(names).toEqual([]);
+  });
 });

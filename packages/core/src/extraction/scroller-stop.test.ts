@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getTabSequence } from "../query/tab-sequence.js";
 
@@ -110,5 +110,33 @@ describe("a keyboard-focusable scroller", () => {
     )!;
     expect(node.a11y.role).toBe("generic");
     expect(node.interaction?.actions).toContain("focus");
+  });
+
+  describe("by browser version", () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const html = `<div id="s" style="${SCROLL}"><p>x</p></div><button>end</button>`;
+    const withUa = (userAgent: string) =>
+      vi.stubGlobal("navigator", { userAgent });
+
+    it("is not one before Chrome 130, which skips scrollers", () => {
+      withUa("Mozilla/5.0 (X11; Linux x86_64) Chrome/129.0.0.0 Safari/537.36");
+      expect(sequence(html, ["#s"])).toEqual(["end"]);
+    });
+
+    it("is one from Chrome 130", () => {
+      withUa("Mozilla/5.0 (X11; Linux x86_64) Chrome/130.0.0.0 Safari/537.36");
+      expect(sequence(html, ["#s"])).toEqual(["s", "end"]);
+    });
+  });
+
+  it("is not one under an inert shadow host", () => {
+    document.body.innerHTML = `<div id="h" inert></div><button>end</button>`;
+    const root = document.getElementById("h")!.attachShadow({ mode: "open" });
+    root.innerHTML = `<div id="s" style="${SCROLL}"><p>x</p></div>`;
+    overflow(root.getElementById("s")!);
+    const tree = extractA11yTree(document.body);
+    expect(getTabSequence(tree).map((n) => n.a11y.name || n.a11y.role)).toEqual(
+      ["end"],
+    );
   });
 });

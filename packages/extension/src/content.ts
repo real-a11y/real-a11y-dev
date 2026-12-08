@@ -9,11 +9,11 @@ import {
   getElementRefs,
   getNodeId,
   renderingParent,
-  safeParentElement,
 } from "@real-a11y-dev/core";
 import type { TimelineRecording, TreeChange } from "@real-a11y-dev/core";
 
 import { liftCurtain, showCurtain } from "./curtain.js";
+import { isFocusable } from "./element-focus.js";
 import { actOnItem, computeFieldState } from "./field-state.js";
 import {
   frameOwnerMark,
@@ -147,28 +147,6 @@ const pageKeys = new PageKeySnapshots(
 // side panel connects for this tab, so a page whose panel is never opened
 // does no extraction at all.
 let observingEnabled = false;
-
-/** Check if an element can receive focus */
-function isFocusable(el: Element): boolean {
-  if (!(el instanceof HTMLElement)) return false;
-  if ((el as HTMLInputElement).disabled) return false;
-  if (el.hasAttribute("tabindex")) return true;
-  // The rule core's tab sequence follows: an editing host takes focus on its
-  // own, and a link inside editable content can't be focused at all. This
-  // script only runs in Chrome, so `isContentEditable` is the browser's own
-  // answer, inherited editability included. The parent is read clobber-safely:
-  // a `<form>`'s control named `parentElement` inherits the form's
-  // editability, so an editable form would never count as the host.
-  const parent = safeParentElement(el) as HTMLElement | null;
-  if (el.isContentEditable && !parent?.isContentEditable) return true;
-  const tag = el.tagName;
-  if (tag === "A" || tag === "AREA") {
-    return el.hasAttribute("href") && !el.isContentEditable;
-  }
-  if (["BUTTON", "INPUT", "SELECT", "TEXTAREA"].includes(tag)) return true;
-  if (tag === "DETAILS" || tag === "SUMMARY") return true;
-  return false;
-}
 
 /**
  * Send a message to the background, surviving the "orphaned content script"
