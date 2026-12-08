@@ -475,7 +475,9 @@ Use [`login`](#login-url-save-file).
 Under [`--format json`](#f-format-fmt) the page object carries `steps` (the
 steps that ran, rendered and redacted), `diff`, and `navigated` — the last so a
 script can tell a new document was loaded (so there is no diff) without
-matching prose.
+matching prose. Opening or closing a modal `<dialog>` is not a navigation, even
+though the page behind it leaves the tree while it is open: the diff shows what
+a screen reader gained and lost.
 `url` is the address the page **landed** on, which differs from the one you
 passed when a step navigated.
 

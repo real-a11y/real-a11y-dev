@@ -112,6 +112,17 @@ describe("buildNativeTree — provenance + shape", () => {
     expect(tree.source).toEqual({ producer: "native", chrome: payload.chrome });
   });
 
+  it("stamps the document the read came from, when it knows one", () => {
+    const tree = buildNativeTree(rawNodes, new Map(), "1", {
+      document: "LOADER-1",
+    });
+    expect(tree.source).toEqual({
+      producer: "native",
+      chrome: "1",
+      document: "LOADER-1",
+    });
+  });
+
   it("produces a rooted, parent-linked SemanticNode tree", () => {
     const tree = build();
     expect(tree.rootId).toBeTruthy();

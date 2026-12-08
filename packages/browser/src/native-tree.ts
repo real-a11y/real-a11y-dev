@@ -80,7 +80,7 @@ import {
 } from "@real-a11y-dev/core";
 import type { Page } from "playwright";
 
-import type { NativeFramePayload } from "./native-frames.js";
+import { sessionFrame, type NativeFramePayload } from "./native-frames.js";
 import { readNative } from "./native-read.js";
 import {
   prepareRawNodes,
@@ -123,6 +123,8 @@ interface NativeDocument {
  */
 export interface NativeBuildOptions extends NativeTreeOptions {
   frames?: readonly NativeFramePayload[];
+  /** The document the read came from, stamped as `source.document`. */
+  document?: string;
 }
 
 /**
@@ -291,18 +293,40 @@ export async function nativeTree(
 ): Promise<ExtractionResult> {
   const client = await page.context().newCDPSession(page);
   try {
+    const before = await documentOf(client);
     const { rawNodes, frames, enrichment } = await readNative(
       page,
       client,
       options,
     );
+    const after = await documentOf(client);
     const chrome = page.context().browser()?.version();
     return buildNativeTree(rawNodes, enrichment, chrome, {
       ...options,
       frames,
+      // Only a document that held for the whole read is the one it came
+      // from: a navigation between the reads leaves it unknown.
+      ...(before && before === after ? { document: before } : {}),
     });
   } finally {
     await client.detach().catch(() => {});
+  }
+}
+
+/**
+ * The document the page's main frame shows: its loader id, which Chromium
+ * mints afresh for every navigation, a reload included, and keeps across a
+ * same-document one (a hash change, `pushState`). Unlike a backend node id it
+ * doesn't restart in a new renderer process, so two documents never share
+ * one. `undefined` when the read fails: the caller then knows no document.
+ */
+async function documentOf(
+  client: Parameters<typeof sessionFrame>[0],
+): Promise<string | undefined> {
+  try {
+    return (await sessionFrame(client)).loaderId || undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -571,6 +595,10 @@ export function buildNativeTree(
     nodes,
     rootId,
     ...(focused ? { focusedId: focused.id } : {}),
-    source: treeSource("native", { chrome, redactInput }),
+    source: treeSource("native", {
+      chrome,
+      redactInput,
+      document: options.document,
+    }),
   };
 }

@@ -125,6 +125,15 @@ export interface TreeSource {
    * without it, since names can't be redacted after the fact.
    */
   redactInput?: true;
+  /**
+   * The document the tree was read from, when `producer === "native"`: the
+   * main frame's loader id, which Chromium mints afresh for every navigation,
+   * a reload included, and keeps across a same-document one. Two reads with
+   * the same value came from one document even when they share no element,
+   * as when a modal dialog makes the rest of the page inert. Absent when the
+   * read couldn't tell, such as a navigation landing mid-read.
+   */
+  document?: string;
 }
 
 /**

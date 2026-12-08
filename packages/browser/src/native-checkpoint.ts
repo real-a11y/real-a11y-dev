@@ -36,10 +36,33 @@
  * tree — survived, and the diff is exactly what the user asked for), and it
  * emits a garbage diff for a reload.
  *
- * Shared node ids get all five right, and not as a tuned threshold: a replaced
- * document means Chromium allocates every `backendDOMNodeId` afresh, so the
- * overlap is *exactly* zero, while any same-document change keeps at least one
- * surviving element. The URL is used only to report where the page ended up.
+ * The document's identity gets all five right. A native tree carries it as
+ * `source.document`: the main frame's loader id, read before and after the
+ * tree (`nativeTree` in `native-tree.ts`). Chromium mints a new one for every
+ * navigation, a reload included, and keeps it across a hash change or
+ * `pushState`. The URL is used only to report where the page ended up.
+ *
+ * ## Why not shared element ids
+ *
+ * This detector used to ask whether the two trees shared any backend-derived
+ * node id, on the premise that a replaced document reallocates every one and
+ * a same-document change keeps at least one. Both halves fail:
+ *
+ * - **Inertness.** While a `showModal()` dialog is open the rest of the
+ *   document is inert, and inert nodes aren't exposed (WHATWG HTML, "inert
+ *   subtrees"), so Chromium's tree holds only the dialog; closing it brings
+ *   the page back and drops every dialog node. The two sides share no
+ *   element, in one document. An `inert` wrapper around everything but a new
+ *   region does the same.
+ * - **A new renderer process.** Backend ids count up per renderer process,
+ *   and a cross-site navigation can start a fresh one, which numbers from the
+ *   start again: `page.goto` between `127.0.0.1` and `localhost` gave two
+ *   same-shaped pages the same ids, the `#document`'s included. So the
+ *   document's own backend id can't identify it either. The loader id
+ *   doesn't restart.
+ *
+ * The shared-id test stays only as the fallback for a tree without
+ * `source.document` (one built by hand, or read while a navigation landed).
  *
  * ## Only backend-derived ids count
  *
@@ -99,9 +122,10 @@ function backendIds(tree: ExtractionResult): Set<string> {
 }
 
 /**
- * True when `after` came from a different document than `before` — every
- * backend-derived node id reallocated. See the module docstring for why this
- * beats a URL check, and why synthesized ids are excluded.
+ * True when `after` came from a different document than `before`: their
+ * documents' ids differ or, where either tree lacks one, no backend-derived
+ * node id survived. See the module docstring for why this beats a URL check,
+ * why the document's id comes first, and why synthesized ids are excluded.
  *
  * A side with no backend-derived ids at all can't answer the question, so it
  * reports `false` rather than guessing. That is the conservative direction:
@@ -118,6 +142,10 @@ export function documentWasReplaced(
   if (beforeIds.size === 0) return false;
   const afterIds = backendIds(after);
   if (afterIds.size === 0) return false;
+
+  const beforeDocument = before.source?.document;
+  const afterDocument = after.source?.document;
+  if (beforeDocument && afterDocument) return beforeDocument !== afterDocument;
 
   // Iterate the smaller set; membership costs the same either way.
   const [small, large] =

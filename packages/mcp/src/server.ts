@@ -322,8 +322,8 @@ export function buildServer(
         rec.openedUrl = info.url;
         // The tree checkpoint is deliberately NOT dropped here. It is now
         // Node-side data, and `diffNativeCheckpoint` detects a replaced
-        // document on its own — from zero overlap in the backend ids, not from
-        // the URL. Letting it do that keeps one answer for every navigation:
+        // document on its own — from the document identity each native tree
+        // carries (`source.document`), not from the URL. Letting it do that keeps one answer for every navigation:
         // an explicit `open_page` and a click that happened to navigate both
         // report where the checkpoint was captured and where the page is now.
         // Clearing it here would make the explicit case the one that says

@@ -187,7 +187,12 @@ interface ExtractionResult {
   nodes: Map<string, SemanticNode>;
   rootId: string;
   focusedId?: string;            // the node that had focus, when it's in this tree
-  source: { producer: "dom" | "native"; chrome?: string };
+  source: {
+    producer: "dom" | "native";
+    chrome?: string;             // native: the Chromium version it was read from
+    redactInput?: true;          // built in strict mode
+    document?: string;           // native: the document it was read from
+  };
 }
 ```
 

@@ -15,6 +15,13 @@
 //      CONSTANT, so two unrelated documents both carry it. Counting it made
 //      every navigation between two normal pages read as an in-place change.
 //      The fixtures below therefore ALWAYS include it.
+//
+// And above both: when both trees carry their document's id
+// (`source.document`, the main frame's loader id), it decides alone. A modal
+// dialog makes the rest of the page inert, so a tree on either side of
+// opening or closing it shares no element with the other, in one document;
+// and after a cross-site navigation into a fresh renderer process, backend
+// ids restart, so two documents can share every element id.
 
 import type { ExtractionResult, SemanticNode } from "@real-a11y-dev/core";
 import { describe, expect, it } from "vitest";
@@ -48,7 +55,11 @@ function node(
   };
 }
 
-function tree(nodes: SemanticNode[], focusedId?: string): ExtractionResult {
+function tree(
+  nodes: SemanticNode[],
+  focusedId?: string,
+  document?: string,
+): ExtractionResult {
   const root = node("ax-root", "document", "");
   root.childIds = nodes.map((n) => n.id);
   const map = new Map<string, SemanticNode>([["ax-root", root]]);
@@ -57,7 +68,7 @@ function tree(nodes: SemanticNode[], focusedId?: string): ExtractionResult {
     rootId: "ax-root",
     nodes: map,
     ...(focusedId ? { focusedId } : {}),
-    source: { producer: "native" },
+    source: { producer: "native", ...(document ? { document } : {}) },
   } as ExtractionResult;
 }
 
@@ -142,6 +153,44 @@ describe("documentWasReplaced", () => {
     expect(documentWasReplaced(real, rootOnly)).toBe(false);
   });
 
+  it("keeps a document whose every element left the tree (a modal opened or closed)", () => {
+    // The page behind a `showModal()` dialog is inert, so Chromium's tree
+    // holds only the dialog: no element is shared, but the document is.
+    const page = tree(
+      [node("ax-dom-11", "main", ""), node("ax-dom-12", "heading", "Orders")],
+      undefined,
+      "L1",
+    );
+    const modal = tree(
+      [node("ax-dom-6", "dialog", "Edit order")],
+      undefined,
+      "L1",
+    );
+    expect(documentWasReplaced(modal, page)).toBe(false);
+    expect(documentWasReplaced(page, modal)).toBe(false);
+  });
+
+  it("calls differing document ids a replacement, whatever the elements share", () => {
+    const before = tree([node("ax-dom-5", "main", "")], undefined, "L1");
+    const after = tree([node("ax-dom-5", "main", "")], undefined, "L2");
+    expect(documentWasReplaced(before, after)).toBe(true);
+  });
+
+  it("falls back to shared element ids when either side lacks a document id", () => {
+    const known = tree([node("ax-dom-5", "main", "")], undefined, "L1");
+    const unknownSame = tree([node("ax-dom-5", "main", "")]);
+    const unknownOther = tree([node("ax-dom-80", "main", "")]);
+    expect(documentWasReplaced(known, unknownSame)).toBe(false);
+    expect(documentWasReplaced(unknownOther, known)).toBe(true);
+  });
+
+  it("still does not call a capture with no element ids a replacement, document ids or not", () => {
+    // Stepping off about:blank: "everything was added" is the honest report.
+    const blank = tree([], undefined, "L1");
+    const page = tree([node("ax-dom-7", "main", "")], undefined, "L2");
+    expect(documentWasReplaced(blank, page)).toBe(false);
+  });
+
   it("does not call an empty capture a replacement", () => {
     const empty = tree([]);
     empty.nodes.clear();
@@ -155,6 +204,31 @@ describe("documentWasReplaced", () => {
 });
 
 describe("diffNativeCheckpoint", () => {
+  it("diffs a modal dialog closing instead of reporting a navigation", () => {
+    const open = tree(
+      [node("ax-dom-6", "dialog", "Edit order")],
+      undefined,
+      "L1",
+    );
+    const closed = tree(
+      [
+        node("ax-dom-11", "main", ""),
+        node("ax-dom-5", "status", "Order saved."),
+      ],
+      undefined,
+      "L1",
+    );
+    const out = diffNativeCheckpoint(
+      captureNativeCheckpoint(open, URL_A),
+      closed,
+      URL_A,
+    );
+    expect(out.kind).toBe("diff");
+    if (out.kind !== "diff") return;
+    expect(out.rendered).toContain('- dialog "Edit order"');
+    expect(out.rendered).toContain('+ status "Order saved."');
+  });
+
   it("renders what changed when the document survived", () => {
     const before = tree([node("ax-dom-10", "button", "Open menu")]);
     const cp = captureNativeCheckpoint(before, URL_A);
