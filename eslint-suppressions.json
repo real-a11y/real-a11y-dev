@@ -39,11 +39,6 @@
       "count": 1
     }
   },
-  "packages/cli/src/daemon/server.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "packages/cli/src/daemon/spawn.ts": {
     "complexity": {
       "count": 1
