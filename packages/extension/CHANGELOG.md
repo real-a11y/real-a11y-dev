@@ -23,6 +23,11 @@
   `source.document` (the id of the document a native tree was read from),
   which the side panel doesn't set or read. ([#815](https://github.com/real-a11y/real-a11y-dev/pull/815))
 
+- Internal, no visible change: the timeline recorder, shared with the npm
+  packages, reads where focus is at a click or key on a page that sent no
+  focus event. The TIMELINE view records no clicks or keys, so its lines
+  don't change
+  ([#PRNUM](https://github.com/real-a11y/real-a11y-dev/pull/PRNUM)).
 - Internal, no visible change: the native tree read's session, document and
   frame types and its frame limits moved out of `native-core.ts` into their
   own module

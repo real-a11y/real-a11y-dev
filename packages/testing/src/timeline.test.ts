@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { a11ySnapshotSerializer } from "./snapshot-box.js";
 
@@ -1702,6 +1702,81 @@ describe("recordTimeline interactions", () => {
       click     button "Save"
       announce  status "Saved."
     `);
+  });
+
+  describe("on a page that has no focus of its own", () => {
+    // Chromium sends no focus event to a page without system focus: a
+    // window behind another, a tab in the background, a preview whose
+    // browser window isn't the one in front. Focus moves all the same, so
+    // the recorder learns of it only by reading where focus is. Stopped at
+    // the window, the events never reach the document's listeners either.
+    const types = ["focus", "focusin", "blur", "focusout"];
+    const swallow = (event: Event) => event.stopImmediatePropagation();
+    beforeEach(() => {
+      for (const type of types) window.addEventListener(type, swallow, true);
+    });
+    afterEach(() => {
+      for (const type of types) {
+        window.removeEventListener(type, swallow, true);
+      }
+    });
+
+    it("prints a pointer click after the focus its press moved, as user-event's type() clicks first", async () => {
+      const main = await page(
+        `<label>Display name <input id="n"></label><button id="b">Save</button><p role="status" id="s"></p>`,
+      );
+      byId("b").addEventListener("click", () => {
+        byId("s").textContent = "Profile saved";
+      });
+      const timeline = recordTimeline(main, { interactions: true });
+      await pointerClick(byId("n"));
+      await typeInto(byId<HTMLInputElement>("n"), "Ada");
+      press("Tab");
+      byId("b").focus();
+      await tick();
+      await pointerClick(byId("b"));
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(`
+        focus     textbox "Display name"
+        click     textbox "Display name"
+        type      textbox "Display name"
+        press     Tab
+        focus     button "Save"
+        click     button "Save"
+        announce  status "Profile saved"
+      `);
+    });
+
+    it("prints a focus move once, where a block that settled read it", async () => {
+      const main = await page(
+        `<button id="a">A</button><button id="b">B</button><p role="status" id="s"></p>`,
+      );
+      const timeline = recordTimeline(main, { interactions: true });
+      byId("a").focus();
+      byId("s").textContent = "Ready.";
+      await tick();
+      await pointerClick(byId("a"));
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(`
+        announce  status "Ready."
+        focus     button "A"
+        click     button "A"
+      `);
+    });
+
+    it("prints the focus a keyboard step moved before the line it typed", async () => {
+      const main = await page(`<label>Name <input id="n"></label>`);
+      const timeline = recordTimeline(main, { interactions: true });
+      // As user-event's type() with { skipClick: true } after focus(): no
+      // click, and the first key is where focus is read.
+      byId("n").focus();
+      await typeInto(byId<HTMLInputElement>("n"), "Ada");
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(`
+        focus     textbox "Name"
+        type      textbox "Name"
+      `);
+    });
   });
 
   it("prints a scripted click with no focus move, as fireEvent sends it", async () => {

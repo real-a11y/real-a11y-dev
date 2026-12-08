@@ -274,6 +274,7 @@ class TimelineRecorder {
     // Once per dispatch: a composed event reaches the window's listener, the
     // document's and a shadow root's, and the outermost hears it.
     if (this.done || heardFurtherOut(event, this.listened)) return;
+    this.movedUnheard();
     // Counted, not taken: the block ends where it would have without it.
     const k = (this.counted += this.counter.takeRecords().length);
     const last = this.typing.reusable(k);
@@ -291,6 +292,22 @@ class TimelineRecorder {
       if (!this.scheduled && this.acts.length && !this.counted) this.settle();
     });
   };
+
+  /**
+   * Note a move no focus event told of, before the interaction being heard.
+   * Chromium sends none to a page without system focus (a window behind
+   * another, a tab in the background), yet focus moves all the same: a
+   * click's press focuses what it lands on, and a `focus()` call where it
+   * points. Read once the block settles, such a move would print after the
+   * click it came before, or among the keys typed after it. So focus is
+   * read at an interaction too, while no focus event has come in the
+   * block: a move found there was made before it.
+   */
+  private movedUnheard(): void {
+    if (!this.options.focus || this.moves.length) return;
+    const element = focusedIn(this.doc);
+    if (element !== this.seen) this.moved(element);
+  }
 
   private readonly onFocusIn = (): void => {
     this.leaving = false;

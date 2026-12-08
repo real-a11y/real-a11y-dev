@@ -8,7 +8,7 @@ priority: P2
 status: Active
 validFrom: "storybook-addon ≥ 0.1.0-beta.25"
 validUntil: ""
-expected: "Save Profile's play function prints focus / click / type / press Tab / focus / click / announce, in order, with no typed character, each a row on a rail marked by its kind (circle focus, diamond announce, square click/type/press) whose text is its line; a rerun from Interactions replaces the lines rather than adding to them; a play function that throws says so and keeps the lines up to the error; a story with no play function says none has run, over each kind's mark; one that calls `mount` itself and throws before it says it threw with nothing recorded; the timeline scrolls from the keyboard in Safari"
+expected: "Save Profile's play function prints focus / click / type / press Tab / focus / click / announce, in order, with no typed character, each a row on a rail marked by its kind (circle focus, diamond announce, square click/type/press) whose text is its line; a rerun from Interactions replaces the lines rather than adding to them; a play function that throws says so and keeps the lines up to the error; a story with no play function says none has run, over each kind's mark; one that calls `mount` itself and throws before it says it threw with nothing recorded; the timeline scrolls from the keyboard in Safari; a rerun with the page out of focus prints the same order"
 covers:
   - packages.@real-a11y-dev/storybook-addon
 notion: ""
@@ -39,6 +39,15 @@ npx http-server examples/storybook/storybook-static -p 6006
    addon panel first, so the lines overflow).
 8. With the **Semantic Navigator** tab selected instead, rerun Save Profile's
    play function, then select **Semantic Timeline**.
+9. In Chrome, on Save Profile with **Semantic Timeline** selected, open
+   DevTools and click into its Console, so the page loses focus. Rerun the
+   play function from there:
+
+   ```js
+   __STORYBOOK_ADDONS_CHANNEL__.emit("forceRemount", {
+     storyId: "patterns-timeline-play-function--save-profile",
+   });
+   ```
 
 ## Expected
 
@@ -63,7 +72,7 @@ npx http-server examples/storybook/storybook-static -p 6006
 2. `Ada Lovelace` appears nowhere in the panel.
 3. The same seven lines, once — not fourteen.
 4. "The play function threw. The timeline runs up to the error.", by an
-   amber light, over the `click`, `focus` and `type` rows for "Display name".
+   amber light, over the `focus`, `click` and `type` rows for "Display name".
 5. "No play function has run for this story…", and no rows: instead, the
    five kinds' marks, each with what a line of it says.
 6. "The play function threw. The timeline runs up to the error.", over
@@ -74,6 +83,8 @@ npx http-server examples/storybook/storybook-static -p 6006
    their count.
 8. The seven lines are there: the play function was recorded while the tab
    was hidden.
+9. The same seven rows as step 1, in the same order: `focus`, then `click`,
+   for "Display name", though the page had no focus.
 
 ## Why this exists
 
@@ -85,3 +96,10 @@ addon's own, so a Storybook release that renames or reorders them shows up
 here as an empty or never-ending timeline (steps 1 and 4). And the lines come
 from the same recorder as `recordTimeline` (R49), so a field-value leak in
 either shows up in step 2.
+
+Step 9 runs the play function in a page without system focus, as a
+Storybook window behind your editor is when a save reruns a story. Chromium
+sends such a page no focus event, though `userEvent.type()`'s click moves
+focus all the same. A recorder that learns of focus only from those events
+prints the click before the focus move it made, which a run with the window
+in front never shows.
