@@ -169,6 +169,7 @@ button "Copy Code"
 generic
 button "Copy Code"
 generic
+link "A browser on another machine"
 button "Copy Code"
 generic
 link "REAL_A11Y_MCP_CDP"

@@ -172,6 +172,48 @@ main
     text "environment variable — see the"
     link "MCP configuration"
     text "."
+  heading "A browser on another machine" (level 3)
+  paragraph
+    code "--cdp"
+    text "(and"
+    code "REAL_A11Y_MCP_CDP"
+    text ") takes the browser's WebSocket endpoint —"
+    code "ws://"
+    text "or"
+    code "wss://"
+    text "— as well as the HTTP address above. So the Chrome doesn't have to be on your machine: it can run in a container, on another host, or in a hosted browser service you're authorized to control."
+  button "Copy Code"
+  code "real-a11y audit https://app.example.com/dashboard \ --cdp "$A11Y_CDP_ENDPOINT""
+  paragraph
+    text "A local Chrome prints its endpoint when it starts ("
+    code "DevTools listening on ws://127.0.0.1:9222/devtools/browser/<id>"
+    text "); a remote one is issued by whatever runs it. Everything above still holds: the session is whatever that browser holds, so a fresh remote browser audits the logged-out page."
+  paragraph
+    strong "A remote endpoint is a credential."
+    text "Whoever holds it controls that browser — every tab, and every site it's signed into — and a hosted service's endpoint usually carries an access token:"
+  list
+    listitem
+      strong "Keep it in a secret or an environment variable"
+      text ", never in a committed script or workflow."
+      code "--cdp"
+      text "deliberately has no config-file key, but a literal in a workflow file is committed all the same."
+    listitem
+      strong "The CLI's errors hide only part of it."
+      text "They drop a username and password from the URL and redact secret-named query parameters ("
+      code "token"
+      text ","
+      code "key"
+      text ","
+      code "apiKey"
+      text ", …), but a token in the URL's"
+      strong "path"
+      text "is printed as-is."
+    listitem
+      strong "It's still a command-line argument"
+      text ", so other users of the same machine can read it in the process list while the command runs."
+    listitem
+      strong "The dedicated-profile rule applies here too."
+      text "Attach only to a browser that exists for the job — nothing signed in but the app you're auditing — and that its owner has authorized you to drive."
   heading "Security" (level 2)
   paragraph
     text "The saved session file is a"
