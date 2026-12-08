@@ -36,8 +36,9 @@ import { nodesOf, type QueryInput } from "./types.js";
  * an overflow that changes with no DOM mutation is stale until the next one.
  *
  * This is an approximation: it does not replicate the browser's sequential
- * focus navigation precisely (shadow roots, dialog focus traps, `<embed>`), but it is good enough for snapshot-based
- * tab-order audits on a document tree.
+ * focus navigation precisely (shadow roots, dialog focus traps, `<embed>`),
+ * but it is good enough for snapshot-based tab-order audits on a document
+ * tree.
  */
 export function getTabSequence(input: QueryInput): SemanticNode[] {
   const focusable: Array<{

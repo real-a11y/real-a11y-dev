@@ -17,6 +17,12 @@
  * (`scrollHeight` is 0), so no scroller qualifies there. Overflow can change
  * with no DOM mutation (a resize, an image loading), and the live extractor
  * re-reads only on mutation, so the answer can be stale until the next one.
+ * A re-read of a subtree does not revisit the scroller above it either, so a
+ * stop added or removed inside one shows on the scroller at the next full read.
+ *
+ * A descendant counts when it is in the tab sequence: focusable, `tabindex` not
+ * negative, and exposed to AT. A focusable `aria-hidden` control is outside the
+ * sequence today (a separate known gap), so it does not count here either.
  *
  * Like a frame, a scroller is a stop for the tab sequence only:
  * `isFocusable()` keeps its answer, and so do states and roles.

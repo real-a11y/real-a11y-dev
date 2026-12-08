@@ -81,6 +81,15 @@ describe("a keyboard-focusable scroller", () => {
     ).toEqual(["s", "end"]);
   });
 
+  it("is not one when it is itself inert or visibility: hidden", () => {
+    expect(
+      sequence(
+        `<div id="s" inert style="${SCROLL}"><p>x</p></div><div id="t" style="${SCROLL};visibility:hidden"><p>x</p></div><button>end</button>`,
+        ["#s", "#t"],
+      ),
+    ).toEqual(["end"]);
+  });
+
   it("lists only the inner one of two nested scrollers", () => {
     expect(
       sequence(
