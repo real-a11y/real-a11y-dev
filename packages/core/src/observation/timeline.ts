@@ -293,17 +293,16 @@ class TimelineRecorder {
     });
   };
 
-  /**
-   * Note a move no focus event told of, before the interaction being heard.
-   * Chromium sends none to a page without system focus (a window behind
-   * another, a tab in the background), yet focus moves all the same: a
-   * click's press focuses what it lands on, and a `focus()` call where it
-   * points. Read once the block settles, such a move would print after the
-   * click it came before, or among the keys typed after it. So focus is
-   * read at an interaction too, while no focus event has come in the
-   * block: a move found there was made before it.
-   */
+  /** Note a move no focus event told of, before the interaction heard. */
   private movedUnheard(): void {
+    // Chromium sends no focus event to a page without system focus (a
+    // window behind another, a tab in the background), yet focus moves all
+    // the same: a click's press focuses what it lands on, and a `focus()`
+    // call where it points. Read once the block settles, such a move would
+    // print after the click it came before, or among the keys typed after
+    // it. So focus is read at an interaction too, while no focus event has
+    // come in the block: a move found there was made before it. (Line
+    // comments: the timeline bundle injected into a page keeps block ones.)
     if (!this.options.focus || this.moves.length) return;
     const element = focusedIn(this.doc);
     if (element !== this.seen) this.moved(element);
