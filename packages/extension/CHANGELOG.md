@@ -19,6 +19,9 @@
 
 ## Unreleased
 
+- The TAB view lists a scroll container that overflows and holds no stop of its own, as Chrome's Tab does since Chromium 130, and the key bar's Tab moves focus onto it
+  ([#819](https://github.com/real-a11y/real-a11y-dev/pull/819)).
+
 - **No change in the panel.** The shared tree type gains an optional
   `source.document` (the id of the document a native tree was read from),
   which the side panel doesn't set or read. ([#815](https://github.com/real-a11y/real-a11y-dev/pull/815))
