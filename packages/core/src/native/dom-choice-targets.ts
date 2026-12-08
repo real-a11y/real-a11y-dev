@@ -16,6 +16,7 @@
 import { ariaCurrent, ariaTristate } from "../extraction/aria-tokens.js";
 import { resolveRoleToken } from "../extraction/role-map.js";
 import {
+  CHOICE_ITEM_ROLES,
   isSensitiveFieldAttributes,
   POPUP_CHOICE_ROLES,
 } from "../extraction/sensitivity.js";
@@ -198,6 +199,15 @@ function aroundFields({ fields, above }: DocumentWalk): Set<number> {
 export interface DomChoiceReads {
   targets: Set<number>;
   chosen: Set<number>;
+  /**
+   * Every DOM node at or under a choice item a sensitive field names by
+   * itself ({@link isChoiceItem}): what it names in `aria-controls` or
+   * `aria-owns`, or its active descendant outside any choice container. A
+   * name read from one by reference says which choice is made. Read from the
+   * markup, so it holds a hidden item and every copy of a repeated id, which
+   * Chromium's tree leaves out or resolves to one.
+   */
+  items: Set<number>;
 }
 
 /**
@@ -213,14 +223,15 @@ export interface DomChoiceReads {
 export function domChoiceReads(root: DomChoiceNode): DomChoiceReads {
   const walk = walkDocument(root);
   const targets = new Set<number>();
-  if (walk.fields.size === 0) return { targets, chosen: new Set() };
+  const items = new Set<number>();
+  if (walk.fields.size === 0) return { targets, chosen: new Set(), items };
   const around = aroundFields(walk);
   for (const [id, { node, scope }] of walk.elements) {
     if (walk.fields.has(id) || (around.has(id) && isCombobox(node))) {
-      addHostTargets(walk, node, scope, targets);
+      addHostTargets(walk, node, scope, { targets, items });
     }
   }
-  return { targets, chosen: walk.chosen };
+  return { targets, chosen: walk.chosen, items };
 }
 
 /**
@@ -245,18 +256,35 @@ function addHostTargets(
   walk: DocumentWalk,
   host: DomChoiceNode,
   scope: IdScope,
-  targets: Set<number>,
+  { targets, items }: Pick<DomChoiceReads, "targets" | "items">,
 ): void {
   for (const name of ["aria-controls", "aria-owns"]) {
     for (const ref of idrefs(host, name)) {
-      for (const target of scope.get(ref) ?? []) subtreeIds(target, targets);
+      for (const target of scope.get(ref) ?? []) {
+        subtreeIds(target, targets);
+        if (isChoiceItem(target)) subtreeIds(target, items);
+      }
     }
   }
   for (const ref of idrefs(host, "aria-activedescendant")) {
     for (const active of scope.get(ref) ?? []) {
-      subtreeIds(choiceContainerIn(walk, active, host) ?? active, targets);
+      const container = choiceContainerIn(walk, active, host);
+      subtreeIds(container ?? active, targets);
+      if (!container && isChoiceItem(active)) subtreeIds(active, items);
     }
   }
+}
+
+/**
+ * `node` is a choice item by markup: an `<option>`, or any of its `role`
+ * tokens is one (`CHOICE_ITEM_ROLES`).
+ */
+function isChoiceItem(node: DomChoiceNode): boolean {
+  const tag = (node.localName ?? node.nodeName ?? "").toLowerCase();
+  return (
+    tag === "option" ||
+    rolesOf(node).some((role) => CHOICE_ITEM_ROLES.has(role))
+  );
 }
 
 /**

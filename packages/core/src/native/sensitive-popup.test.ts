@@ -575,3 +575,134 @@ describe("the popup an active descendant reaches", () => {
     expect(sensitiveChoiceReach(indexNativeAX(raw), ["2"]).has("4")).toBe(true);
   });
 });
+
+describe("an option a sensitive field names by itself", () => {
+  // `<input autocomplete="cc-exp-month" aria-controls="o3">` over a listbox of
+  // two options; `<button aria-labelledby="o3">` and one described by it.
+  // Chromium lends the option's text to both (see the browser package's
+  // controlled-option-name e2e test).
+  const page = (relation = "controls"): RawAXNameNode[] => [
+    {
+      nodeId: "1",
+      childIds: ["2", "3", "6", "7"],
+      role: { value: "RootWebArea" },
+    },
+    {
+      nodeId: "2",
+      parentId: "1",
+      backendDOMNodeId: 20,
+      role: { value: "combobox" },
+      name: { value: "Month" },
+      properties: [
+        {
+          name: relation,
+          value: {
+            type: "idrefList",
+            relatedNodes: [{ backendDOMNodeId: 50 }],
+          },
+        },
+      ],
+    },
+    {
+      nodeId: "3",
+      parentId: "1",
+      childIds: ["4", "5"],
+      role: { value: "listbox" },
+      name: { value: "Months" },
+    },
+    {
+      nodeId: "4",
+      parentId: "3",
+      backendDOMNodeId: 40,
+      role: { value: "option" },
+      name: { value: "01" },
+    },
+    {
+      nodeId: "5",
+      parentId: "3",
+      backendDOMNodeId: 50,
+      role: { value: "option" },
+      name: { value: "03" },
+    },
+    {
+      nodeId: "6",
+      parentId: "1",
+      role: { value: "button" },
+      name: { value: "03" },
+      properties: [
+        {
+          name: "labelledby",
+          value: {
+            type: "idrefList",
+            relatedNodes: [{ backendDOMNodeId: 50 }],
+          },
+        },
+      ],
+    },
+    {
+      nodeId: "7",
+      parentId: "1",
+      role: { value: "button" },
+      name: { value: "Pay" },
+      description: { value: "03" },
+      properties: [
+        {
+          name: "describedby",
+          value: {
+            type: "idrefList",
+            relatedNodes: [{ backendDOMNodeId: 50 }],
+          },
+        },
+      ],
+    },
+  ];
+  const read = (raw: RawAXNameNode[], fieldIds: string[]) =>
+    Object.fromEntries(
+      withholdSensitiveFieldNames(raw, fieldIds).map((n) => [
+        n.nodeId,
+        [n.name?.value, n.description?.value],
+      ]),
+    );
+
+  it("is withheld from a name or description read from it", () => {
+    for (const relation of ["controls", "owns"]) {
+      const out = read(page(relation), ["2"]);
+      expect(out["6"], relation).toEqual(["[redacted]", undefined]);
+      expect(out["7"], relation).toEqual(["Pay", undefined]);
+      // The options keep their own names: the tree carries no relation.
+      expect(out["4"], relation).toEqual(["01", undefined]);
+      expect(out["5"], relation).toEqual(["03", undefined]);
+    }
+  });
+
+  it("is withheld when the field's active descendant is the option, outside any list", () => {
+    // `aria-activedescendant` on a bare option: no choice container around
+    // it, so the option itself is what the field points at.
+    const raw = page("activedescendant").map((n) =>
+      n.nodeId === "3" ? { ...n, role: { value: "group" } } : n,
+    );
+    const out = read(raw, ["2"]);
+    expect(out["6"]).toEqual(["[redacted]", undefined]);
+    expect(out["7"]).toEqual(["Pay", undefined]);
+  });
+
+  it("is withheld when the markup alone says the field names it", () => {
+    // Chromium reported no relation (a hidden option, or one id of several);
+    // the document walk did (`domChoiceReads`'s items, by backend id).
+    const raw = page("flowto");
+    const out = Object.fromEntries(
+      withholdSensitiveFieldNames(raw, ["2"], [], {
+        choiceItems: new Set([50]),
+      }).map((n) => [n.nodeId, [n.name?.value, n.description?.value]]),
+    );
+    expect(out["6"]).toEqual(["[redacted]", undefined]);
+    expect(out["7"]).toEqual(["Pay", undefined]);
+    expect(out["5"]).toEqual(["03", undefined]);
+  });
+
+  it("is read as is when no sensitive field names it", () => {
+    const out = read(page(), []);
+    expect(out["6"]).toEqual(["03", undefined]);
+    expect(out["7"]).toEqual(["Pay", "03"]);
+  });
+});

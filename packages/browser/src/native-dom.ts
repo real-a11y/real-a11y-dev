@@ -207,14 +207,24 @@ export async function enrichFromDom(
   // Where a sensitive field's choice is made by a relation Chromium's tree
   // drops, and what marks itself chosen where the tree doesn't say: see
   // NativeDomInfo.choiceTarget and .chosen.
-  const reads = domChoiceReads(root);
-  for (const id of reads.targets) {
-    const info = out.get(id);
-    if (info) info.choiceTarget = true;
-  }
-  for (const id of reads.chosen) {
-    const info = out.get(id);
-    if (info) info.chosen = true;
-  }
+  markChoiceReads(out, domChoiceReads(root));
   return { info: out, inEditable };
+}
+
+/** Record core's `domChoiceReads` on each element of `out` it names. */
+function markChoiceReads(
+  out: Map<number, NativeDomInfo>,
+  reads: ReturnType<typeof domChoiceReads>,
+): void {
+  const flags = [
+    [reads.targets, "choiceTarget"],
+    [reads.chosen, "chosen"],
+    [reads.items, "choiceItem"],
+  ] as const;
+  for (const [ids, flag] of flags) {
+    for (const id of ids) {
+      const info = out.get(id);
+      if (info) info[flag] = true;
+    }
+  }
 }

@@ -9,9 +9,15 @@
  * @internal
  */
 
-import { nativeAXProperty } from "./ax-node.js";
+import { REDACTED_VALUE } from "../extraction/sensitivity.js";
+
+import { hasAXText, nativeAXProperty } from "./ax-node.js";
+import { NATIVE_AX_NAME_SOURCE_ROLES } from "./ax-vocabulary.js";
 import type { LabelsOf } from "./labels.js";
-import { sensitivePopupRoots } from "./sensitive-popup.js";
+import {
+  sensitiveChoiceItems,
+  sensitivePopupRoots,
+} from "./sensitive-popup.js";
 import {
   givesValueAway,
   indexNativeAX,
@@ -37,6 +43,11 @@ export interface DomReads {
   choiceTargets?: ReadonlySet<number>;
   /** What the DOM marks chosen where the tree doesn't (`domChoiceReads`). */
   chosen?: ReadonlySet<number>;
+  /**
+   * What sits at or under a choice item a sensitive field names by itself,
+   * by the markup (`domChoiceReads`'s `items`).
+   */
+  choiceItems?: ReadonlySet<number>;
 }
 
 /**
@@ -125,11 +136,61 @@ export function withholdPopupChoiceNames<T extends RawAXNameNode>(
   dom: DomReads = {},
 ): T[] {
   const regions = popupChoiceRegions(index, fieldIds, dom);
-  if (regions.roots.size === 0) return rawNodes;
-  return withholdRegionNames(rawNodes, regions).map((raw) => {
-    if (!raw.description || !regions.inside(raw)) return raw;
-    const { description: _dropped, ...rest } = raw;
-    return rest as T;
+  const named =
+    regions.roots.size === 0
+      ? rawNodes
+      : withholdRegionNames(rawNodes, regions).map((raw) => {
+          if (!raw.description || !regions.inside(raw)) return raw;
+          const { description: _dropped, ...rest } = raw;
+          return rest as T;
+        });
+  const items = sensitiveChoiceItems(index, fieldIds, dom.choiceItems);
+  return items.size === 0 ? named : withholdItemReads(named, index, items);
+}
+
+/**
+ * Every name and description read by reference from a node at or under one
+ * of `items`, choice items a sensitive field reaches by itself
+ * (`sensitiveChoiceItems`, by backend id), withheld as
+ * {@link withholdRegionNames} withholds them: a name reads `[redacted]` (a
+ * text run's goes empty), a description is dropped. The items' own names
+ * stay, as in the DOM producer, and so does a name a node reads from a part
+ * of itself (an option labelled by its own span); a node inside an item
+ * reading a part beside it does not.
+ */
+function withholdItemReads<T extends RawAXNameNode>(
+  rawNodes: T[],
+  index: NativeAXIndex<T>,
+  items: ReadonlySet<number>,
+): T[] {
+  // Only a reader inside an item labelled by a part of itself (an option by
+  // its own span) reads its own text: not one around the item (a group
+  // labelled by the option it holds). A target Chromium left out counts
+  // against it.
+  const reads = (raw: T, property: "labelledby" | "describedby"): boolean =>
+    (nativeAXProperty(raw, property)?.relatedNodes ?? []).some((related) => {
+      const id = related.backendDOMNodeId;
+      if (typeof id !== "number" || !items.has(id)) return false;
+      const target = index.byBackendId.get(id);
+      return !(
+        property === "labelledby" &&
+        typeof raw.backendDOMNodeId === "number" &&
+        items.has(raw.backendDOMNodeId) &&
+        target !== undefined &&
+        isWithin(index.byId, target.nodeId, raw.nodeId)
+      );
+    });
+  return rawNodes.map((raw) => {
+    let out = raw;
+    if (hasAXText(String(raw.name?.value ?? "")) && reads(raw, "labelledby")) {
+      const textRun = NATIVE_AX_NAME_SOURCE_ROLES.has(raw.role?.value ?? "");
+      out = { ...out, name: { value: textRun ? "" : REDACTED_VALUE } };
+    }
+    if (raw.description?.value && reads(raw, "describedby")) {
+      const { description: _dropped, ...rest } = out;
+      out = rest as T;
+    }
+    return out;
   });
 }
 

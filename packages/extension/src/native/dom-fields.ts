@@ -119,6 +119,11 @@ export interface FieldInternals {
    */
   chosen: ReadonlySet<number>;
   /**
+   * What sits at or under a choice item a sensitive field names by itself
+   * (core's `domChoiceReads`): `aria-controls` naming the chosen option.
+   */
+  choiceItems: ReadonlySet<number>;
+  /**
    * Each `<input>`'s `type` attribute, as the markup gives it: what core's
    * `normalizeNativeAX` reads (a walk is its `NormalizeNativeAXOptions`) to
    * tell a month, week and local date-time input apart, which Chromium's
@@ -266,6 +271,7 @@ async function fieldInternals(
     labelsOf: domLabels(root),
     choiceTargets: reads.targets,
     chosen: reads.chosen,
+    choiceItems: reads.items,
     inputTypeOf: (id) => inputTypes.get(id),
     hostOf: (id) => hosts.get(id) ?? (seen.has(id) ? null : undefined),
   };
