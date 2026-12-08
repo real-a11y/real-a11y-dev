@@ -706,3 +706,276 @@ describe("an option a sensitive field names by itself", () => {
     expect(out["7"]).toEqual(["Pay", "03"]);
   });
 });
+
+describe("a withheld name folded into the name around it", () => {
+  // A sensitive combobox controls a listbox (backend 30) whose chosen option
+  // holds a mark labelled by a hidden "chosen" span; Chromium names the
+  // option from its content, "03 chosen".
+  const contents = [{ type: "contents", value: { value: "03 chosen" } }];
+  const page = (): RawAXNameNode[] => [
+    { nodeId: "1", childIds: ["2", "3"], role: { value: "RootWebArea" } },
+    {
+      nodeId: "2",
+      parentId: "1",
+      backendDOMNodeId: 20,
+      role: { value: "combobox" },
+      name: { value: "Month" },
+      properties: [
+        {
+          name: "controls",
+          value: {
+            type: "idrefList",
+            relatedNodes: [{ backendDOMNodeId: 30 }],
+          },
+        },
+      ],
+    },
+    {
+      nodeId: "3",
+      parentId: "1",
+      backendDOMNodeId: 30,
+      childIds: ["4", "5"],
+      role: { value: "listbox" },
+      name: {
+        value: "Months",
+        sources: [
+          {
+            type: "attribute",
+            attribute: "aria-label",
+            value: { value: "Months" },
+          },
+        ],
+      },
+    },
+    {
+      nodeId: "4",
+      parentId: "3",
+      backendDOMNodeId: 40,
+      role: { value: "option" },
+      name: { value: "01" },
+      properties: [{ name: "selected", value: { value: false } }],
+    },
+    {
+      nodeId: "5",
+      parentId: "3",
+      backendDOMNodeId: 50,
+      childIds: ["6", "7"],
+      role: { value: "option" },
+      name: { value: "03 chosen", sources: contents },
+      properties: [{ name: "selected", value: { value: true } }],
+    },
+    {
+      nodeId: "6",
+      parentId: "5",
+      backendDOMNodeId: 60,
+      role: { value: "StaticText" },
+      name: { value: "03" },
+    },
+    {
+      nodeId: "7",
+      parentId: "5",
+      backendDOMNodeId: 70,
+      role: { value: "image" },
+      name: { value: "chosen" },
+      properties: [
+        {
+          name: "labelledby",
+          value: {
+            type: "idrefList",
+            relatedNodes: [{ backendDOMNodeId: 80 }],
+          },
+        },
+      ],
+    },
+  ];
+  const names = (raw: RawAXNameNode[], fieldIds: string[]) =>
+    Object.fromEntries(
+      withholdSensitiveFieldNames(raw, fieldIds).map((n) => [
+        n.nodeId,
+        n.name?.value,
+      ]),
+    );
+
+  it("withholds the option's name the mark's name was folded into", () => {
+    const out = names(page(), ["2"]);
+    expect(out["7"]).toBe("[redacted]");
+    expect(out["5"]).toBe("[redacted]");
+    // Not past a name from something else, nor an option with nothing withheld.
+    expect(out["3"]).toBe("Months");
+    expect(out["4"]).toBe("01");
+  });
+
+  it("folds only where the outer name holds the withheld text, through unnamed nodes", () => {
+    // The option sits in an unnamed group inside the listbox; the page,
+    // named by its title, holds no "chosen".
+    const raw = page().map((n) => {
+      if (n.nodeId === "1") {
+        const title = [
+          {
+            type: "relatedElement",
+            nativeSource: "title",
+            value: { value: "Pay" },
+          },
+        ];
+        return { ...n, name: { value: "Pay", sources: title } };
+      }
+      if (n.nodeId === "3") return { ...n, childIds: ["4", "9"] };
+      if (n.nodeId === "5") return { ...n, parentId: "9" };
+      return n;
+    });
+    raw.push({
+      nodeId: "9",
+      parentId: "3",
+      childIds: ["5"],
+      role: { value: "group" },
+    });
+    const out = names(raw, ["2"]);
+    expect(out["5"]).toBe("[redacted]");
+    expect(out["3"]).toBe("Months");
+    expect(out["1"]).toBe("Pay");
+  });
+
+  it("folds into an option named by an aria-labelledby that reaches the mark", () => {
+    const raw = page().map((n) =>
+      n.nodeId === "5"
+        ? {
+            ...n,
+            name: {
+              value: "03 chosen",
+              sources: [
+                {
+                  type: "relatedElement",
+                  attribute: "aria-labelledby",
+                  value: { value: "03 chosen" },
+                },
+              ],
+            },
+            properties: [
+              ...(n.properties ?? []),
+              {
+                name: "labelledby",
+                value: {
+                  type: "idrefList",
+                  relatedNodes: [
+                    { backendDOMNodeId: 60 },
+                    { backendDOMNodeId: 70 },
+                  ],
+                },
+              },
+            ],
+          }
+        : n,
+    );
+    expect(names(raw, ["2"])["5"]).toBe("[redacted]");
+  });
+
+  it("folds a field's value withheld from a reference into the link around it", () => {
+    // `<a><span role="img" aria-labelledby="cc"></span></a>` beside a card
+    // input: the image reads the field's value, and the link its image.
+    const raw: RawAXNameNode[] = [
+      { nodeId: "1", childIds: ["2", "3"], role: { value: "RootWebArea" } },
+      {
+        nodeId: "2",
+        parentId: "1",
+        backendDOMNodeId: 20,
+        role: { value: "textbox" },
+        name: { value: "Card" },
+        value: { value: "4111111111111111" },
+      },
+      {
+        nodeId: "3",
+        parentId: "1",
+        backendDOMNodeId: 30,
+        childIds: ["4"],
+        role: { value: "link" },
+        name: { value: "4111111111111111" },
+      },
+      {
+        nodeId: "4",
+        parentId: "3",
+        backendDOMNodeId: 40,
+        role: { value: "image" },
+        name: { value: "4111111111111111" },
+        properties: [
+          {
+            name: "labelledby",
+            value: {
+              type: "idrefList",
+              relatedNodes: [{ backendDOMNodeId: 20 }],
+            },
+          },
+        ],
+      },
+    ];
+    const out = names(raw, ["2"]);
+    expect(out["4"]).toBe("[redacted]");
+    expect(out["3"]).toBe("[redacted]");
+  });
+
+  it("folds a field's value withheld inside a label into the control it labels", () => {
+    // `<label for="x">Pay <span role="img" aria-labelledby="card"></span></label>
+    // <input id="x">`: Chromium reports the label as the input's labelledby.
+    const labelled = (backendDOMNodeId: number) => [
+      {
+        name: "labelledby",
+        value: { type: "nodeList", relatedNodes: [{ backendDOMNodeId }] },
+      },
+    ];
+    const raw: RawAXNameNode[] = [
+      {
+        nodeId: "1",
+        childIds: ["2", "3", "5"],
+        role: { value: "RootWebArea" },
+      },
+      {
+        nodeId: "2",
+        parentId: "1",
+        backendDOMNodeId: 20,
+        role: { value: "textbox" },
+        name: { value: "Card" },
+        value: { value: "4111111111111111" },
+      },
+      {
+        nodeId: "3",
+        parentId: "1",
+        backendDOMNodeId: 30,
+        childIds: ["4"],
+        role: { value: "LabelText" },
+      },
+      {
+        nodeId: "4",
+        parentId: "3",
+        backendDOMNodeId: 40,
+        role: { value: "image" },
+        name: { value: "4111111111111111" },
+        properties: labelled(20),
+      },
+      {
+        nodeId: "5",
+        parentId: "1",
+        backendDOMNodeId: 50,
+        role: { value: "textbox" },
+        name: {
+          value: "Pay 4111111111111111",
+          sources: [
+            {
+              type: "relatedElement",
+              nativeSource: "label",
+              value: { value: "Pay 4111111111111111" },
+            },
+          ],
+        },
+        properties: labelled(30),
+      },
+    ];
+    const out = names(raw, ["2"]);
+    expect(out["4"]).toBe("[redacted]");
+    expect(out["5"]).toBe("[redacted]");
+  });
+
+  it("leaves every name as Chromium gives it with no sensitive field", () => {
+    const out = names(page(), []);
+    expect(out["5"]).toBe("03 chosen");
+    expect(out["7"]).toBe("chosen");
+  });
+});

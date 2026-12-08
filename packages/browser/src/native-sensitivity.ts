@@ -15,6 +15,7 @@ import {
   indexNativeAX,
   isNativePasswordMask,
   sensitiveChoiceReach,
+  withholdFoldedNames,
   withholdPopupChoiceNames,
   valueRegions,
   withholdFieldInternals,
@@ -297,16 +298,22 @@ export function prepareRawNodes(
   // Read before any text is blanked: a stand-in counts by what it holds.
   const standIns = fieldStandIns(index, hostOf);
   const sensitivity = fieldSensitivity(rawNodes, index, enrichment, standIns);
-  const named = withholdPopupChoiceNames(
-    withholdRegionNames(rawNodes, sensitivity.regions),
+  // Then every name a withheld one was folded into (core's
+  // `withholdFoldedNames`), against the nodes before either pass.
+  const named = withholdFoldedNames(
+    rawNodes,
+    withholdPopupChoiceNames(
+      withholdRegionNames(rawNodes, sensitivity.regions),
+      index,
+      [...sensitivity.sensitiveFields],
+      {
+        labelsOf: labelsIn(enrichment),
+        choiceTargets: sensitivity.choiceTargets,
+        chosen: sensitivity.chosen,
+        choiceItems: sensitivity.choiceItems,
+      },
+    ),
     index,
-    [...sensitivity.sensitiveFields],
-    {
-      labelsOf: labelsIn(enrichment),
-      choiceTargets: sensitivity.choiceTargets,
-      chosen: sensitivity.chosen,
-      choiceItems: sensitivity.choiceItems,
-    },
   );
   // Last: it blanks text runs only, which no step above keeps by identity.
   if (options.redactInput !== true) {
@@ -322,9 +329,13 @@ export function prepareRawNodes(
     return !info || holdsEnteredValue(info.tagName, info.attributes.type);
   });
   const roots = strictValueRoots(rawNodes, index, entered);
-  const strict = withholdRegionNames(
-    named,
-    valueRegions(index, roots, entered, labelsIn(enrichment)),
+  const strict = withholdFoldedNames(
+    rawNodes,
+    withholdRegionNames(
+      named,
+      valueRegions(index, roots, entered, labelsIn(enrichment)),
+    ),
+    index,
   );
   const { nodes, inside } = redactEditableContent(strict);
   return {

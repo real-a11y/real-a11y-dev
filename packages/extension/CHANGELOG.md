@@ -27,6 +27,12 @@
   frame types and its frame limits moved out of `native-core.ts` into their
   own module
   ([#814](https://github.com/real-a11y/real-a11y-dev/pull/814)).
+- Chrome's tree withholds a sensitive popup's choice that Chrome folds into an
+  option's name: a chosen option marked by an icon labelled "chosen" read
+  `option "03 chosen"`, and now reads `[redacted]`, as the icon already did.
+  So does a name a sensitive field's value was folded into, such as a button
+  holding text labelled by a card field
+  ([#811](https://github.com/real-a11y/real-a11y-dev/pull/811)).
 - **The TIMELINE view reads at a glance.** Each line is a numbered row on a
   rail, marked with a circle for a focus move and a diamond for an
   announcement (red when assertive), and its text is coloured part by part.

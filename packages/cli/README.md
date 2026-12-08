@@ -274,7 +274,7 @@ or one a combobox around it holds) says which choice is made: no `selected`, no
 `checked` on an option, menu item or radio, no `pressed`, no `current`. In
 `tabs`, a stop that is one of those items reads `"[redacted]"`
 (`option "[redacted]"`): under a
-roving `tabindex` the popup's one stop is its chosen item. A
+roving `tabindex` the popup's one stop is its chosen item. A name built around a withheld one (a button holding text labelled by the card field, an option holding a "chosen" mark) reads `[redacted]` too. A
 `snapshot` artifact is committed and posted, so
 it leaves values out unless you pass `--values`. `--redact-input` (config
 `defaults.redactInput`) is the strict mode: no field value and no rich-text

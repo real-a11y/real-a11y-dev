@@ -134,7 +134,7 @@ into, or one a combobox around it holds) says which choice is made: no
 `selected`, no `checked` on an option, menu item or radio, no `pressed`, no
 `current`. In `get_tab_order`, a stop that is one of those items reads
 `"[redacted]"` (`option "[redacted]"`): under a roving `tabindex` the popup's one stop is its
-chosen item. Findings checkpoints leave values out unless
+chosen item. A name built around a withheld one (a button holding text labelled by the card field, an option holding a "chosen" mark) reads `[redacted]` too. Findings checkpoints leave values out unless
 `checkpoint_findings` and `export_checkpoint` are both passed `values: true`.
 Start the server with `REAL_A11Y_REDACT_INPUT=1` to keep every field value and
 all rich-text editor content out of every read built on this tree — inside a

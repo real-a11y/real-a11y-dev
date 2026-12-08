@@ -633,7 +633,9 @@ main
     code "tabindex"
     text "the popup's one stop is its chosen item, so its name would say which it is."
     code "tree"
-    text "still names every item. An empty field prints no value:"
+    text "still names every item. A name built around a withheld one (a button holding text labelled by the card field, an option holding a "chosen" mark) reads"
+    code "[redacted]"
+    text "too. An empty field prints no value:"
   button "Copy Code"
   code "textbox "Email" = "jane@example.com" textbox "Password" = "[redacted]" combobox "Country" = "France" {expanded=false, haspopup=menu} slider "Volume" = "3""
   paragraph
