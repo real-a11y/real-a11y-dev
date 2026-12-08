@@ -848,7 +848,9 @@ main
       button "Copy Code"
       code "focus button "Save" click button "Save""
       paragraph
-        text "Each line is placed among the page's changes as a focus line is, so a Tab prints before the focus move it makes, and a click before what its handler announced. A click is named as it happened, so a button that removes itself still prints its name. A focus line followed by a click or type line in the same synchronous run, as"
+        text "Each line is placed among the page's changes as a focus line is, so a Tab prints before the focus move it makes, and a click before what its handler announced. That holds on a page without focus of its own too, such as a window behind another or a tab in the background: Chromium moves focus there without sending a focus event, so the recorder also reads where focus is at each click, key and"
+        code "input"
+        text ". A click is named as it happened, so a button that removes itself still prints its name. A focus line followed by a click or type line in the same synchronous run, as"
         code "user-event"
         text "'s"
         code "clear()"

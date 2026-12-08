@@ -131,6 +131,10 @@ export interface NotedAct extends Act {
 export interface FocusLine {
   at: number;
   moves: number;
+  /** No move noted put focus on what the line names: it came to rest there
+   *  by one no event told of, sometime after the last change noted, as on a
+   *  page without system focus. Read at the block's end. */
+  unheard: boolean;
 }
 
 /**
@@ -147,10 +151,12 @@ export function placeAct(
   line: FocusLine | null,
 ): number {
   const at = 2 * act.k;
+  // A line no noted move accounts for comes after everything noted where it
+  // is read, interactions too: a click handler's own `focus()` is one.
   const after =
     act.n > 0 &&
     moves[act.n - 1] === act.k &&
-    (line?.at !== at || act.n >= line.moves);
+    (line?.at !== at || (!line.unheard && act.n >= line.moves));
   return at + (after ? 0.25 : -0.25);
 }
 
@@ -185,9 +191,10 @@ export function focusSettled(
     }
   });
   moveTo(Infinity);
-  const line = { at: 2 * records.length, moves: moves.length };
+  const line = { at: 2 * records.length, moves: moves.length, unheard: true };
   for (let i = changes.length; i-- && changes[i]![1] === named;) {
     [line.at, , line.moves] = changes[i]!;
+    line.unheard = false;
   }
   return line;
 }
