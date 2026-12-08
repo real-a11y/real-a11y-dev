@@ -52,11 +52,6 @@
       "count": 1
     }
   },
-  "packages/cli/src/interact-step.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "packages/cli/src/run.ts": {
     "complexity": {
       "count": 1
