@@ -27,7 +27,7 @@
   packages, reads where focus is at a click or key on a page that sent no
   focus event. The TIMELINE view records no clicks or keys, so its lines
   don't change
-  ([#PRNUM](https://github.com/real-a11y/real-a11y-dev/pull/PRNUM)).
+  ([#817](https://github.com/real-a11y/real-a11y-dev/pull/817)).
 - Internal, no visible change: the native tree read's session, document and
   frame types and its frame limits moved out of `native-core.ts` into their
   own module
