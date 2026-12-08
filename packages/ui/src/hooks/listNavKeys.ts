@@ -15,16 +15,8 @@ export function listNavIndex(
   current: number,
   count: number,
 ): number | null {
-  switch (key) {
-    case "ArrowDown":
-      return Math.min(current + 1, count - 1);
-    case "ArrowUp":
-      return Math.max(current - 1, 0);
-    case "Home":
-      return 0;
-    case "End":
-      return count - 1;
-    default:
-      return null;
-  }
+  if (key === "ArrowDown") return Math.min(current + 1, count - 1);
+  if (key === "ArrowUp") return Math.max(current - 1, 0);
+  if (key === "Home") return 0;
+  return key === "End" ? count - 1 : null;
 }
