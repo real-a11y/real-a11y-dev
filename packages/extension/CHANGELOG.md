@@ -17,6 +17,12 @@
   also touches dogfood code.
 -->
 
+## Unreleased
+
+- Internal: the `chrome.debugger` frame transport moved out of
+  `debugger-session.ts` into its own module; no behaviour change
+  ([#828](https://github.com/real-a11y/real-a11y-dev/pull/828)).
+
 ## 0.1.23
 
 ### Patch Changes
