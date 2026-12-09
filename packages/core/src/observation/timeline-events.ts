@@ -257,10 +257,13 @@ export function timelineProblem(
   }
   // A recorder that listens for nothing records nothing forever, whatever
   // the page does: a test that can't fail.
+  // Off as the recorder reads it: any falsy value it was given, where only
+  // a key left out takes its default.
+  const off = (value: boolean | undefined) => value !== undefined && !value;
   if (
-    options.focus === false &&
-    options.announcements === false &&
-    options.interactions === false
+    off(options.focus) &&
+    off(options.announcements) &&
+    off(options.interactions)
   ) {
     return "{ focus: false, announcements: false, interactions: false } records nothing. Leave one of them on.";
   }

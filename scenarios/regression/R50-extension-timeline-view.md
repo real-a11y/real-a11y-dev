@@ -49,14 +49,14 @@ the e2e harness's), and open it with the side panel open on it.
   focus     (none)
   announce  status "Draft deleted."
   ```
-- **6** — Record starts a new list: `press     Tab`, then
+- **6** — Record starts a new list, ending in `press     Tab` then
   `focus     button "New draft"` (the focus row alone before extension
-  0.1.23). Clicking the focus row outlines the button on the page and scrolls
+  0.1.23). Pressing Record leaves focus in the panel, so a click on the page
+  to give it back, if you made one, comes first as a `click` row. Clicking the focus row outlines the button on the page and scrolls
   to it; focus stays where it was on the page, and no new line appears. The
   `press` row is not a button: a key has no element to outline
-- **7** — the status reads _Recording ended: the page navigated. 2 lines._
-  (_1 line._ before extension 0.1.23); the lines stay, and are no longer
-  clickable. Typing the URL adds no line: the address bar is not the page
+- **7** — the status reads _Recording ended: the page navigated._ with the
+  number of rows step 6 left; the lines stay, and are no longer clickable. Typing the URL adds no line: the address bar is not the page
 - **8** — Chrome's tree comes back with the same row selected and the same rows
   open, without a new read
 - **9** — Chrome asks for no new permission

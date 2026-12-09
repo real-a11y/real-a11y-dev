@@ -329,6 +329,15 @@ describe("startTimeline", () => {
     expect(
       timelineProblem(document.body, { focus: false, announcements: false }),
     ).toBeNull();
+    // A falsy value turns a kind off as the recorder reads it, so it can't
+    // slip past the check.
+    expect(
+      timelineProblem(document.body, {
+        focus: 0,
+        announcements: null,
+        interactions: "",
+      } as never),
+    ).toMatch(/records nothing/);
     expect(timelineProblem(null)).toBe("expected a DOM Element, received null");
     expect(timelineProblem(document.body)).toBeNull();
   });

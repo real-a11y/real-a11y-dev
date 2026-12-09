@@ -732,6 +732,7 @@ A `click` line names what the page received a click on, a `press` line a key
 that types no text (`press     Escape`), and a `type` line the field typing went
 into (`type      textbox "Search"`), never the characters. `click` dispatches its
 pointer sequence without moving focus, so no `focus` line comes before its click.
+A `Space` or `Enter` typed into a field the recorder can't see prints nothing, except inside the closed shadow root of a custom element that takes focus and has a widget role (a `treeitem` hosting a rename field), where it prints: that shows where words and lines broke, never a word. [Lines for what the user did](/packages/testing/flow#lines-for-what-the-user-did) has the rules.
 
 - **`start <url>`** — open the page on the session (or reuse it, as every
   session command does) and start recording. Prints nothing on stdout; the
