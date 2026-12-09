@@ -74,7 +74,9 @@ test.describe("recordTimeline in a browser", () => {
     );
     expect(text).toBe(
       [
+        `click     button "A"`,
         `announce  status "Saved." {inserted}`,
+        `click     button "B"`,
         `announce  status "Synced."`,
       ].join("\n"),
     );
@@ -100,6 +102,7 @@ test.describe("recordTimeline in a browser", () => {
     expect(text).toBe(
       [
         `focus     button "A"`,
+        `press     Tab`,
         `announce  status "Checked A."`,
         `focus     button "B"`,
       ].join("\n"),
@@ -127,6 +130,8 @@ test.describe("recordTimeline in a browser", () => {
         `focus     button "A"`,
         `focus     button "B"`,
         `announce  status "On B."`,
+        // The button goes down, focus moves; it comes up, the page clicks.
+        `click     button "B"`,
       ].join("\n"),
     );
   });

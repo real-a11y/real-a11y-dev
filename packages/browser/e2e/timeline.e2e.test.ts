@@ -72,9 +72,12 @@ describe("BrowserSession.startTimeline", () => {
     await new Promise((resolve) => server.close(resolve));
   });
 
-  it("records a real click's focus moves and announcements in order", async () => {
+  it("records only focus moves and announcements when told to leave interactions out", async () => {
     await session.open(dataUrl(DRAFTS));
-    const timeline = await session.startTimeline({ root: "main" });
+    const timeline = await session.startTimeline({
+      root: "main",
+      interactions: false,
+    });
     const page = (session as unknown as { page: import("playwright").Page })
       .page;
     await page.click("#del");
@@ -94,12 +97,9 @@ describe("BrowserSession.startTimeline", () => {
     );
   });
 
-  it("streams interactions out when asked, through the same checks", async () => {
+  it("streams a real click out by default, through the same checks", async () => {
     await session.open(dataUrl(DRAFTS));
-    const timeline = await session.startTimeline({
-      root: "main",
-      interactions: true,
-    });
+    const timeline = await session.startTimeline({ root: "main" });
     const page = (session as unknown as { page: import("playwright").Page })
       .page;
     await page.click("#del");
@@ -126,10 +126,7 @@ describe("BrowserSession.startTimeline", () => {
         `<!doctype html><meta charset="utf-8"><main><label>Email <input id="e"></label><button>Go</button></main>`,
       ),
     );
-    const timeline = await session.startTimeline({
-      root: "main",
-      interactions: true,
-    });
+    const timeline = await session.startTimeline({ root: "main" });
     const page = (session as unknown as { page: import("playwright").Page })
       .page;
     await page.focus("#e");
@@ -229,8 +226,13 @@ describe("BrowserSession.startTimeline", () => {
     const result = await timeline.stop();
     expect(result.end).toBe("navigated");
     expect(result.url).toBe(`${origin}/next`);
+    // The click that navigated is kept: it reached the old document.
     expect(serializeTimeline(result.events)).toBe(
-      ['focus     link "Go"', 'announce  status "Leaving soon."'].join("\n"),
+      [
+        'focus     link "Go"',
+        'announce  status "Leaving soon."',
+        'click     link "Go"',
+      ].join("\n"),
     );
     expect(streamed.reduce((a, b) => a + b, 0)).toBe(result.events.length);
   });

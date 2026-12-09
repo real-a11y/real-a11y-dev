@@ -235,7 +235,8 @@ describe("runTimelineOnSession", () => {
     });
     const withConfig = { session: "s", quiet: true, config };
     await runTimelineOnSession(session, ["start", URL], withConfig);
-    // `timeline start` records no interactions of its own accord.
+    // `timeline start` leaves interactions to the recorder, which records
+    // them by default.
     expect(started[0].interactions).toBeUndefined();
     const out = captureStdout();
     try {
@@ -248,7 +249,11 @@ describe("runTimelineOnSession", () => {
     }
     expect(out.text()).not.toContain("Draft 12");
     expect(out.text()).not.toContain("\u001b");
-    const [press, click, type] = JSON.parse(out.text()).pages[0].events;
+    const { events, timeline } = JSON.parse(out.text()).pages[0];
+    // The lines redact a click's or a typed field's name as a focus line's.
+    expect(timeline).toContain(`click     button "[REDACTED]"`);
+    expect(timeline).toContain(`type      button "[REDACTED]"`);
+    const [press, click, type] = events;
     expect(press).toMatchObject({ key: "Tab\\u{1B}[2J", modifiers: ["Shift"] });
     expect(click.target).toMatchObject({ role: "button", name: "[REDACTED]" });
     expect(type.target).toMatchObject({ role: "button", name: "[REDACTED]" });

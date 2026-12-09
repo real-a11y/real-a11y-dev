@@ -88,18 +88,18 @@ describe("start / stop", () => {
     expect(bundle.stop("t")).toBeNull();
   });
 
-  it("records interactions only when asked", async () => {
+  it("records interactions unless told not to", async () => {
     document.body.innerHTML = `<main><button id="b">Save</button></main>`;
     bundle.start({ selector: "main", token: "t" });
-    document.getElementById("b")!.click();
-    await tick();
-    expect(bundle.stop("t")).toEqual([]);
-    bundle.start({ selector: "main", token: "t", interactions: true });
     document.getElementById("b")!.click();
     await tick();
     expect(bundle.stop("t")).toMatchObject([
       { kind: "click", target: { role: "button", name: "Save" } },
     ]);
+    bundle.start({ selector: "main", token: "t", interactions: false });
+    document.getElementById("b")!.click();
+    await tick();
+    expect(bundle.stop("t")).toEqual([]);
   });
 
   it("names a focused node in strict mode as a strict tree does", async () => {

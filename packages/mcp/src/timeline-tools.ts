@@ -181,8 +181,8 @@ export function cleanEvent(
       return event.stop
         ? { ...event, stop: cleanStop(event.stop, redact) }
         : event;
-    // Recorded only with `interactions`, which no MCP recording turns on;
-    // cleaned all the same, so nothing reaches JSON uncleaned.
+    // A click or type line names its target as a focus line names a stop,
+    // so the same redaction applies.
     case "click":
     case "type":
       return { ...event, target: cleanStop(event.target, redact) };
@@ -344,7 +344,7 @@ export async function finishActionTimeline(
   }
   if (!events.length) {
     return [
-      `\n\nTimeline: nothing recorded — no focus move and no live-region announcement before the ${action} returned.` +
+      `\n\nTimeline: nothing recorded — no click, key or typing reached the page, and no focus move or live-region announcement, before the ${action} returned.` +
         " What a timer or a fetch does later isn't here: start_timeline before the action and stop_timeline after it catches that.",
       ...notes,
     ].join("\n");
@@ -393,13 +393,13 @@ function registerStart(ctx: TimelineToolContext): void {
     {
       title: "Start recording the timeline view",
       description:
-        "Start recording the session's page: every focus move and live-region announcement, in the order the page made them, until stop_timeline returns them as lines. Use it across a multi-step flow, or around an action whose effect comes later (a timer, a fetch): click_element, focus_element and type_text each return only what happened before they returned. This is how you catch what a before/after diff_tree can't: focus dropping to the page and coming back, or a status shown and cleared on the way. The recorder runs inside the page, injected only while it records, because that order exists only there. One recording per session; while it runs, the act tools put their lines into it. A navigation ends it, keeping the lines from before. Records the main frame only, not iframes. Chromium only.",
+        "Start recording the session's page: every focus move and live-region announcement, and every key, click and typing that caused them, in the order the page met them, until stop_timeline returns them as lines. Use it across a multi-step flow, or around an action whose effect comes later (a timer, a fetch): click_element, focus_element and type_text each return only what happened before they returned. This is how you catch what a before/after diff_tree can't: focus dropping to the page and coming back, or a status shown and cleared on the way. The recorder runs inside the page, injected only while it records, because that order exists only there. One recording per session; while it runs, the act tools put their lines into it. A navigation ends it, keeping the lines from before. Records the main frame only, not iframes. Chromium only.",
       inputSchema: {
         rootSelector: z
           .string()
           .default("body")
           .describe(
-            "CSS selector for what to record: only focus moves and announcements inside it. Defaults to 'body'.",
+            "CSS selector for what to record: only what happens inside it. Defaults to 'body'.",
           ),
         session: sessionParam,
       },
@@ -453,7 +453,7 @@ function registerStop(ctx: TimelineToolContext): void {
     {
       title: "Stop the timeline and read it",
       description:
-        'Stop the recording start_timeline began and return it, one line per event in the order the page made them: `focus     button "New draft"` (focus moved there), `focus     (none)` (focus dropped to the page), `announce  status "Draft deleted."` (a live region spoke), with `[hidden]` on a focused node assistive tech can\'t reach. Says so when a navigation, a closed page or a replaced root ended the recording first; the lines before that are kept. Text type_text typed meanwhile reads [REDACTED]. Pass events=true for the same events as JSON too.',
+        'Stop the recording start_timeline began and return it, one line per event in the order the page made them: `focus     button "New draft"` (focus moved there), `focus     (none)` (focus dropped to the page), `announce  status "Draft deleted."` (a live region spoke), `click     button "Delete draft"` (a click landed there), `press     Escape` (a key that types no text), `type      textbox "Search"` (typing went into that field, never what was typed), with `[hidden]` on a focused node assistive tech can\'t reach. Says so when a navigation, a closed page or a replaced root ended the recording first; the lines before that are kept. Text type_text typed meanwhile reads [REDACTED]. Pass events=true for the same events as JSON too.',
       inputSchema: {
         events: z
           .boolean()

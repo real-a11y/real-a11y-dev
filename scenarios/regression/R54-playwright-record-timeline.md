@@ -8,7 +8,7 @@ priority: P1
 status: Active
 validFrom: "testing ≥ 0.1.0-beta.25. The recorder is `browser`'s timeline bundle, which is PRIVATE and bundled into `/playwright`, so assert against the published package only."
 validUntil: ""
-expected: "the delete-draft flow prints focus / announce / focus (none) / focus / announce, the jsdom twin's lines; `{ tree: 'native' }` records the same lines in the page; a link that navigates keeps the lines before it and ends with the navigation note; `redactInput: true` on attach withholds a name built from typed text, and nothing typed reaches a line; a root that matches nothing rejects"
+expected: "the delete-draft flow prints focus / click / announce / focus (none) / focus / announce, the jsdom twin's lines (no click line before testing 0.1.0-beta.26); `{ tree: 'native' }` records the same lines in the page; a link that navigates keeps the lines before it and ends with the navigation note; `redactInput: true` on attach withholds a name built from typed text, and nothing typed reaches a line; a root that matches nothing rejects"
 covers:
   - packages.@real-a11y-dev/testing
 notion: "https://app.notion.com/p/4241c354b0b5811ebbecf60e58e1166e"
@@ -48,29 +48,36 @@ holding `<main><h1>Next</h1></main>`:
    click "Delete draft", wait for "Draft deleted.", then `(await t.stop()).text`
 2. Step 1 with `attach(page, { tree: "native" })`
 3. `recordTimeline("main")`, click "Next page", wait for `/next`, then `stop()`
-4. `attach(page, { redactInput: true })`, `recordTimeline({ interactions: true })`,
-   type `hunter2` into Search, press Tab, then `stop()`
+4. `attach(page, { redactInput: true })`, `recordTimeline()` (with
+   `{ interactions: true }` before testing 0.1.0-beta.26), type `hunter2`
+   into Search, press Tab, then `stop()`
+6. Step 1 with `recordTimeline("main", { interactions: false })`
+   (testing ≥ 0.1.0-beta.26)
 5. `recordTimeline("#missing")`
 
 ## Expected
 
-- **1** — exactly:
+- **1** — exactly (without the `click` line before testing 0.1.0-beta.26):
   ```
   focus     button "Delete draft"
+  click     button "Delete draft"
   announce  status "Deleting…"
   focus     (none)
   focus     button "New draft"
   announce  status "Draft deleted."
   ```
   and `stop()` again resolves to the same object
-- **2** — the same five lines: the recorder runs in the page whichever tree
+- **2** — the same lines: the recorder runs in the page whichever tree
   the handle reads
-- **3** — `focus     link "Next page"` and then
+- **3** — `focus     link "Next page"`, `click     link "Next page"` (absent
+  before testing 0.1.0-beta.26) and then
   `(a navigation ended the recording; the lines above came before it)`
 - **4** — no `hunter2` anywhere; the last line is `focus     button "[redacted]"`,
   with a `type      textbox "Search"` line before it
 - **5** — rejects with
   `@real-a11y-dev/testing/playwright: recordTimeline: root selector "#missing" matched no element on the page.`
+- **6** — step 1's lines without the `click` line: `{ interactions: false }`
+  reaches the page's recorder
 
 ## Why this exists
 

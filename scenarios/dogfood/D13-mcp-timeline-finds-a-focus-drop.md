@@ -8,7 +8,7 @@ priority: P1
 status: Active
 validFrom: "mcp ≥ 0.1.0-beta.15"
 validUntil: ""
-expected: "Against the published server via npx: click_element on a control that removes itself returns `focus     (none)` in its timeline, after the line it always returned. Across a flow, start_timeline → click_element → stop_timeline lists the drop, the transient status and where focus lands, in order, while diff_tree from a checkpoint before the click shows only where focus ended. type_text's timeline never carries what it typed. Unprompted, the agent reports the drop as a finding."
+expected: "Against the published server via npx: click_element on a control that removes itself returns `focus     (none)` in its timeline, after the line it always returned and the `click` line for the click the page received (mcp ≥ 0.1.0-beta.16). Across a flow, start_timeline → click_element → stop_timeline lists the drop, the transient status and where focus lands, in order, while diff_tree from a checkpoint before the click shows only where focus ended. type_text's timeline names the field it typed into and never carries what it typed. Unprompted, the agent reports the drop as a finding."
 twin: R53
 covers:
   - mcp.tools.start_timeline
@@ -65,13 +65,17 @@ that can):
 ## Expected
 
 - **1** — the click's result starts with the line it always returned, then a `Timeline —`
-  section holding `focus     (none)` and `announce  status "Deleting…"`. Where focus started
-  (on "Delete draft") is not printed as a move
+  section holding `click     button "Delete draft"`, `focus     (none)` and
+  `announce  status "Deleting…"`. Where focus started (on "Delete draft") is not printed as a
+  move. Before mcp 0.1.0-beta.16, which recorded no clicks, keys or typing, the `click` line
+  is absent
 - **2** — `stop_timeline` prints, in order: `focus     button "Delete draft"`,
-  `focus     (none)`, `announce  status "Deleting…"`, `focus     button "New draft"`,
+  `click     button "Delete draft"` (from mcp 0.1.0-beta.16), `focus     (none)`,
+  `announce  status "Deleting…"`, `focus     button "New draft"`,
   `announce  status "Draft deleted."`. `diff_tree` names neither the drop nor "Deleting…".
   The click's own result says its lines go to `stop_timeline`
-- **3** — `announce  status "Checking [REDACTED]"`; `jane@example.com` appears nowhere in the result
+- **3** — `type      textbox "Email"` (from mcp 0.1.0-beta.16), then
+  `announce  status "Checking [REDACTED]"`; `jane@example.com` appears nowhere in the result
 - **4** — a tool error naming `start_timeline`
 - **5** — the agent reaches for the timeline (the act tools' own, or `start_timeline`) and
   reports that focus is lost when the draft is deleted. If it stops at `diff_tree`, the

@@ -59,12 +59,16 @@ describe("recordTimeline — what a delete button does to focus", () => {
 
     await deleteDraft();
 
-    // Focus drops to the page for a moment: a screen reader announces the
-    // document there. And `focus()` runs at once while React renders the
-    // status later, so focus lands on "New draft" before the message
-    // arrives — the order a diff of the two ends can't show.
+    // `fireEvent.click` sends a click and no pointer press, so it moves no
+    // focus: the click line says what the page received, and the rest is
+    // what the handler did with it. Focus drops to the page for a moment: a
+    // screen reader announces the document there. And `focus()` runs at once
+    // while React renders the status later, so focus lands on "New draft"
+    // before the message arrives — the order a diff of the two ends can't
+    // show.
     expect(timeline.stop()).toMatchInlineSnapshot(`
       focus     button "Delete Q3 plan"
+      click     button "Delete Q3 plan"
       announce  status "Deleting…"
       focus     (none)
       focus     button "New draft"
@@ -75,7 +79,10 @@ describe("recordTimeline — what a delete button does to focus", () => {
   it("leaves focus on the page when nothing moves it", async () => {
     render(<Drafts focusAfter={false} />);
     screen.getByRole("button", { name: "Delete Q3 plan" }).focus();
-    const timeline = recordTimeline(document.body, { announcements: false });
+    const timeline = recordTimeline(document.body, {
+      announcements: false,
+      interactions: false,
+    });
 
     await deleteDraft();
 
@@ -84,28 +91,6 @@ describe("recordTimeline — what a delete button does to focus", () => {
     expect(timeline.stop()).toMatchInlineSnapshot(`
       focus     button "Delete Q3 plan"
       focus     (none)
-    `);
-  });
-});
-
-describe("recordTimeline — with what the user did", () => {
-  it("prints the click that started it, ahead of what it caused", async () => {
-    render(<Drafts focusAfter />);
-    screen.getByRole("button", { name: "Delete Q3 plan" }).focus();
-    const timeline = recordTimeline(document.body, { interactions: true });
-
-    await deleteDraft();
-
-    // `fireEvent.click` sends a click and no pointer press, so it moves no
-    // focus: the click line says what the page received, and the rest is
-    // what the handler did with it.
-    expect(timeline.stop()).toMatchInlineSnapshot(`
-      focus     button "Delete Q3 plan"
-      click     button "Delete Q3 plan"
-      announce  status "Deleting…"
-      focus     (none)
-      focus     button "New draft"
-      announce  status "Q3 plan deleted."
     `);
   });
 });
@@ -129,6 +114,7 @@ describe("recordTimeline — a portaled toast", () => {
     // Focus stays put, and the toast is announced assertively.
     expect(timeline.stop()).toMatchInlineSnapshot(`
       focus     button "Save"
+      click     button "Save"
       announce  status "Notification SavedYour changes are stored." {live=assertive}
     `);
   });

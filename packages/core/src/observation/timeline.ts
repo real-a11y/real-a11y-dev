@@ -739,8 +739,8 @@ class TimelineRecorder {
  *   first, by itself or a container, it says it again. One hidden by
  *   `aria-hidden` or `inert` above it keeps its text, and one switched to
  *   `aria-live="off"` takes in what it shows silently.
- * - With `{ interactions: true }`, **press**, **click** and **type** events
- *   say what the user did: a key that types no text, a `click` the page
+ * - Unless `{ interactions: false }`, **press**, **click** and **type**
+ *   events say what the user did: a key that types no text, a `click` the page
  *   received, and typing into a field, one event per run of typing in it,
  *   naming the field, never the characters (ADR-0001). Each is placed among
  *   the page's changes as a focus move is.
@@ -762,7 +762,7 @@ export function startTimeline(
 ): TimelineRecording {
   const problem = timelineProblem(root, options);
   if (problem) throw new TypeError(`startTimeline: ${problem}`);
-  const { focus = true, announcements = true, interactions = false } = options;
+  const { focus = true, announcements = true, interactions = true } = options;
   const { onEvents } = options;
   const recorder = new TimelineRecorder(root, {
     ...{ focus, announcements, interactions, onEvents },

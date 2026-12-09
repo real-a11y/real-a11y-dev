@@ -8,7 +8,7 @@ priority: P1
 status: Active
 validFrom: "cli ≥ 0.1.0-beta.15"
 validUntil: ""
-expected: "start prints nothing on stdout; a click between start and stop prints its announcements and focus moves in order, with no producer header; a link that navigates keeps the lines before it and ends with the navigation note (navigated: true in JSON); config redact patterns mask the lines and the JSON events; a strict stop of a lax start prints nothing and exits 2; no --session exits 2; a status inserted holding its text prints {inserted}, one written into a status already there doesn't"
+expected: "start prints nothing on stdout; a click between start and stop prints a click line, then its announcements and focus moves, in order, with no producer header (no click line before cli 0.1.0-beta.16); a link that navigates keeps the lines before it and ends with the navigation note (navigated: true in JSON); config redact patterns mask the lines and the JSON events, a click line's target included; a strict stop of a lax start prints nothing and exits 2; no --session exits 2; a status inserted holding its text prints {inserted}, one written into a status already there doesn't"
 covers:
   - cli.commands.timeline
 notion: "https://app.notion.com/p/4241c354b0b581ae8f5cec7446c08731"
@@ -57,7 +57,7 @@ With `U=file://$PWD/drafts.html` and `F="--session r50 --allow-file --no-config"
    `real-a11y click "$U" $F --role link --name "Next page" -q`,
    `real-a11y timeline stop $F`
 3. Step 2 again, with `--format json` on `stop`
-4. Write `a11y.config.json` holding `{ "redact": ["Draft \\w+\\."] }` and run
+4. Write `a11y.config.json` holding `{ "redact": ["Draft \\w+\\.", "Delete draft"] }` and run
    step 1 with `--config a11y.config.json` in place of `--no-config`, and
    `--format json` on `stop`
 5. `real-a11y timeline start "$U" $F`, then `real-a11y timeline stop $F --redact-input`
@@ -74,31 +74,39 @@ With `U=file://$PWD/drafts.html` and `F="--session r50 --allow-file --no-config"
 - **1** — `start` exits `0` with an empty stdout (its progress line is on
   stderr). `stop` exits `0` and prints exactly:
   ```
+  click     button "Delete draft"
   announce  status "Deleting…"
   focus     button "New draft"
   announce  status "Draft deleted."
   ```
   No producer header. There is no `focus button "Delete draft"` line: the
   CLI's `click` dispatches its events without moving focus to the button.
-- **2** — the last line is
+  Before cli 0.1.0-beta.16, which recorded no clicks, keys or typing, the
+  `click` line is absent.
+- **2** — the first line is `click     link "Next page"` (none before cli
+  0.1.0-beta.16), and the last is
   `(a navigation ended the recording: the page moved to file://…/next.html, and the lines above came before it)`
 - **3** — `pages[0].navigated` is `true`, `pages[0].end` is `"navigated"`,
   `pages[0].url` ends in `next.html`, and `pages[0].events` is an array
 - **4** — neither the lines (`pages[0].timeline`) nor `pages[0].events` contain
-  `Draft deleted.`; the announcement reads `[REDACTED]` in both
+  `Draft deleted.`; the announcement reads `[REDACTED]` in both. The click
+  line reads `click     button "[REDACTED]"`, and its event's `target.name`
+  `[REDACTED]` (cli ≥ 0.1.0-beta.16)
 - **5** — exit `2`, empty stdout, stderr names `--redact-input was not set`;
   a `real-a11y timeline stop $F` after it still prints the recording
 - **6** — exit `2`, stderr `timeline needs --session`
 - **7** — the second command exits `2` with `no session "r50" is running`, and
   `real-a11y session list` shows no `r50`: nothing was launched to find that out
-- **8** — `stop` prints both lines, the inserted status flagged and the one
-  written into a status already there not:
+- **8** — `stop` prints the click, then both announcements, the inserted
+  status flagged and the one written into a status already there not:
   ```
+  click     button "Save"
   announce  status "Saved." {inserted}
   announce  status "Synced."
   ```
-  In JSON, the first event in `pages[0].events` has `inserted: true` and the
-  second has no `inserted` key. A build before the flag prints the same two
+  In JSON, the first `announce` event in `pages[0].events` has
+  `inserted: true` and the second has no `inserted` key. Before cli
+  0.1.0-beta.16 the `click` line and its event are absent. A build before the flag prints the same two
   lines with no `{inserted}`
 
 ## Why this exists

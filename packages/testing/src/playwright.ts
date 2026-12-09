@@ -156,8 +156,9 @@ export interface SemanticNavigatorPageHandle {
   assertUniqueInteractiveNames(): Promise<void>;
   /**
    * Record what a keyboard and screen-reader user meets from now on, in
-   * order: where focus goes, what live regions announce, and with
-   * `{ interactions: true }` the keys, clicks and typing that caused it. The
+   * order: where focus goes, what live regions announce, and the keys,
+   * clicks and typing that caused it (`{ interactions: false }` leaves those
+   * out). The
    * lines are the ones jsdom's `recordTimeline` prints, and `stop()` returns
    * the same box:
    *

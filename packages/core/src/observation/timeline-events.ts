@@ -119,7 +119,8 @@ export interface TimelineTypeEvent {
 }
 
 /**
- * Something the user did to the page, with `{ interactions: true }`.
+ * Something the user did to the page, recorded unless
+ * `{ interactions: false }`.
  *
  * @internal Read by the timeline view's surfaces (ADR-0002). Not a
  * stability promise.
@@ -156,8 +157,8 @@ export interface TimelineOptions {
   announcements?: boolean;
   /**
    * Record what the user did to the page: clicks, keys that type no text,
-   * and typing into a field (never what was typed). Default `false`, so a
-   * timeline recorded before it existed reads as it did.
+   * and typing into a field (never what was typed). Default `true`: a line
+   * the page wrote reads best beside the act that caused it.
    */
   interactions?: boolean;
   /**
@@ -256,12 +257,15 @@ export function timelineProblem(
   }
   // A recorder that listens for nothing records nothing forever, whatever
   // the page does: a test that can't fail.
+  // Off as the recorder reads it: any falsy value it was given, where only
+  // a key left out takes its default.
+  const off = (value: boolean | undefined) => value !== undefined && !value;
   if (
-    options.focus === false &&
-    options.announcements === false &&
-    !options.interactions
+    off(options.focus) &&
+    off(options.announcements) &&
+    off(options.interactions)
   ) {
-    return "{ focus: false, announcements: false } records nothing. Leave one of them on, or pass { interactions: true }.";
+    return "{ focus: false, announcements: false, interactions: false } records nothing. Leave one of them on.";
   }
   // Its changes would never reach the document's observer. Through the
   // prototype: a `<form>`'s control named `isConnected` shadows its own.

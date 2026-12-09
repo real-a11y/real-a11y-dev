@@ -64,7 +64,7 @@ export interface ActToolContext {
  * Shared so the three promise the same thing.
  */
 const TIMELINE_NOTE =
-  " The result also lists the timeline the action caused, after the first line: each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned. For an effect that comes later (a timer, a fetch), or a flow of several steps, use start_timeline / stop_timeline.";
+  ' The result also lists the timeline the action caused, after the first line: the click, key or typing the page received (`click     button "Save"`), then each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned. For an effect that comes later (a timer, a fetch), or a flow of several steps, use start_timeline / stop_timeline.';
 
 /**
  * Targets resolve against a FRESH native tree per dispatch (read here, so

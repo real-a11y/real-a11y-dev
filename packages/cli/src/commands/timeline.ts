@@ -232,8 +232,8 @@ function cleanEvent(
       return event.stop
         ? { ...event, stop: cleanStop(event.stop, redact) }
         : event;
-    // Recorded only with `interactions`, which `timeline start` doesn't
-    // turn on yet; cleaned all the same, so nothing reaches JSON uncleaned.
+    // A click or type line names its target as a focus line names a stop,
+    // so the same `--redact` patterns apply.
     case "click":
     case "type":
       return { ...event, target: cleanStop(event.target, redact) };

@@ -41,7 +41,7 @@ export interface InPageTimelineOptions {
   binding?: string;
   focus?: boolean;
   announcements?: boolean;
-  /** Record clicks, keys that type no text, and typing. Default false. */
+  /** Record clicks, keys that type no text, and typing. Default true. */
   interactions?: boolean;
   /** Strict mode (ADR-0001), for focus names and editor text. */
   redactInput?: boolean;
