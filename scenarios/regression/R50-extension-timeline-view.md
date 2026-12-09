@@ -6,7 +6,7 @@ area: Extension
 type: Manual
 priority: P1
 status: Active
-validFrom: "extension ≥ 0.1.22. On 0.1.21 or earlier there is no TIMELINE view, so this row is Blocked, not Fail. Load unpacked from packages/extension/dist"
+validFrom: "extension ≥ 0.1.22. On 0.1.21 or earlier there is no TIMELINE view, so this row is Blocked, not Fail. The rail, its marks and the key under the rows ship in 0.1.23: on 0.1.22 the same lines show as plain text. Load unpacked from packages/extension/dist"
 validUntil: ""
 expected: "deleting the focused draft records focus / click / focus (none) / announce, in order, as it happens (no click line before extension 0.1.23), each a row on the rail with (none) marked in amber and explained in a key under the rows; Stop records nothing more; Copy puts exactly those lines on the clipboard, as recordTimeline prints them; clicking a line outlines its element without moving focus; a navigation ends the recording and keeps its lines, none clickable; switching back to A11Y finds Chrome's tree as it was; no new permission prompt on update"
 notion: ""

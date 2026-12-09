@@ -1,5 +1,99 @@
 # @real-a11y-dev/react
 
+## 0.1.0-beta.26
+
+### Patch Changes
+
+- 2a8c3f9: A `<label>` now names a `<button>` in the DOM-produced tree, ahead of the button's content and `title`, as HTML-AAM specifies and Chromium does. `<label for="size">Size</label><button id="size" role="combobox">Medium</button>` was an unnamed combobox, and is now `combobox "Size"`; `<label for="t">Tone</label><button id="t">Warm</button>` is `button "Tone"`, not `button "Warm"`. A label with no `for` names only its first labelable descendant, so a button beside the field it names keeps its own content. This reaches `testing`'s DOM snapshots, the `inspector`, `react` and `storybook-addon` panels, the CLI's `tabs` and the MCP's `get_tab_order`. Trees read from Chromium (the CLI's `tree` and `audit`, the MCP's other tools) already named these buttons and do not change.
+- a80954a: Opening or closing a modal `<dialog>` is diffed again instead of being reported as a navigation.
+
+  **mcp:** `diff_tree` printed "The page navigated (or reloaded) … no diff available" when a `showModal()` dialog opened or closed between `checkpoint_tree` and the diff, with the same URL on both sides. While a modal is open the rest of the page is inert and leaves Chromium's tree, so the two trees shared no element, which the check took for a new document. It now compares the document's own identity, so the diff shows what a screen reader gained and lost: `+ dialog "Edit order"` and the page behind it removed when the dialog opens, and the reverse, `status "Order saved."` included, when it closes. The same holds for an `inert` wrapper set or cleared around the whole page. A real navigation or a reload is still reported as one.
+
+  **cli:** `interact` had the same fault: a step that opened or closed a modal dialog reported "A step navigated (or reloaded) the page" and set `navigated: true` under `--format json`. It now prints the diff and `navigated: false`.
+
+  **testing, inspector, react, storybook-addon:** a native tree's `source` can now carry `document`, the id of the document it was read from. These packages' own output doesn't change; they carry the shared tree type.
+
+- fd8dac3: `aria-labelledby`, `aria-describedby`, `aria-owns`, `aria-controls`, `aria-activedescendant` and `popovertarget` now resolve inside a DOM-produced tree of an element that isn't in the document, such as a fixture a test builds and snapshots without appending it, the way `<label for>` already does. Inside a detached `<div>`, `<span id="lbl">Size</span><input aria-labelledby="lbl">` was an unnamed `textbox` and is now `textbox "Size"`; `aria-describedby` now gives the description, a `<form aria-labelledby>` is now a `form` rather than `generic`, and an `aria-owns` owner now gives a tree item its level. (`<input list>` is unchanged: a detached input still finds no `<datalist>`, as in Chromium.) The fixture's own root counts as a target. The lookup also no longer reaches into the page: a detached control whose `aria-labelledby` matched an unrelated element in the document took that element's text, and now gets its own or none. Saved snapshots of detached trees churn exactly on those names, descriptions and roles. A sensitive field's value is still withheld wherever one of these references now reaches it. A name or description that reads an option a sensitive field's `aria-controls` names directly (not through a popup) now reads `[redacted]` in every DOM-produced tree, attached or not: it read the option's text before. The audit's `label-title-only` rule resolves `aria-labelledby` the same way, so a detached field labelled beside it is no longer flagged when its label and `title` match. Trees of attached elements, and Chromium's trees (the CLI's `tree` and `audit`, the MCP's tools), don't change. `cli` and `mcp` bundle the same core, but only ever walk attached pages, so their output doesn't change.
+- 51c02a3: A `<label for>` now names its control in a DOM-produced tree of an element that isn't in the document, such as a fixture a test builds and snapshots without appending it. `<label for="size">Size</label><input id="size">` inside a detached `<div>` was an unnamed `textbox`, and is now `textbox "Size"`; the same goes for a button, select or any other labelable control. The lookup also no longer reaches into the page: a detached `<button id="size">` took its name from an unrelated `<label for="size">` in the document, and now keeps its own. Trees of attached elements, and Chromium's trees (the CLI's `tree` and `audit`, the MCP's tools), don't change. `cli` and `mcp` bundle the same core, but only ever walk attached pages, so their output doesn't change.
+- a175747: The DOM producer now records the ARIA properties Chromium never sends over CDP, so a jsdom test, a panel and an injected page bundle see what a screen reader announces. `a11y.properties` gains, on the roles ARIA 1.2 lists for each:
+
+  - `posinset` and `setsize` (`aria-posinset`, `aria-setsize`), authored integers only; a `setsize` of `-1` (unknown) is kept.
+  - `sort` (`ascending`, `descending` or `other`) on a column or row header. `none` and unknown tokens give nothing.
+  - `colindex`, `colcount`, `colspan`, `rowindex`, `rowcount` and `rowspan`, authored integers on the table and grid roles that support them.
+  - `placeholder` on a text field or number input: the HTML `placeholder` when it is not empty, else `aria-placeholder`.
+
+  ```ts
+  // <div role="treeitem" aria-posinset="3" aria-setsize="5">
+  node.a11y.properties; // { posinset: "3", setsize: "5", level: "1" }
+  ```
+
+  A non-integer value, or a key on a role that doesn't support it, gives no property. A live tree refreshes when one of these attributes changes in place. The native tree is unchanged: it has none of these keys. Tree text doesn't print them, so snapshots of tree text don't change, but `a11y.properties` and `diffTrees` output now include the new keys, so a saved properties dump or diff for a page that uses them will churn.
+
+- b4f4c2b: The live tree behind the `inspector`, `react` and `storybook-addon` panels now refreshes the names a control lends when a separate `<label for>` that names it is added or removed. `<h2>Upload <button id="c">File</button></h2>` showed `heading "Upload Resume"` after `<label for="c">Resume</label>` was removed from another container, until the next full extraction; it now reads `heading "Upload File"` straight away, as a fresh extraction does. The same holds for a file input and for every control that lends its name or value. Editing the text of an existing label already refreshed them. `cli`, `mcp` and `testing` bundle the same core but take no live tree, so their output doesn't change.
+- 35b46b3: Chromium's tree now withholds a sensitive field's choice when the field points at the chosen option itself rather than at the list around it. With `<input autocomplete="cc-exp-month" aria-controls="o3">` naming the chosen option, Chromium names `<button aria-labelledby="o3">` "03" and describes `<button aria-describedby="o3">` by "03". The native tree printed both. The name now reads `"[redacted]"` and the description is dropped, with or without `redactInput`, as the DOM-produced tree already does. This holds when the list is hidden (a collapsed combobox, which Chromium still reads from), when the reference names a part of the option (`<span id="o3t">` inside it), and when the page repeats the option's id. The DOM-produced tree now withholds a reference to a part of such an option as well; it already withheld one to the option itself. The option keeps its own name in both trees. This changes the CLI's `tree`, `snapshot` and other native output, the MCP server's tree tools, and `@real-a11y-dev/testing`'s Playwright adapter with `{ tree: "native" }`; saved snapshots churn only on such names and descriptions. `inspector`, `react` and `storybook-addon` read only the DOM-produced tree, where the one change is the reference to a part of such an option.
+- c0c219f: Chromium's tree now withholds a sensitive popup's choice that Chromium folds into an option's name. A common pattern marks the chosen option with an icon labelled by a hidden "chosen" span: `<li role="option">03<span id="c" hidden>chosen</span><span role="img" aria-labelledby="c"></span></li>`. The native tree already withheld the icon's name, but Chromium names the option from its content, `"03 chosen"`, and the native tree printed that. Such a name now reads `"[redacted]"`, as the DOM-produced tree already does. The same goes for a name a sensitive field's withheld value was folded into: `<button>Pay <span aria-labelledby="card"></span></button>` beside a card input printed `button "Pay 4111…"`. So does a control whose `<label>` holds such a reference: `<label for="x">Pay <span aria-labelledby="card"></span></label><input id="x">` named the input "Pay 4111…". This applies in the CLI's `tree`, `snapshot` and other native output, the MCP server's tree tools, and `@real-a11y-dev/testing`'s Playwright adapter with `{ tree: "native" }`. Saved snapshots churn only on such names. `inspector`, `react` and `storybook-addon` read only the DOM tree, so their output doesn't change.
+- 44110f8: The native tree prints HTML-AAM's roles for a description list, a date input and a time input, and no longer keeps an unnamed `<form>` as a landmark. Chromium exposes a `<dl>` as `DescriptionList`, an `<input type="date">` as `Date`, an `<input type="time">` as `InputTime`, and a `<form>` with no accessible name as `form`. HTML-AAM maps the first three to `list`, `html-input-date` and `html-input-time`, which the DOM tree already printed, and says an unnamed form is not exposed as a landmark (§3.5.45), which the DOM tree already followed:
+
+  ```
+  before (native)                 after (native, and the DOM tree)
+  DescriptionList                 list
+  form                            html-input-date "Day"
+    Date "Day"                    html-input-time "Start"
+    InputTime "Start"             button "Save"
+    button "Save"
+  ```
+
+  What this changes for you:
+
+  - **Snapshots:** a committed native snapshot (`real-a11y tree`, the MCP tree tools, `attach(page, { tree: "native" })`) that holds one of these lines needs re-recording. A named form (`<form aria-label="…">`) is unchanged.
+  - **Targets and queries:** a role query or act target written with `DescriptionList`, `Date` or `InputTime` now needs `list`, `html-input-date` or `html-input-time`. A `list` query now finds a `<dl>` in a native tree, and a date or time input now counts as an interactive control there, as it does in the DOM tree.
+  - **A focused generic keeps its line:** `treeSnapshot()` (both trees), `real-a11y tree` and the MCP tree now print the focused node even when it is a `generic`, so `[focused]` still shows where focus went. Before, a focused `<div tabindex="-1">` (or an unnamed `<form tabindex="-1">`, focused after a failed submit) was folded away with its marker. A snapshot taken while one of those holds focus gains a `generic [focused]` line; `markFocus: false` prints as before.
+  - **Chromium's other own tokens**, such as `DateTime` (its role for `datetime-local`, `month` and `week` inputs), take the specs' roles too, in this release's entry on the role tokens Chromium gives an element of its own.
+  - **`inspector`, `react`, `storybook-addon`:** they re-release the bundled engine; their output is unchanged, since they build the DOM tree only.
+
+- f45f346: The native tree prints the specs' role for every element Chromium gives a role token of its own. Chromium exposes a month, week or local date-time input as `DateTime`, a color input as `ColorWell`, a table it takes for layout as `LayoutTable` / `LayoutTableRow` / `LayoutTableCell`, and so on. None of these is a WAI-ARIA role or a computed role HTML-AAM defines. The native tree now prints the WAI-ARIA role where HTML-AAM gives one, and HTML-AAM's computed role where it says "No corresponding role":
+
+  | Element                                               | Before (native)                                            | After (native)                                                       |
+  | ----------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------- |
+  | `<input type="month">`, `week`, `datetime-local`      | `DateTime`                                                 | `html-input-month`, `html-input-week`, `html-input-datetime-local`   |
+  | `<input type="color">`                                | `ColorWell`                                                | `html-input-color`                                                   |
+  | a table Chromium takes for layout                     | `LayoutTable` / `LayoutTableRow` / `LayoutTableCell`       | `table` / `row` / `cell`                                             |
+  | `<legend>`                                            | `Legend`                                                   | `html-legend`                                                        |
+  | `<figcaption>`                                        | `Figcaption`                                               | `caption`                                                            |
+  | the first `<summary>` of a `<details>`                | `DisclosureTriangle`, `DisclosureTriangleGrouped`          | `html-summary`                                                       |
+  | `<iframe>`                                            | `Iframe`, `IframePresentational`                           | `html-iframe`                                                        |
+  | `<math>`                                              | `MathMLMath`                                               | `math`                                                               |
+  | `<abbr>`, `<ruby>`, `<canvas>`, `<object>`, `<embed>` | `Abbr`, `Ruby`, `Canvas`, `PluginObject`, `EmbeddedObject` | `html-abbr`, `html-ruby`, `html-canvas`, `html-object`, `html-embed` |
+  | a root `<svg>` Chromium calls `SvgRoot`               | `SvgRoot`                                                  | `graphics-document` (SVG-AAM)                                        |
+
+  What this changes for you:
+
+  - **Snapshots:** a committed native snapshot (`real-a11y tree`, the MCP tree tools, `attach(page, { tree: "native" })`) that holds one of these lines needs re-recording. Only the role on those lines changes: names, states such as `{expanded=false}`, values and the tree's shape stay as they were, and a frame's document still sits under its row, now `html-iframe`.
+  - **Targets and queries:** a role query or act target written with one of the old tokens now needs the new role: `cell "Total"`, not `LayoutTableCell "Total"`. A query for `cell`, `table` or `math` now finds these nodes in a native tree.
+  - **Audit:** a month, week, local date-time or color input now counts as an interactive control in a native tree, as it already did in the DOM tree, so `no-unlabeled-interactive` reports one with no accessible name. A month, week or local date-time input keeps the raw `DateTime` role, and is not checked, only when the read's DOM walk couldn't say its `type`: an element added after the walk, or a walk that failed.
+  - **Still raw:** Chromium's tokens for the elements inside `<math>` (`MathMLIdentifier`, `MathMLFraction`, …), for which no spec this project follows names a role.
+  - **`inspector`, `react`, `storybook-addon`:** they re-release the bundled engine. Their output is unchanged, since they build the DOM tree only.
+
+- 4b34c59: A keyboard-focusable scroll container inside a modal `<dialog>` is listed in the tab sequence even when the dialog sits in an `inert` wrapper. A modal is in the top layer and escapes that inertness, as Chromium's Tab does, but the scroller check walked past it and left the stop out.
+- 99ae42a: List a keyboard-focusable scroll container in the tab sequence. Since Chromium 130 a scroller whose content overflows, with no `tabindex` and no stop inside it, takes Tab so a keyboard user can scroll it, but the DOM producer left it out, so `real-a11y tabs`, `get_tab_order`, `toHaveTabSequence`, `getTabSequence` and every TAB view showed fewer stops than a keyboard user presses. The walk now reads the scroller's layout (only for elements whose `overflow` is `auto` or `scroll`) and marks it a stop, as an unnamed `generic` with a `focus` action. Its role, states and `isFocusable()` are unchanged. In jsdom, which has no layout, nothing qualifies, so saved snapshots from there do not change. In a browser a page with such a scroller gains one tab stop and one `generic` node.
+- 61d73ed: The DOM producer now gives a `role="spinbutton"` with no `aria-valuenow` or `aria-valuetext` its implicit value of `0`, as WAI-ARIA 1.2 and Chromium do. A bare spinbutton's `a11y.value` is `"0"`, and a name built around one reads it: `<label><input type="checkbox"> Repeat <div role="spinbutton" tabindex="0" aria-label="n"></div> times</label>` is `"Repeat 0 times"`, not `"Repeat n times"`. `<input type="number">` keeps its own value (empty stays empty), and slider, scrollbar, separator, meter and progressbar still get no invented value. Saved DOM-producer snapshots that hold a bare spinbutton, or a name around one, will churn once. The native producer already reported `0`.
+- 9fad38f: The `label-title-only` rule now counts a `<label>` or `aria-labelledby` only for the text it lends the field's accessible name, read the way the tree reads it. A label whose only text is `aria-hidden`, such as `<label for="e"><span aria-hidden="true">Email</span></label><input id="e" title="Email">`, labels nothing, so the field is named by its `title` alone and is now reported. Before, the rule read the label's raw text and let it pass. This applies to the DOM-produced trees `collectFindings` and `assertRules` audit, attached or not; the CLI's `audit` and the MCP's `audit_page`, which read Chromium's tree, already judged the label by the computed name. `inspector`, `react` and `storybook-addon` bundle the same core, which gains an internal helper for this, but their output doesn't change.
+- Updated dependencies [2a8c3f9]
+- Updated dependencies [a80954a]
+- Updated dependencies [fd8dac3]
+- Updated dependencies [51c02a3]
+- Updated dependencies [a175747]
+- Updated dependencies [b4f4c2b]
+- Updated dependencies [35b46b3]
+- Updated dependencies [c0c219f]
+- Updated dependencies [44110f8]
+- Updated dependencies [f45f346]
+- Updated dependencies [4b34c59]
+- Updated dependencies [99ae42a]
+- Updated dependencies [61d73ed]
+- Updated dependencies [9fad38f]
+  - @real-a11y-dev/inspector@0.1.0-beta.26
+
 ## 0.1.0-beta.25
 
 ### Minor Changes
