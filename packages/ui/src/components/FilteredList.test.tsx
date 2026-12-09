@@ -217,6 +217,56 @@ describe("FilteredList (smoke)", () => {
     expect(listbox.getAttribute("aria-activedescendant")).toBeNull();
   });
 
+  it("moves the selection with the arrows, Home and End, clamped at both ends", () => {
+    const nodes = new Map<string, SemanticNode>();
+    for (const [id, name] of [
+      ["n1", "Alpha"],
+      ["n2", "Beta"],
+      ["n3", "Gamma"],
+    ] as const) {
+      nodes.set(id, makeNode({ id, role: "button", name, tagName: "button" }));
+    }
+    const onSelect = vi.fn();
+    act(() =>
+      render(
+        <FilteredList
+          nodes={nodes}
+          roleFilter="button"
+          query=""
+          onSelect={onSelect}
+          onActivate={noop}
+        />,
+        container,
+      ),
+    );
+    const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+    const press = (key: string) => {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      });
+      act(() => {
+        listbox.dispatchEvent(event);
+      });
+      return event;
+    };
+
+    expect(press("ArrowUp").defaultPrevented).toBe(true);
+    expect(onSelect).toHaveBeenLastCalledWith("n1");
+    press("ArrowDown");
+    expect(onSelect).toHaveBeenLastCalledWith("n2");
+    expect(press("End").defaultPrevented).toBe(true);
+    expect(onSelect).toHaveBeenLastCalledWith("n3");
+    press("ArrowDown");
+    expect(onSelect).toHaveBeenLastCalledWith("n3");
+    press("ArrowUp");
+    expect(onSelect).toHaveBeenLastCalledWith("n2");
+    expect(press("Home").defaultPrevented).toBe(true);
+    expect(onSelect).toHaveBeenLastCalledWith("n1");
+    expect(onSelect).toHaveBeenCalledTimes(6);
+  });
+
   it("moves selection via type-ahead and focuses search on `/`", () => {
     const nodes = new Map<string, SemanticNode>();
     nodes.set(

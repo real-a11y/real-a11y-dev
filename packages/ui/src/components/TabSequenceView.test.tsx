@@ -271,6 +271,14 @@ describe("TabSequenceView", () => {
     expect(onSelect).toHaveBeenLastCalledWith("c");
     press(list, "Home");
     expect(onSelect).toHaveBeenLastCalledWith("a");
+    // Both ends clamp rather than wrap, and each move is the key's own.
+    press(list, "ArrowUp");
+    expect(onSelect).toHaveBeenLastCalledWith("a");
+    press(list, "End");
+    press(list, "ArrowDown");
+    expect(onSelect).toHaveBeenLastCalledWith("c");
+    press(list, "ArrowUp");
+    expect(onSelect).toHaveBeenLastCalledWith("b");
 
     const filtered = mount(nodes, { query: "link" });
     expect(filtered.list.querySelectorAll('[role="option"]')).toHaveLength(1);

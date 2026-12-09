@@ -13,6 +13,7 @@ import {
   useEffect,
 } from "preact/hooks";
 
+import { listNavIndex } from "../hooks/listNavKeys.js";
 import { resolveStepperKeyAction } from "../hooks/stepperKeys.js";
 import {
   createTypeAheadBuffer,
@@ -97,31 +98,15 @@ export function FilteredList({
         if (matches[index]) onSelect(matches[index].id);
       };
 
+      const moveTo = listNavIndex(e.key, selectedIndex, matches.length);
+      if (moveTo !== null) {
+        e.preventDefault();
+        typeAhead.current.clear();
+        selectAt(moveTo);
+        return;
+      }
+
       switch (e.key) {
-        case "ArrowDown": {
-          e.preventDefault();
-          typeAhead.current.clear();
-          selectAt(Math.min(selectedIndex + 1, matches.length - 1));
-          break;
-        }
-        case "ArrowUp": {
-          e.preventDefault();
-          typeAhead.current.clear();
-          selectAt(Math.max(selectedIndex - 1, 0));
-          break;
-        }
-        case "Home": {
-          e.preventDefault();
-          typeAhead.current.clear();
-          selectAt(0);
-          break;
-        }
-        case "End": {
-          e.preventDefault();
-          typeAhead.current.clear();
-          selectAt(matches.length - 1);
-          break;
-        }
         case "Enter": {
           e.preventDefault();
           typeAhead.current.clear();
