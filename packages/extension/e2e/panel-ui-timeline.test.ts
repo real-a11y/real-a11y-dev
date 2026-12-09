@@ -1,8 +1,9 @@
 /**
  * The TIMELINE view (`TimelineView.tsx`, ADR-0002): the top frame's content
  * script runs core's recorder, and the panel shows each line as the page
- * makes it. `timeline.html` deletes the focused draft, which drops focus to
- * nothing: the case the view exists for, since nothing on screen shows it.
+ * makes it, with the user's own clicks and keys among them. `timeline.html`
+ * deletes the focused draft, which drops focus to nothing: the case the view
+ * exists for, since nothing on screen shows it.
  */
 
 import { serializeTimeline } from "@real-a11y-dev/serialize";
@@ -13,6 +14,7 @@ type PanelPage = import("@playwright/test").Page;
 
 const DROP = [
   'focus     button "Delete draft"',
+  'click     button "Delete draft"',
   "focus     (none)",
   'announce  status "Draft deleted."',
 ];
@@ -66,20 +68,18 @@ test("records a focus drop as the page makes it, and stops", async ({
   await expect.poll(() => lineTexts(nav.panel)).toEqual(DROP);
   // The lines are serializeTimeline's, which Copy writes, for the same
   // events: the line format is the one every surface prints.
+  const deleteDraft = {
+    role: "button",
+    name: "Delete draft",
+    description: "",
+    states: {},
+    properties: {},
+    isExposedToAT: true,
+  };
   expect(DROP.join("\n")).toBe(
     serializeTimeline([
-      {
-        kind: "focus",
-        stop: {
-          role: "button",
-          name: "Delete draft",
-          description: "",
-          states: {},
-          properties: {},
-          isExposedToAT: true,
-        },
-        hidden: false,
-      },
+      { kind: "focus", stop: deleteDraft, hidden: false },
+      { kind: "click", target: deleteDraft, hidden: false },
       { kind: "focus", stop: null, hidden: false },
       {
         kind: "announce",
@@ -91,7 +91,7 @@ test("records a focus drop as the page makes it, and stops", async ({
   );
 
   await nav.panel.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(status).toHaveText("Stopped — 3 lines.");
+  await expect(status).toHaveText("Stopped — 4 lines.");
 
   // Stopped means stopped: the page's next focus move is nobody's line.
   await page.getByRole("button", { name: "New draft" }).focus();
