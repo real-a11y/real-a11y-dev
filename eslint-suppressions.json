@@ -201,7 +201,7 @@
   },
   "packages/extension/src/native/debugger-session.ts": {
     "max-lines-per-function": {
-      "count": 3
+      "count": 2
     }
   },
   "packages/extension/src/native/index.ts": {
