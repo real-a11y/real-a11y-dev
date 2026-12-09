@@ -237,6 +237,11 @@ describe("keyboard-focusable scrollers in the tab sequence", () => {
       SCROLLER(`aria-label="sc"`).replace('data-t="generic"', 'data-t="sc"'),
       true,
     ],
+    [
+      "an <a> with no href",
+      `<a style="display:block;overflow:auto;height:40px" data-t="tall">${TALL}</a>`,
+      true,
+    ],
     ["aria-disabled", `<div aria-disabled="true">${SCROLLER()}</div>`, true],
     [
       "a display: contents parent",
@@ -247,7 +252,7 @@ describe("keyboard-focusable scrollers in the tab sequence", () => {
     const { dom } = await both(`${html}${END}`);
     const first = dom[0];
     expect(dom).toEqual(stop ? [first, "end"] : ["end"]);
-    if (stop) expect(first).toMatch(/^(generic|sc)$/);
+    if (stop) expect(first).toMatch(/^(generic|sc|tall)$/);
   });
 
   it.each([
@@ -325,5 +330,19 @@ describe("keyboard-focusable scrollers in the tab sequence", () => {
         .map((n) => n.id);
     });
     expect(names).toEqual([]);
+  });
+
+  it("lists a scroller inside a modal dialog that sits in an inert wrapper", async () => {
+    await page.setContent(
+      `<section inert><dialog id="d"><button data-t="start">start</button>${SCROLLER()}<button data-t="fin">fin</button></dialog></section>${END}`,
+    );
+    await page.evaluate(() =>
+      (document.getElementById("d") as HTMLDialogElement).showModal(),
+    );
+    const dom = await domSequence();
+    expect(dom).toEqual(["start", "generic", "fin"]);
+    // showModal() focuses `start`, and Tab after the blur resumes from there.
+    const real = await chromiumSequence();
+    expect(real.slice(0, 2)).toEqual(["generic", "fin"]);
   });
 });

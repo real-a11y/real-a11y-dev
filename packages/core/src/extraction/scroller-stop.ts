@@ -33,6 +33,7 @@ import type { ElementRefMap } from "../utils/element-ref.js";
 
 import { safeGetAttribute, safeParentElement } from "./clobber-safe.js";
 import { parseTabindex } from "./focusability.js";
+import { isModal } from "./overlay-scope.js";
 import { getCachedComputedStyle, type StyleCache } from "./role-map.js";
 import { isOwnVisibilityHidden } from "./visibility.js";
 
@@ -122,6 +123,8 @@ function isReachable(
     const cs = getCachedComputedStyle(e, styleCache) as
       (CSSStyleDeclaration & { interactivity?: string }) | null;
     if (cs?.interactivity === "inert") return false;
+    // A modal dialog is in the top layer and escapes what is inert around it.
+    if (e.localName === "dialog" && isModal(e)) return true;
   }
   return true;
 }

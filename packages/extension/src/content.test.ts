@@ -644,7 +644,7 @@ describe("content: focus inside a form whose control shadows its properties", ()
         value,
       });
     }
-    const focus = vi.spyOn(form, "focus");
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
     h.send({ type: "REQUEST_TREE", payload: { framesOnly: false } });
 
     h.send({
@@ -652,7 +652,7 @@ describe("content: focus inside a form whose control shadows its properties", ()
       payload: { nodeId: nodeIdByTag(h, "form") },
     });
 
-    expect(focus).toHaveBeenCalled();
+    expect(focus.mock.contexts).toContain(form);
   });
 });
 

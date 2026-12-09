@@ -13,7 +13,7 @@ import {
 import type { TimelineRecording, TreeChange } from "@real-a11y-dev/core";
 
 import { liftCurtain, showCurtain } from "./curtain.js";
-import { isFocusable } from "./element-focus.js";
+import * as elementFocus from "./element-focus.js";
 import { actOnItem, computeFieldState } from "./field-state.js";
 import {
   frameOwnerMark,
@@ -61,7 +61,6 @@ const isSubFrame = window !== window.top;
 // While Chrome's tree shows, a frame sends its skeleton and reads no tree,
 // until the panel asks for the whole tree (`TreeRequest`).
 let framesOnly = true;
-let focusingFromTree = false;
 let liveExtractor: LiveTreeExtractor | null = null;
 
 /** Take the tree the panel asks for. Whether it is another than before. */
@@ -331,13 +330,8 @@ chrome.runtime.onMessage.addListener(
           focusManager.highlightElement(nodeId, { scroll });
 
           const element = elementRefs.get(nodeId);
-          if (moveFocus && element && isFocusable(element)) {
-            focusingFromTree = true;
-            // preventScroll: highlightElement() above already centered the
-            // element. Letting .focus() trigger its own "nearest" scroll on
-            // top would re-snap the element to a viewport edge.
-            (element as HTMLElement).focus({ preventScroll: true });
-            focusingFromTree = false;
+          if (moveFocus && element && elementFocus.isFocusable(element)) {
+            elementFocus.focusFromTree(element as HTMLElement);
           }
         }
 
@@ -520,7 +514,7 @@ function onFocusIn(
   atDocument: boolean,
   target: Element | null = null,
 ): void {
-  if (focusingFromTree) return;
+  if (elementFocus.isFocusingFromTree()) return;
   if (
     nativeOverlayArm &&
     nativeOverlayArm.kind === "reveal" &&

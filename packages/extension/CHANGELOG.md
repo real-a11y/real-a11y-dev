@@ -19,6 +19,9 @@
 
 ## Unreleased
 
+- Selecting a TAB row for a scrollable `<a>` with no `href` moves focus to it, and one for a form with a control named `focus` no longer mutes focus tracking
+  ([#824](https://github.com/real-a11y/real-a11y-dev/pull/824)).
+
 - The TAB view lists a scroll container that overflows and holds no stop of its own, as Chrome's Tab does since Chromium 130, and the key bar's Tab moves focus onto it
   ([#819](https://github.com/real-a11y/real-a11y-dev/pull/819)).
 

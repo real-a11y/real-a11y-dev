@@ -1,6 +1,6 @@
 {
   "packages/extension/src/background.ts": 703,
-  "packages/extension/src/content.ts": 533,
+  "packages/extension/src/content.ts": 530,
   "packages/extension/src/native/debugger-session.ts": 693,
   "packages/extension/src/native/native-core.ts": 1027,
   "packages/extension/src/sidepanel/App.tsx": 1823,
