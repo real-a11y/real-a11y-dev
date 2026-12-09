@@ -41,7 +41,7 @@ notion: ""
 - **7** — the unlabeled button is absent from the subset run
 - **8** — one `label-title-only` warning (a non-resolving `aria-labelledby` is not a name)
 - **9** — one `label-title-only` warning. A name that is not the `title` / placeholder (a real `<label>` or labelledby) plus a description still passes — that description is title leftover, not the only label
-- **10** — one `label-title-only` warning each (from the testing release after this fix; earlier releases miss it on the DOM path)
+- **10** — one `label-title-only` warning each (from testing 0.1.0-beta.26; earlier releases miss it on the DOM path)
 
 ## Why this exists
 

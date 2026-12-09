@@ -17,7 +17,9 @@
   also touches dogfood code.
 -->
 
-## Unreleased
+## 0.1.23
+
+### Patch Changes
 
 - **The TIMELINE view records what you do on the page**, beside where focus
   goes and what live regions announce: a `click` line for a click, a `press`
@@ -25,17 +27,13 @@
   typed into, never what you typed. Each has a square mark on the rail, and
   Copy carries them, as `recordTimeline` prints them. The live-region line
   at the bottom of the panel is unchanged. ([#825](https://github.com/real-a11y/real-a11y-dev/pull/825))
-
 - Selecting a TAB row for a scrollable `<a>` with no `href` moves focus to it, and one for a form with a control named `focus` no longer mutes focus tracking
   ([#824](https://github.com/real-a11y/real-a11y-dev/pull/824)).
-
 - The TAB view lists a scroll container that overflows and holds no stop of its own, as Chrome's Tab does since Chromium 130, and the key bar's Tab moves focus onto it
   ([#819](https://github.com/real-a11y/real-a11y-dev/pull/819)).
-
 - **No change in the panel.** The shared tree type gains an optional
   `source.document` (the id of the document a native tree was read from),
   which the side panel doesn't set or read. ([#815](https://github.com/real-a11y/real-a11y-dev/pull/815))
-
 - Internal: the timeline recorder, shared with the npm packages, reads where
   focus is at a click or key on a page that sent no focus event, so the
   TIMELINE view's click and key lines (above) come after the focus they moved
@@ -112,17 +110,14 @@
   `native-search.ts` matches a node's states and properties with one helper,
   and builds each filter's visibility set with another
   ([#779](https://github.com/real-a11y/real-a11y-dev/pull/779)).
-
 - Internal refactor, no behaviour change: the native tree's field-role tables
   moved from `native-core.ts` to `native-withholding.ts`
   ([#780](https://github.com/real-a11y/real-a11y-dev/pull/780)).
-
 - **The TAB view reads a spinbutton's implicit value of 0.** A
   `role="spinbutton"` with no `aria-valuenow` or `aria-valuetext` now gives
   the value `0` in the in-page walk, and lends it to the name around it, as
   Chrome's tree already does
   ([#778](https://github.com/real-a11y/real-a11y-dev/pull/778)).
-
 - **Chrome's tree prints HTML-AAM's roles for a description list, a date
   input and a time input, and drops an unnamed form.** A `<dl>` reads `list`
   (Chrome calls it `DescriptionList`), a date input `html-input-date` (`Date`)

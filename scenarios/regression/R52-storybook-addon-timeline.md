@@ -6,7 +6,7 @@ area: Storybook
 type: Manual
 priority: P2
 status: Active
-validFrom: "storybook-addon ≥ 0.1.0-beta.25"
+validFrom: "storybook-addon ≥ 0.1.0-beta.25. The rail, its marks, the status light, the key under the rows and step 5's marks ship in 0.1.0-beta.26, as does step 9's order: on 0.1.0-beta.25 the panel shows the same lines as plain text, and step 9 prints `click` before `focus`"
 validUntil: ""
 expected: "Save Profile's play function prints focus / click / type / press Tab / focus / click / announce, in order, with no typed character, each a row on a rail marked by its kind (circle focus, diamond announce, square click/type/press) whose text is its line; a rerun from Interactions replaces the lines rather than adding to them; a play function that throws says so and keeps the lines up to the error; a story with no play function says none has run, over each kind's mark; one that calls `mount` itself and throws before it says it threw with nothing recorded; the timeline scrolls from the keyboard in Safari; a rerun with the page out of focus prints the same order"
 covers:
