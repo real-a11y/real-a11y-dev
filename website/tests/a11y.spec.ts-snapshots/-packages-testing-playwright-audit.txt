@@ -208,16 +208,16 @@ main
   heading "Recording a timeline" (level 2)
   paragraph
     code "recordTimeline(root?, options?)"
-    text "records what a keyboard and screen-reader user meets during an interaction, in order: where focus goes, what live regions announce, and with"
-    code "{ interactions: true }"
-    text "the keys, clicks and typing that caused it. It is the jsdom"
+    text "records what a keyboard and screen-reader user meets during an interaction, in order: where focus goes, what live regions announce, and the keys, clicks and typing that caused it ("
+    code "{ interactions: false }"
+    text "leaves those out). It is the jsdom"
     link "recordTimeline"
       code "recordTimeline"
     text "in a real page, with the same options and the same lines:"
   button "Copy Code"
   code "test("deleting a draft", async ({ page }) => { await page.goto("/drafts"); const a11y = await attach(page); const timeline = await a11y.recordTimeline("main"); await page.getByRole("button", { name: "Delete draft" }).click(); await expect(page.getByText("Draft deleted.")).toBeVisible(); expect((await timeline.stop()).text).toMatchSnapshot("delete-draft.txt"); });"
   button "Copy Code"
-  code "focus button "Delete draft" announce status "Deleting…" focus (none) focus button "New draft" announce status "Draft deleted.""
+  code "focus button "Delete draft" click button "Delete draft" announce status "Deleting…" focus (none) focus button "New draft" announce status "Draft deleted.""
   list
     listitem
       strong

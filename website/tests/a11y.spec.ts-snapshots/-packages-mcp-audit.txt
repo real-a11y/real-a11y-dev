@@ -148,7 +148,7 @@ main
     strong "timeline"
     text "its action caused, after the line it has always returned:"
   button "Copy Code"
-  code "Clicked button "Delete draft". Call diff_tree to see what this changed. Timeline — what a keyboard and screen-reader user met during this click, in order (up to when it returned): focus (none) announce status "Deleting…""
+  code "Clicked button "Delete draft". Call diff_tree to see what this changed. Timeline — what a keyboard and screen-reader user met during this click, in order (up to when it returned): click button "Delete draft" focus (none) announce status "Deleting…""
   paragraph
     text "For a flow of several steps, or an effect that comes later (a timer, a fetch), the assistant calls"
     link "start_timeline"

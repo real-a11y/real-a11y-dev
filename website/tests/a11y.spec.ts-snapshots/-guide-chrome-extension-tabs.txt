@@ -9,6 +9,7 @@ link "View on GitHub"
 button "Enlarge image: Screen curtain screenshot" {haspopup=dialog}
 link "the TAB view"
 link "Two producers"
+link "Lines for what the user did"
 button "Copy Code"
 generic
 link "recordTimeline"
