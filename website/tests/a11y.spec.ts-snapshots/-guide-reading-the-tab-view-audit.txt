@@ -121,9 +121,11 @@ main
     code "inert"
     text "or"
     code "display: contents"
-    text "is left out. Keyboard-focusable scrollers and"
+    text "is left out. A scroll container whose content overflows on a scrolling axis, with no"
+    code "tabindex"
+    text "and no stop inside it, is a stop too, as in Chromium 130 and later. It is read when the page is read, so an overflow that changes with no DOM change shows on the next read."
     code "<embed>"
-    text "are not modelled yet."
+    text "is not modelled yet."
   paragraph
     text "The TAB view reflects this computed order exactly, apart from those. One stop is listed without its name: an item in the popup of a password or payment field (an option, a radio, a day in a date grid) reads"
     code "[redacted]"

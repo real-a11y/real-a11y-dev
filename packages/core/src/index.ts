@@ -70,6 +70,7 @@ export { isLabelled } from "./extraction/accessible-name.js";
 // change marks; not a stability promise.
 export { rootRowScope, type RowScope } from "./extraction/row-scope.js";
 export { buildA11yTree, extractA11yTree } from "./extraction/a11y-extractor.js";
+export { overflowsAsScroller } from "./extraction/scroller-stop.js";
 // The role of a row holding a run of its parent's own text, in both producers.
 export { TEXT_RUN_ROLE } from "./text-run.js";
 // For a producer outside core (the native one) to stamp a tree as core does.

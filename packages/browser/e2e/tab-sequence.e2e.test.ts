@@ -7,9 +7,9 @@
  * `tabindex` are not. This depends on layout and a real nested document, so
  * jsdom cannot close it.
  *
- * Known difference, pinned below: a keyboard-focusable scroller is a stop in
- * Chromium and is not listed yet (the "DOM tab sequence skips
- * keyboard-focusable scroll containers" ticket).
+ * A keyboard-focusable scroller (Chromium 130+) is a stop too: a container
+ * whose content overflows on a scrolling axis, with no `tabindex` and no stop
+ * inside it. The walk reads its layout, which only a real browser has.
  *
  * Run: `pnpm --filter @real-a11y-dev/browser test:e2e tab-sequence`
  */
@@ -183,14 +183,147 @@ describe("frames in the tab sequence", () => {
     expect(failed.dom).toContain("fb");
     expect(failed.dom).not.toContain("generic");
   });
+});
 
-  it("knows a difference: a keyboard-focusable scroller is not listed yet", async () => {
-    // Chromium tabs to a scroller with no focusable child. Tracked in the
-    // "DOM tab sequence skips keyboard-focusable scroll containers" ticket.
-    await page.setContent(
-      `<div style="overflow:auto;height:40px" data-t="sc"><p style="height:400px">tall</p></div><button data-t="end">end</button>`,
+const TALL = `<p style="height:400px">tall</p>`;
+const SCROLLER = (
+  attrs = "",
+  inner = TALL,
+  style = "overflow:auto;height:40px",
+) => `<div style="${style}" data-t="generic" ${attrs}>${inner}</div>`;
+const END = `<button data-t="end">end</button>`;
+
+describe("keyboard-focusable scrollers in the tab sequence", () => {
+  it.each([
+    ["overflows, nothing inside", SCROLLER(), true],
+    [
+      "overflows sideways only",
+      SCROLLER(
+        "",
+        `<p style="width:900px">wide</p>`,
+        "overflow-x:auto;width:40px",
+      ),
+      true,
+    ],
+    [
+      "overflow-y: scroll, overflows",
+      SCROLLER("", TALL, "overflow-y:scroll;height:40px"),
+      true,
+    ],
+    [
+      "overflow: auto, content fits",
+      SCROLLER("", "<p>short</p>", "overflow:auto;height:80px"),
+      false,
+    ],
+    [
+      "overflow: scroll, content fits",
+      SCROLLER("", "<p>short</p>", "overflow:scroll;height:80px"),
+      false,
+    ],
+    [
+      "overflow: hidden, overflows",
+      SCROLLER("", TALL, "overflow:hidden;height:40px"),
+      false,
+    ],
+    [
+      "overflow: clip, overflows",
+      SCROLLER("", TALL, "overflow:clip;height:40px"),
+      false,
+    ],
+    ["tabindex=-1", SCROLLER(`tabindex="-1"`), false],
+    ["tabindex=0 (one stop, not two)", SCROLLER(`tabindex="0"`), true],
+    [
+      "an aria-label",
+      SCROLLER(`aria-label="sc"`).replace('data-t="generic"', 'data-t="sc"'),
+      true,
+    ],
+    ["aria-disabled", `<div aria-disabled="true">${SCROLLER()}</div>`, true],
+    [
+      "a display: contents parent",
+      `<div style="display:contents">${SCROLLER()}</div>`,
+      true,
+    ],
+  ])("treats a scroller: %s", async (_name, html, stop) => {
+    const { dom } = await both(`${html}${END}`);
+    const first = dom[0];
+    expect(dom).toEqual(stop ? [first, "end"] : ["end"]);
+    if (stop) expect(first).toMatch(/^(generic|sc)$/);
+  });
+
+  it.each([
+    ["a button", TALL + `<button data-t="in">in</button>`, ["in", "end"]],
+    [
+      "a contenteditable host",
+      TALL + `<div contenteditable data-t="generic">e</div>`,
+      ["generic", "end"],
+    ],
+    [
+      "an iframe",
+      TALL + `<iframe srcdoc="x" title="if" data-t="if"></iframe>`,
+      ["if", "end"],
+    ],
+    [
+      "only tabindex=-1",
+      TALL + `<button tabindex="-1">no</button>`,
+      ["generic", "end"],
+    ],
+    [
+      "a disabled button",
+      TALL + `<button disabled>no</button>`,
+      ["generic", "end"],
+    ],
+    [
+      "a display: none button",
+      TALL + `<button style="display:none">no</button>`,
+      ["generic", "end"],
+    ],
+    [
+      "a visibility: hidden button",
+      TALL + `<button style="visibility:hidden">no</button>`,
+      ["generic", "end"],
+    ],
+    ["an inert button", TALL + `<button inert>no</button>`, ["generic", "end"]],
+    ["an <a> with no href", TALL + `<a>no</a>`, ["generic", "end"]],
+  ])("a scroller holding %s", async (_name, inner, expected) => {
+    const { dom } = await both(
+      SCROLLER("", inner).replace('data-t="generic"', 'data-t="generic"') + END,
     );
-    expect(await domSequence()).toEqual(["end"]);
-    expect(await chromiumSequence()).toEqual(["sc", "end"]);
+    expect(dom).toEqual(expected);
+  });
+
+  it("lists only the inner scroller of two nested ones", async () => {
+    const { dom } = await both(
+      `<div style="overflow:auto;height:60px"><div style="overflow:auto;height:40px" data-t="generic">${TALL}</div><p style="height:400px">more</p></div>${END}`,
+    );
+    expect(dom).toEqual(["generic", "end"]);
+  });
+
+  it("sees a button in an open shadow root", async () => {
+    await page.setContent(
+      `<div id="h" data-t="in" style="overflow:auto;height:40px"></div>${END}`,
+    );
+    await page.evaluate(() => {
+      const root = document.getElementById("h")!.attachShadow({ mode: "open" });
+      root.innerHTML = `<p style="height:400px">tall</p><button>in</button>`;
+    });
+    expect(await domSequence()).toEqual(["in", "end"]);
+    expect(await chromiumSequence()).toEqual(["in", "end"]);
+  });
+
+  it("leaves out a scroller inside an inert wrapper, even as the walk's root", async () => {
+    await page.setContent(
+      `<section inert>${SCROLLER(`id="log"`)}</section>${END}`,
+    );
+    await page.addScriptTag({ content: pageBundleSource() });
+    const names = await page.evaluate(() => {
+      const ra = (globalThis as Record<string, unknown>).__realA11y__ as {
+        extractA11yTree(root: Element): unknown;
+        getTabSequence(tree: unknown): Array<{ id: string }>;
+      };
+      return ra
+        .getTabSequence(ra.extractA11yTree(document.getElementById("log")!))
+        .map((n) => n.id);
+    });
+    expect(names).toEqual([]);
   });
 });

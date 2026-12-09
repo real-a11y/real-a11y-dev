@@ -765,7 +765,7 @@ main
     code "<iframe>"
     text ", or an"
     code "<object>"
-    text "showing a document) is one stop where Tab enters it, whatever it holds. Keyboard-focusable scrollers are not modelled yet. An"
+    text "showing a document) is one stop where Tab enters it, whatever it holds. A scroll container whose content overflows and that holds no stop is one stop too, as in Chromium. An"
     code "<a>"
     text "without an"
     code "href"
