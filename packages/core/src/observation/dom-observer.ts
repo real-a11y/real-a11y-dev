@@ -518,31 +518,7 @@ export class DomObserver {
           // Removals before additions: a node reported in BOTH (a reparent
           // among body's children) then ends up observed, not torn down.
           for (const node of m.removedNodes) {
-            // Key teardown on IDENTITY, not overlay shape. A wrapper can be
-            // emptied first — its role-bearing child removed by a Radix/
-            // Headless-UI exit animation — before it detaches, so
-            // isPortalOverlayContainer would no longer match it. But it is
-            // still the Map key we tracked on mount; re-checking the shape
-            // here would leak its observer + listeners. Within it, too: an
-            // open <dialog> is watched on its own, and can leave inside a
-            // wrapper.
-            const torn = this.unobservePortalContentWithin(node);
-            if (torn.length > 0) {
-              sawPortal = true;
-              // A dialog among them can be moved rather than removed, and
-              // shown as a modal again in the same task: its `open` flips
-              // were handled before this, while it still looked watched, so
-              // look at it afresh where it is now.
-              for (const el of torn) {
-                if (this.dialogObserver && this.isDialogOutsideRoot(el)) {
-                  this.syncDialogWatch(el);
-                }
-              }
-            } else if (isPortalOverlayContainer(node, this.internalIds)) {
-              // A portal-shaped node we weren't tracking closed (e.g. one that
-              // was already open before start()) — still worth a re-extract.
-              sawPortal = true;
-            }
+            if (this.onPortalNodeRemoved(node)) sawPortal = true;
           }
           for (const node of m.addedNodes) {
             if (isPortalOverlayContainer(node, this.internalIds)) {
@@ -562,6 +538,36 @@ export class DomObserver {
       });
       this.portalObserver.observe(body, { childList: true });
     }
+  }
+
+  /**
+   * Handle one node leaving `body`'s children, for `watchPortals`. True when
+   * it was portal content, so the tree needs a full re-extraction.
+   */
+  private onPortalNodeRemoved(node: Node): boolean {
+    // Key teardown on IDENTITY, not overlay shape. A wrapper can be emptied
+    // first — its role-bearing child removed by a Radix/Headless-UI exit
+    // animation — before it detaches, so isPortalOverlayContainer would no
+    // longer match it. But it is still the Map key we tracked on mount;
+    // re-checking the shape here would leak its observer + listeners. Within
+    // it, too: an open <dialog> is watched on its own, and can leave inside
+    // a wrapper.
+    const torn = this.unobservePortalContentWithin(node);
+    if (torn.length === 0) {
+      // A portal-shaped node we weren't tracking closed (e.g. one that was
+      // already open before start()) — still worth a re-extract.
+      return isPortalOverlayContainer(node, this.internalIds);
+    }
+    // A dialog among them can be moved rather than removed, and shown as a
+    // modal again in the same task: its `open` flips were handled before
+    // this, while it still looked watched, so look at it afresh where it is
+    // now.
+    for (const el of torn) {
+      if (this.dialogObserver && this.isDialogOutsideRoot(el)) {
+        this.syncDialogWatch(el);
+      }
+    }
+    return true;
   }
 
   stop(): void {
