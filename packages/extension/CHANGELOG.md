@@ -78,6 +78,10 @@
   name ([#808](https://github.com/real-a11y/real-a11y-dev/pull/808)).
 - Internal: the native read's per-frame numbering moved out of `native/index.ts` into its own module, with no change to behaviour
   ([#805](https://github.com/real-a11y/real-a11y-dev/pull/805)).
+- Internal refactor, no behaviour change: the bundled core's live tree, which
+  keeps the TAB view current, marks the elements that refer to a changed id
+  through one helper. Which stops are re-read, and when, is unchanged
+  ([#804](https://github.com/real-a11y/real-a11y-dev/pull/804)).
 - Chrome's tree prints the specs' role for the elements Chrome gives a role
   name of its own: a month, week or local date-time input is
   `html-input-month`, `html-input-week` or `html-input-datetime-local` (not
@@ -89,10 +93,18 @@
   `<embed>` `html-abbr`, `html-ruby`, `html-canvas`, `html-object` or
   `html-embed`
   ([#796](https://github.com/real-a11y/real-a11y-dev/pull/796)).
+- Internal, no visible change: the bundled core's in-page walk now records
+  `posinset`, `setsize`, `sort`, row and column indexes and `placeholder` on
+  the roles that support them. The TAB view and its Copy and Export print
+  none of them, so nothing it shows changes
+  ([#793](https://github.com/real-a11y/real-a11y-dev/pull/793)).
 - The TAB view refreshes a tab stop's name, and the name it lends to a
   heading or cell around it, when a separate `<label for>` naming it is added
   or removed, rather than keeping the old name until the next full read
   ([#791](https://github.com/real-a11y/real-a11y-dev/pull/791)).
+- Internal refactor, no behaviour change: the content script's readers of
+  focus inside shadow roots moved from `content.ts` into `shadow-focus.ts`
+  ([#787](https://github.com/real-a11y/real-a11y-dev/pull/787)).
 - Internal, no visible change: the bundled core now resolves ID references
   (`aria-labelledby`, `aria-describedby`, `aria-owns` and the like) within a
   tree that isn't in the document. The extension only walks attached
