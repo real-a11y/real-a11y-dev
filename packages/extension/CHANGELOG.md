@@ -24,7 +24,7 @@
   line for a key that types no text, and a `type` line naming the field you
   typed into, never what you typed. Each has a square mark on the rail, and
   Copy carries them, as `recordTimeline` prints them. The live-region line
-  at the bottom of the panel is unchanged. ([#TBD](https://github.com/real-a11y/real-a11y-dev/pull/TBD))
+  at the bottom of the panel is unchanged. ([#825](https://github.com/real-a11y/real-a11y-dev/pull/825))
 
 - Selecting a TAB row for a scrollable `<a>` with no `href` moves focus to it, and one for a form with a control named `focus` no longer mutes focus tracking
   ([#824](https://github.com/real-a11y/real-a11y-dev/pull/824)).
