@@ -236,6 +236,40 @@ function reportAlreadyInstalled(
   return EXIT.OK;
 }
 
+/** Refuse `--channel` with `--version`, and a `--version` that isn't a build id. */
+function assertInstallFlags(req: InstallRequest): void {
+  if (req.channel && req.version) {
+    throw new CliError(
+      "--channel and --version can't be combined.",
+      "pick one: a channel to track (--channel stable), or an exact build to pin (--version 131.0.6778.87).",
+    );
+  }
+  if (req.version !== undefined && !VERSION_RE.test(req.version)) {
+    throw new CliError(
+      `--version expects a Chrome build id like 131.0.6778.66 — got "${req.version}".`,
+    );
+  }
+}
+
+/** The build to install: the pinned `--version`, or `channel` resolved over the network. */
+async function targetBuildId(
+  req: InstallRequest,
+  channel: ChromeChannel,
+  deps: InstallerDeps,
+  platform: BrowserPlatform,
+): Promise<string> {
+  if (req.version !== undefined) return req.version;
+  progress(`resolving Chrome ${channel}…`, { quiet: req.quiet });
+  try {
+    return await deps.resolveBuildId(platform, channel);
+  } catch (err) {
+    throw new CliError(
+      `could not resolve the Chrome ${channel} version: ${errMessage(err)}`,
+      "the Chrome for Testing version endpoint may be unreachable — pin an exact build instead: --version <buildId> (see https://googlechromelabs.github.io/chrome-for-testing/).",
+    );
+  }
+}
+
 /**
  * Orchestrates the whole `install` command: skip-check → resolve buildId →
  * clean partials → download with progress → verify → write the manifest
@@ -253,17 +287,7 @@ export async function runInstall(
   const deps: InstallerDeps = { ...REAL_DEPS, ...overrides.deps };
   const os = overrides.os ?? { platform: osPlatform(), arch: arch() };
 
-  if (req.channel && req.version) {
-    throw new CliError(
-      "--channel and --version can't be combined.",
-      "pick one: a channel to track (--channel stable), or an exact build to pin (--version 131.0.6778.87).",
-    );
-  }
-  if (req.version !== undefined && !VERSION_RE.test(req.version)) {
-    throw new CliError(
-      `--version expects a Chrome build id like 131.0.6778.66 — got "${req.version}".`,
-    );
-  }
+  assertInstallFlags(req);
 
   const cacheDir = chromeCacheDir(env);
   const platform = assertSupportedPlatform(deps.detectBrowserPlatform(), os);
@@ -286,20 +310,7 @@ export async function runInstall(
   }
 
   const channel: ChromeChannel = req.channel ?? "stable";
-  let buildId: string;
-  if (usingVersion) {
-    buildId = req.version as string;
-  } else {
-    progress(`resolving Chrome ${channel}…`, { quiet: req.quiet });
-    try {
-      buildId = await deps.resolveBuildId(platform, channel);
-    } catch (err) {
-      throw new CliError(
-        `could not resolve the Chrome ${channel} version: ${errMessage(err)}`,
-        "the Chrome for Testing version endpoint may be unreachable — pin an exact build instead: --version <buildId> (see https://googlechromelabs.github.io/chrome-for-testing/).",
-      );
-    }
-  }
+  const buildId = await targetBuildId(req, channel, deps, platform);
 
   if (existing && !req.force && existing.buildId === buildId) {
     return reportAlreadyInstalled(existing, req.quiet);
