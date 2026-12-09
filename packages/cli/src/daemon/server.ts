@@ -337,70 +337,15 @@ export class DaemonServer {
         send({ id, type: "done", exitCode: 0 });
         return;
       }
-      case "stop": {
-        const params = (request.params ?? {}) as { name?: string };
-        if (!params.name) {
-          throw new Error("stop requires a session name");
-        }
-        // Serialize `stop` with the `run` queue so it cannot tear down a
-        // session while a `run` request is still inside `registry.run` awaiting
-        // its turn on the holder queue.
-        const sessionName = params.name;
-        const enqueued = this.enqueueRun(async () => {
-          const stopped = await this.registry.stop(sessionName);
-          if (!stopped) throw new Error(`session "${sessionName}" not found`);
-        });
-        this.runQueue = enqueued.catch(() => 0);
-        await enqueued;
-        send({ id, type: "done", exitCode: 0 });
+      case "stop":
+        await this.handleStopRequest(request, send);
         return;
-      }
-      case "stop-all": {
-        // Stop accepting new work immediately and drain any in-flight run before
-        // tearing down sessions. This avoids a window where `registry.run()`
-        // throws `DaemonShutdownError` (mapped to retryable `ESHUTDOWN`) for
-        // the whole duration of the teardown.
-        const wasShuttingDown = this.shuttingDown;
-        this.shuttingDown = true;
-        const enqueued = this.enqueueRun(() => this.stopAll());
-        this.runQueue = enqueued.catch(() => 0);
-        try {
-          await enqueued;
-        } finally {
-          // Don't undo a daemon shutdown that started while we were draining
-          // (e.g. the idle timeout called `registry.shutdown()`).
-          this.shuttingDown = this.registry.isShutdown() || wasShuttingDown;
-        }
-        send({ id, type: "done", exitCode: 0 });
+      case "stop-all":
+        await this.handleStopAllRequest(id, send);
         return;
-      }
-      case "quit": {
-        // Stop accepting new work immediately so a run that arrives while we are
-        // draining the queue gets a retryable ESHUTDOWN instead of being killed
-        // mid-flight after the socket closes.
-        this.shuttingDown = true;
-        // Drain any in-flight run before acknowledging quit, so its "done" frame
-        // is flushed before the socket is torn down.
-        await this.runQueue.catch(() => 0);
-        send({ id, type: "done", exitCode: 0 });
-        let stopStarted = false;
-        const doStop = async (): Promise<void> => {
-          if (stopStarted) return;
-          stopStarted = true;
-          try {
-            await this.stop();
-            process.exit(0);
-          } catch {
-            process.exit(1);
-          }
-        };
-        // The client may resolve on "done" and immediately destroy the socket,
-        // which can prevent the end-callback from firing. Use a short fallback
-        // so the daemon exits even when the peer is gone.
-        socket.end(() => void doStop());
-        setTimeout(() => void doStop(), 1_000);
+      case "quit":
+        await this.handleQuitRequest(id, send, socket);
         return;
-      }
       case "run": {
         await this.handleRun(request.params as RunParams, id, send);
         return;
@@ -408,6 +353,81 @@ export class DaemonServer {
       default:
         throw new Error(`unknown method "${method}"`);
     }
+  }
+
+  private async handleStopRequest(
+    request: RpcRequest,
+    send: (message: RpcMessage) => void,
+  ): Promise<void> {
+    const { id } = request;
+    const params = (request.params ?? {}) as { name?: string };
+    if (!params.name) {
+      throw new Error("stop requires a session name");
+    }
+    // Serialize `stop` with the `run` queue so it cannot tear down a
+    // session while a `run` request is still inside `registry.run` awaiting
+    // its turn on the holder queue.
+    const sessionName = params.name;
+    const enqueued = this.enqueueRun(async () => {
+      const stopped = await this.registry.stop(sessionName);
+      if (!stopped) throw new Error(`session "${sessionName}" not found`);
+    });
+    this.runQueue = enqueued.catch(() => 0);
+    await enqueued;
+    send({ id, type: "done", exitCode: 0 });
+  }
+
+  private async handleStopAllRequest(
+    id: string | number,
+    send: (message: RpcMessage) => void,
+  ): Promise<void> {
+    // Stop accepting new work immediately and drain any in-flight run before
+    // tearing down sessions. This avoids a window where `registry.run()`
+    // throws `DaemonShutdownError` (mapped to retryable `ESHUTDOWN`) for
+    // the whole duration of the teardown.
+    const wasShuttingDown = this.shuttingDown;
+    this.shuttingDown = true;
+    const enqueued = this.enqueueRun(() => this.stopAll());
+    this.runQueue = enqueued.catch(() => 0);
+    try {
+      await enqueued;
+    } finally {
+      // Don't undo a daemon shutdown that started while we were draining
+      // (e.g. the idle timeout called `registry.shutdown()`).
+      this.shuttingDown = this.registry.isShutdown() || wasShuttingDown;
+    }
+    send({ id, type: "done", exitCode: 0 });
+  }
+
+  private async handleQuitRequest(
+    id: string | number,
+    send: (message: RpcMessage) => void,
+    socket: Socket,
+  ): Promise<void> {
+    // Stop accepting new work immediately so a run that arrives while we are
+    // draining the queue gets a retryable ESHUTDOWN instead of being killed
+    // mid-flight after the socket closes.
+    this.shuttingDown = true;
+    // Drain any in-flight run before acknowledging quit, so its "done" frame
+    // is flushed before the socket is torn down.
+    await this.runQueue.catch(() => 0);
+    send({ id, type: "done", exitCode: 0 });
+    let stopStarted = false;
+    const doStop = async (): Promise<void> => {
+      if (stopStarted) return;
+      stopStarted = true;
+      try {
+        await this.stop();
+        process.exit(0);
+      } catch {
+        process.exit(1);
+      }
+    };
+    // The client may resolve on "done" and immediately destroy the socket,
+    // which can prevent the end-callback from firing. Use a short fallback
+    // so the daemon exits even when the peer is gone.
+    socket.end(() => void doStop());
+    setTimeout(() => void doStop(), 1_000);
   }
 
   private async handleRun(
