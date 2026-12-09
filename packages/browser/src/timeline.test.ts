@@ -33,7 +33,7 @@ interface Started {
   token: string;
   binding: string;
   selector: string;
-  interactions: boolean;
+  interactions?: boolean;
   redactInput: boolean;
 }
 
@@ -179,13 +179,13 @@ describe("startPageTimeline", () => {
     });
   });
 
-  it("passes interactions through, off unless asked", async () => {
+  it("passes interactions through, leaving the default to the page's recorder", async () => {
+    const unset = fakePage();
+    await startPageTimeline(unset.page);
+    expect(unset.started().interactions).toBeUndefined();
     const off = fakePage();
-    await startPageTimeline(off.page);
+    await startPageTimeline(off.page, { interactions: false });
     expect(off.started().interactions).toBe(false);
-    const on = fakePage();
-    await startPageTimeline(on.page, { interactions: true });
-    expect(on.started().interactions).toBe(true);
   });
 
   it("streams each run out, and hands it to onEvents", async () => {

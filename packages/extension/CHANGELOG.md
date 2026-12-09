@@ -19,6 +19,13 @@
 
 ## Unreleased
 
+- **The TIMELINE view records what you do on the page**, beside where focus
+  goes and what live regions announce: a `click` line for a click, a `press`
+  line for a key that types no text, and a `type` line naming the field you
+  typed into, never what you typed. Each has a square mark on the rail, and
+  Copy carries them, as `recordTimeline` prints them. The live-region line
+  at the bottom of the panel is unchanged. ([#TBD](https://github.com/real-a11y/real-a11y-dev/pull/TBD))
+
 - Selecting a TAB row for a scrollable `<a>` with no `href` moves focus to it, and one for a form with a control named `focus` no longer mutes focus tracking
   ([#824](https://github.com/real-a11y/real-a11y-dev/pull/824)).
 
@@ -29,10 +36,9 @@
   `source.document` (the id of the document a native tree was read from),
   which the side panel doesn't set or read. ([#815](https://github.com/real-a11y/real-a11y-dev/pull/815))
 
-- Internal, no visible change: the timeline recorder, shared with the npm
-  packages, reads where focus is at a click or key on a page that sent no
-  focus event. The TIMELINE view records no clicks or keys, so its lines
-  don't change
+- Internal: the timeline recorder, shared with the npm packages, reads where
+  focus is at a click or key on a page that sent no focus event, so the
+  TIMELINE view's click and key lines (above) come after the focus they moved
   ([#817](https://github.com/real-a11y/real-a11y-dev/pull/817)).
 - Internal, no visible change: the native tree read's session, document and
   frame types and its frame limits moved out of `native-core.ts` into their

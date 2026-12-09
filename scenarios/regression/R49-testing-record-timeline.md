@@ -8,7 +8,7 @@ priority: P1
 status: Active
 validFrom: "testing ≥ 0.1.0-beta.25. The live-region text it prints comes from `pageText` in `core`, which is PRIVATE and bundled, so assert against the published package only."
 validUntil: ""
-expected: "a delete that drops focus reads focus / announce / focus (none) / announce / focus, in order; a status set and cleared in one block prints nothing; the same text again prints nothing until the region empties; `{ announcements: false }` and `{ focus: false }` each print one half; both off throws; the main entry imports in plain Node; with `{ interactions: true }` a Tab, a click and typing print press / click / type lines in order, and nothing typed reaches a line; a status inserted holding its text prints `{inserted}`, one written into a region already there and an inserted `alert` don't; `stopAllTimelines()` stops two running recorders, returns 2 then 0, and each keeps what it heard before it"
+expected: "a delete that drops focus reads focus / announce / focus (none) / announce / focus, in order; a status set and cleared in one block prints nothing; the same text again prints nothing until the region empties; `{ announcements: false }` and `{ focus: false }` each print one half; all three kinds off throws; the main entry imports in plain Node; a Tab, a click and typing print press / click / type lines in order, by default from testing 0.1.0-beta.26 and only with `{ interactions: true }` before it, `{ interactions: false }` prints none, and nothing typed reaches a line; a status inserted holding its text prints `{inserted}`, one written into a region already there and an inserted `alert` don't; `stopAllTimelines()` stops two running recorders, returns 2 then 0, and each keeps what it heard before it"
 covers:
   - packages.@real-a11y-dev/testing
 notion: ""
@@ -38,7 +38,8 @@ From the packed tarball in a scratch Vitest project (`environment: "jsdom"`,
 3. A fresh recorder: set `#s` to `"Saved."`, tick, set it to `"Saved."` again,
    tick, set it to `""`, tick, set it to `"Saved."`, tick, stop
 4. Step 1 again with `{ announcements: false }`, then with `{ focus: false }`
-5. `recordTimeline(main, { focus: false, announcements: false })`
+5. `recordTimeline(main, { focus: false, announcements: false, interactions: false })`.
+   Before testing 0.1.0-beta.26, `{ focus: false, announcements: false }`
 6. In a plain Node script (no jsdom), `import { recordTimeline } from
    "@real-a11y-dev/testing"`, then `require` it under CJS
 7. Add `<label>Password <input type="password" id="pw"></label>` to `main`
@@ -49,7 +50,8 @@ From the packed tarball in a scratch Vitest project (`environment: "jsdom"`,
    character of `"hunter2"` dispatch a `keydown` with it as the key, append
    it to the value and dispatch an `input` with it as `data`, with an
    `await tick()` after each. Stop. Then run step 7's actions again from a
-   fresh mount, recording with no options
+   fresh mount, recording with no options, and again with
+   `{ interactions: false }` (testing ≥ 0.1.0-beta.26)
 8. A fresh mount of an empty `<main>`, `await tick()`, then
    `const timeline = recordTimeline(main)`. Insert
    `<p role="status" id="s2">Saved.</p>` into `main`, `await tick()`. Set
@@ -95,15 +97,15 @@ From the packed tarball in a scratch Vitest project (`environment: "jsdom"`,
   type      textbox "Password"
   ```
   One `type` line for seven keystrokes, and no `press` line for any of them.
-  Run again with no options, the same actions print only:
+  Run again with no options, the same seven lines (testing ≥ 0.1.0-beta.26:
+  interactions are on by default). With `{ interactions: false }`, and with no
+  options before testing 0.1.0-beta.26, only:
   ```
   focus     button "Delete draft"
   focus     button "New draft"
   announce  status "Saved."
   focus     textbox "Password"
   ```
-  Interactions are off by default. A `press`, `click` or `type` line here
-  means a release turned them on
 - **8** — exactly:
   ```
   announce  status "Saved." {inserted}
@@ -129,8 +131,9 @@ the sequence, and the sequence is the whole claim it makes: an order that comes
 out wrong is a wrong answer, not a cosmetic one.
 
 Step 7 exists because a `type` line sits one property read away from the
-text it must never print (ADR-0001), and because interactions are opt-in: a
-release that turned them on by default would move every committed timeline.
+text it must never print (ADR-0001), and it does so on by default, in every
+timeline anyone records. It also pins `{ interactions: false }`, the way back
+to what a timeline committed before the default changed reads.
 
 Step 8 exists because most screen readers don't announce a region that
 enters the page already holding its text: without the flag, a committed

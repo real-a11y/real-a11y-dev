@@ -8,7 +8,7 @@ priority: P1
 status: Active
 validFrom: "extension ≥ 0.1.22. On 0.1.21 or earlier there is no TIMELINE view, so this row is Blocked, not Fail. Load unpacked from packages/extension/dist"
 validUntil: ""
-expected: "deleting the focused draft records focus / focus (none) / announce, in order, as it happens, each a row on the rail with (none) marked in amber and explained in a key under the rows; Stop records nothing more; Copy puts exactly those lines on the clipboard, as recordTimeline prints them; clicking a line outlines its element without moving focus; a navigation ends the recording and keeps its lines, none clickable; switching back to A11Y finds Chrome's tree as it was; no new permission prompt on update"
+expected: "deleting the focused draft records focus / click / focus (none) / announce, in order, as it happens (no click line before extension 0.1.23), each a row on the rail with (none) marked in amber and explained in a key under the rows; Stop records nothing more; Copy puts exactly those lines on the clipboard, as recordTimeline prints them; clicking a line outlines its element without moving focus; a navigation ends the recording and keeps its lines, none clickable; switching back to A11Y finds Chrome's tree as it was; no new permission prompt on update"
 notion: ""
 ---
 
@@ -32,24 +32,31 @@ the e2e harness's), and open it with the side panel open on it.
 
 ## Expected
 
-- **2–3** — the lines arrive as you click, before Stop, as three numbered
+- **2–3** — the lines arrive as you click, before Stop, as four numbered
   rows on the rail: **FOCUS** `button "Delete draft"` (a blue circle),
-  **FOCUS** `(none)` (amber, on an empty circle), **ANNOUNCE**
-  `status "Draft deleted."` (a purple diamond). Under the rows, a key
-  says what `(none)` means. The status reads _Stopped — 3 lines._
+  **CLICK** `button "Delete draft"` (a square), **FOCUS** `(none)` (amber, on
+  an empty circle), **ANNOUNCE** `status "Draft deleted."` (a purple
+  diamond). Under the rows, a key says what `(none)` means. The status reads
+  _Stopped — 4 lines._ Before extension 0.1.23, which recorded no clicks,
+  keys or typing, the **CLICK** row is absent and it reads _3 lines_
 - **4** — no new line: a stopped recording records nothing
-- **5** — the clipboard holds exactly these three lines, no header, as
-  `recordTimeline` in `@real-a11y-dev/testing` prints them:
+- **5** — the clipboard holds exactly these lines, no header, as
+  `recordTimeline` in `@real-a11y-dev/testing` prints them (without the
+  `click` line before extension 0.1.23):
   ```
   focus     button "Delete draft"
+  click     button "Delete draft"
   focus     (none)
   announce  status "Draft deleted."
   ```
-- **6** — Record starts a new list. Clicking the `button "New draft"` row
-  outlines the button on the page and scrolls to it; focus stays where it was
-  on the page, and no new focus line appears
-- **7** — the status reads _Recording ended: the page navigated. 1 line._; the
-  line stays, and is no longer clickable
+- **6** — Record starts a new list: `press     Tab`, then
+  `focus     button "New draft"` (the focus row alone before extension
+  0.1.23). Clicking the focus row outlines the button on the page and scrolls
+  to it; focus stays where it was on the page, and no new line appears. The
+  `press` row is not a button: a key has no element to outline
+- **7** — the status reads _Recording ended: the page navigated. 2 lines._
+  (_1 line._ before extension 0.1.23); the lines stay, and are no longer
+  clickable. Typing the URL adds no line: the address bar is not the page
 - **8** — Chrome's tree comes back with the same row selected and the same rows
   open, without a new read
 - **9** — Chrome asks for no new permission
@@ -65,6 +72,8 @@ so a finding made by hand pastes straight into a test.
 
 Step 6 guards the one way the view could change what it records: outlining a
 line's node by focusing it, as a TAB row's selection does, would record a focus
-move the panel made. Step 9 guards the release rule that a new permission is a
+move the panel made. Steps 2 and 6 also pin that the view records what the
+tester did beside what the page did, so a stray focus move stands next to the
+key or click that should have caused it. Step 9 guards the release rule that a new permission is a
 release decision: the recorder runs in the content script that already runs on
 every page, and needs none.

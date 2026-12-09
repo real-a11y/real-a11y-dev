@@ -8,7 +8,7 @@ priority: P1
 status: Active
 validFrom: "mcp ≥ 0.1.0-beta.15"
 validUntil: ""
-expected: "click_element / focus_element / type_text keep their first line and append a delimited Timeline section, leaving out where focus started; a focus drop reads `focus     (none)`; stop_timeline lists a flow's focus moves and announcements in order, which diff_tree misses; type_text's typed text reads [REDACTED] in every timeline; a navigation keeps the lines before it and ends with the navigation note, its URL redacted; events=true adds the events as JSON"
+expected: "click_element / focus_element / type_text keep their first line and append a delimited Timeline section, leaving out where focus started; a click_element timeline starts with the click the page received (mcp ≥ 0.1.0-beta.16); a focus drop reads `focus     (none)`; stop_timeline lists a flow's clicks, focus moves and announcements in order, which diff_tree misses; type_text's typed text reads [REDACTED] in every timeline, a click or type line's target included; a navigation keeps the lines before it and ends with the navigation note, its URL redacted; events=true adds the events as JSON"
 twin: D13
 covers:
   - mcp.tools.start_timeline
@@ -33,13 +33,16 @@ Every case passes. `e2e/timeline.e2e.test.ts` drives the tools through an MCP cl
 real Chromium:
 
 - `click_element` after `focus_element` on a button that removes its own row returns
-  `focus     (none)` then `announce  status "Deleting…"`, after `Clicked button "Delete draft".`
-- `start_timeline` → `click_element` → `stop_timeline` returns the drop, both statuses and
-  `focus     button "New draft"` in order, while `diff_tree` holds neither the drop nor
-  "Deleting…"
+  `click     button "Delete draft"`, `focus     (none)` then `announce  status "Deleting…"`,
+  after `Clicked button "Delete draft".` (no `click` line before mcp 0.1.0-beta.16, which
+  recorded no clicks, keys or typing)
+- `start_timeline` → `click_element` → `stop_timeline` returns the click, the drop, both
+  statuses and `focus     button "New draft"` in order, while `diff_tree` holds neither the
+  drop nor "Deleting…"
 - `type_text` into a field a live region reads back returns `Checking [REDACTED]`
 - a click that navigates ends a recording with the navigation note and `"end": "navigated"`,
-  the `token` in its URL redacted
+  the `token` in its URL redacted, its `click` line kept before the note
+- the unit test masks what `type_text` typed in the target a `click` or `type` line names
 
 ## Why this exists
 

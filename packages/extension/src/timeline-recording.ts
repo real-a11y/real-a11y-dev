@@ -250,6 +250,9 @@ export function recordLiveRegions(
     try {
       return startTimeline(root, {
         focus: false,
+        // The line says what a region announced. Acts would only count
+        // towards the renewal below without adding a line.
+        interactions: false,
         onEvents: (events) => {
           for (const event of events) {
             if (event.kind !== "announce") continue;

@@ -85,8 +85,9 @@ targeting gap. The loop: `checkpoint_tree` → act → `diff_tree`. Chromium onl
 | `focus_element` | Move real keyboard focus; reports whether the target is a text field so a `type_text` can follow. |
 
 Each act tool's result also lists the **timeline** its action caused, after the
-line it has always returned and a blank line, under a `Timeline —` heading: each
-focus move and live-region announcement, in order, up to when the action
+line it has always returned and a blank line, under a `Timeline —` heading: the
+click, key or typing the page received (`click     button "Delete draft"`), then
+each focus move and live-region announcement, in order, up to when the action
 returned. `focus     (none)` is focus dropping to the page — the bug a
 before/after `diff_tree` can't see. What `type_text` typed (3 characters or more)
 reads `[REDACTED]` wherever the page reads it back. `click_element` dispatches a synthesized
@@ -98,11 +99,12 @@ comes after an action returns (a timer, a fetch).
 
 | Tool | Purpose |
 | --- | --- |
-| `start_timeline` | Start recording focus moves and live-region announcements on the page, in order. `rootSelector` scopes it. |
+| `start_timeline` | Start recording focus moves, live-region announcements and the clicks, keys and typing that caused them, in order. `rootSelector` scopes it. |
 | `stop_timeline` | Stop and return the lines (`focus     button "New draft"`, `announce  status "Draft deleted."`); `events: true` adds them as JSON. |
 
 ```text
 focus     button "Delete draft"
+click     button "Delete draft"
 focus     (none)
 announce  status "Deleting…"
 focus     button "New draft"

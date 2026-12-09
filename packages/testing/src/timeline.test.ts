@@ -1568,8 +1568,14 @@ describe("recordTimeline options", () => {
   it("throws when told to record nothing", () => {
     const main = draftPage();
     expect(() =>
-      recordTimeline(main, { focus: false, announcements: false }),
+      recordTimeline(main, {
+        focus: false,
+        announcements: false,
+        interactions: false,
+      }),
     ).toThrow(/records nothing/);
+    // Interactions are on by default: the other two off still records them.
+    recordTimeline(main, { focus: false, announcements: false }).stop();
   });
 
   it("throws on a root that isn't an element", () => {
@@ -1653,13 +1659,25 @@ describe("recordTimeline interactions", () => {
     return document.querySelector("main")!;
   }
 
-  it("records none unless asked, so a timeline from before reads the same", async () => {
+  it("records them by default, and none with { interactions: false }", async () => {
     const main = await page(`<button id="a">A</button>`);
-    const timeline = recordTimeline(main);
-    await pointerClick(byId("a"));
-    press("Escape");
-    await tick();
-    expect(timeline.stop()).toMatchInlineSnapshot(`focus     button "A"`);
+    const act = async (): Promise<void> => {
+      await pointerClick(byId("a"));
+      press("Escape");
+      await tick();
+    };
+    const byDefault = recordTimeline(main);
+    await act();
+    expect(byDefault.stop()).toMatchInlineSnapshot(`
+      focus     button "A"
+      click     button "A"
+      press     Escape
+    `);
+    byId("a").blur();
+    const without = recordTimeline(main, { interactions: false });
+    await act();
+    // The focus a press gives, and nothing the user did.
+    expect(without.stop()).toMatchInlineSnapshot(`focus     button "A"`);
   });
 
   it("prints a Tab before the focus move it makes", async () => {
@@ -2225,6 +2243,30 @@ describe("recordTimeline interactions", () => {
       press     Space
       press     Enter
       press     Space
+    `);
+  });
+
+  it("prints the Space and Enter typed into an editor in such an element's closed root", async () => {
+    // The cost of reading the host's role: the field that took the key is
+    // out of sight, so its breaks print, though never a character.
+    const main = await page(
+      `<div role="tree" aria-label="Files"><file-tree-item id="item" role="treeitem" tabindex="0">notes.md</file-tree-item></div>`,
+    );
+    const shadow = byId("item").attachShadow({ mode: "closed" });
+    shadow.innerHTML = `<textarea id="rename" aria-label="Rename"></textarea>`;
+    await tick();
+    const timeline = recordTimeline(main, { focus: false });
+    for (const key of ["d", "o", " ", "i", "t", "Enter", "x"]) {
+      shadow
+        .getElementById("rename")!
+        .dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, composed: true }),
+        );
+    }
+    await tick();
+    expect(timeline.stop()).toMatchInlineSnapshot(`
+      press     Space
+      press     Enter
     `);
   });
 

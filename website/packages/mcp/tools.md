@@ -76,7 +76,7 @@ Click a tool for its parameters.
 | --- | --- |
 | [`checkpoint_tree`](#checkpoint-tree) | Capture the current tree as an interaction-diff baseline. |
 | [`diff_tree`](#diff-tree) | Diff the tree since `checkpoint_tree` — what an interaction changed. |
-| [`start_timeline`](#start-timeline) | Start recording focus moves and live-region announcements, in order. |
+| [`start_timeline`](#start-timeline) | Start recording focus moves, live-region announcements and the clicks, keys and typing that caused them, in order. |
 | [`stop_timeline`](#stop-timeline) | Stop the recording and return its lines (and, on request, its events as JSON). |
 
 <!-- surface:end mcp-tools-tree-checkpoints -->
@@ -467,17 +467,18 @@ When several nodes match and no `nth` was given, the tool errors and **lists the
 
 The payoff is the loop: [`checkpoint_tree`](#checkpoint-tree) first, act, then [`diff_tree`](#diff-tree) — the diff is the answer to _"what did that action change for a screen reader?"_.
 
-Each tool's result also carries the **timeline its action caused**: every focus move and live-region announcement, in the order the page made them, from just before the dispatch to when the action returned. The first line is the one the tool has always returned; the timeline follows after a blank line, under a `Timeline —` heading, one line per event in the [timeline format](#timeline):
+Each tool's result also carries the **timeline its action caused**: the click, key or typing the page received from it, then every focus move and live-region announcement, in the order the page met them, from just before the dispatch to when the action returned. The first line is the one the tool has always returned; the timeline follows after a blank line, under a `Timeline —` heading, one line per event in the [timeline format](#timeline):
 
 ```text
 Clicked button "Delete draft". Call diff_tree to see what this changed.
 
 Timeline — what a keyboard and screen-reader user met during this click, in order (up to when it returned):
+click     button "Delete draft"
 focus     (none)
 announce  status "Deleting…"
 ```
 
-Where focus was before the action isn't printed: it isn't something the action did. With no focus move and no announcement, the section says `Timeline: nothing recorded` instead. The timeline ends when the action returns, so what a timer or a fetch does afterwards isn't in it — record across calls with [`start_timeline`](#start-timeline) for that. While a `start_timeline` recording is running on the session, an act tool records nothing of its own and says its lines come with [`stop_timeline`](#stop-timeline). Once the page has ended that recording (a navigation), it hears nothing more, so the act tool records its own again and says the agent's recording ended.
+The `click` line names what the page received the click on, which is how you'd see a click land on something other than the target. `type_text` prints a `type` line naming the field, never the text; `focus_element` sends no click, key or typing, so it prints none. Where focus was before the action isn't printed: it isn't something the action did. With nothing at all, the section says `Timeline: nothing recorded` instead. The timeline ends when the action returns, so what a timer or a fetch does afterwards isn't in it — record across calls with [`start_timeline`](#start-timeline) for that. While a `start_timeline` recording is running on the session, an act tool records nothing of its own and says its lines come with [`stop_timeline`](#stop-timeline). Once the page has ended that recording (a navigation), it hears nothing more, so the act tool records its own again and says the agent's recording ended.
 
 ### `click_element`
 
@@ -521,17 +522,18 @@ Move keyboard focus to the matched element — what a keyboard user's <kbd>Tab</
 
 ## Timeline
 
-A [tree diff](#diff-tree) compares two moments, so it can't see what happened between them: focus dropping to the page and coming back, a status shown and replaced on the way. The timeline lists exactly that — every **focus move** and **live-region announcement**, in the order the page made them:
+A [tree diff](#diff-tree) compares two moments, so it can't see what happened between them: focus dropping to the page and coming back, a status shown and replaced on the way. The timeline lists exactly that — every **focus move** and **live-region announcement**, beside the **click**, **key** or **typing** that caused it, in the order the page met them:
 
 ```text
 focus     button "Delete draft"
+click     button "Delete draft"
 focus     (none)
 announce  status "Deleting…"
 focus     button "New draft"
 announce  status "Draft deleted."
 ```
 
-`focus     (none)` is focus dropping to the page. A focused node assistive tech can't reach ends in `[hidden]`, an announcement whose `aria-live` sets a politeness its role doesn't imply ends in `{live=assertive}`, and one from a region put on the page already holding its message ends in `{inserted}` (`{live=polite, inserted}` with both), since most screen readers don't announce such a region; an `alert`, announced on arrival, prints no flag. With `events: true` a flagged announce event carries `inserted: true`. The lines are the CLI's [`timeline stop`](/packages/cli/commands#timeline-subcommand), byte for byte.
+`focus     (none)` is focus dropping to the page. `click` names what the page received a click on, `press` a key that types no text (`press     Escape`), and `type` the field typing went into (`type      textbox "Search"`), never the characters. A focused node assistive tech can't reach ends in `[hidden]`, an announcement whose `aria-live` sets a politeness its role doesn't imply ends in `{live=assertive}`, and one from a region put on the page already holding its message ends in `{inserted}` (`{live=polite, inserted}` with both), since most screen readers don't announce such a region; an `alert`, announced on arrival, prints no flag. With `events: true` a flagged announce event carries `inserted: true`. The lines are the CLI's [`timeline stop`](/packages/cli/commands#timeline-subcommand), byte for byte.
 
 The [act tools](#act) each return the timeline of their own action. These two record across calls: for a flow of several steps, or an effect that comes after the action returns.
 
@@ -554,7 +556,7 @@ Start recording the session's page until [`stop_timeline`](#stop-timeline). One 
 
 Parameters:
 
-- **`rootSelector`** — string — optional (default `"body"`) — CSS selector for what to record: only focus moves and announcements inside it. One that matches nothing is refused with the selector named.
+- **`rootSelector`** — string — optional (default `"body"`) — CSS selector for what to record: only what happens inside it. One that matches nothing is refused with the selector named.
 
 ```json
 { "rootSelector": "main" }

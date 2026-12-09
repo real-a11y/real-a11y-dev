@@ -1,7 +1,7 @@
 /**
- * Record the timeline view (ADR-0002) in a live Chromium page: focus moves
- * and live-region announcements, and with `interactions` what the user did,
- * in the order the page made them.
+ * Record the timeline view (ADR-0002) in a live Chromium page: focus moves,
+ * live-region announcements and what the user did, in the order the page
+ * made them.
  *
  * The recorder runs IN the page, the second DOM holdout after the tab order:
  * the order exists only there. It is a bundle of its own
@@ -81,7 +81,7 @@ export interface PageTimelineOptions {
   announcements?: boolean;
   /**
    * Record what the user did to the page: clicks, keys that type no text,
-   * and typing into a field (never what was typed). Default `false`, as in
+   * and typing into a field (never what was typed). Default `true`, as in
    * `startTimeline`. A click or type line names its target strictly either
    * way, so a name built from typed text never reaches one.
    */
@@ -469,7 +469,7 @@ class Recording {
       binding: this.binding,
       focus: this.options.focus,
       announcements: this.options.announcements,
-      interactions: Boolean(this.options.interactions),
+      interactions: this.options.interactions,
       redactInput: Boolean(this.options.redactInput),
     });
     // Settle which document holds the recorder before handing it over

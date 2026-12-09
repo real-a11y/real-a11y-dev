@@ -136,7 +136,7 @@ registerA11yMatchers(expect, { diff: { childIds: false, redact: [/\d{2}:\d{2}/] 
 
 ## Record the order a user meets things in
 
-A diff sees two moments. `recordTimeline` records what a keyboard and screen-reader user met between them, in order: where focus went, and what live regions announced:
+A diff sees two moments. `recordTimeline` records what a keyboard and screen-reader user met between them, in order: where focus went and what live regions announced, beside the keys, clicks and typing that caused it:
 
 ```ts
 import { recordTimeline } from "@real-a11y-dev/testing";
@@ -147,6 +147,7 @@ await screen.findByText("Draft deleted.");
 
 expect(timeline.stop()).toMatchInlineSnapshot(`
   focus     button "Delete draft"
+  click     button "Delete draft"
   announce  status "Deleting…"
   focus     (none)
   focus     button "New draft"
@@ -154,13 +155,13 @@ expect(timeline.stop()).toMatchInlineSnapshot(`
 `);
 ```
 
-`focus     (none)` is focus falling to the page when the row was removed. The last two lines say focus landed before the message arrived: this is a React component, which renders the status after its handler's `focus()` has run, so a handler that sets the status first still moves focus first. Plain DOM code that does the same prints the announce line first. Neither shows in a diff of the two ends. Pass `{ announcements: false }` or `{ focus: false }` for one half alone, and `redact` as in the other snapshots.
+`focus     (none)` is focus falling to the page when the row was removed. The last two lines say focus landed before the message arrived: this is a React component, which renders the status after its handler's `focus()` has run, so a handler that sets the status first still moves focus first. Plain DOM code that does the same prints the announce line first. Neither shows in a diff of the two ends. Pass `{ announcements: false }`, `{ focus: false }` or `{ interactions: false }` to leave one kind of line out, and `redact` as in the other snapshots.
 
 An announce line ends in `{inserted}` when the region arrived holding its text, inserted with it in one step (`announce  status "Saved." {inserted}`): most screen readers don't announce such a region, so the message may never be heard. Write the message into a region already on the page instead. An `alert`, which is announced on arrival with what it holds, prints no flag, nor does a region inside one, and nor does a region added to a live container already on the page, which announces it.
 
 Call `stop()` even when a test fails before it, or the recorder keeps listening. `stopAllTimelines()` stops every one still running, for an `afterEach`, and returns how many there were: `afterEach(() => { stopAllTimelines(); })`.
 
-Pass `{ interactions: true }` to see what the user did as well: `press     Tab` for a key that types no text, `click     button "Delete draft"` for a click the page received, and `type      textbox "Email"` for typing into a field, one line per run of typing in it, naming the field and never what was typed. They are off by default, so a timeline you already committed reads the same. See [Recording what happened in between](https://real-a11y.dev/packages/testing/flow#recording-what-happened-in-between).
+The lines for what the user did are `press     Tab` for a key that types no text, `click     button "Delete draft"` for a click the page received, and `type      textbox "Email"` for typing into a field, one line per run of typing in it, naming the field and never what was typed. Earlier betas left them out unless asked, so a timeline committed then gains them; `{ interactions: false }` keeps it as it was. See [Recording what happened in between](https://real-a11y.dev/packages/testing/flow#recording-what-happened-in-between).
 
 ## See snapshots as a tree
 

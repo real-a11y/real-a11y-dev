@@ -186,7 +186,7 @@ describe("each act tool returns its timeline", () => {
       await call(await connect(session), "focus_element", clickDelete),
     );
     expect(out).toMatch(
-      /Timeline: nothing recorded — no focus move and no live-region announcement before the focus returned\..*start_timeline/,
+      /Timeline: nothing recorded — no click, key or typing reached the page, and no focus move or live-region announcement, before the focus returned\..*start_timeline/,
     );
     // The starting focus is not reported as a move.
     expect(out).not.toMatch(/focus {5}button "Other"/);
@@ -205,6 +205,32 @@ describe("each act tool returns its timeline", () => {
       }),
     );
     expect(out).toMatch(/announce {2}status "Checking \[REDACTED\]…"/);
+    expect(out).not.toContain("jane@x.io");
+  });
+
+  it("type_text masks what it typed in the target a click or type line names", async () => {
+    const session = new FakeSession();
+    session.timelines.push(
+      new FakeTimeline([], {
+        during: [
+          {
+            kind: "type",
+            target: stop("combobox", "To: jane@x.io"),
+            hidden: false,
+          },
+          { kind: "click", target: stop("option", "jane@x.io"), hidden: false },
+        ],
+      }),
+    );
+    const out = textOf(
+      await call(await connect(session), "type_text", {
+        role: "textbox",
+        name: "Email",
+        text: "jane@x.io",
+      }),
+    );
+    expect(out).toContain(`type      combobox "To: [REDACTED]"`);
+    expect(out).toContain(`click     option "[REDACTED]"`);
     expect(out).not.toContain("jane@x.io");
   });
 

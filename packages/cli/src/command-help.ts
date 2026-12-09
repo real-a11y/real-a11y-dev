@@ -145,12 +145,13 @@ export const HELP_TIMELINE = `Usage: real-a11y timeline <start|stop> [flags]
   real-a11y timeline stop --session <name> [-f json] [-o <file>]
 
 Record what a keyboard and screen-reader user meets between commands on a
-session: where focus goes, and what live regions announce, in the order the
-page made them. 'start' begins recording on the session's page; act on it
-with click, type, focus or interact on the same --session; 'stop' prints one
-line per event.
+session: where focus goes, what live regions announce, and the keys, clicks
+and typing that caused it, in the order the page met them. 'start' begins
+recording on the session's page; act on it with click, type, focus or
+interact on the same --session; 'stop' prints one line per event.
 
   focus     button "Delete draft"
+  click     button "Delete draft"
   announce  status "Deleting…"
   focus     (none)
   focus     button "New draft"
@@ -164,6 +165,11 @@ while it records.
 The recording lives in the page's document, so a navigation ends it. 'stop'
 then prints the lines from before it and says where the page went. A
 recording also ends when its session stops or idles out.
+
+A press line names a key that types no text; a type line names the field
+typed into, never the characters:
+  press     Escape
+  type      textbox "Search"
 
 An announce line ends in {inserted} when the region was put on the page
 already holding its message, which most screen readers don't announce:

@@ -118,6 +118,7 @@ the way. Each [act tool](/packages/mcp/tools#act) therefore returns the
 Clicked button "Delete draft". Call diff_tree to see what this changed.
 
 Timeline — what a keyboard and screen-reader user met during this click, in order (up to when it returned):
+click     button "Delete draft"
 focus     (none)
 announce  status "Deleting…"
 ```

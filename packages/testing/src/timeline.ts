@@ -26,7 +26,10 @@ export interface RecordTimelineOptions {
   /**
    * Record what the user did, too: `press` for a key that types no text,
    * `click` for a click the page received, and `type` for typing into a
-   * field, which names the field and never what was typed. Default `false`.
+   * field, which names the field and never what was typed. Default `true`;
+   * pass `false` for a timeline of what the page did alone, which doesn't
+   * change when a test switches how it drives the page (a click for an
+   * `Enter`).
    */
   interactions?: boolean;
 }
@@ -99,7 +102,7 @@ export interface A11yTimeline {
  *   emptied, removed or hidden first, by itself or a container, it prints
  *   again. One hidden by `aria-hidden` or `inert` above it keeps its text,
  *   and one switched to `aria-live="off"` takes in what it shows silently.
- * - With `{ interactions: true }`, a **press** line is a key that types no
+ * - Unless `{ interactions: false }`, a **press** line is a key that types no
  *   text (`press     Shift+Tab`), a **click** line a `click` event the page
  *   received, named as a focus line names its node, and a **type** line
  *   typing into a field (`type      textbox "Email"`): one line however many

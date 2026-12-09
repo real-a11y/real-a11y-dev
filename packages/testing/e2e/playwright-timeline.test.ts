@@ -62,6 +62,7 @@ test.describe("recordTimeline on the Playwright handle", () => {
     expect(box.text).toBe(
       [
         `focus     button "Delete draft"`,
+        `click     button "Delete draft"`,
         `announce  status "Deleting…"`,
         `focus     (none)`,
         `focus     button "New draft"`,
@@ -157,6 +158,7 @@ test.describe("recordTimeline on the Playwright handle", () => {
     await expect(page.getByText("Draft deleted.")).toBeVisible();
     expect((await timeline.stop()).text).toBe(
       [
+        `click     button "Delete draft"`,
         `announce  status "[REDACTED]…"`,
         `announce  status "Draft [REDACTED]."`,
       ].join("\n"),
@@ -184,6 +186,7 @@ test.describe("recordTimeline on the Playwright handle", () => {
       [
         `focus     link "Next page"`,
         `announce  status "Leaving."`,
+        `click     link "Next page"`,
         `(a navigation ended the recording; the lines above came before it)`,
       ].join("\n"),
     );
@@ -203,7 +206,11 @@ test.describe("recordTimeline on the Playwright handle", () => {
       /^@real-a11y-dev\/testing\/playwright: recordTimeline: root selector "#missing" matched no element on the page\.$/,
     );
     await expect(
-      a11y.recordTimeline({ focus: false, announcements: false }),
+      a11y.recordTimeline({
+        focus: false,
+        announcements: false,
+        interactions: false,
+      }),
     ).rejects.toThrow(/records nothing/);
     // A Locator is a root, not options: it is refused, not read as `{}`.
     await expect(

@@ -58,7 +58,8 @@ describe("recordPageTimeline", () => {
         root: "main",
         focus: undefined,
         announcements: false,
-        interactions: false,
+        // Left for the page's recorder, which records them by default.
+        interactions: undefined,
         redactInput: true,
         maxEvents: 10_000,
       },
@@ -138,7 +139,7 @@ describe("recordPageTimeline", () => {
       recordPageTimeline(
         page,
         "body",
-        { focus: false, announcements: false },
+        { focus: false, announcements: false, interactions: false },
         false,
       ),
     ).rejects.toThrow(/records nothing/);

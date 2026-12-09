@@ -96,7 +96,7 @@ It works with either tree, and for every method of the handle: the tree, outline
 
 ## Recording a timeline
 
-`recordTimeline(root?, options?)` records what a keyboard and screen-reader user meets during an interaction, in order: where focus goes, what live regions announce, and with `{ interactions: true }` the keys, clicks and typing that caused it. It is the jsdom [`recordTimeline`](/packages/testing/flow#recording-what-happened-in-between) in a real page, with the same options and the same lines:
+`recordTimeline(root?, options?)` records what a keyboard and screen-reader user meets during an interaction, in order: where focus goes, what live regions announce, and the keys, clicks and typing that caused it (`{ interactions: false }` leaves those out). It is the jsdom [`recordTimeline`](/packages/testing/flow#recording-what-happened-in-between) in a real page, with the same options and the same lines:
 
 ```ts
 test("deleting a draft", async ({ page }) => {
@@ -113,6 +113,7 @@ test("deleting a draft", async ({ page }) => {
 
 ```
 focus     button "Delete draft"
+click     button "Delete draft"
 announce  status "Deleting…"
 focus     (none)
 focus     button "New draft"

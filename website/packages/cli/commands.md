@@ -711,8 +711,8 @@ real-a11y audit https://app.example.com/dashboard --storage-state auth.json
 ### `timeline <subcommand>`
 
 Record what a keyboard and screen-reader user meets **between** commands on a
-[`--session`](#session-name): where focus goes, and what live regions announce,
-in the order the page made them. Every other view reads one moment; this one
+[`--session`](#session-name): where focus goes, what live regions announce, and
+the clicks, keys and typing that caused it, in the order the page met them. Every other view reads one moment; this one
 reads what happened between two.
 
 ```sh
@@ -722,15 +722,21 @@ real-a11y timeline stop --session s
 ```
 
 ```
+click     button "Delete draft"
 announce  status "Deleting…"
 focus     button "New draft"
 announce  status "Draft deleted."
 ```
 
+A `click` line names what the page received a click on, a `press` line a key
+that types no text (`press     Escape`), and a `type` line the field typing went
+into (`type      textbox "Search"`), never the characters. `click` dispatches its
+pointer sequence without moving focus, so no `focus` line comes before its click.
+
 - **`start <url>`** — open the page on the session (or reuse it, as every
   session command does) and start recording. Prints nothing on stdout; the
   progress line on stderr names the stop command. [`--root`](#root-selector)
-  scopes what is recorded: only focus and regions inside it.
+  scopes what is recorded: only what happens inside it.
 - **`stop`** — stop recording and print one line per event. Takes no URL: it
   reads the session's page as it is, and never navigates it. With
   [`--format json`](#f-format-fmt), the envelope's page carries `timeline` (the

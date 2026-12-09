@@ -318,22 +318,38 @@ describe("startTimeline", () => {
       /^startTimeline: the root isn't in the document/,
     );
     expect(() =>
-      startTimeline(document.body, { focus: false, announcements: false }),
+      startTimeline(document.body, {
+        focus: false,
+        announcements: false,
+        interactions: false,
+      }),
     ).toThrow(/^startTimeline: .* records nothing/);
+    // Interactions are on by default, so turning the other two off still
+    // records something.
+    expect(
+      timelineProblem(document.body, { focus: false, announcements: false }),
+    ).toBeNull();
     expect(timelineProblem(null)).toBe("expected a DOM Element, received null");
     expect(timelineProblem(document.body)).toBeNull();
   });
 
-  it("records no interaction unless asked", async () => {
+  it("records interactions by default, and none when told not to", async () => {
     document.body.innerHTML = `<main><button id="b">Save</button></main>`;
     await tick();
-    const recording = startTimeline(document.querySelector("main")!);
-    byId("b").click();
-    byId("b").dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-    );
-    await tick();
-    expect(recording.stop()).toEqual([]);
+    const act = async (): Promise<void> => {
+      byId("b").click();
+      byId("b").dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+      await tick();
+    };
+    const main = document.querySelector("main")!;
+    const byDefault = startTimeline(main);
+    await act();
+    expect(byDefault.stop().map((e) => e.kind)).toEqual(["click", "press"]);
+    const without = startTimeline(main, { interactions: false });
+    await act();
+    expect(without.stop()).toEqual([]);
   });
 
   it("records a press, a click and typing as events, placed among focus and announcements", async () => {

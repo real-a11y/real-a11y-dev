@@ -77,7 +77,7 @@ function TimelineControls({
         title={
           running
             ? "Stop recording"
-            : "Record focus moves and announcements as you use the page"
+            : "Record focus moves, announcements and what you do as you use the page"
         }
       >
         <span class="sn-timeline-glyph" aria-hidden="true">
@@ -151,18 +151,21 @@ function linkedRow(line: TimelineLine): TimelineRow {
   return line.nodeId === undefined ? row : { ...row, nodeId: line.nodeId };
 }
 
-/** What shows before there is a line: what a line is, and its two kinds. */
+/** What shows before there is a line: what a line is, and its kinds. */
 function TimelineEmpty() {
   return (
     <div class="sn-timeline-empty">
       <p>
-        Where focus goes and what live regions say as you use the page, in the
-        order it happens.
+        Where focus goes and what live regions say as you use the page, beside
+        what you did, in the order it happens.
       </p>
       <TimelineLegend
         entries={[
           { kind: "focus", meaning: "focus came to rest on something" },
           { kind: "announce", meaning: "a live region said something new" },
+          { kind: "click", meaning: "you clicked something" },
+          { kind: "type", meaning: "you typed into a field, never what" },
+          { kind: "press", meaning: "you pressed a key that types nothing" },
         ]}
       />
       <p>Click a line to outline its element on the page.</p>

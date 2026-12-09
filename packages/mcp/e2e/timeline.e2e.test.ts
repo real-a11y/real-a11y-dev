@@ -138,10 +138,11 @@ describe("the timeline tools, through an MCP client", () => {
       name: "Delete draft",
     });
     expect(clicked.split("\n")[0]).toMatch(/^Clicked button "Delete draft"\./);
-    // Where focus started is not a move, and the later focus on "New draft"
-    // came after the click returned.
+    // The click the page received, and then what it did. Where focus
+    // started is not a move, and the later focus on "New draft" came after
+    // the click returned.
     expect(clicked).toMatch(
-      /in order \(up to when it returned\):\nfocus {5}\(none\)\nannounce {2}status "Deleting…"$/,
+      /in order \(up to when it returned\):\nclick {5}button "Delete draft"\nfocus {5}\(none\)\nannounce {2}status "Deleting…"$/,
     );
   });
 
@@ -163,6 +164,7 @@ describe("the timeline tools, through an MCP client", () => {
     expect(await callText("stop_timeline")).toBe(
       [
         'focus     button "Delete draft"',
+        'click     button "Delete draft"',
         "focus     (none)",
         'announce  status "Deleting…"',
         'focus     button "New draft"',
@@ -178,7 +180,10 @@ describe("the timeline tools, through an MCP client", () => {
       name: "Email",
       text: "jane@example.com",
     });
-    expect(typed).toMatch(/announce {2}status "Checking \[REDACTED\]"/);
+    // The field it typed into, then what the page said of it.
+    expect(typed).toMatch(
+      /\ntype {6}textbox "Email"\nannounce {2}status "Checking \[REDACTED\]"/,
+    );
     expect(typed).not.toContain("jane@example.com");
   });
 
@@ -202,7 +207,7 @@ describe("the timeline tools, through an MCP client", () => {
       await expect.poll(() => toolSession.currentUrl()).toMatch(/\/next/);
       const out = await callText("stop_timeline", { events: true });
       expect(out).toMatch(
-        /^focus {5}button "Go on"\n\(a navigation ended the recording: the page moved to http:\/\/127\.0\.0\.1:\d+\/next\?token=/,
+        /^focus {5}button "Go on"\nclick {5}button "Go on"\n\(a navigation ended the recording: the page moved to http:\/\/127\.0\.0\.1:\d+\/next\?token=/,
       );
       expect(out).not.toContain("s3cret");
       expect(out).toContain('"end": "navigated"');

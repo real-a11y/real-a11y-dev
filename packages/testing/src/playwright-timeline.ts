@@ -93,9 +93,9 @@ export async function recordPageTimeline(
       `${PREFIX} the root must be a CSS selector string, such as "main" (received ${root === null ? "null" : typeof root}).`,
     );
   }
-  if (focus === false && announcements === false && !interactions) {
+  if (focus === false && announcements === false && interactions === false) {
     throw new TypeError(
-      `${PREFIX} { focus: false, announcements: false } records nothing. Leave one of them on, or pass { interactions: true }.`,
+      `${PREFIX} { focus: false, announcements: false, interactions: false } records nothing. Leave one of them on.`,
     );
   }
   if (!isPage(target)) {
@@ -109,7 +109,7 @@ export async function recordPageTimeline(
       root,
       focus,
       announcements,
-      interactions: Boolean(interactions),
+      interactions,
       redactInput,
       maxEvents: MAX_EVENTS,
     });

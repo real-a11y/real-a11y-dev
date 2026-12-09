@@ -106,10 +106,12 @@ describe("real-a11y timeline", () => {
     const stop = await runCli(["timeline", "stop", ...base]);
     expect(stop.code).toBe(0);
     // The CLI's `click` dispatches a pointer sequence over CDP without
-    // moving focus to the button, so the first line is the status, not
-    // `focus button "Delete draft"`. No producer header: ADR-0002 fixes it.
+    // moving focus to the button, so the first line is the click the page
+    // received, with no `focus button "Delete draft"` before it. No producer
+    // header: ADR-0002 fixes it.
     expect(stop.stdout).toBe(
       [
+        'click     button "Delete draft"',
         'announce  status "Deleting…"',
         'focus     button "New draft"',
         'announce  status "Draft deleted."',
