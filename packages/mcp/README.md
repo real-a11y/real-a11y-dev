@@ -86,8 +86,9 @@ targeting gap. The loop: `checkpoint_tree` → act → `diff_tree`. Chromium onl
 
 Each act tool's result also lists the **timeline** its action caused, after the
 line it has always returned and a blank line, under a `Timeline —` heading: the
-click, key or typing the page received (`click     button "Delete draft"`), then
-each focus move and live-region announcement, in order, up to when the action
+click, key or typing the page received (`click     button "Delete draft"`;
+`focus_element` sends none itself, so one there is the page's own), then each
+focus move and live-region announcement, in order, up to when the action
 returned. `focus     (none)` is focus dropping to the page — the bug a
 before/after `diff_tree` can't see. What `type_text` typed (3 characters or more)
 reads `[REDACTED]` wherever the page reads it back. `click_element` dispatches a synthesized
