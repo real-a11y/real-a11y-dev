@@ -432,7 +432,10 @@ Flags:
   --update-baseline      Rewrite the baseline from the current findings, then
                          stop (writes .a11y-baseline.json, or --baseline's path)
   --fail-on <level>      Gate on unsuppressed findings: error | warning | never
-                         (default: never — snapshot just writes the artifact)
+                         (default: never — snapshot just writes the artifact).
+                         junit fails only what fails the gate; a finding below
+                         it is <skipped>. With no gate, every unsuppressed
+                         finding fails
   -o, --output <file>    Where to write (default: A11Y_SNAPSHOT_OUT or stdout)
 ${SHARED_FLAG_HELP_NO_ROOT}
 `;

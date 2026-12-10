@@ -1,13 +1,26 @@
 /**
  * JUnit XML — the lingua franca of CI test-report ingesters (Jenkins, GitLab,
  * Azure DevOps "Publish Test Results", CircleCI…). One `<testsuite>` per page;
- * one `<testcase>` per finding (as a `<failure>`); baseline-suppressed findings
- * are `<skipped>` (visible, non-failing — same "report truth, gate policy" as
- * everywhere else); a clean page emits one passing placeholder case so
- * ingesters that treat an empty suite as "no tests ran" stay happy.
+ * one `<testcase>` per finding; a clean page emits one passing placeholder
+ * case so ingesters that treat an empty suite as "no tests ran" stay happy.
+ *
+ * A finding is a `<failure>` exactly when it would fail the run, so the test
+ * report and the exit code never disagree about the same run. Every finding
+ * stays in the report: one that doesn't fail is `<skipped>` (visible,
+ * counted, non-failing), with a message that says why — `baselined:` for a
+ * finding the baseline accepted, `below --fail-on <level> (<severity>):` for
+ * one under the gate. With no gate (`--fail-on never`, `snapshot`'s default)
+ * the report is the only verdict, so every unsuppressed finding fails it.
  */
 
 import type { SnapshotArtifact } from "@real-a11y-dev/snapshot";
+
+import { exceedsThreshold, type FailOn } from "../exit.js";
+
+export interface JUnitOptions {
+  /** The run's `--fail-on`. Default `never`: no gate, every finding fails. */
+  failOn?: FailOn;
+}
 
 function esc(text: string): string {
   return text
@@ -18,7 +31,10 @@ function esc(text: string): string {
     .replaceAll("'", "&apos;");
 }
 
-export function renderJUnit(artifact: SnapshotArtifact): string {
+export function renderJUnit(
+  artifact: SnapshotArtifact,
+  { failOn = "never" }: JUnitOptions = {},
+): string {
   const suites: string[] = [];
   let totalTests = 0;
   let totalFailures = 0;
@@ -53,6 +69,13 @@ export function renderJUnit(artifact: SnapshotArtifact): string {
           cases.push(
             `    <testcase name="${name}" classname="${esc(page.name)}">\n` +
               `      <skipped message="baselined: ${body}"/>\n` +
+              `    </testcase>`,
+          );
+        } else if (failOn !== "never" && !exceedsThreshold([f], failOn)) {
+          skipped += 1;
+          cases.push(
+            `    <testcase name="${name}" classname="${esc(page.name)}">\n` +
+              `      <skipped message="below --fail-on ${failOn} (${esc(f.severity)}): ${body}"/>\n` +
               `    </testcase>`,
           );
         } else {

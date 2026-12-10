@@ -318,7 +318,10 @@ report — automatically (`--no-annotate` to opt out):
 
 `snapshot` also speaks the CI interop formats — `sarif` for GitHub code scanning
 (Security tab), `junit` for Jenkins/GitLab test reporting, `jsonl` for `jq`
-pipelines. Wiring SARIF into GitHub code scanning is two steps:
+pipelines. A JUnit `<failure>` is a finding that fails the run: with
+[`--fail-on error`](/packages/cli/commands#fail-on-level), a warning is a
+`<skipped>` case (`below --fail-on error (warning): …`), so the test report and
+the exit code agree. With no gate, every unsuppressed finding is a `<failure>`. Wiring SARIF into GitHub code scanning is two steps:
 
 ```yaml
 - run: npx real-a11y snapshot --config a11y.config.json -f sarif -o a11y.sarif

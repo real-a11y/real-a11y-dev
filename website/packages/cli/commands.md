@@ -563,6 +563,13 @@ Pages, in precedence order: positional URLs, else `A11Y_PAGES`, else the config'
 gates, [`--fail-on`](#fail-on-level) defaults to `never` here — snapshot just
 writes the artifact unless you ask it to gate.
 
+In `--format junit`, a `<failure>` is a finding that fails the run, so the
+test report agrees with the exit code. A finding under the gate is a
+`<skipped>` case whose message says why: `baselined: …` for one the
+[baseline](#baseline-file) accepts, `below --fail-on error (warning): …` for a
+warning under `--fail-on error`. With no gate (`never`, the default) the
+report is the only verdict, and every unsuppressed finding is a `<failure>`.
+
 The artifact's tree view leaves field values out: it gets committed, uploaded
 and posted into PR comments. [`--values`](#values) puts them in (a sensitive
 field still reads `[redacted]`) and records `meta.values: true`, so a

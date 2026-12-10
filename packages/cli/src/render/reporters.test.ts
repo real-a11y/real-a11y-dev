@@ -156,6 +156,77 @@ describe("renderJUnit", () => {
     expect(xml).toContain("<skipped message=");
   });
 
+  describe("--fail-on", () => {
+    const mixed = () =>
+      buildArtifact(
+        [
+          page("Mixed", [
+            finding(),
+            finding({
+              rule: "heading-order",
+              severity: "warning",
+              message: "Missing <h1>",
+              locator: "",
+            }),
+          ]),
+        ],
+        meta,
+      );
+
+    it("error: only an error fails; a warning is skipped as below the gate", () => {
+      const xml = renderJUnit(mixed(), { failOn: "error" });
+      expect(xml).toContain(
+        '<testsuites name="real-a11y" tests="2" failures="1" errors="0" skipped="1">',
+      );
+      expect(xml).toContain(
+        '<testsuite name="Mixed" tests="2" failures="1" errors="0" skipped="1">',
+      );
+      expect(xml).toContain('type="error"/>');
+      expect(xml).not.toContain('type="warning"');
+      expect(xml).toMatch(
+        /<testcase name="heading-order" classname="Mixed">\n {6}<skipped message="below --fail-on error \(warning\): Missing &lt;h1&gt; \[v1:/,
+      );
+    });
+
+    it("a warning page passes the report exactly when it passes the gate", () => {
+      const warningOnly = buildArtifact(
+        [
+          page("Warn", [
+            finding({ rule: "heading-order", severity: "warning" }),
+          ]),
+        ],
+        meta,
+      );
+      expect(renderJUnit(warningOnly, { failOn: "error" })).toContain(
+        'failures="0" errors="0" skipped="1">\n  <testsuite',
+      );
+      expect(renderJUnit(warningOnly, { failOn: "warning" })).toContain(
+        '<failure message="Unlabeled',
+      );
+    });
+
+    it("warning: every unsuppressed finding fails, as before", () => {
+      const xml = renderJUnit(mixed(), { failOn: "warning" });
+      expect(xml).toContain('failures="2" errors="0" skipped="0"');
+      expect(xml).toContain('type="warning"/>');
+    });
+
+    it("never (no gate): the report is the only verdict, so every finding fails", () => {
+      expect(renderJUnit(mixed(), { failOn: "never" })).toBe(
+        renderJUnit(mixed()),
+      );
+      expect(renderJUnit(mixed())).toContain('failures="2" errors="0"');
+    });
+
+    it("a baselined finding stays baselined, whatever its severity", () => {
+      const a = mixed();
+      a.pages[0].findings[0].suppressed = true;
+      const xml = renderJUnit(a, { failOn: "error" });
+      expect(xml).toContain('failures="0" errors="0" skipped="2"');
+      expect(xml).toContain('<skipped message="baselined: Unlabeled');
+    });
+  });
+
   it("a failed page is an <error>", () => {
     const artifact = buildArtifact(
       [page("Down", [], { status: "error", error: "nav timeout" })],

@@ -391,7 +391,7 @@ export async function runSnapshotOnSession(
       : effectiveFormat === "sarif"
         ? renderSarif(artifact, { configPath: configPath as string })
         : effectiveFormat === "junit"
-          ? renderJUnit(artifact)
+          ? renderJUnit(artifact, { failOn })
           : effectiveFormat === "jsonl"
             ? renderJsonl(artifact)
             : serializeArtifact(partial ?? artifact);
