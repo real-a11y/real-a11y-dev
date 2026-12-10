@@ -78,6 +78,7 @@
         {
           "subpath": ".",
           "types": [
+            "LiveTimelinePayload",
             "RealA11yPreviewAnnotations",
             "TimelinePayload",
             "TimelineStatus",

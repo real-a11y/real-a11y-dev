@@ -184,7 +184,7 @@ main
     strong "Semantic Timeline"
     text ", shows what a keyboard or screen-reader user met while the story's"
     link "play function"
-    text "ran — focus moves, live-region announcements, and the play function's own clicks, keys and typing — in the order the page made them. Where the Interactions panel lists the steps, this lists what they did for someone who can't see the screen:"
+    text "ran — focus moves, live-region announcements, and the play function's own clicks, keys and typing — in the order the page made them. Where the Interactions panel lists the steps, this lists what they did for someone who can't see the screen. It does the same for what you do to the story yourself while the tab shows, in a section of its own below the play function's:"
   button "Copy Code"
   code "focus textbox "Display name" click textbox "Display name" type textbox "Display name" press Tab focus button "Save" click button "Save" announce status "Profile saved""
   paragraph
@@ -238,19 +238,19 @@ main
     code "announce"
     text "(red when the region is assertive, an"
     code "alert"
-    text "'s included), a square for the play function's own"
+    text "'s included), a square for a"
     code "click"
     text ","
     code "type"
-    text "and"
+    text "or"
     code "press"
-    text ". Focus that went to nothing ("
+    text ", the play function's or yours. Focus that went to nothing ("
     code "(none)"
     text "), a node assistive tech can't reach ("
     code "[hidden]"
     text ") and a region that arrived holding its text ("
     code "{inserted}"
-    text "), which most screen readers don't announce, stand out, and a key under the rows says what each one in the timeline means. A row's text is its line, unchanged; before a play function has run, the panel shows each kind's mark and what a line of it says."
+    text "), which most screen readers don't announce, stand out, and a key under the rows says what each one in the timeline means. A row's text is its line, unchanged; before anything is recorded, the panel shows each kind's mark and what a line of it says."
   paragraph
     text "No line holds a field's value, no"
     code "press"
@@ -267,11 +267,18 @@ main
     text "option either; what it shows stays in your Storybook."
   list
     listitem
-      strong "When it records."
-      text "As the play function runs, whether the tab is open or not, so it is there when you open it. A story with no play function has no timeline. Rerunning the play function from the Interactions panel starts a fresh one; so does a new story."
+      strong "When it records the play function."
+      text "As the play function runs, whether the tab is open or not, so it is there when you open it. Rerunning it from the Interactions panel starts a fresh timeline; so does a new story."
     listitem
       strong "How it ends."
-      text "The panel says whether the play function finished, threw (the timeline runs up to the error) or was stopped."
+      text "The play function's section says whether it finished, threw (the timeline runs up to the error) or was stopped."
+    listitem
+      strong "When it records what you do."
+      text "Only while the tab shows, once the story's render has finished (what the render does, an autofocus, a region it mounts holding text or an"
+      code "afterEach"
+      text "hook, an addon's included, is no line of yours) and while no play function plays. A re-render in place, as a Controls change makes, goes on recording: what the story announces for your change is yours. Its first line is where focus was as it began (where a play function left it, say). Moving focus out of the story to Storybook's own UI, a tab or a control, is no line: the story's frame loses focus, which isn't focus the story lost. Its lines are kept while you look at another tab, and start over on a new story or when a play function starts."
+      strong "Clear"
+      text ", in the status bar, empties them and goes on recording; the play function's lines stay. For a story with no play function, it is the panel's only list."
     listitem
       strong
         text "A play function that calls"
@@ -412,13 +419,19 @@ main
   heading "Channel events" (level 2)
   paragraph "If you need to integrate with the addon from your own tooling:"
   button "Copy Code"
-  code "import { EVENTS, type TreeUpdatePayload } from "@real-a11y-dev/storybook-addon"; // From Storybook 9 on, the channel APIs live on the `storybook` package: // `storybook/manager-api` in the UI shell, `storybook/preview-api` in the iframe. import { addons } from "storybook/manager-api"; // Preview → manager: // EVENTS.TREE_UPDATED — a fresh extraction (on every debounced DOM change that // altered the tree, while the panel is open) // EVENTS.PREVIEW_READY — preview iframe (re)booted; manager re-sends REQUEST_TREE if still open // EVENTS.USER_INPUT — what the user did on the story, while the panel is open: // "act" (a press or a key), "click", or "type" (typing in a field) // EVENTS.TIMELINE_UPDATED — the story's timeline (a TimelinePayload), as its play // function runs and when it ends, while the timeline panel is open // Manager → preview: // EVENTS.REQUEST_TREE — start observing, in the mode it carries, and send the current tree // (panel shown); a no-op while already observing in that mode // EVENTS.STOP_TREE — tear down the observer (panel hidden or unmounted) // EVENTS.SET_MODE — re-extract with a new view mode // EVENTS.HIGHLIGHT_NODE — highlight a node in the story by id // EVENTS.CLEAR_HIGHLIGHT — clear the highlight overlay // EVENTS.ACTIVATE_NODE — dispatch a node's primary action in the story // EVENTS.REQUEST_TIMELINE — send the timeline, and each change to it (timeline panel shown) // EVENTS.STOP_TIMELINE — stop sending it (timeline panel hidden); recording goes on const channel = addons.getChannel(); channel.on(EVENTS.TREE_UPDATED, (payload: TreeUpdatePayload) => { // payload.tree is a SerializableTree: { nodes: [id, node][], rootId } const { nodes, rootId } = payload.tree; console.log(rootId, `${nodes.length} nodes`); console.log(payload.mode); // "a11y" | "dom" | "tab" console.log(payload.extractedAt); // Date.now() timestamp // For the panel's change marks: the story root's own row, and the rows of the // preview page around the story an extraction widened for an overlay brings… console.log(payload.storyRows); // { rootId, outside: [id, …] } // …and false for a tree read after a story change, before the story rendered. console.log(payload.storyRendered); });"
+  code "import { EVENTS, type TreeUpdatePayload } from "@real-a11y-dev/storybook-addon"; // From Storybook 9 on, the channel APIs live on the `storybook` package: // `storybook/manager-api` in the UI shell, `storybook/preview-api` in the iframe. import { addons } from "storybook/manager-api"; // Preview → manager: // EVENTS.TREE_UPDATED — a fresh extraction (on every debounced DOM change that // altered the tree, while the panel is open) // EVENTS.PREVIEW_READY — preview iframe (re)booted; manager re-sends REQUEST_TREE if still open // EVENTS.USER_INPUT — what the user did on the story, while the panel is open: // "act" (a press or a key), "click", or "type" (typing in a field) // EVENTS.TIMELINE_UPDATED — the play function's timeline (a TimelinePayload), as it // runs and when it ends, while the timeline panel is open // EVENTS.TIMELINE_LIVE_UPDATED — what you did to the story (a LiveTimelinePayload): // the lines since the last, while the timeline panel is open // Manager → preview: // EVENTS.REQUEST_TREE — start observing, in the mode it carries, and send the current tree // (panel shown); a no-op while already observing in that mode // EVENTS.STOP_TREE — tear down the observer (panel hidden or unmounted) // EVENTS.SET_MODE — re-extract with a new view mode // EVENTS.HIGHLIGHT_NODE — highlight a node in the story by id // EVENTS.CLEAR_HIGHLIGHT — clear the highlight overlay // EVENTS.ACTIVATE_NODE — dispatch a node's primary action in the story // EVENTS.REQUEST_TIMELINE — send both timelines, and each change to them, and record // what you do (timeline panel shown) // EVENTS.STOP_TIMELINE — stop sending them and recording what you do (timeline panel // hidden); a play function is still recorded // EVENTS.CLEAR_TIMELINE — empty the lines of what you did; the play function's stay const channel = addons.getChannel(); channel.on(EVENTS.TREE_UPDATED, (payload: TreeUpdatePayload) => { // payload.tree is a SerializableTree: { nodes: [id, node][], rootId } const { nodes, rootId } = payload.tree; console.log(rootId, `${nodes.length} nodes`); console.log(payload.mode); // "a11y" | "dom" | "tab" console.log(payload.extractedAt); // Date.now() timestamp // For the panel's change marks: the story root's own row, and the rows of the // preview page around the story an extraction widened for an overlay brings… console.log(payload.storyRows); // { rootId, outside: [id, …] } // …and false for a tree read after a story change, before the story rendered. console.log(payload.storyRendered); });"
   paragraph
     text "The timeline comes as a"
     code "TimelinePayload"
     text ":"
   button "Copy Code"
   code "import { EVENTS, type TimelinePayload } from "@real-a11y-dev/storybook-addon"; // Listen first: the preview answers the request at once. channel.on(EVENTS.TIMELINE_UPDATED, (payload: TimelinePayload) => { console.log(payload.storyId); // the story it is of console.log(payload.status); // "idle" | "recording" | "played" | "errored" | "aborted" console.log(payload.lines); // ['focus button "Save"', …] // Each line read back, as the panel styles its row: its parts, each a // slice of the line, and its marks ("none", "hidden", "inserted", // "assertive"). Nothing the line doesn't print. Its shape is the panel's // own and may change between releases: read `lines` for the timeline. console.log(payload.readings); // [{ parts: { kind: "focus", role: "button", name: "Save", … }, marks: [] }, …] }); channel.emit(EVENTS.REQUEST_TIMELINE);"
+  paragraph
+    text "What you do to the story comes as a"
+    code "LiveTimelinePayload"
+    text ", holding only the lines since the last one, so a long session doesn't resend what the panel has:"
+  button "Copy Code"
+  code "import { EVENTS, type LiveTimelinePayload } from "@real-a11y-dev/storybook-addon"; let lines: string[] = []; channel.on(EVENTS.TIMELINE_LIVE_UPDATED, (payload: LiveTimelinePayload) => { console.log(payload.recording); // false while a play function plays, or before the story renders if (payload.start > lines.length) { // Lines missed (a listener that joined late): ask for all of them again, // which comes with start 0. channel.emit(EVENTS.REQUEST_TIMELINE); return; } // Keep the first `start` lines and add these: start 0 is the whole section, // after a new story, a play function's start, or Clear. lines = [...lines.slice(0, payload.start), ...payload.lines]; // payload.readings: each of these lines read back, as in TimelinePayload. });"
   paragraph
     code "TREE_UPDATED"
     text "is de-duplicated: the preview compares each extraction against the last one it published ("

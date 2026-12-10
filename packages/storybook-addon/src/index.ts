@@ -12,6 +12,7 @@ export {
   PANEL_ID,
   TIMELINE_PANEL_ID,
   EVENTS,
+  type LiveTimelinePayload,
   type TimelinePayload,
   type TimelineStatus,
   type TreeMode,
