@@ -219,6 +219,21 @@ function idIsLabelFallback(page: SnapshotPage): boolean {
   return pageIdOf(page.url) === undefined;
 }
 
+/**
+ * Whether the diff will pair `base` and `head` as one page: the same id, or,
+ * for two independently-labeled checkpoints (`labeled`), neither with a route
+ * ({@link diffLabeledCheckpoints}). Unpaired pages have their findings
+ * reported on their own, as fixed and new.
+ */
+export function pagesPair(
+  base: SnapshotPage,
+  head: SnapshotPage,
+  labeled: boolean,
+): boolean {
+  if (base.id === head.id) return true;
+  return labeled && idIsLabelFallback(base) && idIsLabelFallback(head);
+}
+
 /** The literal both sides are re-keyed to when neither has a real route. */
 const NEUTRAL_PAGE_ID = "checkpoint";
 

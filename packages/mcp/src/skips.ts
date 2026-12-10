@@ -35,16 +35,21 @@ const UNCOMPARED: Readonly<Partial<Record<string, string>>> = {
  * when either side skipped it, and one line per such check saying so. A
  * checkpoint saved with the dialog closed and a page read with it open would
  * otherwise report `Missing <h1>` as fixed, though one side never looked.
+ *
+ * Only for two pages the diff pairs (`paired`): two different pages are
+ * reported each on its own, so one page's modal says nothing about whether
+ * the other has an `<h1>`, and its finding stays.
  */
 export function compareAcrossSkips(
   base: { page: SnapshotPage; skipped?: readonly SkippedCheck[] },
   head: { page: SnapshotPage; skipped?: readonly SkippedCheck[] },
-  sides: { base: string; head: string },
+  sides: { base: string; head: string; paired: boolean },
 ): { base: SnapshotPage; head: SnapshotPage; note?: string } {
   const b = base.skipped ?? [];
   const h = head.skipped ?? [];
   const rules = [...new Set([...b, ...h].map((s) => s.rule))];
-  if (rules.length === 0) return { base: base.page, head: head.page };
+  if (rules.length === 0 || !sides.paired)
+    return { base: base.page, head: head.page };
   const all = [...b, ...h];
   const lines = rules.map((rule) => {
     const onBase = b.some((s) => s.rule === rule);

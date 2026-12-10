@@ -35,6 +35,7 @@ import {
   differentUrl,
   diffCheckpointPages,
   diffLabeledCheckpoints,
+  pagesPair,
   renderDiff,
   scopeMismatch,
   statesMismatch,
@@ -248,7 +249,11 @@ function registerDiffFindings(
             page: head,
             skipped: skippedOn(tree, base.rules as A11yRule[] | undefined),
           },
-          { base: `checkpoint "${name}"`, head: "the current page" },
+          {
+            base: `checkpoint "${name}"`,
+            head: "the current page",
+            paired: pagesPair(base.page, head, false),
+          },
         );
         const note = [scopeNote, valuesNote, statesNote, compared.note]
           .filter(Boolean)
@@ -299,6 +304,7 @@ function registerCheckpointDiffs(
         const compared = compareAcrossSkips(b, h, {
           base: `"${base}"`,
           head: `"${head}"`,
+          paired: pagesPair(b.page, h.page, true),
         });
         const note = [
           scopeMismatch(b.page, h.page),
