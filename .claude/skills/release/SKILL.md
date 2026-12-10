@@ -283,8 +283,9 @@ the draft GitHub Release once the CWS submission is in.
   workflow's header has the exact fields. `ENEEDAUTH` ("requires you to be
   logged in") in **Publish**, or an auth error in **Advance latest dist-tag**,
   means that package's binding doesn't match or has expired (step 6): fix it on
-  npmjs.com, where an expired one can't be edited and has to be deleted and
-  added again, and re-run the failed jobs within 2 days, with no new commit.
+  npmjs.com and re-run the failed jobs, with no new commit. An expired one
+  can't be edited: delete it, add it again, and re-run within 2 days, before
+  the new one expires too.
 - **A new public package needs its name reserved by hand.** Trusted publishing
   can't create a package: its binding lives in the package's own npmjs.com
   settings, which don't exist yet. The publish job stops before publishing
