@@ -72,12 +72,13 @@ const TIMELINE_NOTE =
   TIMELINE_NOTE_TAIL;
 
 /**
- * focus_element's version: it sends no click, key or typing, so its timeline
- * holds focus moves and announcements only, and the note mustn't promise an
- * interaction line it never prints.
+ * focus_element's version: it sends no click, key or typing, so the note
+ * mustn't promise an interaction line of its own. One can still appear: the
+ * recorder hears the page's own events too (a focus handler that calls
+ * click()), and the note says whose it is.
  */
 const FOCUS_TIMELINE_NOTE =
-  " The result also lists the timeline the action caused, after the first line: each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned. It sends no click, key or typing, so it lists none." +
+  " The result also lists the timeline the action caused, after the first line: each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned. It sends no click, key or typing itself, so a click, key or typing line there is the page's own, from a handler that ran when focus moved." +
   TIMELINE_NOTE_TAIL;
 
 /**

@@ -1904,7 +1904,8 @@ describe("act tools (click_element / type_text / focus_element)", () => {
     expect(type.description).toMatch(received);
     const focus = byName("focus_element");
     expect(focus.description).not.toMatch(received);
-    expect(focus.description).toMatch(/sends no click, key or typing/);
+    expect(focus.description).toMatch(/sends no click, key or typing itself/);
+    expect(focus.description).toMatch(/the page's own/);
     expect(focus.description).toMatch(/start_timeline \/ stop_timeline/);
 
     // A repeated type replaces the same value — honestly idempotent.
