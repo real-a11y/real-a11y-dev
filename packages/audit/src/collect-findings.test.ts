@@ -1,5 +1,6 @@
 import {
   extractA11yTree,
+  extractDomTree,
   type ExtractionResult,
   type SemanticNode,
 } from "@real-a11y-dev/core";
@@ -1226,10 +1227,17 @@ describe("an open modal dialog: the absence checks are skipped, not failed", () 
     "Not checked: Missing <main> — a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.";
   const PAGE_RULES = ["heading-order", "landmark-structure"] as const;
 
+  // Mount `html` and audit the whole page, as the skip only applies to a
+  // whole-page read: a scoped one never saw the rest of the page.
+  const page = (html: string): HTMLElement => {
+    mount(html);
+    return document.body;
+  };
+
   // An aria-modal dialog over a page its author made inert, as WAI-ARIA 1.2
   // advises: the page's <h1> and <main> are out of the tree.
   const behindModal = (wrap: "inert" | 'aria-hidden="true"') =>
-    mount(
+    page(
       `<main ${wrap}><h1>Orders</h1><p>Body</p></main>` +
         `<div role="dialog" aria-modal="true" aria-label="Edit order"><h2>Edit order</h2><button>Save</button></div>`,
     );
@@ -1247,7 +1255,7 @@ describe("an open modal dialog: the absence checks are skipped, not failed", () 
   );
 
   it("with the dialog removed, the same hidden page still gets Missing <main>", () => {
-    const root = mount(`<main inert><h1>Orders</h1></main>`);
+    const root = page(`<main inert><h1>Orders</h1></main>`);
     const messages = collectFindings(root, [...PAGE_RULES]).map(
       (f) => f.message,
     );
@@ -1258,7 +1266,7 @@ describe("an open modal dialog: the absence checks are skipped, not failed", () 
   });
 
   it("an aria-modal dialog over a fully exposed page with an h1 and a main: no finding, no skip", () => {
-    const root = mount(
+    const root = page(
       `<main><h1>Orders</h1></main>` +
         `<div role="dialog" aria-modal="true" aria-label="Edit order"><button>Save</button></div>`,
     );
@@ -1267,7 +1275,7 @@ describe("an open modal dialog: the absence checks are skipped, not failed", () 
   });
 
   it("still reports what the tree does show: a duplicate h1, a skipped level, two mains", () => {
-    const root = mount(
+    const root = page(
       `<main inert><h1>Page</h1></main>` +
         `<div role="dialog" aria-modal="true" aria-label="Edit">` +
         `<h1>One</h1><h1>Two</h1><h4>Deep</h4><main>a</main><main>b</main></div>`,
@@ -1285,7 +1293,7 @@ describe("an open modal dialog: the absence checks are skipped, not failed", () 
 
   it("an aria-modal dialog beside a page still in the tree hides nothing: Missing is reported", () => {
     // A cookie bar marked aria-modal, over a page that really lacks both.
-    const root = mount(
+    const root = page(
       `<div role="dialog" aria-modal="true" aria-label="Cookies"><button>OK</button></div>` +
         `<div><p>Content</p></div>`,
     );
@@ -1299,7 +1307,7 @@ describe("an open modal dialog: the absence checks are skipped, not failed", () 
   });
 
   it('aria-modal="false" is not a modal: the page is reported as usual', () => {
-    const root = mount(
+    const root = page(
       `<main inert><h1>Orders</h1></main>` +
         `<div role="dialog" aria-modal="false" aria-label="Edit"><button>Save</button></div>`,
     );
@@ -1348,12 +1356,44 @@ describe("an open modal dialog: the absence checks are skipped, not failed", () 
   });
 
   it("an assertion with findings lists them first, then the skips", () => {
-    const root = mount(
+    const root = page(
       `<main inert><h1>Page</h1></main>` +
         `<div role="dialog" aria-modal="true" aria-label="Edit"><h2>a</h2><h4>b</h4></div>`,
     );
     expect(() => assertHeadingOrder(root)).toThrow(
       `Found 1 accessibility issue:\n  - Heading level skipped: "b" is h4 but the previous heading was h2.\n${NOT_H1}`,
     );
+  });
+
+  it("an audit scoped to the aria-modal banner itself skips nothing", () => {
+    // The caller asked about one component; the tree never held the page, so
+    // it can't say the page is hidden.
+    page(
+      `<main><h1>Orders</h1></main>` +
+        `<div id="b" role="dialog" aria-modal="true" aria-label="Cookies"><button>OK</button></div>`,
+    );
+    const banner = document.getElementById("b")!;
+    expect(
+      collectFindings(banner, [...PAGE_RULES]).map((f) => f.message),
+    ).toEqual([
+      "Missing <h1>: every document should have exactly one top-level heading.",
+      "Missing <main>: a page should have one main landmark.",
+    ]);
+    expect(skippedChecks(banner, [...PAGE_RULES])).toEqual([]);
+  });
+
+  it("reads exposure the way the rules do, aria-hidden inherited, in a DOM-view tree", () => {
+    // extractDomTree keeps the aria-hidden subtree, each node flagged on its
+    // own; the h1 inside is still out of the tree for AT.
+    page(
+      `<main aria-hidden="true"><h1>Orders</h1></main>` +
+        `<div role="dialog" aria-modal="true" aria-label="Edit"><button>Save</button></div>`,
+    );
+    const tree = extractDomTree(document.body);
+    expect(collectFindings(tree, [...PAGE_RULES])).toEqual([]);
+    expect(skippedChecks(tree, [...PAGE_RULES]).map((s) => s.rule)).toEqual([
+      "heading-order",
+      "landmark-structure",
+    ]);
   });
 });

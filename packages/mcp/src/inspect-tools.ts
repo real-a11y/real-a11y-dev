@@ -9,15 +9,15 @@
  */
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { listByRole, skippedChecks } from "@real-a11y-dev/audit";
-import type { A11yRule, RoleFilter, SkippedCheck } from "@real-a11y-dev/audit";
-import type { ExtractionResult } from "@real-a11y-dev/core";
+import { listByRole } from "@real-a11y-dev/audit";
+import type { A11yRule, RoleFilter } from "@real-a11y-dev/audit";
 import { numberTabStops } from "@real-a11y-dev/serialize";
 import { projectNativeTree } from "@real-a11y-dev/snapshot";
 import { z } from "zod";
 
 import { renderAudit, renderSnapshot } from "./render.js";
 import type { SessionRecord } from "./sessions.js";
+import { skippedOn } from "./skips.js";
 import {
   errText,
   READ_ONLY,
@@ -28,17 +28,6 @@ import {
   statesParam,
   text,
 } from "./tool-output.js";
-
-/**
- * The checks an audit of `tree` skipped, over the same rules
- * `projectNativeTree` ran: an empty or missing list means every rule.
- */
-function skippedOn(
-  tree: ExtractionResult,
-  rules: readonly A11yRule[] | undefined,
-): SkippedCheck[] {
-  return skippedChecks(tree, rules?.length ? rules : undefined);
-}
 
 /** What the inspection tools borrow from `buildServer`'s closure. */
 export interface InspectToolContext {

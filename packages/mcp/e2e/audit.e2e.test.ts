@@ -576,6 +576,63 @@ describe("MCP end-to-end against a real browser", () => {
     );
   });
 
+  it("diff_findings doesn't read a check a modal skipped as fixed", async () => {
+    // A page with neither an <h1> nor a <main>: checkpointed with the dialog
+    // closed, it has both Missing findings. With the dialog open both checks
+    // are skipped, so the diff must not call them fixed.
+    const html = `<!doctype html><html lang="en"><head><title>Orders</title></head><body>
+<div>
+  <h2>Orders</h2>
+  <button type="button" onclick="dlg.showModal()">Edit order</button>
+</div>
+<dialog id="dlg" aria-label="Edit order"><h2>Edit</h2><button type="button">Save</button></dialog>
+</body></html>`;
+    await client.callTool({
+      name: "open_page",
+      arguments: { url: dataUrl(html) },
+    });
+    await client.callTool({
+      name: "checkpoint_findings",
+      arguments: { name: "closed" },
+    });
+    await client.callTool({
+      name: "click_element",
+      arguments: { role: "button", name: "Edit order" },
+    });
+    const diff = textOf(
+      await client.callTool({
+        name: "diff_findings",
+        arguments: { name: "closed" },
+      }),
+    );
+    expect(diff).toContain(
+      "Not compared: Missing <h1> — the check was skipped on the current page (a modal dialog was open), so it reads as neither fixed nor new.",
+    );
+    expect(diff).toContain(
+      "Not compared: Missing <main> — the check was skipped on the current page (a modal dialog was open), so it reads as neither fixed nor new.",
+    );
+    expect(diff).toContain(
+      'Live page vs. saved checkpoint "closed": 0 new, 0 fixed, 0 changed, 0 unchanged.',
+    );
+
+    // The same pair as two stored checkpoints, in the other direction: the
+    // closed side's findings must not read as new.
+    await client.callTool({
+      name: "checkpoint_findings",
+      arguments: { name: "open" },
+    });
+    const stored = textOf(
+      await client.callTool({
+        name: "diff_checkpoints",
+        arguments: { base: "open", head: "closed" },
+      }),
+    );
+    expect(stored).toContain(
+      'Not compared: Missing <h1> — the check was skipped on "open" (a modal dialog was open)',
+    );
+    expect(stored).toMatch(/: 0 new, 0 fixed, 0 changed, 0 unchanged\./);
+  });
+
   it("audit_page is whole-document — a stray rootSelector cannot narrow it", async () => {
     // The unlabeled button sits OUTSIDE <main>. Under the old DOM producer,
     // rootSelector:"main" would have hidden it. The parameter no longer exists,

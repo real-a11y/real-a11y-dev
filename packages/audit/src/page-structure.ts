@@ -34,6 +34,31 @@ export interface SkippedCheck {
 const MODAL_SKIP_REASON =
   "a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.";
 
+const MISSING_H1 =
+  "Missing <h1>: every document should have exactly one top-level heading.";
+const MISSING_MAIN = "Missing <main>: a page should have one main landmark.";
+
+/** The finding each skippable absence check gives when it does run. */
+const ABSENCE_MESSAGES: Readonly<Partial<Record<A11yRule, string>>> = {
+  "heading-order": MISSING_H1,
+  "landmark-structure": MISSING_MAIN,
+};
+
+/**
+ * `findings` without the absence findings of the checks in `skipped`. For a
+ * comparison between two audits where one side skipped a check: its
+ * `Missing <h1>` on the other side can then read as neither fixed nor new,
+ * since one side never looked. Every other finding of the same rule stays.
+ *
+ * @internal Shared with the MCP's findings checkpoints.
+ */
+export function withoutSkippedAbsences<
+  F extends { rule: string; message: string },
+>(findings: readonly F[], skipped: readonly SkippedCheck[]): F[] {
+  const drop = new Set(skipped.map((s) => ABSENCE_MESSAGES[s.rule]));
+  return findings.filter((f) => !drop.has(f.message));
+}
+
 function modalSkip(rule: A11yRule, check: string): SkippedCheck {
   return { rule, message: `Not checked: ${check} — ${MODAL_SKIP_REASON}` };
 }
@@ -65,28 +90,37 @@ function frameContent(tree: ExtractionResult): Set<string> {
  * Whether an open modal dialog has taken the rest of the page out of the
  * tree, so the tree can't say whether the page has an `<h1>` or a `<main>`.
  *
- * Two things have to hold. A modal is open: an exposed `dialog` or
- * `alertdialog` with the `modal` state, which Chromium sets for a
- * `showModal()` dialog and an `aria-modal="true"` one, and the DOM producer
- * sets the same way. A dialog inside an embedded frame is that frame's, not
- * the page's. And the page really is gone: every exposed node is such a
- * dialog, inside one, or one of its ancestors. `aria-modal` alone hides
- * nothing (Chromium keeps the page beside a cookie bar marked
- * `aria-modal="true"`), so a page still in the tree is audited as usual,
- * and a missing `<h1>` there is a real one.
+ * Three things have to hold.
+ *
+ * - **A modal is open:** an exposed `dialog` or `alertdialog` with the `modal`
+ *   state, which Chromium sets for a `showModal()` dialog and an
+ *   `aria-modal="true"` one, and the DOM producer sets the same way. A dialog
+ *   inside an embedded frame is that frame's, not the page's. "Exposed" is
+ *   `linearize`'s reading, the one the rules use, so a dialog inside an
+ *   `aria-hidden` subtree doesn't count.
+ * - **The page really is gone:** every exposed node is such a dialog, inside
+ *   one, or one of its ancestors. `aria-modal` alone hides nothing (Chromium
+ *   keeps the page beside a cookie bar marked `aria-modal="true"`), so a page
+ *   still in the tree is audited as usual.
+ * - **The tree is the whole page, not a caller's scope.** A native tree always
+ *   is. A DOM tree is when its root is `<body>` or `<html>`, or a modal
+ *   `<dialog>`, which is where the DOM producer roots its read while a
+ *   `showModal()` dialog is open. An audit scoped to one component (an
+ *   `aria-modal` banner, say) never saw the rest of the page, so the tree
+ *   can't tell whether it is hidden.
  */
 function modalOpen(
   tree: ExtractionResult,
   inFrame: ReadonlySet<string>,
 ): boolean {
-  const modals = [...tree.nodes.values()].filter(
+  const exposed = linearize(tree, { includeNotExposed: false });
+  const modals = exposed.filter(
     (node) =>
       (node.a11y.role === "dialog" || node.a11y.role === "alertdialog") &&
       node.a11y.states["modal"] === true &&
-      node.a11y.isExposedToAT !== false &&
       !inFrame.has(node.id),
   );
-  if (modals.length === 0) return false;
+  if (modals.length === 0 || !wholePage(tree)) return false;
   // The modal dialogs, everything under them, and the chain above them.
   const covered = new Set<string>();
   const stack = modals.map((node) => node.id);
@@ -103,11 +137,16 @@ function modalOpen(
       up = tree.nodes.get(up)?.parentId ?? null;
     }
   }
-  for (const node of tree.nodes.values()) {
-    if (node.a11y.isExposedToAT !== false && !covered.has(node.id))
-      return false;
-  }
-  return true;
+  return exposed.every((node) => covered.has(node.id));
+}
+
+/** Whether `tree` was read from the whole page (see {@link modalOpen}). */
+function wholePage(tree: ExtractionResult): boolean {
+  if (tree.source?.producer === "native") return true;
+  const root = tree.nodes.get(tree.rootId);
+  const tag = root?.dom?.tagName;
+  if (tag === "body" || tag === "html") return true;
+  return tag === "dialog" && root?.a11y.states["modal"] === true;
 }
 
 /**
@@ -168,8 +207,7 @@ export function headingOrderFindings({
     findings.push({
       rule: "heading-order",
       severity: "warning",
-      message:
-        "Missing <h1>: every document should have exactly one top-level heading.",
+      message: MISSING_H1,
     });
   } else if (h1s.length > 1) {
     findings.push({
@@ -214,7 +252,7 @@ export function landmarkStructureFindings({
     findings.push({
       rule: "landmark-structure",
       severity: "warning",
-      message: "Missing <main>: a page should have one main landmark.",
+      message: MISSING_MAIN,
     });
   } else if (mains.length > 1) {
     findings.push({

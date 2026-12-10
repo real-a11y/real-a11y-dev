@@ -35,7 +35,7 @@
   {
     "name": "@real-a11y-dev/testing/playwright (esm)",
     "path": "packages/testing/dist/playwright.js",
-    "limit": "144.5 KB",
+    "limit": "144.7 KB",
     "gzip": true,
     "ignore": ["playwright", "crypto", "fs", "module", "path", "url"]
   },
@@ -62,7 +62,7 @@
   {
     "name": "@real-a11y-dev/browser (page-bundle IIFE)",
     "path": "packages/browser/dist/page-bundle.iife.global.js",
-    "limit": "29.8 KB",
+    "limit": "29.9 KB",
     "gzip": true
   },
   {

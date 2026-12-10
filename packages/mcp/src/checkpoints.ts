@@ -9,6 +9,7 @@
  * rendering. The tool wiring lives in `server.ts`.
  */
 
+import type { SkippedCheck } from "@real-a11y-dev/audit";
 import {
   buildArtifact,
   diffArtifacts,
@@ -52,6 +53,13 @@ export interface Checkpoint {
    * so an export records it.
    */
   states?: boolean;
+  /**
+   * The checks the audit skipped (`skippedChecks`), such as `Missing <h1>`
+   * while a modal dialog was open. Kept so a diff leaves a skipped check's
+   * finding out on both sides instead of reading it as fixed or new. An
+   * imported artifact has none.
+   */
+  skipped?: SkippedCheck[];
 }
 
 /**

@@ -609,3 +609,4 @@ export function assertUniqueInteractiveNames(
 
 export { A11yAssertionError };
 export type { SkippedCheck } from "./page-structure.js";
+export { withoutSkippedAbsences } from "./page-structure.js";

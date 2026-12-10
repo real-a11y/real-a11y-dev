@@ -73,11 +73,14 @@ describe("assertion matchers", () => {
   describe("a modal dialog open over an inert page", () => {
     // The page's <h1> and <main> are out of the tree, so the two absence
     // checks can't run. A check that didn't run never passes.
-    const behindModal = () =>
+    // Audited whole-page: the skip needs a read of the page, not a scope.
+    const behindModal = () => {
       mount(
         `<main inert><h1>Orders</h1></main>` +
           `<div role="dialog" aria-modal="true" aria-label="Edit order"><button>Save</button></div>`,
       );
+      return document.body;
+    };
     const NOT_H1 =
       "Not checked: Missing <h1> — a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.";
     const NOT_MAIN =

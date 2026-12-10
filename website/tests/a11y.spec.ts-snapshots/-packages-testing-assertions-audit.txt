@@ -176,7 +176,11 @@ main
     code "aria-modal"
     text "dialog beside a page still in the tree, such as a cookie bar, hides nothing, so a missing"
     code "<h1>"
-    text "there is still reported."
+    text "there is still reported. The skip needs a whole-page read too: audit"
+    code "document.body"
+    text "(or the native tree). An audit scoped to one component never saw the rest of the page, so a missing"
+    code "<h1>"
+    text "there is reported as before."
   button "Copy Code"
   code "import { collectFindings, skippedChecks } from "@real-a11y-dev/testing"; dialog.showModal(); collectFindings(document.body); // no "Missing <h1>" / "Missing <main>" skippedChecks(document.body); // [{ rule: "heading-order", message: "Not checked: Missing <h1> — …" }, // { rule: "landmark-structure", message: "Not checked: Missing <main> — …" }]"
   paragraph

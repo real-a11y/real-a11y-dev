@@ -69,6 +69,8 @@ link "export_checkpoint"
 link "idle timeout"
 link "inspect_page"
 link "inspect_page"
+link "diff_findings"
+link "diff_checkpoints"
 button "Copy Code"
 generic
 button "Copy Code"
