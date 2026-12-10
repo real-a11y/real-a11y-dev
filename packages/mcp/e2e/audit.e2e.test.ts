@@ -515,6 +515,67 @@ describe("MCP end-to-end against a real browser", () => {
     expect(out).toMatch(/get_tab_order/);
   });
 
+  it("audit_page with a modal dialog open skips the Missing checks and says so", async () => {
+    // The page from the report: a dialog opened with showModal() takes the
+    // page out of Chromium's tree, so its <h1> and <main> aren't there.
+    const html = `<!doctype html><html lang="en"><head><title>Orders</title></head><body>
+<main>
+  <h1>Orders</h1>
+  <button type="button" onclick="dlg.showModal()">Edit order</button>
+  <p role="status" id="st"></p>
+</main>
+<dialog id="dlg" aria-labelledby="t">
+  <h2 id="t">Edit order</h2>
+  <label>Quantity <input value="1"></label>
+  <button type="button" onclick="dlg.close(); st.textContent = 'Order saved.'">Save</button>
+</dialog>
+</body></html>`;
+    await client.callTool({
+      name: "open_page",
+      arguments: { url: dataUrl(html) },
+    });
+    const closed = textOf(
+      await client.callTool({ name: "audit_page", arguments: {} }),
+    );
+    expect(closed).toBe("No accessibility issues found.");
+
+    await client.callTool({
+      name: "click_element",
+      arguments: { role: "button", name: "Edit order" },
+    });
+    const open = textOf(
+      await client.callTool({ name: "audit_page", arguments: {} }),
+    );
+    const reason =
+      "a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.";
+    expect(open).toBe(
+      [
+        "No accessibility issues found.",
+        `Skipped: Not checked: Missing <h1> — ${reason}`,
+        `Skipped: Not checked: Missing <main> — ${reason}`,
+      ].join("\n"),
+    );
+
+    // inspect_page shows the same skips, from its one read.
+    const inspected = textOf(
+      await client.callTool({ name: "inspect_page", arguments: {} }),
+    );
+    expect(inspected).toContain(
+      `No accessibility issues found.\nSkipped: Not checked: Missing <h1> — ${reason}`,
+    );
+
+    // A rule subset skips only what it asked for.
+    const headingsOnly = textOf(
+      await client.callTool({
+        name: "audit_page",
+        arguments: { rules: ["heading-order"] },
+      }),
+    );
+    expect(headingsOnly).toBe(
+      `No accessibility issues found.\nSkipped: Not checked: Missing <h1> — ${reason}`,
+    );
+  });
+
   it("audit_page is whole-document — a stray rootSelector cannot narrow it", async () => {
     // The unlabeled button sits OUTSIDE <main>. Under the old DOM producer,
     // rootSelector:"main" would have hidden it. The parameter no longer exists,

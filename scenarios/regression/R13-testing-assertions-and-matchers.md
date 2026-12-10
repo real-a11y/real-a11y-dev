@@ -13,6 +13,8 @@ twin: D5
 covers:
   - packages.@real-a11y-dev/testing
   - packages.@real-a11y-dev/audit
+  - api.@real-a11y-dev/testing.skippedChecks
+  - api.@real-a11y-dev/testing.SkippedCheck
 notion: "https://app.notion.com/p/3aa1c354b0b581a18eb8e2d4266bbc66"
 ---
 
@@ -61,6 +63,11 @@ once on markup that should fail:
     and "Accept Luis"; two links `<a href="/p/1">Blue mug</a>` to one `href`;
     a "Yes" and a "No" radio in each of two `<fieldset>`s. Last, give the two
     "Accept" buttons different `aria-describedby` descriptions
+11. A modal dialog over a hidden page:
+    `<main inert><h1>Orders</h1></main><div role="dialog" aria-modal="true" aria-label="Edit order"><button>Save</button></div>`.
+    Call `collectFindings(root)`, `skippedChecks(root)`, `assertHeadingOrder(root)`,
+    `assertLandmarkStructure(root)` and `expect(root).toHaveValidLandmarks()`.
+    Then remove the dialog and call `assertLandmarkStructure(root)` again
 
 ## Expected
 
@@ -107,6 +114,16 @@ once on markup that should fail:
   `collectFindings` reports only the missing `<h1>`. That is the old surface,
   not a fail of this row.
 
+- **11** — `collectFindings` has no `Missing <h1>` or `Missing <main>`.
+  `skippedChecks` returns two entries, `{ rule: "heading-order", … }` and
+  `{ rule: "landmark-structure", … }`, each message starting `Not checked:` and
+  ending "Audit again with the dialog closed." Both assertions and the matcher
+  **throw**, with the `Not checked:` line, never pass. With the dialog removed,
+  `assertLandmarkStructure` throws `Missing <main>` as before. From testing ≥
+  0.1.0-beta.27; on 0.1.0-beta.26 and earlier `skippedChecks` doesn't exist and
+  the assertions throw `Missing <h1>` / `Missing <main>`, which is the old
+  behaviour reproduced, not a fail of this row.
+
 ## Why this exists
 
 An assertion library's failure message _is_ its product — the pass path is trivially
@@ -126,6 +143,11 @@ way to catch two "Accept" buttons was to split `tabSequenceSnapshot()` into
 lines and look for repeats, and beta.24's `{…}` states block quietly broke it:
 `button "Options" {expanded=false}` and `button "Options" {expanded}` are two
 different lines, so two same-named toggles passed.
+
+Step 11 guards both directions at once. While a modal is open the page is out
+of the tree, so the audit used to report a missing `<h1>` and `<main>` the page
+has. Dropping those warnings silently would have the opposite fault: an
+assertion that passes over a check it never ran.
 
 Step 6 guards the worst outcome available here: a matcher that accepts junk and
 passes turns an entire suite into decoration, and it does so silently and

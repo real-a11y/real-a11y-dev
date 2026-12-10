@@ -28,6 +28,9 @@ Against a page seeding a known violation:
 
 1. `open_page`
 2. `audit_page`
+   - **(2b)** on a page with a `<main>`, an `<h1>` and a `<dialog>`: `audit_page`,
+     then `click_element` the button that calls `showModal()`, then
+     `audit_page` and `inspect_page` again
 3. `inspect_page`
 4. `get_semantic_tree`
    - **(4b)** `get_semantic_tree`, then `get_semantic_tree { includeGeneric: true }`,
@@ -55,6 +58,13 @@ Against a page seeding a known violation:
   form controls labeled only by title as a **best-practice** extra, not as
   unnamed; earlier descriptions said every finding is "what AT would announce
   as broken"
+- **2b** — closed: `No accessibility issues found.` Open: still
+  `No accessibility issues found.`, then one `Skipped: Not checked: Missing <h1> — …`
+  and one `Skipped: Not checked: Missing <main> — …` line, each ending
+  "Audit again with the dialog closed." `inspect_page` shows the same lines. From
+  mcp ≥ 0.1.0-beta.17; on 0.1.0-beta.16 and earlier the open dialog gives
+  `2 issue(s)` with `Missing <h1>` and `Missing <main>` warnings, which is the old
+  behaviour reproduced, not a fail of this row
 - **3** — findings + tree + outline from **one** extraction, so the sections cannot
   disagree
 - **4** — a non-empty tree. There is one producer now: Chromium's own,

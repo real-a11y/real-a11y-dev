@@ -222,6 +222,50 @@ describe("renderAudit", () => {
     expect(parsed.summary).toEqual({ total: 1, errors: 1, warnings: 0 });
     expect(parsed.findings[0].role).toBe("button");
   });
+
+  const SKIP_H1 = {
+    rule: "heading-order" as const,
+    message:
+      "Not checked: Missing <h1> — a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.",
+  };
+  const SKIP_MAIN = {
+    rule: "landmark-structure" as const,
+    message:
+      "Not checked: Missing <main> — a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.",
+  };
+
+  it("a clean page with skipped checks says so, one Skipped line each", () => {
+    expect(renderAudit([], [SKIP_H1, SKIP_MAIN])).toBe(
+      `No accessibility issues found.\nSkipped: ${SKIP_H1.message}\nSkipped: ${SKIP_MAIN.message}`,
+    );
+  });
+
+  it("skips follow the issues, aren't counted, and reach the JSON only when present", () => {
+    const findings: Finding[] = [
+      {
+        rule: "no-unlabeled-interactive",
+        severity: "error",
+        message: "Unlabeled interactive element: button <button>",
+      },
+    ];
+    const out = renderAudit(findings, [SKIP_H1]);
+    expect(out).toMatch(/^1 issue\(s\) — 1 error\(s\), 0 warning\(s\):/);
+    expect(out).toContain(
+      `[error] no-unlabeled-interactive: Unlabeled interactive element: button <button>\nSkipped: ${SKIP_H1.message}\n\n\`\`\`json`,
+    );
+    const json = JSON.parse(
+      out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1),
+    );
+    expect(json.summary.total).toBe(1);
+    expect(json.skipped).toEqual([SKIP_H1]);
+    const without = renderAudit(findings);
+    expect(without).not.toContain("Skipped:");
+    expect(
+      JSON.parse(
+        without.slice(without.indexOf("{"), without.lastIndexOf("}") + 1),
+      ),
+    ).not.toHaveProperty("skipped");
+  });
 });
 
 describe("MCP server wiring", () => {
@@ -965,6 +1009,23 @@ describe("renderSnapshot", () => {
     expect(out).toMatch(/## Semantic tree/);
     expect(out).toMatch(/## Heading outline/);
     expect(out).toContain("h1 Title");
+  });
+
+  it("shows the skipped checks under the findings", () => {
+    const out = renderSnapshot({
+      findings: [],
+      skipped: [
+        {
+          rule: "heading-order",
+          message: "Not checked: Missing <h1> — a modal dialog is open.",
+        },
+      ],
+      tree: "dialog",
+      outline: "(no headings)",
+    });
+    expect(out).toContain(
+      "No accessibility issues found.\nSkipped: Not checked: Missing <h1> — a modal dialog is open.",
+    );
   });
 
   it("has no tab-order section, and says where to get one", () => {

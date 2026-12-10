@@ -1,0 +1,245 @@
+/**
+ * The rules that describe the page's own document as a whole:
+ * `heading-order` (one `<h1>`, no skipped levels) and `landmark-structure`
+ * (one `<main>`, at most one top-level banner and contentinfo). Split out of
+ * `index.ts`, with what they share: which nodes belong to an embedded frame,
+ * and whether a modal dialog hides the rest of the page, which turns their
+ * absence checks into {@link SkippedCheck}s.
+ */
+
+import {
+  findAllByRole,
+  isNativeIframeRole,
+  linearize,
+  type ExtractionResult,
+  type SemanticNode,
+} from "@real-a11y-dev/core";
+
+import type { A11yRule, Finding } from "./index.js";
+
+/**
+ * A check {@link collectFindings} could not run on this tree, returned by
+ * {@link skippedChecks}. It is not a {@link Finding}: it has no severity,
+ * never counts as an issue and never trips a gate. It says the tool couldn't
+ * answer, so a reader doesn't take silence for a pass.
+ */
+export interface SkippedCheck {
+  /** The rule whose check was skipped. */
+  rule: A11yRule;
+  /** Self-contained: what wasn't checked, why, and what to do about it. */
+  message: string;
+}
+
+/** Why the absence checks are skipped while a modal dialog is open. */
+const MODAL_SKIP_REASON =
+  "a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.";
+
+function modalSkip(rule: A11yRule, check: string): SkippedCheck {
+  return { rule, message: `Not checked: ${check} — ${MODAL_SKIP_REASON}` };
+}
+
+/**
+ * The nodes of a frame's document: everything under a native tree's `html-iframe`
+ * row. A frame is a document of its own — an embedded widget's `<h1>` or
+ * `<main>` is not a second one of the page's — so the rules that describe
+ * the page's document (`heading-order`, `landmark-structure`) leave these
+ * out. The rules about one node apply inside a frame as anywhere. A DOM tree
+ * never enters a frame, so it has none.
+ */
+function frameContent(tree: ExtractionResult): Set<string> {
+  const out = new Set<string>();
+  const stack: string[] = [];
+  for (const node of tree.nodes.values()) {
+    if (isNativeIframeRole(node.a11y.role)) stack.push(...node.childIds);
+  }
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (out.has(id)) continue;
+    out.add(id);
+    stack.push(...(tree.nodes.get(id)?.childIds ?? []));
+  }
+  return out;
+}
+
+/**
+ * Whether a modal dialog is open in the page's own document: an exposed
+ * `dialog` or `alertdialog` with the `modal` state, which Chromium sets for a
+ * `showModal()` dialog and an `aria-modal="true"` one, and the DOM producer
+ * sets the same way. While one is open, the rest of the page is out of the
+ * tree, so the tree can't say whether the page has an `<h1>` or a `<main>`.
+ * A dialog inside an embedded frame is that frame's, not the page's.
+ */
+function modalOpen(
+  tree: ExtractionResult,
+  inFrame: ReadonlySet<string>,
+): boolean {
+  for (const node of tree.nodes.values()) {
+    const role = node.a11y.role;
+    if (role !== "dialog" && role !== "alertdialog") continue;
+    if (node.a11y.states["modal"] !== true) continue;
+    if (node.a11y.isExposedToAT === false || inFrame.has(node.id)) continue;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * The level `heading-order` compares a heading with no usable level at. It is
+ * the level Chromium computes, and the implicit default WAI-ARIA 1.1 gave the
+ * heading role. ARIA 1.2 has none, and the DOM producer deliberately emits no
+ * `level` there (see `getHeadingLevel` in core's `role-map.ts`). The missing
+ * attribute itself is `toBeValidA11yTree`'s to report, not this rule's.
+ */
+const UNLEVELLED_HEADING_LEVEL = 2;
+
+/**
+ * The page's headings in document order, each with a level. Not `getOutline`:
+ * it leaves out a heading with no finite level, and the DOM producer emits
+ * none for a `role="heading"` without a usable `aria-level`. AT still reaches
+ * that heading, so the rule keeps it and compares it at
+ * `UNLEVELLED_HEADING_LEVEL`. A native tree carries Chromium's own level; a
+ * heading it gives none (an SVG `role="heading"`) stays out, as it did under
+ * `getOutline` — the fallback fills the DOM producer's gap, not Chromium's.
+ */
+function pageHeadings(
+  tree: ExtractionResult,
+  inFrame: ReadonlySet<string>,
+): { id: string; level: number; name: string }[] {
+  const out: { id: string; level: number; name: string }[] = [];
+  const isNative = tree.source?.producer === "native";
+  for (const node of linearize(tree, { includeNotExposed: false })) {
+    if (node.a11y.role !== "heading" || inFrame.has(node.id)) continue;
+    const raw = node.a11y.properties?.level;
+    const parsed = raw !== undefined ? Number(raw) : NaN;
+    const usable = Number.isInteger(parsed) && parsed >= 1;
+    if (!usable && isNative) continue;
+    out.push({
+      id: node.id,
+      level: usable ? parsed : UNLEVELLED_HEADING_LEVEL,
+      name: node.a11y.name,
+    });
+  }
+  return out;
+}
+
+/** `heading-order`: exactly one `<h1>`, and no skipped heading levels, in the
+ *  page's own document. Appends to `findings`, and to `skipped` the missing-
+ *  `<h1>` check while a modal is open: a duplicate or a skipped level is in
+ *  the tree and so is real, but an absence can't be told from hidden. */
+export function headingOrderFindings({
+  tree,
+  findings,
+  inFrame,
+  skipped,
+  modal,
+}: PageScope): void {
+  const outline = pageHeadings(tree, inFrame);
+  const h1s = outline.filter((e) => e.level === 1);
+  if (h1s.length === 0 && modal) {
+    skipped.push(modalSkip("heading-order", "Missing <h1>"));
+  } else if (h1s.length === 0) {
+    findings.push({
+      rule: "heading-order",
+      severity: "warning",
+      message:
+        "Missing <h1>: every document should have exactly one top-level heading.",
+    });
+  } else if (h1s.length > 1) {
+    findings.push({
+      rule: "heading-order",
+      severity: "warning",
+      message: `Expected exactly one <h1>, found ${h1s.length}: ${h1s
+        .map((h) => `"${h.name}"`)
+        .join(", ")}`,
+    });
+  }
+
+  let prev = 0;
+  for (const entry of outline) {
+    if (entry.level > prev + 1 && prev !== 0) {
+      findings.push({
+        rule: "heading-order",
+        severity: "warning",
+        name: entry.name,
+        message: `Heading level skipped: "${entry.name}" is h${entry.level} but the previous heading was h${prev}.`,
+      });
+    }
+    prev = entry.level;
+  }
+}
+
+/** `landmark-structure`: one `main`, and at most one top-level banner /
+ *  contentinfo, in the page's own document. Appends to `findings`, and to
+ *  `skipped` the missing-`<main>` check while a modal is open. */
+export function landmarkStructureFindings({
+  tree,
+  findings,
+  inFrame,
+  skipped,
+  modal,
+}: PageScope): void {
+  const landmarks = (role: string): SemanticNode[] =>
+    findAllByRole(tree, role).filter((n) => !inFrame.has(n.id));
+  const mains = landmarks("main");
+  if (mains.length === 0 && modal) {
+    skipped.push(modalSkip("landmark-structure", "Missing <main>"));
+  } else if (mains.length === 0) {
+    findings.push({
+      rule: "landmark-structure",
+      severity: "warning",
+      message: "Missing <main>: a page should have one main landmark.",
+    });
+  } else if (mains.length > 1) {
+    findings.push({
+      rule: "landmark-structure",
+      severity: "warning",
+      message: `Expected exactly one <main> landmark, found ${mains.length}.`,
+    });
+  }
+
+  const banners = landmarks("banner");
+  if (banners.length > 1) {
+    findings.push({
+      rule: "landmark-structure",
+      severity: "warning",
+      message: `More than one top-level <header> (banner landmark): found ${banners.length}.`,
+    });
+  }
+
+  const footers = landmarks("contentinfo");
+  if (footers.length > 1) {
+    findings.push({
+      rule: "landmark-structure",
+      severity: "warning",
+      message: `More than one top-level <footer> (contentinfo landmark): found ${footers.length}.`,
+    });
+  }
+}
+
+/** What the two page rules read and write, gathered so each takes one. */
+export interface PageScope {
+  tree: ExtractionResult;
+  findings: Finding[];
+  skipped: SkippedCheck[];
+  /** The nodes inside an embedded frame's document. */
+  inFrame: ReadonlySet<string>;
+  /** Whether a modal dialog is open in the page's own document. */
+  modal: boolean;
+}
+
+/**
+ * What `heading-order` and `landmark-structure` read, or `null` when `want`
+ * asks for neither: which nodes are in an embedded frame, and whether a modal
+ * is open. Built once, so both rules agree on the page they describe.
+ */
+export function pageScope(
+  tree: ExtractionResult,
+  want: ReadonlySet<A11yRule>,
+  findings: Finding[],
+  skipped: SkippedCheck[],
+): PageScope | null {
+  if (!want.has("heading-order") && !want.has("landmark-structure"))
+    return null;
+  const inFrame = frameContent(tree);
+  return { tree, findings, skipped, inFrame, modal: modalOpen(tree, inFrame) };
+}

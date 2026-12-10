@@ -1,4 +1,4 @@
-import type { Finding } from "@real-a11y-dev/audit";
+import type { Finding, SkippedCheck } from "@real-a11y-dev/audit";
 
 const SEVERITY_ORDER: Record<Finding["severity"], number> = {
   error: 0,
@@ -10,11 +10,22 @@ const MAX_LOCATORS = 8;
  * Render findings as a compact agent-readable report plus a JSON block.
  * Identical findings (same severity/rule/message) are grouped with a count and
  * their per-instance locators, so "17 unlabeled links" is one row, not 17.
+ *
+ * `skipped` are the checks the audit couldn't run (`skippedChecks`), one
+ * `Skipped: …` line each after the issues, so "no issues" is never read as
+ * "checked and passed". They are not issues and the header doesn't count
+ * them. The JSON block carries them as `skipped` when there are any.
  */
-export function renderAudit(findings: Finding[]): string {
+export function renderAudit(
+  findings: Finding[],
+  skipped: readonly SkippedCheck[] = [],
+): string {
   const errors = findings.filter((f) => f.severity === "error").length;
   const warnings = findings.length - errors;
-  if (findings.length === 0) return "No accessibility issues found.";
+  const skipLines = skipped.map((s) => `Skipped: ${s.message}`);
+  if (findings.length === 0) {
+    return ["No accessibility issues found.", ...skipLines].join("\n");
+  }
 
   const header = `${findings.length} issue(s) — ${errors} error(s), ${warnings} warning(s):`;
 
@@ -76,11 +87,13 @@ export function renderAudit(findings: Finding[]): string {
           : {}),
       },
       findings: capped,
+      ...(skipped.length > 0 ? { skipped } : {}),
     },
     null,
     2,
   );
-  return `${header}\n${lines.join("\n")}\n\n\`\`\`json\n${json}\n\`\`\``;
+  const skips = skipLines.length > 0 ? `\n${skipLines.join("\n")}` : "";
+  return `${header}\n${lines.join("\n")}${skips}\n\n\`\`\`json\n${json}\n\`\`\``;
 }
 
 /**
@@ -93,6 +106,8 @@ export function renderAudit(findings: Finding[]): string {
  */
 type ViewSnapshot = {
   findings: Finding[];
+  /** The checks the audit skipped, shown under its findings. */
+  skipped?: readonly SkippedCheck[];
   tree: string;
   outline: string;
 };
@@ -101,7 +116,7 @@ export function renderSnapshot(snap: ViewSnapshot): string {
   return [
     `Single-extraction snapshot — ${treeNodes} tree nodes. All sections below describe the same instant. (Tab order is not part of this tree — call get_tab_order for the keyboard sequence.)`,
     "",
-    renderAudit(snap.findings),
+    renderAudit(snap.findings, snap.skipped),
     "",
     "## Semantic tree",
     "```",

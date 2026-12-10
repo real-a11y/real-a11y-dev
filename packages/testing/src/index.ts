@@ -50,6 +50,7 @@ export {
   assertUniqueInteractiveNames,
   A11yAssertionError,
   collectFindings,
+  skippedChecks,
   listByRole,
   ALL_RULES,
   INTERACTIVE_ROLES,
@@ -61,7 +62,12 @@ export {
   assertRules,
   formatFindings,
 } from "@real-a11y-dev/audit";
-export type { Finding, A11yRule, RoleFilter } from "@real-a11y-dev/audit";
+export type {
+  Finding,
+  A11yRule,
+  RoleFilter,
+  SkippedCheck,
+} from "@real-a11y-dev/audit";
 
 // Raw primitives
 export { dispatch } from "./dispatch.js";

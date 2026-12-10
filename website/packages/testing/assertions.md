@@ -46,6 +46,24 @@ ALL_RULES;
 
 Pass a subset as the second argument to run only some. The five `assert*` helpers below are thin wrappers over `collectFindings` for one rule each.
 
+## `skippedChecks(root, rules?)`
+
+The checks `collectFindings` could not run on this tree, as `SkippedCheck[]` (`{ rule, message }`). Takes the same `root` and `rules`, and returns `[]` when nothing was skipped. A skip is not a `Finding`: it has no severity and is never counted as an issue.
+
+While a modal dialog is open (`showModal()`, or `aria-modal="true"` over a page made `inert` or `aria-hidden`), the rest of the page is out of the accessibility tree, so its absence there proves nothing. The **missing-`<h1>`** (`heading-order`) and **missing-`<main>`** (`landmark-structure`) checks are then skipped, not failed, and each skip says so: `Not checked: Missing <h1> — a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.` Every other check still runs on what the tree shows, so a second `<h1>` or `<main>`, a duplicate banner or footer, and a skipped heading level are still reported. The modal is read from the tree: a `dialog` or `alertdialog` with the `modal` state, which Chromium and the DOM producer both set.
+
+```ts
+import { collectFindings, skippedChecks } from "@real-a11y-dev/testing";
+
+dialog.showModal();
+collectFindings(document.body); // no "Missing <h1>" / "Missing <main>"
+skippedChecks(document.body);
+// [{ rule: "heading-order", message: "Not checked: Missing <h1> — …" },
+//  { rule: "landmark-structure", message: "Not checked: Missing <main> — …" }]
+```
+
+The `assert*` helpers and matchers never pass over a skipped check: `assertHeadingOrder`, `assertLandmarkStructure` and `assertRules` throw, listing any findings first and then one `Not checked:` line per skip. Those assertions already failed on such a page with `Missing <h1>` or `Missing <main>`, so only the message changed.
+
 ## `listByRole(root, filter)`
 
 Lists every element in one category — `"link"`, `"button"`, `"form"`, `"landmark"`, `"image"`, or `"heading"` — as `role "name"` plus a best-effort locator, using the same role groups as the extension's filter tabs. Returns a formatted string; a token-efficient way to review one kind of element at a time.
@@ -85,6 +103,7 @@ A11yAssertionError: Found 2 accessibility issues:
 Throws if:
 - There is not exactly one `h1`
 - Any heading level is skipped (e.g., `h2` followed directly by `h4`)
+- The missing-`h1` check was skipped because a modal dialog is open (see [`skippedChecks`](#skippedchecks-root-rules))
 
 A `role="heading"` with a missing, empty or out-of-range `aria-level` is compared as level 2, the level browsers expose. A non-numeric value such as `abc` reads as level 1, as in Chromium. The missing attribute itself is reported by `toBeValidA11yTree`, not by this assertion.
 
@@ -103,7 +122,7 @@ assertDialogsLabeled(document.body);
 ## `assertLandmarkStructure(root)`
 
 Throws if:
-- There is no `main` landmark
+- There is no `main` landmark, or that check was skipped because a modal dialog is open (see [`skippedChecks`](#skippedchecks-root-rules))
 - There is more than one `main` landmark
 - There is more than one `banner` (header) landmark
 - There is more than one `contentinfo` (footer) landmark

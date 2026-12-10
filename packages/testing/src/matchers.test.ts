@@ -9,7 +9,13 @@ import {
 
 import { a11ySnapshotSerializer } from "./matchers.js";
 
-import { outlineSnapshot, tabSequenceSnapshot } from "./index.js";
+import {
+  assertRules,
+  collectFindings,
+  outlineSnapshot,
+  skippedChecks,
+  tabSequenceSnapshot,
+} from "./index.js";
 
 beforeAll(() => {
   registerA11yMatchers(expect);
@@ -62,6 +68,48 @@ describe("assertion matchers", () => {
         mount(`<button>Accept</button><button>Accept</button>`),
       ).toHaveUniqueInteractiveNames(),
     ).toThrow(/another button is also named "Accept"/);
+  });
+
+  describe("a modal dialog open over an inert page", () => {
+    // The page's <h1> and <main> are out of the tree, so the two absence
+    // checks can't run. A check that didn't run never passes.
+    const behindModal = () =>
+      mount(
+        `<main inert><h1>Orders</h1></main>` +
+          `<div role="dialog" aria-modal="true" aria-label="Edit order"><button>Save</button></div>`,
+      );
+    const NOT_H1 =
+      "Not checked: Missing <h1> — a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.";
+    const NOT_MAIN =
+      "Not checked: Missing <main> — a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.";
+
+    it("skippedChecks is re-exported, and collectFindings reports no Missing line", () => {
+      const root = behindModal();
+      expect(skippedChecks(root).map((s) => s.message)).toEqual([
+        NOT_H1,
+        NOT_MAIN,
+      ]);
+      expect(
+        collectFindings(root).filter((f) => f.message.startsWith("Missing")),
+      ).toEqual([]);
+    });
+
+    it("toHaveValidHeadingOrder and toHaveValidLandmarks fail, saying what wasn't checked", () => {
+      expect(behindModal()).not.toHaveValidHeadingOrder();
+      expect(behindModal()).not.toHaveValidLandmarks();
+      expect(() => expect(behindModal()).toHaveValidHeadingOrder()).toThrow(
+        NOT_H1,
+      );
+      expect(() => expect(behindModal()).toHaveValidLandmarks()).toThrow(
+        NOT_MAIN,
+      );
+    });
+
+    it("assertRules lists both skips", () => {
+      expect(() =>
+        assertRules(behindModal(), ["heading-order", "landmark-structure"]),
+      ).toThrow(`${NOT_H1}\n${NOT_MAIN}`);
+    });
   });
 
   it("reports a clear error when given a non-Element", () => {

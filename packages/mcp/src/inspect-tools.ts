@@ -9,8 +9,9 @@
  */
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { listByRole } from "@real-a11y-dev/audit";
-import type { A11yRule, RoleFilter } from "@real-a11y-dev/audit";
+import { listByRole, skippedChecks } from "@real-a11y-dev/audit";
+import type { A11yRule, RoleFilter, SkippedCheck } from "@real-a11y-dev/audit";
+import type { ExtractionResult } from "@real-a11y-dev/core";
 import { numberTabStops } from "@real-a11y-dev/serialize";
 import { projectNativeTree } from "@real-a11y-dev/snapshot";
 import { z } from "zod";
@@ -27,6 +28,17 @@ import {
   statesParam,
   text,
 } from "./tool-output.js";
+
+/**
+ * The checks an audit of `tree` skipped, over the same rules
+ * `projectNativeTree` ran: an empty or missing list means every rule.
+ */
+function skippedOn(
+  tree: ExtractionResult,
+  rules: readonly A11yRule[] | undefined,
+): SkippedCheck[] {
+  return skippedChecks(tree, rules?.length ? rules : undefined);
+}
 
 /** What the inspection tools borrow from `buildServer`'s closure. */
 export interface InspectToolContext {
@@ -67,10 +79,12 @@ function registerAudit(ctx: InspectToolContext): void {
     async ({ rules, session }) =>
       withSession(session, async (rec) => {
         // Findings are computed in Node over Chromium's own tree.
-        const snap = projectNativeTree(await readTree(rec), {
-          rules,
-        });
-        return text(renderAudit(snap.findings), RULES_HINT);
+        const tree = await readTree(rec);
+        const snap = projectNativeTree(tree, { rules });
+        return text(
+          renderAudit(snap.findings, skippedOn(tree, rules)),
+          RULES_HINT,
+        );
       }),
   );
 }
@@ -111,13 +125,17 @@ function registerInspect(ctx: InspectToolContext): void {
     },
     async ({ rules, includeGeneric, states, session }) =>
       withSession(session, async (rec) => {
-        const snap = projectNativeTree(await readTree(rec), {
+        const tree = await readTree(rec);
+        const snap = projectNativeTree(tree, {
           rules,
           includeGeneric,
           values: liveValues,
           states,
         });
-        return text(renderSnapshot(snap), `${RULES_HINT} ${SLICE_HINT}`);
+        return text(
+          renderSnapshot({ ...snap, skipped: skippedOn(tree, rules) }),
+          `${RULES_HINT} ${SLICE_HINT}`,
+        );
       }),
   );
 
