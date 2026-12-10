@@ -89,6 +89,11 @@ describe("getActions", () => {
     for (const id of ["h", "r", "c"]) {
       expect(getActions(grid.querySelector(`#${id}`)!), id).toEqual(["click"]);
     }
+    // A presentational role a focusable cell can't take: the tree shows the
+    // gridcell, and so does its action.
+    const none = make(`<table role="grid"><tr>
+      <td id="n" role="none" tabindex="-1">Archived</td></tr></table>`);
+    expect(getActions(none.querySelector("#n")!)).toEqual(["click"]);
     // A plain table's header cells and rows are not controls.
     const table = make(`<table><tr id="tr" tabindex="-1">
       <th id="th" tabindex="-1">Name</th><td id="td" tabindex="-1">Ada</td></tr></table>`);

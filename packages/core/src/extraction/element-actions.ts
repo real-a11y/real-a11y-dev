@@ -192,9 +192,11 @@ function tabindexActions(
   const tabindex = parseTabindex(safeGetAttribute(element, "tabindex"));
   if (tabindex === null) return [];
   if (tabindex >= 0) return ["click"];
-  const role = explicitRole ?? getImplicitRole(element);
+  // The resolved role, which ignores a `role="none"` a focusable cell can't
+  // take, so the action agrees with the row the tree shows.
+  const role = getImplicitRole(element);
   const operated =
     ROVING_CLICK_ROLES.has(role) &&
-    (explicitRole !== undefined || !TABLE_ROLES.has(role) || inGrid(element));
+    (explicitRole === role || !TABLE_ROLES.has(role) || inGrid(element));
   return operated ? ["click"] : [];
 }
