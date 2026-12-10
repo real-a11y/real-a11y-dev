@@ -38,6 +38,8 @@ button "Copy Code"
 generic
 button "Copy Code"
 generic
+button "Copy Code"
+generic
 link "CSF Next"
 link "examples/storybook/"
 link "Storybook + React 19 recipe"
