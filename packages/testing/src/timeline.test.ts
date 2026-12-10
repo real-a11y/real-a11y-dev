@@ -253,7 +253,7 @@ describe("recordTimeline", () => {
     `);
   });
 
-  it("names a focused node the a11y view folds away", () => {
+  it("names a focused node with no name", () => {
     document.body.innerHTML = `<main><div id="c" tabindex="-1"><p>Results</p></div></main>`;
     const timeline = recordTimeline(document.querySelector("main")!);
     byId("c").focus();

@@ -443,9 +443,9 @@ function kept(
 /**
  * `out`, an option of a sensitive choice, with nothing that would single it
  * out from the choice's other options, so a record says neither which is the
- * tab stop nor which the tree marked: the focusability and `tabindex` of an
- * option the tree left unmarked (`item.like`), or where it marked every one,
- * none.
+ * tab stop nor which the tree marked: the focusability, actions and
+ * `tabindex` of an option the tree left unmarked (`item.like`), or where it
+ * marked every one, no focusability, `tabindex`, focus or click.
  */
 function unsingled(out: SemanticNode, item: ChoiceItem): SemanticNode {
   const { like } = item;
@@ -453,10 +453,17 @@ function unsingled(out: SemanticNode, item: ChoiceItem): SemanticNode {
     if (like.interaction) out.interaction = { ...like.interaction };
     else delete out.interaction;
   } else if (out.interaction) {
+    // A tabindex gives a click as well as focus, to the stop and not to its
+    // `tabindex="-1"` peers, so neither stays: what is left is what the role
+    // gives every option alike.
+    const actions = out.interaction.actions.filter(
+      (a) => a !== "focus" && a !== "click",
+    );
     out.interaction = {
       ...out.interaction,
       isFocusable: false,
-      actions: out.interaction.actions.filter((a) => a !== "focus"),
+      isInteractive: actions.length > 0,
+      actions,
     };
   }
   if (out.dom) {

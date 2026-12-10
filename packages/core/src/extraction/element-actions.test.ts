@@ -89,6 +89,12 @@ describe("getActions", () => {
     for (const id of ["h", "r", "c"]) {
       expect(getActions(grid.querySelector(`#${id}`)!), id).toEqual(["click"]);
     }
+    // A plain table's header cells and rows are not controls.
+    const table = make(`<table><tr id="tr" tabindex="-1">
+      <th id="th" tabindex="-1">Name</th><td id="td" tabindex="-1">Ada</td></tr></table>`);
+    for (const id of ["tr", "th", "td"]) {
+      expect(getActions(table.querySelector(`#${id}`)!), id).toEqual([]);
+    }
     expect(
       getActions(make('<button type="button" tabindex="-1">Close</button>')),
     ).toEqual(["click"]);

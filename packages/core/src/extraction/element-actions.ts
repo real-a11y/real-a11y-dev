@@ -140,7 +140,7 @@ export function getActions(element: Element): ActionType[] {
   // whose `click` would outrank `type` in getPrimaryAction.
   if (actions.length > 0) return actions;
   if (isEditingHost(element)) return ["focus", "type"];
-  return tabindexActions(element);
+  return tabindexActions(element, role);
 }
 
 /**
@@ -155,6 +155,19 @@ const ROVING_CLICK_ROLES = new Set([
 ]);
 
 /**
+ * Roles a table's own elements take with no role attribute, in any table. A
+ * click operates them only in a grid, where they are its rows and headers.
+ */
+const TABLE_ROLES = new Set(["row", "columnheader", "rowheader"]);
+
+/** Whether `element` belongs to a table its author made a grid. */
+function inGrid(element: Element): boolean {
+  const table = element.closest("table");
+  const role = table ? getExplicitRole(table) : undefined;
+  return role === "grid" || role === "treegrid";
+}
+
+/**
  * The catch-all for an element only its `tabindex` makes focusable: a
  * `<div tabindex="0">` custom control is a tab stop, and a click is how it is
  * operated.
@@ -164,15 +177,24 @@ const ROVING_CLICK_ROLES = new Set([
  * focus to by script (an error alert, a status, a heading), not a control,
  * and Chromium exposes it as `focusable` and nothing more. It gets no action
  * and stays out of the interactive set; the a11y view keeps it for being
- * focusable. A widget a click operates keeps its click at any tabindex,
- * by the role the tree shows, explicit or implicit: `tabindex="-1"` is how a
+ * focusable. A widget a click operates keeps its click at any tabindex, by
+ * the role the tree shows, explicit or implicit: `tabindex="-1"` is how a
  * roving grid, toolbar or menubar takes its items out of the tab sequence,
  * and a `<td>` in a `role="grid"` table is a gridcell with no role attribute.
+ * A plain table's `<tr>` and `<th>` are a row and headers too, but not
+ * controls, so they keep a click only in a grid.
  * A value with no integer is ignored as if absent, the way HTML parses it.
  */
-function tabindexActions(element: Element): ActionType[] {
+function tabindexActions(
+  element: Element,
+  explicitRole?: string,
+): ActionType[] {
   const tabindex = parseTabindex(safeGetAttribute(element, "tabindex"));
   if (tabindex === null) return [];
   if (tabindex >= 0) return ["click"];
-  return ROVING_CLICK_ROLES.has(getImplicitRole(element)) ? ["click"] : [];
+  const role = explicitRole ?? getImplicitRole(element);
+  const operated =
+    ROVING_CLICK_ROLES.has(role) &&
+    (explicitRole !== undefined || !TABLE_ROLES.has(role) || inGrid(element));
+  return operated ? ["click"] : [];
 }
