@@ -404,6 +404,8 @@ The artifact has to come back as **one valid JSON string**, so it is never trunc
 
 An artifact carries field values only when the checkpoint was captured with them **and** you ask here too: exporting a checkpoint that holds values without `values: true` is refused, so values captured for an in-session diff can't slip into a file on a default. The exported artifact records `meta.values: true`, and importing it back keeps that. A checkpoint whose tree carries `{…}` states blocks exports with `meta.states: true`; one captured with `states: false` exports without it.
 
+A checkpoint captured while a modal dialog hid the page is refused too. Its audit skipped the missing-`<h1>` and missing-`<main>` checks, and an artifact can't record a skipped check yet, so a later diff against the page with the dialog closed would report those findings as new. Close the dialog and re-capture it, or compare in-session, where the diff tools keep the skips.
+
 Parameters:
 
 - **`name`** — string — required.

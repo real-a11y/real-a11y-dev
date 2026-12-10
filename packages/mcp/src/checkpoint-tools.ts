@@ -379,6 +379,19 @@ function registerExportCheckpoint(
             `Checkpoint "${name}" was captured with field values, so its artifact would carry what users typed. Pass values: true to export it anyway, or re-capture it with checkpoint_findings (values: false) for an artifact without them.`,
           );
         }
+        // A checkpoint whose audit skipped checks (a modal dialog hid the
+        // page) can't say so in an artifact yet: the format has no place for
+        // it. Exported anyway, a later diff against the page with the dialog
+        // closed would read a long-standing `Missing <h1>` as NEW. Refuse
+        // until the artifact can carry the skips.
+        if (cp.skipped?.length) {
+          const checks = cp.skipped
+            .map((s) => s.message.replace(/^Not checked: /, "").split(" — ")[0])
+            .join(" and ");
+          return errText(
+            `Checkpoint "${name}" was captured while a modal dialog hid the page, so its audit skipped ${checks}. An artifact can't record a skipped check yet, so a later diff against the page with the dialog closed would report those findings as new. Close the dialog and re-capture with checkpoint_findings to export it, or compare in-session with diff_findings / diff_checkpoints, which keep the skips.`,
+          );
+        }
         const artifact = buildArtifact([cp.page], {
           toolName: "@real-a11y-dev/mcp",
           toolVersion: version,

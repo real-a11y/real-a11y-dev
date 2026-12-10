@@ -1257,6 +1257,12 @@ main
     text "; one captured with"
     code "states: false"
     text "exports without it."
+  paragraph
+    text "A checkpoint captured while a modal dialog hid the page is refused too. Its audit skipped the missing-"
+    code "<h1>"
+    text "and missing-"
+    code "<main>"
+    text "checks, and an artifact can't record a skipped check yet, so a later diff against the page with the dialog closed would report those findings as new. Close the dialog and re-capture it, or compare in-session, where the diff tools keep the skips."
   paragraph "Parameters:"
   list
     listitem

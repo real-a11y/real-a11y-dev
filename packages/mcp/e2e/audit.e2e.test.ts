@@ -631,6 +631,26 @@ describe("MCP end-to-end against a real browser", () => {
       'Not compared: Missing <h1> — the check was skipped on "open" (a modal dialog was open)',
     );
     expect(stored).toMatch(/: 0 new, 0 fixed, 0 changed, 0 unchanged\./);
+
+    // An artifact can't carry the skips yet, so the open-dialog checkpoint
+    // isn't exported, rather than exported into a later false "new".
+    const exported = textOf(
+      await client.callTool({
+        name: "export_checkpoint",
+        arguments: { name: "open" },
+      }),
+    );
+    expect(exported).toContain(
+      'Checkpoint "open" was captured while a modal dialog hid the page, so its audit skipped Missing <h1> and Missing <main>.',
+    );
+    // The closed one exports as before.
+    const closedArtifact = textOf(
+      await client.callTool({
+        name: "export_checkpoint",
+        arguments: { name: "closed" },
+      }),
+    );
+    expect(JSON.parse(closedArtifact).pages).toHaveLength(1);
   });
 
   it("audit_page is whole-document — a stray rootSelector cannot narrow it", async () => {
