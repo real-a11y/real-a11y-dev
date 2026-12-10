@@ -13,8 +13,6 @@ twin: D5
 covers:
   - packages.@real-a11y-dev/testing
   - packages.@real-a11y-dev/audit
-  - api.@real-a11y-dev/testing.skippedChecks
-  - api.@real-a11y-dev/testing.SkippedCheck
 notion: "https://app.notion.com/p/3aa1c354b0b581a18eb8e2d4266bbc66"
 ---
 

@@ -372,6 +372,17 @@ main
       strong "Fidelity follows the engine."
       text "The tree is a reimplementation of accessible-name / role computation, not the browser's native accessibility tree. It is tuned to match what assistive tech announces, but can diverge on edge cases."
     listitem
+      strong "A modal dialog hides the page."
+      text "While one is open, Chromium's tree holds only the dialog, so"
+      code "audit_page"
+      text "skips the missing-"
+      code "<h1>"
+      text "and missing-"
+      code "<main>"
+      text "checks and says so on a"
+      code "Skipped:"
+      text "line. Audit again with the dialog closed to check them."
+    listitem
       strong "Requires a real browser."
       text "The assistant's environment must be able to launch Chromium or connect to one over CDP."
   heading "See also" (level 2)

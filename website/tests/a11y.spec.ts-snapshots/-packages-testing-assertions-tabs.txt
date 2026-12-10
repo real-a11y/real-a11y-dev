@@ -1,4 +1,5 @@
 link "collectFindings(root, rules?)"
+link "skippedChecks(root, rules?)"
 link "listByRole(root, filter)"
 link "assertNoUnlabeledInteractive(root)"
 link "assertHeadingOrder(root)"
@@ -22,8 +23,12 @@ button "Copy Code"
 generic
 button "Copy Code"
 generic
+link "skippedChecks"
 button "Copy Code"
 generic
+button "Copy Code"
+generic
+link "skippedChecks"
 button "Copy Code"
 generic
 button "Copy Code"
