@@ -150,6 +150,25 @@ describe("an open modal dialog skips the absence checks, DOM against native", ()
     });
   }
 
+  it("an aria-modal dialog beside a page still in the tree hides nothing", async () => {
+    // A cookie bar marked aria-modal: Chromium keeps the page, so a missing
+    // <h1> and <main> there are real.
+    await page.setContent(
+      `<div role="dialog" aria-modal="true" aria-label="Cookies"><button>OK</button></div>` +
+        `<div><p>Content</p></div>`,
+    );
+    const { dom, native } = await both();
+    expect(native).toEqual({
+      findings: [
+        "Missing <h1>: every document should have exactly one top-level heading.",
+        "Missing <main>: a page should have one main landmark.",
+      ],
+      skipped: [],
+      modal: [true],
+    });
+    expect(dom).toEqual(native);
+  });
+
   it("a hidden <main> with no modal open is still Missing <main>", async () => {
     await page.setContent(`<main inert><h1>Orders</h1></main><p>Body</p>`);
     const { dom, native } = await both();

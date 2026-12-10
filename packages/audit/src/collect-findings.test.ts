@@ -1283,6 +1283,21 @@ describe("an open modal dialog: the absence checks are skipped, not failed", () 
     expect(skippedChecks(root, [...PAGE_RULES])).toEqual([]);
   });
 
+  it("an aria-modal dialog beside a page still in the tree hides nothing: Missing is reported", () => {
+    // A cookie bar marked aria-modal, over a page that really lacks both.
+    const root = mount(
+      `<div role="dialog" aria-modal="true" aria-label="Cookies"><button>OK</button></div>` +
+        `<div><p>Content</p></div>`,
+    );
+    expect(
+      collectFindings(root, [...PAGE_RULES]).map((f) => f.message),
+    ).toEqual([
+      "Missing <h1>: every document should have exactly one top-level heading.",
+      "Missing <main>: a page should have one main landmark.",
+    ]);
+    expect(skippedChecks(root, [...PAGE_RULES])).toEqual([]);
+  });
+
   it('aria-modal="false" is not a modal: the page is reported as usual', () => {
     const root = mount(
       `<main inert><h1>Orders</h1></main>` +

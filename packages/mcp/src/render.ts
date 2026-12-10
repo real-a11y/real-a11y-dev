@@ -14,7 +14,8 @@ const MAX_LOCATORS = 8;
  * `skipped` are the checks the audit couldn't run (`skippedChecks`), one
  * `Skipped: …` line each after the issues, so "no issues" is never read as
  * "checked and passed". They are not issues and the header doesn't count
- * them. The JSON block carries them as `skipped` when there are any.
+ * them. When there are issues, the JSON block carries them as `skipped`
+ * too; a clean page prints no JSON block, as before.
  */
 export function renderAudit(
   findings: Finding[],

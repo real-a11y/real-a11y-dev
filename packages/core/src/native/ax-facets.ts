@@ -23,12 +23,12 @@ import { nativeAXStateValue } from "./ax-vocabulary.js";
 /**
  * AX property names that map to boolean/stateful `a11y.states`.
  *
- * The shared ARIA-derived keys (`checked`, `expanded`, `pressed`, `selected`,
- * `disabled`, `required`, `invalid`) match what the DOM producer writes, so
- * those compare cleanly across producers. Native additionally exposes
- * Blink-computed state Chromium has but the in-page walk doesn't (`focusable`,
- * `focused`, `editable`, `settable`, `multiline`, `modal`, `busy`), a superset
- * and not a conflict.
+ * The shared keys (`checked`, `expanded`, `pressed`, `selected`, `disabled`,
+ * `required`, `invalid`, and `modal` on an open modal dialog) match what the
+ * DOM producer writes, so those compare cleanly across producers. Native
+ * additionally exposes Blink-computed state Chromium has but the in-page walk
+ * doesn't (`focusable`, `focused`, `editable`, `settable`, `multiline`,
+ * `busy`), a superset and not a conflict.
  */
 export const NATIVE_AX_STATE_PROPERTIES: ReadonlySet<string> = new Set([
   "focusable",

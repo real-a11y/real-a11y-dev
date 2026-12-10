@@ -29,20 +29,20 @@
   {
     "name": "@real-a11y-dev/testing (esm)",
     "path": "packages/testing/dist/index.js",
-    "limit": "42.5 KB",
+    "limit": "42.6 KB",
     "gzip": true
   },
   {
     "name": "@real-a11y-dev/testing/playwright (esm)",
     "path": "packages/testing/dist/playwright.js",
-    "limit": "144.3 KB",
+    "limit": "144.5 KB",
     "gzip": true,
     "ignore": ["playwright", "crypto", "fs", "module", "path", "url"]
   },
   {
     "name": "@real-a11y-dev/testing/matchers (esm)",
     "path": "packages/testing/dist/matchers.js",
-    "limit": "50.5 KB",
+    "limit": "50.6 KB",
     "gzip": true
   },
   {

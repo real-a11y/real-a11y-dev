@@ -172,7 +172,7 @@ Parameters:
 
 Audits **Chromium's own accessibility tree**, read over CDP, so it reaches structure no in-page walk can — most visibly a `<video controls>`'s user-agent-shadow media controls. Findings carry CSS locators, so that reach costs nothing in actionability. Whole-document; Chromium only.
 
-While a modal dialog is open, Chromium leaves the rest of the page out of its tree, so the missing-`<h1>` and missing-`<main>` checks can't run. They are skipped, not reported as issues, and the result says so on one `Skipped:` line each, after the issues (or after `No accessibility issues found.`). Skips aren't counted in the `N issue(s)` header, and the JSON block carries them as `skipped` when there are any. A second `<h1>` or `<main>` and a skipped heading level are still reported. [`inspect_page`](#inspect-page) shows the same lines. Findings checkpoints compare findings only.
+While a modal dialog is open, Chromium leaves the rest of the page out of its tree, so the missing-`<h1>` and missing-`<main>` checks can't run. They are skipped, not reported as issues, and the result says so on one `Skipped:` line each, after the issues (or after `No accessibility issues found.`). Skips aren't counted in the `N issue(s)` header. When there are issues, the JSON block that follows them also carries the skips as `skipped`; a page with no issues prints no JSON block, as before, so the `Skipped:` lines are where to read them. A second `<h1>` or `<main>` and a skipped heading level are still reported. [`inspect_page`](#inspect-page) shows the same lines. Findings checkpoints compare findings only.
 
 ```
 No accessibility issues found.

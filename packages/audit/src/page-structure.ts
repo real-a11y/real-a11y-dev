@@ -62,25 +62,52 @@ function frameContent(tree: ExtractionResult): Set<string> {
 }
 
 /**
- * Whether a modal dialog is open in the page's own document: an exposed
- * `dialog` or `alertdialog` with the `modal` state, which Chromium sets for a
- * `showModal()` dialog and an `aria-modal="true"` one, and the DOM producer
- * sets the same way. While one is open, the rest of the page is out of the
+ * Whether an open modal dialog has taken the rest of the page out of the
  * tree, so the tree can't say whether the page has an `<h1>` or a `<main>`.
- * A dialog inside an embedded frame is that frame's, not the page's.
+ *
+ * Two things have to hold. A modal is open: an exposed `dialog` or
+ * `alertdialog` with the `modal` state, which Chromium sets for a
+ * `showModal()` dialog and an `aria-modal="true"` one, and the DOM producer
+ * sets the same way. A dialog inside an embedded frame is that frame's, not
+ * the page's. And the page really is gone: every exposed node is such a
+ * dialog, inside one, or one of its ancestors. `aria-modal` alone hides
+ * nothing (Chromium keeps the page beside a cookie bar marked
+ * `aria-modal="true"`), so a page still in the tree is audited as usual,
+ * and a missing `<h1>` there is a real one.
  */
 function modalOpen(
   tree: ExtractionResult,
   inFrame: ReadonlySet<string>,
 ): boolean {
-  for (const node of tree.nodes.values()) {
-    const role = node.a11y.role;
-    if (role !== "dialog" && role !== "alertdialog") continue;
-    if (node.a11y.states["modal"] !== true) continue;
-    if (node.a11y.isExposedToAT === false || inFrame.has(node.id)) continue;
-    return true;
+  const modals = [...tree.nodes.values()].filter(
+    (node) =>
+      (node.a11y.role === "dialog" || node.a11y.role === "alertdialog") &&
+      node.a11y.states["modal"] === true &&
+      node.a11y.isExposedToAT !== false &&
+      !inFrame.has(node.id),
+  );
+  if (modals.length === 0) return false;
+  // The modal dialogs, everything under them, and the chain above them.
+  const covered = new Set<string>();
+  const stack = modals.map((node) => node.id);
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (covered.has(id)) continue;
+    covered.add(id);
+    stack.push(...(tree.nodes.get(id)?.childIds ?? []));
   }
-  return false;
+  for (const modal of modals) {
+    let up = modal.parentId;
+    while (up !== null && !covered.has(up)) {
+      covered.add(up);
+      up = tree.nodes.get(up)?.parentId ?? null;
+    }
+  }
+  for (const node of tree.nodes.values()) {
+    if (node.a11y.isExposedToAT !== false && !covered.has(node.id))
+      return false;
+  }
+  return true;
 }
 
 /**
