@@ -118,7 +118,7 @@ The panel marks what each update of the story's tree changed, as the [inspector]
 
 ## The Semantic Timeline panel
 
-A second tab, **Semantic Timeline**, shows what a keyboard or screen-reader user met while the story's [play function](https://storybook.js.org/docs/writing-stories/play-function) ran — focus moves, live-region announcements, and the play function's own clicks, keys and typing — in the order the page made them. Where the Interactions panel lists the steps, this lists what they did for someone who can't see the screen:
+A second tab, **Semantic Timeline**, shows what a keyboard or screen-reader user met while the story's [play function](https://storybook.js.org/docs/writing-stories/play-function) ran — focus moves, live-region announcements, and the play function's own clicks, keys and typing — in the order the page made them. Where the Interactions panel lists the steps, this lists what they did for someone who can't see the screen. It does the same for what you do to the story yourself while the tab shows, in a section of its own below the play function's:
 
 ```
 focus     textbox "Display name"
@@ -140,12 +140,13 @@ The lines are the [timeline view](/packages/testing/flow#recordtimeline-root-opt
 | `press` | A key that types no text: `Tab`, `Escape`, an arrow, `Enter` or `Space` where it types nothing, or a `Ctrl`/`Meta` shortcut. |
 | `type` | Text was typed into this field. Never what was typed. |
 
-In the panel, each line is a row on a rail, as in the [Chrome extension](/guide/chrome-extension)'s TIMELINE view. Its mark's shape says its kind: a circle for `focus`, a diamond for `announce` (red when the region is assertive, an `alert`'s included), a square for the play function's own `click`, `type` and `press`. Focus that went to nothing (`(none)`), a node assistive tech can't reach (`[hidden]`) and a region that arrived holding its text (`{inserted}`), which most screen readers don't announce, stand out, and a key under the rows says what each one in the timeline means. A row's text is its line, unchanged; before a play function has run, the panel shows each kind's mark and what a line of it says.
+In the panel, each line is a row on a rail, as in the [Chrome extension](/guide/chrome-extension)'s TIMELINE view. Its mark's shape says its kind: a circle for `focus`, a diamond for `announce` (red when the region is assertive, an `alert`'s included), a square for a `click`, `type` or `press`, the play function's or yours. Focus that went to nothing (`(none)`), a node assistive tech can't reach (`[hidden]`) and a region that arrived holding its text (`{inserted}`), which most screen readers don't announce, stand out, and a key under the rows says what each one in the timeline means. A row's text is its line, unchanged; before anything is recorded, the panel shows each kind's mark and what a line of it says.
 
 No line holds a field's value, no `press`, `click` or `type` line holds a typed character, and a sensitive field's chosen option is withheld, as the tab order withholds it. As with `recordTimeline`, there is no [strict mode](/packages/testing/snapshots#strict-mode) yet: a focused node whose name is built from typed text, or a live region that shows it, prints it. The panel has no `redact` option either; what it shows stays in your Storybook.
 
-- **When it records.** As the play function runs, whether the tab is open or not, so it is there when you open it. A story with no play function has no timeline. Rerunning the play function from the Interactions panel starts a fresh one; so does a new story.
-- **How it ends.** The panel says whether the play function finished, threw (the timeline runs up to the error) or was stopped.
+- **When it records the play function.** As the play function runs, whether the tab is open or not, so it is there when you open it. Rerunning it from the Interactions panel starts a fresh timeline; so does a new story.
+- **How it ends.** The play function's section says whether it finished, threw (the timeline runs up to the error) or was stopped.
+- **When it records what you do.** Only while the tab shows, once the story has rendered (what its own render does, an autofocus or a region it mounts holding text, is no line of yours) and while no play function plays. Its first line is where focus was as it began (where a play function left it, say). Moving focus out of the story to Storybook's own UI, a tab or a control, is no line: the story's frame loses focus, which isn't focus the story lost. Its lines are kept while you look at another tab, and start over on a new story or when a play function starts. **Clear**, in the status bar, empties them and goes on recording; the play function's lines stay. For a story with no play function, it is the panel's only list.
 - **A play function that calls `mount` itself** (`play: async ({ mount }) => { …; await mount(); … }`) is recorded from the mount on: Storybook signals that it plays only once the story has mounted. Its setup before `mount()`, and what the mount announces, isn't in the timeline, and if the setup throws, the panel says the play function threw, with nothing recorded.
 - **Under a test runner** — Vitest browser mode or the Storybook test runner — nothing is recorded. A test that wants to assert on a timeline records one with [`recordTimeline`](/packages/testing/flow#recordtimeline-root-options) inside the play function or the test.
 - **What it reads.** The whole preview page, so an overlay the story portals to `<body>` is in it. Names come from this project's own accessible-name computation, as the A11y tree's do.
@@ -228,8 +229,10 @@ import { addons } from "storybook/manager-api";
 //   EVENTS.PREVIEW_READY   — preview iframe (re)booted; manager re-sends REQUEST_TREE if still open
 //   EVENTS.USER_INPUT      — what the user did on the story, while the panel is open:
 //                            "act" (a press or a key), "click", or "type" (typing in a field)
-//   EVENTS.TIMELINE_UPDATED — the story's timeline (a TimelinePayload), as its play
-//                            function runs and when it ends, while the timeline panel is open
+//   EVENTS.TIMELINE_UPDATED — the play function's timeline (a TimelinePayload), as it
+//                            runs and when it ends, while the timeline panel is open
+//   EVENTS.TIMELINE_LIVE_UPDATED — what you did to the story (a LiveTimelinePayload):
+//                            the lines since the last, while the timeline panel is open
 // Manager → preview:
 //   EVENTS.REQUEST_TREE    — start observing, in the mode it carries, and send the current tree
 //                            (panel shown); a no-op while already observing in that mode
@@ -238,8 +241,11 @@ import { addons } from "storybook/manager-api";
 //   EVENTS.HIGHLIGHT_NODE  — highlight a node in the story by id
 //   EVENTS.CLEAR_HIGHLIGHT — clear the highlight overlay
 //   EVENTS.ACTIVATE_NODE   — dispatch a node's primary action in the story
-//   EVENTS.REQUEST_TIMELINE — send the timeline, and each change to it (timeline panel shown)
-//   EVENTS.STOP_TIMELINE   — stop sending it (timeline panel hidden); recording goes on
+//   EVENTS.REQUEST_TIMELINE — send both timelines, and each change to them, and record
+//                            what you do (timeline panel shown)
+//   EVENTS.STOP_TIMELINE   — stop sending them and recording what you do (timeline panel
+//                            hidden); a play function is still recorded
+//   EVENTS.CLEAR_TIMELINE  — empty the lines of what you did; the play function's stay
 
 const channel = addons.getChannel();
 channel.on(EVENTS.TREE_UPDATED, (payload: TreeUpdatePayload) => {
@@ -273,6 +279,27 @@ channel.on(EVENTS.TIMELINE_UPDATED, (payload: TimelinePayload) => {
   console.log(payload.readings); // [{ parts: { kind: "focus", role: "button", name: "Save", … }, marks: [] }, …]
 });
 channel.emit(EVENTS.REQUEST_TIMELINE);
+```
+
+What you do to the story comes as a `LiveTimelinePayload`, holding only the lines since the last one, so a long session doesn't resend what the panel has:
+
+```ts
+import { EVENTS, type LiveTimelinePayload } from "@real-a11y-dev/storybook-addon";
+
+let lines: string[] = [];
+channel.on(EVENTS.TIMELINE_LIVE_UPDATED, (payload: LiveTimelinePayload) => {
+  console.log(payload.recording); // false while a play function plays, or before the story renders
+  if (payload.start > lines.length) {
+    // Lines missed (a listener that joined late): ask for all of them again,
+    // which comes with start 0.
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    return;
+  }
+  // Keep the first `start` lines and add these: start 0 is the whole section,
+  // after a new story, a play function's start, or Clear.
+  lines = [...lines.slice(0, payload.start), ...payload.lines];
+  // payload.readings: each of these lines read back, as in TimelinePayload.
+});
 ```
 
 `TREE_UPDATED` is de-duplicated: the preview compares each extraction against the

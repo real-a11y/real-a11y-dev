@@ -16,6 +16,9 @@ import { expect, userEvent, within } from "storybook/test";
  * 2. No line holds the name that was typed.
  * 3. Rerun the play function from the Interactions panel: the timeline
  *    starts over.
+ * 4. Use the form yourself: click the field, type, Tab to Save. What you
+ *    did is listed under the play function's lines, with where focus went.
+ *    Clear empties it.
  */
 function SaveForm() {
   const [saved, setSaved] = useState("");

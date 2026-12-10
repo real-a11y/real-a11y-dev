@@ -22,7 +22,11 @@ vi.mock("@real-a11y-dev/core", async (importOriginal) => {
   };
 });
 
-import { EVENTS, type TimelinePayload } from "./constants.js";
+import {
+  EVENTS,
+  type LiveTimelinePayload,
+  type TimelinePayload,
+} from "./constants.js";
 import { isTestEnvironment, wireTimeline } from "./preview-timeline.js";
 
 /** Lets the recorder's block settle: it reads at the microtask checkpoint. */
@@ -30,6 +34,8 @@ const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 let channel: Channel;
 let sent: TimelinePayload[];
+/** What the manager was sent of what you did, payload by payload. */
+let live: LiveTimelinePayload[];
 let unwire: () => void;
 
 /** What Storybook emits as a render enters `newPhase`. */
@@ -61,6 +67,10 @@ beforeEach(() => {
   sent = [];
   channel.on(EVENTS.TIMELINE_UPDATED, (payload: TimelinePayload) =>
     sent.push(payload),
+  );
+  live = [];
+  channel.on(EVENTS.TIMELINE_LIVE_UPDATED, (payload: LiveTimelinePayload) =>
+    live.push(payload),
   );
   unwire = wireTimeline(channel);
 });
@@ -165,6 +175,37 @@ describe("wireTimeline", () => {
       );
     });
     expect(readings!.flatMap(({ marks }) => marks)).toEqual([]);
+  });
+
+  it("leaves out focus leaving the story for Storybook's own UI, not focus the story loses", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    const name = document.getElementById("name") as HTMLInputElement;
+    name.focus();
+    await settle();
+    // A click on a manager tab: the story's frame loses focus, and Chromium
+    // clears its focused element.
+    // The frame's own blur comes after its element's, once the run has
+    // settled: the frame still has focus as the run is handed over.
+    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    name.blur();
+    setTimeout(() => hasFocus.mockReturnValue(false), 0);
+    await settle();
+    await settle();
+    expect(liveSection().lines).toEqual(['focus     textbox "Name"']);
+
+    hasFocus.mockReturnValue(true);
+    name.focus();
+    await settle();
+    // The story drops focus itself, the frame keeping it.
+    name.blur();
+    await settle();
+    await settle();
+    expect(liveSection().lines).toEqual([
+      'focus     textbox "Name"',
+      'focus     textbox "Name"',
+      "focus     (none)",
+    ]);
+    hasFocus.mockRestore();
   });
 
   it("never sends what was typed", async () => {
@@ -488,8 +529,217 @@ describe("wireTimeline", () => {
       "storyChanged",
       EVENTS.REQUEST_TIMELINE,
       EVENTS.STOP_TIMELINE,
+      EVENTS.CLEAR_TIMELINE,
     ]) {
       expect(channel.listeners(event) ?? []).toHaveLength(0);
     }
+  });
+});
+
+/**
+ * What the manager holds of what you did, put together from every payload
+ * as the panel does: each keeps the first `start` lines and appends its own.
+ * Fails when one starts past the lines the manager has.
+ */
+function liveSection() {
+  let lines: string[] = [];
+  let recording = false;
+  for (const payload of live) {
+    expect(payload.start).toBeLessThanOrEqual(lines.length);
+    expect(payload.readings).toHaveLength(payload.lines.length);
+    lines = [...lines.slice(0, payload.start), ...payload.lines];
+    recording = payload.recording;
+  }
+  return { recording, lines, storyId: live.at(-1)?.storyId };
+}
+
+/** Focus the field, press Tab, and click Save: what you might do by hand. */
+async function useByHand() {
+  const name = document.getElementById("name") as HTMLInputElement;
+  const save = document.getElementById("save") as HTMLButtonElement;
+  name.focus();
+  await settle();
+  name.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
+  );
+  save.focus();
+  save.click();
+  await settle();
+}
+
+describe("wireTimeline, what you do by hand", () => {
+  it("records what you do while the panel is shown", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    expect(liveSection()).toMatchObject({ recording: true, lines: [] });
+    await useByHand();
+    expect(liveSection()).toEqual({
+      recording: true,
+      storyId: null,
+      lines: [
+        'focus     textbox "Name"',
+        "press     Tab",
+        'focus     button "Save"',
+        'click     button "Save"',
+      ],
+    });
+    // Nothing of it in the play function's timeline.
+    expect(last()).toMatchObject({ status: "idle", lines: [] });
+  });
+
+  it("sends only the lines since the last", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    const name = document.getElementById("name") as HTMLInputElement;
+    name.focus();
+    await settle();
+    const before = live.length;
+    (document.getElementById("save") as HTMLButtonElement).focus();
+    await settle();
+    expect(live.slice(before)).toEqual([
+      expect.objectContaining({
+        start: 1,
+        lines: ['focus     button "Save"'],
+      }),
+    ]);
+  });
+
+  it("never sends what was typed", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    const name = document.getElementById("name") as HTMLInputElement;
+    name.focus();
+    name.value = "Ada Lovelace";
+    name.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await settle();
+    expect(liveSection().lines).toContain('type      textbox "Name"');
+    expect(JSON.stringify(live)).not.toContain("Ada");
+  });
+
+  it("records nothing while the panel is hidden, and keeps what it had", async () => {
+    // Never shown: nothing recorded, nothing sent.
+    await useByHand();
+    expect(live).toEqual([]);
+    (document.activeElement as HTMLElement).blur();
+
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    (document.getElementById("name") as HTMLInputElement).focus();
+    await settle();
+    channel.emit(EVENTS.STOP_TIMELINE);
+    const count = live.length;
+    (document.getElementById("save") as HTMLButtonElement).click();
+    await settle();
+    expect(live).toHaveLength(count);
+
+    // Shown again: the lines so far, whole, then on below them.
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    expect(live.at(-2)).toMatchObject({
+      start: 0,
+      recording: false,
+      lines: ['focus     textbox "Name"'],
+    });
+    (document.getElementById("save") as HTMLButtonElement).click();
+    await settle();
+    expect(liveSection()).toMatchObject({
+      recording: true,
+      lines: [
+        'focus     textbox "Name"',
+        // Where focus was as it started again.
+        'focus     textbox "Name"',
+        'click     button "Save"',
+      ],
+    });
+  });
+
+  it("keeps a block that hadn't settled when the panel is hidden", () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    (document.getElementById("save") as HTMLButtonElement).click();
+    channel.emit(EVENTS.STOP_TIMELINE);
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    expect(liveSection().lines).toEqual(['click     button "Save"']);
+  });
+
+  it("hands over to a play function, and starts a section of its own after it", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    (document.getElementById("save") as HTMLButtonElement).click();
+    await settle();
+
+    phase("playing");
+    expect(liveSection()).toEqual({
+      recording: false,
+      storyId: "form--default",
+      lines: [],
+    });
+    await play();
+    phase("played");
+    expect(last()?.lines).toHaveLength(5);
+
+    expect(liveSection().recording).toBe(true);
+    (document.getElementById("name") as HTMLInputElement).focus();
+    await settle();
+    expect(liveSection().lines).toEqual([
+      // Where the play function left focus.
+      'focus     button "Save"',
+      'focus     textbox "Name"',
+    ]);
+    // The play function's lines stay its own.
+    expect(last()?.lines).toHaveLength(5);
+  });
+
+  it("waits for a changed story to render", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    (document.getElementById("save") as HTMLButtonElement).click();
+    await settle();
+
+    channel.emit("storyChanged", "form--other");
+    expect(liveSection()).toEqual({
+      recording: false,
+      storyId: "form--other",
+      lines: [],
+    });
+    // The story's own render, say an autofocus: not yours.
+    (document.getElementById("name") as HTMLInputElement).focus();
+    await settle();
+    expect(liveSection().lines).toEqual([]);
+
+    channel.emit("storyRendered", "form--other");
+    (document.getElementById("save") as HTMLButtonElement).click();
+    await settle();
+    expect(liveSection()).toMatchObject({
+      recording: true,
+      lines: ['focus     textbox "Name"', 'click     button "Save"'],
+    });
+  });
+
+  it("starts after a play function that threw, which comes with no storyRendered", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    channel.emit("storyChanged", "form--fails");
+    phase("playing", 1, "form--fails");
+    phase("errored", 1, "form--fails");
+    channel.emit("playFunctionThrewException", { message: "boom" });
+    expect(last()?.status).toBe("errored");
+    expect(liveSection().recording).toBe(true);
+  });
+
+  it("clears what you did, and goes on recording", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    await useByHand();
+    channel.emit(EVENTS.CLEAR_TIMELINE);
+    expect(live.at(-1)).toMatchObject({ start: 0, recording: true, lines: [] });
+    (document.getElementById("name") as HTMLInputElement).focus();
+    await settle();
+    expect(liveSection().lines).toEqual(['focus     textbox "Name"']);
+  });
+
+  it("records nothing by hand under a test runner", async () => {
+    vi.stubGlobal("__vitest_browser__", true);
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    await useByHand();
+    expect(liveSection()).toMatchObject({ recording: false, lines: [] });
+  });
+
+  it("stops recording what you do on cleanup", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    unwire();
+    const count = live.length;
+    await useByHand();
+    expect(live).toHaveLength(count);
   });
 });

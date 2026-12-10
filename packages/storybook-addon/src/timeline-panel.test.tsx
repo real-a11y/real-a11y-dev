@@ -10,7 +10,11 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { EVENTS, type TimelinePayload } from "./constants.js";
+import {
+  EVENTS,
+  type LiveTimelinePayload,
+  type TimelinePayload,
+} from "./constants.js";
 
 // The manager channel, and the ResizeObserver the panel reads its own
 // visibility from, as in-memory stand-ins.
@@ -42,7 +46,7 @@ vi.mock("storybook/manager-api", () => ({
   addons: { getChannel: () => sb.channel },
 }));
 
-const { TimelinePanel, STATUS_TEXT, timelineRows } =
+const { TimelinePanel, STATUS_TEXT, LIVE_TEXT, timelineRows, takeLive } =
   await import("./timeline-panel.js");
 
 const observers = new Set<{ cb: ResizeObserverCallback }>();
@@ -72,6 +76,11 @@ async function fromPreview(payload: TimelinePayload) {
   await act(async () => sb.channel.emit(EVENTS.TIMELINE_UPDATED, payload));
 }
 
+/** The preview sending what you did. */
+async function byHand(payload: LiveTimelinePayload) {
+  await act(async () => sb.channel.emit(EVENTS.TIMELINE_LIVE_UPDATED, payload));
+}
+
 let host: HTMLDivElement;
 let root: Root;
 
@@ -99,11 +108,29 @@ afterEach(async () => {
 /** The panel's shadow root, where it renders. */
 const shadow = () => host.firstElementChild!.shadowRoot!;
 const status = () => shadow().querySelector('[role="status"]')?.textContent;
-const rows = () => [
+const rows = (within = "") => [
   ...shadow().querySelectorAll<HTMLElement>(
-    "ol[aria-label='Timeline'] > li.sn-timeline-item",
+    `${within} ol[aria-label='Timeline'] > li.sn-timeline-item`,
   ),
 ];
+/** Each list's region name, in order. */
+const regions = () =>
+  [...shadow().querySelectorAll('[role="region"]')].map((r) =>
+    r.getAttribute("aria-label"),
+  );
+/** The section headings, as they read. */
+const headings = () =>
+  [...shadow().querySelectorAll("h2")].map((h2) => h2.textContent);
+/** Each row's line in the list named `region`. */
+const linesIn = (region: string) =>
+  rows(`[aria-label="${region}"]`).map(
+    (li) =>
+      `${li.querySelector(".sn-timeline-kind")!.textContent!.padEnd(10)}${
+        li.querySelector(".sn-timeline-body")!.textContent
+      }`,
+  );
+const clearButton = () =>
+  shadow().querySelector<HTMLButtonElement>("button.sn-timeline-clear");
 /** Each row's kind, and its line as the row says it: the kind's column,
  *  then the rest. */
 const items = () =>
@@ -335,6 +362,184 @@ describe("TimelinePanel", () => {
     expect(rendered.querySelector(".sn-timeline")).toBeNull();
     // For afterEach's own unmount.
     root = createRoot(document.createElement("div"));
+  });
+});
+
+describe("TimelinePanel, what you did", () => {
+  const press: TimelineEvent = { kind: "press", key: "Tab", modifiers: [] };
+
+  it("lists what you did on a story with no play function, alone, and says it records", async () => {
+    await resize(600, 300);
+    await fromPreview({ storyId: "a", status: "idle", lines: [] });
+    await byHand({ storyId: "a", recording: true, start: 0, lines: [] });
+    expect(status()).toBe(LIVE_TEXT);
+    expect(
+      shadow().querySelector('.sn-timeline-bar[data-status="recording"]'),
+    ).not.toBeNull();
+    // One list, no headings: there is no play function's run to set it apart from.
+    expect(regions()).toEqual(["Timeline of what you did"]);
+    expect(headings()).toEqual([]);
+    // Before you do anything: what to do, and each kind's mark.
+    expect(
+      [...shadow().querySelectorAll(".sn-timeline-legend > li")].map(
+        (li) => li.textContent,
+      ),
+    ).toContain("clickyou clicked something");
+
+    await byHand({
+      storyId: "a",
+      recording: true,
+      start: 0,
+      ...recorded([save]),
+    });
+    await byHand({
+      storyId: "a",
+      recording: true,
+      start: 1,
+      ...recorded([press]),
+    });
+    expect(linesIn("Timeline of what you did")).toEqual([
+      'focus     button "Save"',
+      "press     Tab",
+    ]);
+    expect(shadow().querySelector(".sn-timeline-tail")).not.toBeNull();
+  });
+
+  it("shows it below the play function's run, each under a heading", async () => {
+    await resize(600, 300);
+    await fromPreview({ storyId: "a", status: "errored", ...recorded([save]) });
+    await byHand({
+      storyId: "a",
+      recording: true,
+      start: 0,
+      ...recorded([press]),
+    });
+    expect(regions()).toEqual([
+      "Play function timeline",
+      "Timeline of what you did",
+    ]);
+    expect(headings()).toEqual([
+      "Play function· threw: the lines run up to the error",
+      "What you did· recording",
+    ]);
+    expect(linesIn("Play function timeline")).toEqual([
+      'focus     button "Save"',
+    ]);
+    expect(linesIn("Timeline of what you did")).toEqual(["press     Tab"]);
+    // The status says what records now; the heading, how the play function ended.
+    expect(status()).toBe(LIVE_TEXT);
+    expect(
+      shadow().querySelector(".sn-sb-section-note[data-note]"),
+    ).not.toBeNull();
+  });
+
+  it("shows only the play function while it plays", async () => {
+    await resize(600, 300);
+    await byHand({ storyId: "a", recording: false, start: 0, lines: [] });
+    await fromPreview({
+      storyId: "a",
+      status: "recording",
+      ...recorded([save]),
+    });
+    expect(status()).toBe(STATUS_TEXT.recording);
+    expect(regions()).toEqual(["Play function timeline"]);
+    expect(headings()).toEqual([]);
+  });
+
+  it("asks for every line again when it missed some", async () => {
+    await resize(600, 300);
+    await byHand({
+      storyId: "a",
+      recording: true,
+      start: 0,
+      ...recorded([save]),
+    });
+    sb.emitted.length = 0;
+    // Lines from the third on, where it has one.
+    await byHand({
+      storyId: "a",
+      recording: true,
+      start: 2,
+      ...recorded([press]),
+    });
+    expect(sb.emitted).toContain(EVENTS.REQUEST_TIMELINE);
+    expect(linesIn("Timeline of what you did")).toEqual([
+      'focus     button "Save"',
+    ]);
+  });
+
+  it("clears what you did with Clear, and only then", async () => {
+    await resize(600, 300);
+    await byHand({ storyId: "a", recording: true, start: 0, lines: [] });
+    // Nothing to clear yet: disabled, though it keeps focus.
+    expect(clearButton()?.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => clearButton()!.click());
+    expect(sb.emitted).not.toContain(EVENTS.CLEAR_TIMELINE);
+
+    await byHand({
+      storyId: "a",
+      recording: true,
+      start: 0,
+      ...recorded([save]),
+    });
+    expect(clearButton()?.getAttribute("aria-disabled")).toBe("false");
+    await act(async () => clearButton()!.click());
+    expect(sb.emitted).toContain(EVENTS.CLEAR_TIMELINE);
+  });
+
+  it("has no Clear for a preview that records nothing by hand", async () => {
+    await resize(600, 300);
+    await fromPreview({ storyId: "a", status: "played", ...recorded([save]) });
+    expect(clearButton()).toBeNull();
+  });
+
+  it("stops listening for it when hidden", async () => {
+    await resize(600, 300);
+    expect(sb.listenerCount(EVENTS.TIMELINE_LIVE_UPDATED)).toBe(1);
+    await resize(0, 0);
+    expect(sb.listenerCount(EVENTS.TIMELINE_LIVE_UPDATED)).toBe(0);
+  });
+});
+
+describe("takeLive", () => {
+  const payload = (p: Partial<LiveTimelinePayload>): LiveTimelinePayload => ({
+    storyId: "a",
+    recording: true,
+    start: 0,
+    lines: [],
+    ...p,
+  });
+
+  it("starts over at 0 and appends after the lines it keeps", () => {
+    const first = takeLive(null, payload({ lines: ["one", "two"] }))!;
+    expect(first.lines).toEqual(["one", "two"]);
+    expect(
+      takeLive(first, payload({ start: 2, lines: ["three"] }))?.lines,
+    ).toEqual(["one", "two", "three"]);
+    // Fewer kept than it has: the rest replaced.
+    expect(
+      takeLive(first, payload({ start: 1, lines: ["new"] }))?.lines,
+    ).toEqual(["one", "new"]);
+    expect(takeLive(first, payload({ start: 0 }))?.lines).toEqual([]);
+  });
+
+  it("is null for lines past what it has, or another story's", () => {
+    const first = takeLive(null, payload({ lines: ["one"] }))!;
+    expect(takeLive(first, payload({ start: 2, lines: ["three"] }))).toBeNull();
+    expect(takeLive(null, payload({ start: 1, lines: ["two"] }))).toBeNull();
+    expect(
+      takeLive(first, payload({ storyId: "b", start: 1, lines: ["two"] })),
+    ).toBeNull();
+  });
+
+  it("keeps each line's reading beside it, none where the preview sent none", () => {
+    const read = recorded([save]);
+    const first = takeLive(null, payload({ ...read }))!;
+    const next = takeLive(
+      first,
+      payload({ start: 1, lines: ["press     Tab"] }),
+    )!;
+    expect(next.readings).toEqual([read.readings![0], undefined]);
   });
 });
 

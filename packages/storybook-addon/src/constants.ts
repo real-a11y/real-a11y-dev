@@ -4,7 +4,7 @@ import type { TimelineReading } from "@real-a11y-dev/serialize";
 /** Unique addon id — used for the panel and the channel events. */
 export const ADDON_ID = "real-a11y/semantic-navigator";
 export const PANEL_ID = `${ADDON_ID}/panel`;
-/** The Semantic Timeline panel: what a story's play function did, in order. */
+/** The Semantic Timeline panel: what a story's play function did, and what you did, in order. */
 export const TIMELINE_PANEL_ID = `${ADDON_ID}/timeline-panel`;
 /**
  * The story parameter the panel reads: `markChanges: false` turns its change
@@ -32,12 +32,16 @@ export const EVENTS = {
   CLEAR_HIGHLIGHT: `${ADDON_ID}/clear-highlight`,
   /** Manager → preview: dispatch the primary action on a node. */
   ACTIVATE_NODE: `${ADDON_ID}/activate-node`,
-  /** Preview → manager: the story's timeline, as a run of its play function settles and when the play function ends, while the timeline panel is shown. */
+  /** Preview → manager: the play function's timeline, as a run of it settles and when the play function ends, while the timeline panel is shown. */
   TIMELINE_UPDATED: `${ADDON_ID}/timeline-updated`,
-  /** Manager → preview: the timeline panel is shown — send the timeline, and each change to it, until STOP_TIMELINE. */
+  /** Preview → manager: what you do to the story by hand, recorded while the timeline panel is shown and no play function plays — only the lines since the last it sent (`LiveTimelinePayload`). */
+  TIMELINE_LIVE_UPDATED: `${ADDON_ID}/timeline-live-updated`,
+  /** Manager → preview: the timeline panel is shown — send both timelines, and each change to them, and record what you do to the story, until STOP_TIMELINE. */
   REQUEST_TIMELINE: `${ADDON_ID}/request-timeline`,
-  /** Manager → preview: the timeline panel is hidden — stop sending it. The preview still records. */
+  /** Manager → preview: the timeline panel is hidden — stop sending, and stop recording what you do. A play function is still recorded. */
   STOP_TIMELINE: `${ADDON_ID}/stop-timeline`,
+  /** Manager → preview: clear the lines recorded of what you did. The play function's are kept. */
+  CLEAR_TIMELINE: `${ADDON_ID}/clear-timeline`,
 } as const;
 
 /**
@@ -49,7 +53,9 @@ export const EVENTS = {
 export type TimelineStatus =
   "idle" | "recording" | "played" | "errored" | "aborted";
 
-/** Payload sent from preview → manager with the story's timeline. */
+/** Payload sent from preview → manager with the timeline of the story's play
+ *  function. What you do to the story yourself comes separately, as a
+ *  `LiveTimelinePayload`. */
 export interface TimelinePayload {
   /** The story the timeline is of; null until the preview has rendered one. */
   storyId: string | null;
@@ -74,6 +80,31 @@ export interface TimelinePayload {
    * line unstyled. Its shape is the panel's own and may change from one
    * release to the next: tooling that reads the timeline reads `lines`.
    */
+  readings?: TimelineReading[];
+}
+
+/**
+ * Payload sent from preview → manager with what you did to the story by hand:
+ * the panel's second section, after the play function's run. Recorded only
+ * while the timeline panel is shown and no play function plays, and kept
+ * until the story changes, a play function runs, or the panel is cleared.
+ * Each payload holds only the lines since the last one: the manager keeps
+ * the first `start` lines it has and appends these.
+ */
+export interface LiveTimelinePayload {
+  /** The story the lines are of; null until the preview has rendered one. */
+  storyId: string | null;
+  /** Whether it is recording now. */
+  recording: boolean;
+  /**
+   * How many of the section's lines come before `lines`. 0 sends the whole
+   * section: in answer to a request, and after the story changes, a play
+   * function runs or the panel is cleared.
+   */
+  start: number;
+  /** The lines, in `TimelinePayload.lines`'s format. */
+  lines: string[];
+  /** Each line read back, as `TimelinePayload.readings`. */
   readings?: TimelineReading[];
 }
 
