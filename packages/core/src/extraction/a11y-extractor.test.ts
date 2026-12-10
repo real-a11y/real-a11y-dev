@@ -78,6 +78,66 @@ describe("extractA11yTree", () => {
     expect(mainNode.childIds).toContain(btn!.id);
   });
 
+  describe('tabindex="-1" focus targets', () => {
+    // WAI-ARIA 1.2 §7.2 requires an accessible object for an element that is
+    // focused, and Chromium keeps every one of these as a focusable node.
+    it("keeps them focusable but not interactive", () => {
+      const root = createPage(`
+        <form aria-label="Profile">
+          <div id="alert" role="alert" tabindex="-1">Could not save.</div>
+          <p id="status" role="status" tabindex="-1">Saved.</p>
+          <div id="wrap" tabindex="-1"><h2>Step 2</h2></div>
+          <div id="pres" role="presentation" tabindex="-1"><h2>Step 3</h2></div>
+          <div id="custom" tabindex="0">Custom control</div>
+        </form>
+      `);
+      const tree = extractA11yTree(root);
+      const byId = new Map(
+        [...tree.nodes.values()].map((n) => [n.dom?.attributes.id, n]),
+      );
+      for (const id of ["alert", "status", "wrap", "pres"]) {
+        const node = byId.get(id);
+        expect(node, id).toBeDefined();
+        expect(node!.interaction).toMatchObject({
+          isFocusable: true,
+          isInteractive: false,
+          actions: [],
+        });
+      }
+      expect(byId.get("wrap")!.a11y.role).toBe("generic");
+      expect(byId.get("pres")!.a11y.role).toBe("generic");
+      expect(byId.get("custom")!.interaction).toMatchObject({
+        isFocusable: true,
+        isInteractive: true,
+        actions: ["click"],
+      });
+    });
+
+    it("keeps one whose role is presentational", () => {
+      // A menu's <li> is presentational; focus doesn't void that, but a node
+      // that can hold focus keeps a place in the tree.
+      const root = createPage(
+        `<ul role="menu" aria-label="Edit"><li id="copy" tabindex="-1">Copy</li></ul>`,
+      );
+      const ids = [...extractA11yTree(root).nodes.values()].map(
+        (n) => n.dom?.attributes.id,
+      );
+      expect(ids).toContain("copy");
+    });
+
+    it("keeps one inside a label, beside the text that names the control", () => {
+      const root = createPage(`
+        <label>Email <span id="hint" tabindex="-1">required</span>
+          <input id="email"></label>
+      `);
+      const ids = [...extractA11yTree(root).nodes.values()].map(
+        (n) => n.dom?.attributes.id,
+      );
+      expect(ids).toContain("hint");
+      expect(ids).toContain("email");
+    });
+  });
+
   describe("sectionheader / sectionfooter (header/footer in sectioning content)", () => {
     function roleOf(html: string, predicate: (role: string) => boolean) {
       const { nodes } = extractA11yTree(createPage(html));

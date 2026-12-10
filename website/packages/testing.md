@@ -224,7 +224,7 @@ interface SemanticNode {
     isHidden: boolean;
   };
   interaction?: {
-    isInteractive: boolean;
+    isInteractive: boolean;      // has an action; a tabindex="-1" focus target is focusable, not interactive
     isFocusable: boolean;
     isEditable: boolean;
     actions: ActionType[];       // click, focus, type, toggle, select…

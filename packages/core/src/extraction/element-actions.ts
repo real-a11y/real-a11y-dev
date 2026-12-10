@@ -3,8 +3,8 @@ import type { ActionType } from "../types.js";
 import { safeGetAttribute, safeTagName } from "./clobber-safe.js";
 import { isEditingHost, isLiveLink } from "./editing.js";
 import { MEDIA_TAGS } from "./field-text.js";
-import { hostsNestedDocument } from "./focusability.js";
-import { getExplicitRole } from "./role-map.js";
+import { hostsNestedDocument, parseTabindex } from "./focusability.js";
+import { getExplicitRole, getImplicitRole } from "./role-map.js";
 
 /** Roles whose widget is operated by a plain click. */
 const CLICK_ROLES = new Set([
@@ -140,5 +140,39 @@ export function getActions(element: Element): ActionType[] {
   // whose `click` would outrank `type` in getPrimaryAction.
   if (actions.length > 0) return actions;
   if (isEditingHost(element)) return ["focus", "type"];
-  return safeGetAttribute(element, "tabindex") !== null ? ["click"] : actions;
+  return tabindexActions(element);
+}
+
+/**
+ * Widget roles a click operates that a roving tabindex leaves at `-1`, on top
+ * of {@link CLICK_ROLES}: a link, and a grid's header cells.
+ */
+const ROVING_CLICK_ROLES = new Set([
+  ...CLICK_ROLES,
+  "link",
+  "columnheader",
+  "rowheader",
+]);
+
+/**
+ * The catch-all for an element only its `tabindex` makes focusable: a
+ * `<div tabindex="0">` custom control is a tab stop, and a click is how it is
+ * operated.
+ *
+ * A negative tabindex is not that. HTML makes the element focusable but
+ * leaves it out of sequential navigation, so it is a target a page moves
+ * focus to by script (an error alert, a status, a heading), not a control,
+ * and Chromium exposes it as `focusable` and nothing more. It gets no action
+ * and stays out of the interactive set; the a11y view keeps it for being
+ * focusable. A widget a click operates keeps its click at any tabindex,
+ * by the role the tree shows, explicit or implicit: `tabindex="-1"` is how a
+ * roving grid, toolbar or menubar takes its items out of the tab sequence,
+ * and a `<td>` in a `role="grid"` table is a gridcell with no role attribute.
+ * A value with no integer is ignored as if absent, the way HTML parses it.
+ */
+function tabindexActions(element: Element): ActionType[] {
+  const tabindex = parseTabindex(safeGetAttribute(element, "tabindex"));
+  if (tabindex === null) return [];
+  if (tabindex >= 0) return ["click"];
+  return ROVING_CLICK_ROLES.has(getImplicitRole(element)) ? ["click"] : [];
 }

@@ -23,6 +23,10 @@
   `dialog` or `alertdialog` the `modal` state, as Chromium does. The side
   panel shows Chromium's own tree, so nothing it shows changes
   ([#839](https://github.com/real-a11y/real-a11y-dev/pull/839)).
+- Internal: the in-page walk no longer gives an element that only
+  `tabindex="-1"` makes focusable a `click` action. The TAB view lists tab
+  stops only, which never held such an element, so nothing the panel shows
+  changes ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
 - Internal: the `chrome.debugger` frame transport moved out of
   `debugger-session.ts` into its own module; no behaviour change
   ([#828](https://github.com/real-a11y/real-a11y-dev/pull/828)).
