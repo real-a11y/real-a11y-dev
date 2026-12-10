@@ -13,7 +13,7 @@ focus     button "Save"
 ```
 
 - **Where it shows.** In a section of its own, **What you did**, below the play function's, each under a heading; the play function's heading says how it ended. A story with no play function shows only what you did, and before you do anything, what to do and what each kind of line is.
-- **When it records.** Only while the tab shows, once the story has rendered (so its own autofocus or a region it mounts already holding text is no line of yours) and while no play function plays. Its lines are kept while another tab shows, and start over on a new story or when a play function starts, a rerun from the Interactions panel included.
+- **When it records.** Only while the tab shows, once the story's render has finished (so its own autofocus, a region it mounts already holding text, or what an `afterEach` hook does is no line of yours) and while no play function plays. Its lines are kept while another tab shows, and start over on a new story or when a play function starts, a rerun from the Interactions panel included.
 - **Clear**, in the status bar, empties what you did and keeps recording. The play function's lines stay.
 - **What it holds.** The same as the play function's lines: no field's value and no typed character. Nothing is recorded under a test runner.
 

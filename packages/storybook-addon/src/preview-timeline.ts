@@ -38,12 +38,15 @@
  * (`LiveSection` below), recorded with the same recorder, and only while the
  * panel is shown and no play function plays: unlike a play function, it can
  * wait for someone to look. That costs the story the recorder's listeners
- * and observers for as long as the panel shows. It starts once the story
- * has rendered, so what the story's own render does (a live region it
- * mounts already holding text, an autofocus) is no line of yours, and once a
- * play function's run ends. A play function starting, or the story changing,
- * starts it over with nothing; hiding the panel stops it and keeps its lines
- * for when the panel shows again.
+ * and observers for as long as the panel shows. It starts once the story's
+ * render has finished (Storybook's `finished` phase, which follows a render
+ * that threw too), so what the render does is no line of yours: a live
+ * region the story mounts already holding text, an autofocus, a play
+ * function, and the `afterEach` hooks that run after it, an addon's
+ * included. A play function starting, or the story changing, starts it over
+ * with nothing; hiding the panel stops it and keeps its lines for when the
+ * panel shows again. A re-render in place, as a Controls change makes, does
+ * not stop it: what the story announces for your change is yours.
  *
  * Not under a test runner (`isTestEnvironment` below): there is no panel to
  * show a timeline to, and a test that wants one records it itself with
@@ -296,10 +299,15 @@ class PlayTimeline {
   /** The `errored` just entered: a play function's exception, reported
    *  next, is that render's. Any other phase clears it. */
   errored: PhaseChange | null = null;
-  /** The story hasn't rendered yet: what you do isn't recorded until it
-   *  has, so its render is no line of yours. True from the start: the first
-   *  story comes with no `storyChanged`, and Storybook runs the `beforeAll`
-   *  that wires this before it renders one. */
+  /**
+   * The story's render hasn't finished: what you do isn't recorded until it
+   * has (Storybook's `finished` phase), so what the render does is no line
+   * of yours. That includes its play function and the `afterEach` hooks
+   * that run after `storyRendered`. `finished` follows a render that threw
+   * as well. True from the start: the first story comes with no
+   * `storyChanged`, and Storybook runs the `beforeAll` that wires this
+   * before it renders one.
+   */
   rendering = true;
   /** What you do to the story yourself. */
   readonly live: LiveSection;
@@ -364,6 +372,9 @@ class PlayTimeline {
     const storyId = change.storyId ?? this.payload.storyId;
     this.payload = { storyId, status: "idle", ...rowsOf([]) };
     // The story starts over, and what you did to it before goes with it.
+    // What you do waits for this render to finish: past its play function,
+    // its `afterEach` hooks.
+    this.rendering = true;
     this.live.reset();
     const lines: string[] = [];
     const readings: TimelineReading[] = [];
@@ -388,12 +399,7 @@ class PlayTimeline {
       this.hasEnded = false;
     }
     if (phase === "playing") return this.begin(change);
-    // A render that threw before any play function played (the render
-    // itself, or a play function before `mount()`) sends no `storyRendered`.
-    if (phase === "errored" && !this.run) {
-      this.rendering = false;
-      this.follow();
-    }
+    if (phase === "finished") return this.rendered(change);
     // Only the play function's own end, in the run's render: a docs page
     // renders several stories. A rerun keeps its render's id, so a stopped
     // play function that ends late ends its rerun's timeline, as it sets the
@@ -408,8 +414,13 @@ class PlayTimeline {
     this.ended = this.run?.renderId;
     this.hasEnded = true;
     this.end(status);
-    // The story rendered before it played, though Storybook sends no
-    // `storyRendered` after a play function that threw.
+  }
+
+  /** The story's render finished: record what you do from here. Not a
+   *  render of the last story, which can still finish after the change. */
+  rendered(change: PhaseChange) {
+    const story = this.payload.storyId;
+    if (change.storyId && story && change.storyId !== story) return;
     this.rendering = false;
     this.follow();
   }
@@ -451,12 +462,9 @@ class PlayTimeline {
     this.live.reset();
   }
 
-  /** The first story the preview opens comes with no `storyChanged`.
-   *  Storybook sends this once the story's play function, if any, is done. */
+  /** The first story the preview opens comes with no `storyChanged`. */
   onStoryRendered(storyId: string) {
     if (this.payload.storyId === null && storyId) this.update({ storyId });
-    this.rendering = false;
-    this.follow();
   }
 
   /** Stops both recordings, for good. */

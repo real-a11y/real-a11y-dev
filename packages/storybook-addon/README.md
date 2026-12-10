@@ -65,7 +65,7 @@ click     button "Save"
 announce  status "Profile saved"
 ```
 
-It also lists what you do to the story yourself while the tab shows: Tab through it, click, type, and each focus move and announcement lands beside what you did, in its own section below the play function's. It records once the story has rendered and no play function plays, keeps its lines while you switch tabs, and starts over on a new story or a play function's rerun. **Clear** empties it; the play function's lines stay.
+It also lists what you do to the story yourself while the tab shows: Tab through it, click, type, and each focus move and announcement lands beside what you did, in its own section below the play function's. It records once the story's render has finished, its `afterEach` hooks included, and while no play function plays, keeps its lines while you switch tabs, and starts over on a new story or a play function's rerun. **Clear** empties it; the play function's lines stay.
 
 Each line shows as a row on a rail, as in the Chrome extension's TIMELINE view: a circle marks a focus move, a diamond an announcement (red when assertive), and a square a click, typing or key, the play function's or yours. Focus that went to nothing, a node assistive tech can't reach and a region that arrived holding its text stand out, and a key under the rows says what each of those means. A row's text is its line, unchanged.
 

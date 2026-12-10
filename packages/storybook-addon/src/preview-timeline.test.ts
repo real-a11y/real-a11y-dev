@@ -538,7 +538,7 @@ async function useByHand() {
 }
 
 describe("wireTimeline, before the first story has rendered", () => {
-  it("records nothing by hand until it has: its render is no line of yours", async () => {
+  it("records nothing by hand until its render finishes: that is no line of yours", async () => {
     channel.emit(EVENTS.REQUEST_TIMELINE);
     expect(liveSection()).toMatchObject({ recording: false, lines: [] });
     // The first story's render, say an autofocus.
@@ -546,19 +546,28 @@ describe("wireTimeline, before the first story has rendered", () => {
     await settle();
     expect(liveSection().lines).toEqual([]);
 
-    // The first story comes with no `storyChanged`.
+    // The first story comes with no `storyChanged`. Storybook runs the
+    // `afterEach` hooks after `storyRendered`, an addon's included.
     channel.emit("storyRendered", "form--default");
+    (document.getElementById("save") as HTMLButtonElement).focus();
+    await settle();
+    expect(liveSection()).toMatchObject({ recording: false, lines: [] });
+
+    phase("finished");
     (document.getElementById("save") as HTMLButtonElement).click();
     await settle();
     expect(liveSection()).toMatchObject({
       recording: true,
-      lines: ['focus     textbox "Name"', 'click     button "Save"'],
+      lines: ['focus     button "Save"', 'click     button "Save"'],
     });
   });
 });
 
 describe("wireTimeline, what you do by hand", () => {
-  beforeEach(() => channel.emit("storyRendered", "form--default"));
+  beforeEach(() => {
+    channel.emit("storyRendered", "form--default");
+    phase("finished");
+  });
 
   it("records what you do while the panel is shown", async () => {
     channel.emit(EVENTS.REQUEST_TIMELINE);
@@ -663,6 +672,12 @@ describe("wireTimeline, what you do by hand", () => {
     phase("played");
     expect(last()?.lines).toHaveLength(5);
 
+    // Not yet: the render goes on to its `afterEach` hooks.
+    expect(liveSection().recording).toBe(false);
+    phase("completing");
+    phase("completed");
+    phase("afterEach");
+    phase("finished");
     expect(liveSection().recording).toBe(true);
     (document.getElementById("name") as HTMLInputElement).focus();
     await settle();
@@ -690,8 +705,12 @@ describe("wireTimeline, what you do by hand", () => {
     (document.getElementById("name") as HTMLInputElement).focus();
     await settle();
     expect(liveSection().lines).toEqual([]);
+    // The last story's render finishing is not this one's.
+    phase("finished", 1, "form--default");
+    expect(liveSection().recording).toBe(false);
 
     channel.emit("storyRendered", "form--other");
+    phase("finished", 2, "form--other");
     (document.getElementById("save") as HTMLButtonElement).click();
     await settle();
     expect(liveSection()).toMatchObject({
@@ -707,6 +726,10 @@ describe("wireTimeline, what you do by hand", () => {
     phase("errored", 1, "form--fails");
     channel.emit("playFunctionThrewException", { message: "boom" });
     expect(last()?.status).toBe("errored");
+    // Its `afterEach` hooks still run.
+    expect(liveSection().recording).toBe(false);
+    phase("afterEach", 1, "form--fails");
+    phase("finished", 1, "form--fails");
     expect(liveSection().recording).toBe(true);
   });
 
@@ -749,7 +772,24 @@ describe("wireTimeline, what you do by hand", () => {
     phase("errored", 2, "form--mount");
     channel.emit("playFunctionThrewException", { message: "setup" });
     expect(last()?.status).toBe("errored");
+    expect(liveSection().recording).toBe(false);
+    phase("finished", 2, "form--mount");
     expect(liveSection().recording).toBe(true);
+  });
+
+  it("goes on recording through a re-render in place, as a Controls change makes", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    phase("loading");
+    phase("rendering");
+    // What the story announces for your change is yours.
+    (document.getElementById("name") as HTMLInputElement).focus();
+    await settle();
+    phase("completed");
+    phase("finished");
+    expect(liveSection()).toMatchObject({
+      recording: true,
+      lines: ['focus     textbox "Name"'],
+    });
   });
 
   it("clears what you did, and goes on recording", async () => {
