@@ -79,6 +79,7 @@ afterEach(() => {
   recorder.stopThrows = false;
   unwire();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   document.body.innerHTML = "";
 });
 
@@ -175,37 +176,6 @@ describe("wireTimeline", () => {
       );
     });
     expect(readings!.flatMap(({ marks }) => marks)).toEqual([]);
-  });
-
-  it("leaves out focus leaving the story for Storybook's own UI, not focus the story loses", async () => {
-    channel.emit(EVENTS.REQUEST_TIMELINE);
-    const name = document.getElementById("name") as HTMLInputElement;
-    name.focus();
-    await settle();
-    // A click on a manager tab: the story's frame loses focus, and Chromium
-    // clears its focused element.
-    // The frame's own blur comes after its element's, once the run has
-    // settled: the frame still has focus as the run is handed over.
-    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
-    name.blur();
-    setTimeout(() => hasFocus.mockReturnValue(false), 0);
-    await settle();
-    await settle();
-    expect(liveSection().lines).toEqual(['focus     textbox "Name"']);
-
-    hasFocus.mockReturnValue(true);
-    name.focus();
-    await settle();
-    // The story drops focus itself, the frame keeping it.
-    name.blur();
-    await settle();
-    await settle();
-    expect(liveSection().lines).toEqual([
-      'focus     textbox "Name"',
-      'focus     textbox "Name"',
-      "focus     (none)",
-    ]);
-    hasFocus.mockRestore();
   });
 
   it("never sends what was typed", async () => {
@@ -567,14 +537,36 @@ async function useByHand() {
   await settle();
 }
 
+describe("wireTimeline, before the first story has rendered", () => {
+  it("records nothing by hand until it has: its render is no line of yours", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    expect(liveSection()).toMatchObject({ recording: false, lines: [] });
+    // The first story's render, say an autofocus.
+    (document.getElementById("name") as HTMLInputElement).focus();
+    await settle();
+    expect(liveSection().lines).toEqual([]);
+
+    // The first story comes with no `storyChanged`.
+    channel.emit("storyRendered", "form--default");
+    (document.getElementById("save") as HTMLButtonElement).click();
+    await settle();
+    expect(liveSection()).toMatchObject({
+      recording: true,
+      lines: ['focus     textbox "Name"', 'click     button "Save"'],
+    });
+  });
+});
+
 describe("wireTimeline, what you do by hand", () => {
+  beforeEach(() => channel.emit("storyRendered", "form--default"));
+
   it("records what you do while the panel is shown", async () => {
     channel.emit(EVENTS.REQUEST_TIMELINE);
     expect(liveSection()).toMatchObject({ recording: true, lines: [] });
     await useByHand();
     expect(liveSection()).toEqual({
       recording: true,
-      storyId: null,
+      storyId: "form--default",
       lines: [
         'focus     textbox "Name"',
         "press     Tab",
@@ -714,6 +706,48 @@ describe("wireTimeline, what you do by hand", () => {
     phase("playing", 1, "form--fails");
     phase("errored", 1, "form--fails");
     channel.emit("playFunctionThrewException", { message: "boom" });
+    expect(last()?.status).toBe("errored");
+    expect(liveSection().recording).toBe(true);
+  });
+
+  it("leaves out focus leaving the story for Storybook's own UI, not focus the story loses", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    const name = document.getElementById("name") as HTMLInputElement;
+    name.focus();
+    await settle();
+    // A click on a manager tab: the story's frame loses focus, and Chromium
+    // clears its focused element.
+    // The frame's own blur comes after its element's, once the run has
+    // settled: the frame still has focus as the run is handed over.
+    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    name.blur();
+    setTimeout(() => hasFocus.mockReturnValue(false), 0);
+    await settle();
+    await settle();
+    expect(liveSection().lines).toEqual(['focus     textbox "Name"']);
+
+    hasFocus.mockReturnValue(true);
+    name.focus();
+    await settle();
+    // The story drops focus itself, the frame keeping it.
+    name.blur();
+    await settle();
+    await settle();
+    expect(liveSection().lines).toEqual([
+      'focus     textbox "Name"',
+      'focus     textbox "Name"',
+      "focus     (none)",
+    ]);
+    hasFocus.mockRestore();
+  });
+
+  it("starts after a story that threw before any play function played", async () => {
+    channel.emit(EVENTS.REQUEST_TIMELINE);
+    channel.emit("storyChanged", "form--mount");
+    // A play function that throws before `mount()`: no `playing`, no
+    // `storyRendered`.
+    phase("errored", 2, "form--mount");
+    channel.emit("playFunctionThrewException", { message: "setup" });
     expect(last()?.status).toBe("errored");
     expect(liveSection().recording).toBe(true);
   });

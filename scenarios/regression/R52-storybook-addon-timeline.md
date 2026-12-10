@@ -62,6 +62,13 @@ npx http-server examples/storybook/storybook-static -p 6006
 
 ## Expected
 
+From 0.1.0-beta.27, while the tab shows and no play function plays, the
+status reads "Recording what you do on the story…" by a red light, and how
+the play function ended moves to its section's heading, beside **Play
+function**: "finished" where steps 1 and 6 say "The play function
+finished.", and "threw: the lines run up to the error", in amber, where
+steps 4 and 6 say it threw. The rows are the same.
+
 1. The status reads "The play function finished.", by a grey light, over
    seven numbered rows on a rail, whose text, kind column then the rest, is:
 
@@ -97,6 +104,8 @@ npx http-server examples/storybook/storybook-static -p 6006
    ```
 6. "The play function threw. The timeline runs up to the error.", over
    "(nothing recorded)": the setup ran before Storybook entered `playing`.
+   **What you did** · recording shows below it from 0.1.0-beta.27: what you
+   do to the unmounted story is still listed.
    Back on Save Profile, the rerun shows the seven lines again.
 7. Focus lands on the timeline (VoiceOver: "Play function timeline, region"),
    and the arrow keys scroll it; VoiceOver reads the lines as a list with

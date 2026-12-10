@@ -296,9 +296,11 @@ class PlayTimeline {
   /** The `errored` just entered: a play function's exception, reported
    *  next, is that render's. Any other phase clears it. */
   errored: PhaseChange | null = null;
-  /** The story changed and hasn't rendered yet: what you do isn't recorded
-   *  until it has, so its render is no line of yours. */
-  rendering = false;
+  /** The story hasn't rendered yet: what you do isn't recorded until it
+   *  has, so its render is no line of yours. True from the start: the first
+   *  story comes with no `storyChanged`, and Storybook runs the `beforeAll`
+   *  that wires this before it renders one. */
+  rendering = true;
   /** What you do to the story yourself. */
   readonly live: LiveSection;
 
@@ -386,6 +388,12 @@ class PlayTimeline {
       this.hasEnded = false;
     }
     if (phase === "playing") return this.begin(change);
+    // A render that threw before any play function played (the render
+    // itself, or a play function before `mount()`) sends no `storyRendered`.
+    if (phase === "errored" && !this.run) {
+      this.rendering = false;
+      this.follow();
+    }
     // Only the play function's own end, in the run's render: a docs page
     // renders several stories. A rerun keeps its render's id, so a stopped
     // play function that ends late ends its rerun's timeline, as it sets the
