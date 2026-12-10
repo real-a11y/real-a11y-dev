@@ -522,6 +522,13 @@ in the config to point at the page's source file) or the config file itself.
 Baseline-suppressed findings are excluded from SARIF (GitHub ignores SARIF
 suppressions) and appear as `skipped` in JUnit.
 
+A JUnit `<failure>` is a finding that fails the run, so the test report and the
+exit code agree. With `--fail-on error`, a warning is a `<skipped>` case whose
+message starts `below --fail-on error (warning):`. It is still in the report
+and the `skipped` count, but it doesn't fail the build. With no gate
+(`--fail-on never`, `snapshot`'s default) every unsuppressed finding is a
+`<failure>`, because the report is then the only verdict.
+
 ## Pages behind a login
 
 Log in once and reuse the session — no password ever reaches the tool:
