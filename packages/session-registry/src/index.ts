@@ -338,7 +338,7 @@ export class SessionRegistry<T extends SessionLike> {
     const requestedCwd = sessionFlags.cwd;
     const identity = identityKey(sessionFlags);
 
-    const requested: PinnedIdentity = {
+    const requested: SessionIdentity = {
       cwd: requestedCwd,
       identityKey: identity,
       allowedOrigins: requestedOrigins,
@@ -452,8 +452,11 @@ function identityKey(flags: SessionFlagsLike): string {
   return JSON.stringify(base);
 }
 
-/** What a session was pinned with, whether it is live or still being created. */
-interface PinnedIdentity {
+/**
+ * The identity a run asks for, or the one a session was pinned with, whether
+ * live or still being created.
+ */
+interface SessionIdentity {
   cwd?: string;
   identityKey: string;
   allowedOrigins: readonly string[];
@@ -483,10 +486,12 @@ const MISMATCH = {
  */
 function assertSameIdentity(
   name: string,
-  pinned: PinnedIdentity,
-  requested: PinnedIdentity,
+  pinned: SessionIdentity,
+  requested: SessionIdentity,
   says: (typeof MISMATCH)[keyof typeof MISMATCH],
 ): void {
+  // `identityKey` covers `cwd` too, so this check is never the only one that
+  // would fail: it runs first so a directory change gets the directory message.
   if (pinned.cwd !== requested.cwd) {
     throw new SessionIdentityError(
       `session "${name}" ${says.cwd}`,
