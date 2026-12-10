@@ -1429,7 +1429,7 @@ main
     code "type"
     text "line naming the field, never the text;"
     code "focus_element"
-    text "sends no click, key or typing, so it prints none. Where focus was before the action isn't printed: it isn't something the action did. With nothing at all, the section says"
+    text "sends no click, key or typing itself, so one in its timeline is the page's own, from a handler that ran when focus moved. Where focus was before the action isn't printed: it isn't something the action did. With nothing at all, the section says"
     code "Timeline: nothing recorded"
     text "instead. The timeline ends when the action returns, so what a timer or a fetch does afterwards isn't in it — record across calls with"
     link "start_timeline"
