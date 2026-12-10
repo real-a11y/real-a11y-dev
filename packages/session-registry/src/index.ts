@@ -338,49 +338,21 @@ export class SessionRegistry<T extends SessionLike> {
     const requestedCwd = sessionFlags.cwd;
     const identity = identityKey(sessionFlags);
 
+    const requested: PinnedIdentity = {
+      cwd: requestedCwd,
+      identityKey: identity,
+      allowedOrigins: requestedOrigins,
+    };
+
     const existing = this.sessions.get(name);
     if (existing) {
-      if (existing.cwd !== requestedCwd) {
-        throw new SessionIdentityError(
-          `session "${name}" was created in a different working directory`,
-          "stop the session first, then retry with the new directory",
-        );
-      }
-      if (existing.identityKey !== identity) {
-        throw new SessionIdentityError(
-          `session "${name}" was created with different browser flags`,
-          "stop the session first, then retry with the new flags",
-        );
-      }
-      if (!isOriginSubset(requestedOrigins, existing.allowedOrigins)) {
-        throw new SessionOriginError(
-          `session "${name}" does not include all requested origins`,
-          "stop the session first, then retry with the new targets or --audit-origin",
-        );
-      }
+      assertSameIdentity(name, existing, requested, MISMATCH.live);
       return existing;
     }
 
     const inFlight = this.creating.get(name);
     if (inFlight) {
-      if (inFlight.cwd !== requestedCwd) {
-        throw new SessionIdentityError(
-          `session "${name}" is already being created in a different working directory`,
-          "stop the session first, then retry with the new directory",
-        );
-      }
-      if (inFlight.identityKey !== identity) {
-        throw new SessionIdentityError(
-          `session "${name}" is already being created with different browser flags`,
-          "stop the session first, then retry with the new flags",
-        );
-      }
-      if (!isOriginSubset(requestedOrigins, inFlight.allowedOrigins)) {
-        throw new SessionOriginError(
-          `session "${name}" is already being created without all requested origins`,
-          "stop the session first, then retry with the new targets or --audit-origin",
-        );
-      }
+      assertSameIdentity(name, inFlight, requested, MISMATCH.creating);
       return inFlight.promise;
     }
 
@@ -478,6 +450,61 @@ function identityKey(flags: SessionFlagsLike): string {
     cwd: flags.cwd,
   };
   return JSON.stringify(base);
+}
+
+/** What a session was pinned with, whether it is live or still being created. */
+interface PinnedIdentity {
+  cwd?: string;
+  identityKey: string;
+  allowedOrigins: readonly string[];
+}
+
+/**
+ * How each mismatch reads, after `session "<name>"`: against a live session,
+ * and against one still being created.
+ */
+const MISMATCH = {
+  live: {
+    cwd: "was created in a different working directory",
+    flags: "was created with different browser flags",
+    origins: "does not include all requested origins",
+  },
+  creating: {
+    cwd: "is already being created in a different working directory",
+    flags: "is already being created with different browser flags",
+    origins: "is already being created without all requested origins",
+  },
+} as const;
+
+/**
+ * Throw when a run asks for a different working directory, different browser
+ * flags, or origins beyond those `name` was pinned with — checked in that
+ * order, so the first mismatch is the one reported.
+ */
+function assertSameIdentity(
+  name: string,
+  pinned: PinnedIdentity,
+  requested: PinnedIdentity,
+  says: (typeof MISMATCH)[keyof typeof MISMATCH],
+): void {
+  if (pinned.cwd !== requested.cwd) {
+    throw new SessionIdentityError(
+      `session "${name}" ${says.cwd}`,
+      "stop the session first, then retry with the new directory",
+    );
+  }
+  if (pinned.identityKey !== requested.identityKey) {
+    throw new SessionIdentityError(
+      `session "${name}" ${says.flags}`,
+      "stop the session first, then retry with the new flags",
+    );
+  }
+  if (!isOriginSubset(requested.allowedOrigins, pinned.allowedOrigins)) {
+    throw new SessionOriginError(
+      `session "${name}" ${says.origins}`,
+      "stop the session first, then retry with the new targets or --audit-origin",
+    );
+  }
 }
 
 function isOriginSubset(

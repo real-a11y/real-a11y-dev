@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { SessionRegistry } from "./index.js";
+import {
+  SessionIdentityError,
+  SessionOriginError,
+  SessionRegistry,
+  type SessionFlagsLike,
+} from "./index.js";
 
 class FakeSession {
   closed = false;
@@ -343,5 +348,79 @@ describe("SessionRegistry", () => {
       ),
     ).rejects.toThrow(/shut down/);
     expect(registry.isShutdown()).toBe(true);
+  });
+
+  describe("refuses a run whose identity differs from the session's", () => {
+    // Each mismatch, against a live session and against one still being
+    // created: the error class, the message and the hint are what consumers
+    // print, so all three are pinned here.
+    const cases: {
+      what: string;
+      first: SessionFlagsLike;
+      second: SessionFlagsLike;
+      error: typeof SessionIdentityError | typeof SessionOriginError;
+      live: string;
+      creating: string;
+      hint: string;
+    }[] = [
+      {
+        what: "working directory",
+        first: { cwd: "/a" },
+        second: { cwd: "/b" },
+        error: SessionIdentityError,
+        live: 'session "s" was created in a different working directory',
+        creating:
+          'session "s" is already being created in a different working directory',
+        hint: "stop the session first, then retry with the new directory",
+      },
+      {
+        what: "browser flags",
+        first: { headful: true },
+        second: { headful: false },
+        error: SessionIdentityError,
+        live: 'session "s" was created with different browser flags',
+        creating:
+          'session "s" is already being created with different browser flags',
+        hint: "stop the session first, then retry with the new flags",
+      },
+      {
+        what: "origins",
+        first: { allowedOrigins: ["https://a.example"] },
+        second: { allowedOrigins: ["https://b.example"] },
+        error: SessionOriginError,
+        live: 'session "s" does not include all requested origins',
+        creating:
+          'session "s" is already being created without all requested origins',
+        hint: "stop the session first, then retry with the new targets or --audit-origin",
+      },
+    ];
+
+    for (const c of cases) {
+      it(`a live session, on ${c.what}`, async () => {
+        const registry = makeRegistry();
+        const factory = async (): Promise<FakeSession> => new FakeSession();
+        await registry.run("s", c.first, 0, factory, async () => 0);
+        const err = await registry
+          .run("s", c.second, 0, factory, async () => 0)
+          .catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(c.error);
+        expect(err).toMatchObject({ message: c.live, hint: c.hint });
+      });
+
+      it(`a session being created, on ${c.what}`, async () => {
+        const registry = makeRegistry();
+        const factory = async (): Promise<FakeSession> => {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          return new FakeSession();
+        };
+        const first = registry.run("s", c.first, 0, factory, async () => 0);
+        const err = await registry
+          .run("s", c.second, 0, factory, async () => 0)
+          .catch((e: unknown) => e);
+        await expect(first).resolves.toBe(0);
+        expect(err).toBeInstanceOf(c.error);
+        expect(err).toMatchObject({ message: c.creating, hint: c.hint });
+      });
+    }
   });
 });

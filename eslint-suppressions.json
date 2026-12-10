@@ -317,9 +317,6 @@
     }
   },
   "packages/session-registry/src/index.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
     "max-params": {
       "count": 1
     }
