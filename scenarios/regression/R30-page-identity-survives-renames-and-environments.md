@@ -43,7 +43,10 @@ holds anyway.
 7. **Diff two routes at once.** One artifact holding `/` and `/pricing`, diffed against
    another holding the same two. Then diff it against one holding `/` and `/careers`.
 8. **Audit a URL carrying a secret.** `real-a11y snapshot "http://localhost:3000/?token=hunter2" -o s.json`,
-   then `grep -c hunter2 s.json`. Repeat with `--update-baseline` and grep the baseline.
+   then `grep -c hunter2 s.json`. Repeat with `--update-baseline` and grep the baseline:
+   `real-a11y snapshot "http://localhost:3000/?token=hunter2" --update-baseline --baseline s-base.json`,
+   then `grep -c hunter2 s-base.json`. (From cli 0.1.0-beta.17, `--update-baseline` rejects `-o`
+   with exit 2 — it writes no report. Earlier releases ignored `-o` and wrote `.a11y-baseline.json`.)
 9. **Audit a `data:` URL.** Snapshot the same `data:text/html,…` document twice with
    one byte of content changed between the runs, and diff the two artifacts.
 10. **List one URL twice with different `rootSelector`s** — the pattern the CI guide

@@ -430,7 +430,9 @@ Flags:
   --baseline <file>      Suppress findings this baseline accepts (kept in the
                          report, out of the --fail-on count and sarif)
   --update-baseline      Rewrite the baseline from the current findings, then
-                         stop (writes .a11y-baseline.json, or --baseline's path)
+                         stop (writes --baseline's path, else the config's
+                         defaults.baseline, else .a11y-baseline.json in the
+                         working directory). Writes no report: rejects -o
   --fail-on <level>      Gate on unsuppressed findings: error | warning | never
                          (default: never — snapshot just writes the artifact).
                          junit fails only what fails the gate; a finding below

@@ -5,7 +5,7 @@
  */
 
 import { execFile } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,6 +27,7 @@ interface RunResult {
 function runCli(
   args: string[],
   env: NodeJS.ProcessEnv = {},
+  cwd?: string,
 ): Promise<RunResult> {
   return new Promise((resolvePromise) => {
     execFile(
@@ -35,6 +36,7 @@ function runCli(
       {
         env: { ...process.env, NO_COLOR: "1", GITHUB_ACTIONS: "", ...env },
         windowsHide: true,
+        ...(cwd ? { cwd } : {}),
       },
       (error, stdout, stderr) => {
         const code =
@@ -153,6 +155,81 @@ describe("snapshot", () => {
     // failed capture joins its healthy self in the base artifact — which is the
     // entire reason a broken page carries an id at all.
     expect(page.id).toBe("/callback?token=%5BREDACTED%5D");
+  });
+});
+
+describe("snapshot --update-baseline", () => {
+  const html = "<main><h1>Hi</h1><button></button></main>";
+
+  it("rejects -o before the browser opens and points at --baseline (exit 2)", async () => {
+    const run = mkdtempSync(join(tmpdir(), "real-a11y-ub-"));
+    const out = join(run, "base.json");
+    const { code, stderr } = await runCli(
+      ["snapshot", "--update-baseline", "-o", out],
+      { A11Y_PAGES: pages(html) },
+      run,
+    );
+    expect(code).toBe(2);
+    expect(stderr).toContain(
+      "--update-baseline writes the baseline, not a report",
+    );
+    expect(stderr).toContain("--baseline");
+    expect(stderr).not.toContain("snapshotting");
+    expect(existsSync(out)).toBe(false);
+    expect(existsSync(join(run, ".a11y-baseline.json"))).toBe(false);
+  });
+
+  it("rejects -o alongside --baseline too, rather than dropping it", async () => {
+    const run = mkdtempSync(join(tmpdir(), "real-a11y-ub-"));
+    const { code, stderr } = await runCli(
+      [
+        "snapshot",
+        "--update-baseline",
+        "--baseline",
+        join(run, "b.json"),
+        "-o",
+        join(run, "o.json"),
+      ],
+      { A11Y_PAGES: pages(html) },
+      run,
+    );
+    expect(code).toBe(2);
+    expect(stderr).toContain("--baseline");
+    expect(existsSync(join(run, "b.json"))).toBe(false);
+  });
+
+  it("writes .a11y-baseline.json in the working directory, naming the absolute path once", async () => {
+    const run = mkdtempSync(join(tmpdir(), "real-a11y-ub-"));
+    const { code, stderr } = await runCli(
+      ["snapshot", "--update-baseline"],
+      { A11Y_PAGES: pages(html) },
+      run,
+    );
+    expect(code).toBe(0);
+    const written = join(run, ".a11y-baseline.json");
+    expect(existsSync(written)).toBe(true);
+    expect(stderr).not.toContain("report written to");
+    expect(stderr).toMatch(
+      /^baseline .*\.a11y-baseline\.json: \+1 new, -0 stale$/m,
+    );
+    expect(stderr).toContain(written);
+  });
+
+  it("warns that A11Y_SNAPSHOT_OUT doesn't apply, and writes only the baseline", async () => {
+    const run = mkdtempSync(join(tmpdir(), "real-a11y-ub-"));
+    mkdirSync(join(run, "out"));
+    const envOut = join(run, "out", "env.json");
+    const { code, stderr } = await runCli(
+      ["snapshot", "--update-baseline", "--baseline", "b.json"],
+      { A11Y_PAGES: pages(html), A11Y_SNAPSHOT_OUT: envOut },
+      run,
+    );
+    expect(code).toBe(0);
+    expect(stderr).toContain(
+      "real-a11y: warning: A11Y_SNAPSHOT_OUT is not used by --update-baseline",
+    );
+    expect(existsSync(join(run, "b.json"))).toBe(true);
+    expect(existsSync(envOut)).toBe(false);
   });
 });
 
