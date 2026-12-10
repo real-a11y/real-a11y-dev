@@ -485,8 +485,10 @@ It reads `./a11y-snapshots` unless you name another folder, runs no tests itself
 ## Adopt the gate on existing debt
 
 A site with known findings can still gate on **new** ones. `--update-baseline`
-records today's findings in `.a11y-baseline.json` (commit it); `--baseline` then
-suppresses exactly those, so `--fail-on` counts only what's genuinely new:
+records today's findings in `.a11y-baseline.json` in the working directory
+(commit it; `--baseline <file>` or the config's `defaults.baseline` puts it
+elsewhere, and `-o` is rejected because no report is written); `--baseline`
+then suppresses exactly those, so `--fail-on` counts only what's genuinely new:
 
 ```sh
 real-a11y snapshot --config a11y.config.json --update-baseline   # accept today

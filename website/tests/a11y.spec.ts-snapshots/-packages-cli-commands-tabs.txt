@@ -432,6 +432,8 @@ generic
 table
 link "--config"
 link "snapshot"
+link "--update-baseline"
+link "--baseline"
 link "install"
 link "--verbose"
 link "-q"
@@ -468,6 +470,7 @@ link "--format md"
 link "--fail-on"
 link "Adopt the gate on existing debt"
 link "--baseline"
+link "-o"
 button "Copy Code"
 generic
 link "--only findings"

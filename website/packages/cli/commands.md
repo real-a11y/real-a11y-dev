@@ -1294,7 +1294,9 @@ command:
 
 Write the report to a file (progress stays on stderr). A typo'd path fails before
 the browser launches, not after. For [`snapshot`](#snapshot-url), `A11Y_SNAPSHOT_OUT`
-is the fallback when this is omitted.
+is the fallback when this is omitted. [`--update-baseline`](#update-baseline)
+writes no report and rejects `-o`: choose the baseline's path with
+[`--baseline`](#baseline-file).
 
 ### `-q, --quiet`
 
@@ -1504,9 +1506,15 @@ Suppress findings this baseline accepts: they stay in the report (marked
 - **Type:** boolean · **Default:** `false` · **Commands:** snapshot
 
 Rewrite the baseline from the current findings, then **stop** — it writes the
-baseline file (`.a11y-baseline.json`, or [`--baseline`](#baseline-file)'s path)
-and never gates. Prints `+N new, -N stale` on stderr and carries forward `note`
-fields on entries that still match.
+baseline file and never gates. The file is [`--baseline`](#baseline-file)'s
+path, else the config's `defaults.baseline` (relative to the config file), else
+`.a11y-baseline.json` in the working directory. Prints
+`baseline <absolute path>: +N new, -N stale` on stderr and carries forward
+`note` fields on entries that still match.
+
+It writes no report, so [`-o`](#o-output-file) is rejected (exit `2`) with a
+pointer to `--baseline`. `A11Y_SNAPSHOT_OUT` only gets a warning, since it is
+often set once for a whole CI job.
 
 ```sh
 real-a11y snapshot --config a11y.config.json --update-baseline

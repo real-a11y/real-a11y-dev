@@ -46,7 +46,7 @@ import {
 import { type ConfigPage } from "../config.js";
 import { CliError, EXIT, exceedsThreshold } from "../exit.js";
 
-import { progress, writeReport } from "../output.js";
+import { progress, writeFileAtomic, writeReport } from "../output.js";
 import { renderJsonl } from "../render/jsonl.js";
 import { renderJUnit } from "../render/junit.js";
 import { renderSnapshotMarkdown } from "../render/md.js";
@@ -139,6 +139,15 @@ export function validateSnapshot(
     throw new CliError(
       "--format sarif needs a config file — SARIF results anchor to repo file paths, and the config (or its pages' sourcePath) is that anchor",
       "run with --config a11y.config.json instead of A11Y_PAGES",
+    );
+  }
+  // `-o` names the report; `--update-baseline` writes no report, only the
+  // baseline, whose path is `--baseline` (the same flag the gating run reads
+  // it back from). Accepting `-o` here and dropping it was a silent no-op.
+  if (flags["update-baseline"] === true && typeof flags.output === "string") {
+    throw new CliError(
+      "--update-baseline writes the baseline, not a report — -o has nothing to write",
+      "drop -o, and pass --baseline <file> to choose where the baseline goes",
     );
   }
   const only = parseOnly(flags.only);
@@ -295,6 +304,14 @@ export async function runSnapshotOnSession(
   // it writes the baseline file (not the artifact) and never gates.
   if (updateBaseline) {
     const writePath = baselinePath ?? DEFAULT_BASELINE_PATH;
+    // `-o` is rejected up front (validateSnapshot). The environment variable
+    // is often set once for a whole CI job, so it only earns a warning: failing
+    // every baseline refresh in that job would cost more than it tells.
+    if (output !== undefined) {
+      process.stderr.write(
+        `real-a11y: warning: A11Y_SNAPSHOT_OUT is not used by --update-baseline, which writes only the baseline (pass --baseline <file> to choose where)\n`,
+      );
+    }
     let old: Baseline | undefined;
     if (existsSync(resolve(writePath))) {
       // A prior baseline this build can't read is NOT fatal here — this command
@@ -320,9 +337,11 @@ export async function runSnapshotOnSession(
       }
     }
     const { baseline, added, removed } = buildBaseline(baselinePages, old);
-    writeReport(writePath, serializeBaseline(baseline));
+    // One line names the file and the counts. `writeReport` would add a
+    // "report written to" line, and a baseline isn't a report.
+    const written = writeFileAtomic(writePath, serializeBaseline(baseline));
     process.stderr.write(
-      `baseline ${writePath}: +${added} new, -${removed} stale\n`,
+      `baseline ${written}: +${added} new, -${removed} stale\n`,
     );
     return snapshotPages.some((p) => p.status === "error")
       ? EXIT.ERROR
