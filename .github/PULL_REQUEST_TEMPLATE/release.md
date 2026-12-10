@@ -30,6 +30,9 @@
       docs use it to mark everything else as not-yet-published. If it is absent,
       `version-packages` did not run and the site will keep documenting `main`
       as though it shipped.
+- [ ] No package's trusted publisher on npmjs.com says **Status: Expired**. One
+      that hasn't published yet expires 2 days after it was created: re-create
+      it and merge within 2 days (the `release` skill, step 6).
 
 ## After merge
 

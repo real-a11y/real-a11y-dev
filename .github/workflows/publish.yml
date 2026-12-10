@@ -20,8 +20,9 @@ name: Publish to npm
 # A package without `npm publish` allowed fails the Publish step; one without
 # `npm dist-tag` fails `Advance latest dist-tag`, after it has published.
 # A binding is checked only when it is used, so a typo surfaces at the next
-# release; a newly created one expires unless it publishes within 2 days; and
-# renaming this file breaks every package's binding at once.
+# release; a newly created one expires unless it publishes within 2 days
+# (npmjs.com then shows it as Expired and won't edit it: delete it and add it
+# again); and renaming this file breaks every package's binding at once.
 #
 # pnpm hands each upload to the npm CLI (`npm publish <tarball>`), so npm's
 # version is what decides whether OIDC is used at all — see `Install npm for
@@ -284,7 +285,8 @@ jobs:
       # package. Nothing else here configures a token, so when npm's exchange
       # is refused (it logs why only at verbose level) that package stops at
       # ENEEDAUTH, "requires you to be logged in", before it uploads. Read that
-      # as "this package's trusted publisher doesn't match" (see the header).
+      # as "this package's trusted publisher doesn't match, or expired before
+      # its first publish" (see the header).
       # Packages earlier in the run are already out: fix the binding on
       # npmjs.com and re-run the failed jobs, which skips them.
       #

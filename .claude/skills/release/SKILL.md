@@ -211,6 +211,17 @@ dispatches `publish.yml` against that commit — plus `extension-v<version>` →
 `extension-release.yml` when the extension version changed. So get the user's
 explicit "go" **before merging**, not after; there is no second gate behind it.
 
+**Before asking for that go, check any trusted publisher that hasn't published
+yet**: one added since the last release, one re-created, or every one at once if
+`publish.yml` was renamed. npm expires a trusted publisher that doesn't publish
+within 2 days of being created. Its npmjs.com settings then say **Status:
+Expired**, its Edit button is disabled, and the release's Publish step stops at
+`ENEEDAUTH` on that package. beta.26 met exactly this: the publishers added when
+publishing moved to trusted publishing (#777, merged 2026-12-04) had all expired
+by the release on 2026-12-09, and its first publish run uploaded nothing. Delete
+each expired one, add it again with the fields in `publish.yml`'s header, and
+merge within 2 days.
+
 The dist-tag is derived from the version, not chosen: `0.1.0-beta.N` publishes
 under `beta` (then `advance-latest.mjs` moves `latest`), a plain `0.1.0` under
 `latest`. Nothing to pass, nothing to remember.
@@ -271,8 +282,10 @@ the draft GitHub Release once the CWS submission is in.
   `publish.yml` and must allow both `npm publish` and `npm dist-tag`; the
   workflow's header has the exact fields. `ENEEDAUTH` ("requires you to be
   logged in") in **Publish**, or an auth error in **Advance latest dist-tag**,
-  means that package's binding doesn't match: fix it on npmjs.com and re-run
-  the failed jobs, with no new commit.
+  means that package's binding doesn't match or has expired (step 6): fix it on
+  npmjs.com and re-run the failed jobs, with no new commit. An expired one
+  can't be edited: delete it, add it again, and re-run within 2 days, before
+  the new one expires too.
 - **A new public package needs its name reserved by hand.** Trusted publishing
   can't create a package: its binding lives in the package's own npmjs.com
   settings, which don't exist yet. The publish job stops before publishing
