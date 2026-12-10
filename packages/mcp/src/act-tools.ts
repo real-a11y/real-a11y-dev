@@ -59,12 +59,26 @@ export interface ActToolContext {
   redactInput: boolean;
 }
 
+/** How the timeline note ends, for all three act tools. */
+const TIMELINE_NOTE_TAIL =
+  " For an effect that comes later (a timer, a fetch), or a flow of several steps, use start_timeline / stop_timeline.";
+
 /**
- * The sentence each act tool's description ends on: the timeline it returns.
- * Shared so the three promise the same thing.
+ * The sentence click_element's and type_text's descriptions end on: the
+ * timeline each returns, led by the click or typing it sent.
  */
 const TIMELINE_NOTE =
-  ' The result also lists the timeline the action caused, after the first line: the click, key or typing the page received (`click     button "Save"`), then each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned. For an effect that comes later (a timer, a fetch), or a flow of several steps, use start_timeline / stop_timeline.';
+  ' The result also lists the timeline the action caused, after the first line: the click, key or typing the page received (`click     button "Save"`), then each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned.' +
+  TIMELINE_NOTE_TAIL;
+
+/**
+ * focus_element's version: it sends no click, key or typing, so its timeline
+ * holds focus moves and announcements only, and the note mustn't promise an
+ * interaction line it never prints.
+ */
+const FOCUS_TIMELINE_NOTE =
+  " The result also lists the timeline the action caused, after the first line: each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned. It sends no click, key or typing, so it lists none." +
+  TIMELINE_NOTE_TAIL;
 
 /**
  * Targets resolve against a FRESH native tree per dispatch (read here, so
@@ -199,7 +213,7 @@ function registerFocus(ctx: ActToolContext): void {
       title: "Focus an element (by role + name)",
       description:
         "Move REAL keyboard focus to the element matched by role + accessible name in the native accessibility tree. The result says whether the target is a text field, so a type_text can follow. Useful alongside get_tab_order for focus-order work, and for checking what a keyboard user would land on. Chromium only. See also click_element and type_text." +
-        TIMELINE_NOTE,
+        FOCUS_TIMELINE_NOTE,
       inputSchema: {
         role: actRole,
         name: actName,

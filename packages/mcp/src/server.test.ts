@@ -1896,6 +1896,17 @@ describe("act tools (click_element / type_text / focus_element)", () => {
     expect(click.annotations?.idempotentHint).toBe(false);
     expect(click.annotations?.openWorldHint).toBe(true);
 
+    // Each act tool's timeline note promises only what its result can hold:
+    // click_element and type_text send a click or typing, so theirs leads
+    // with that line; focus_element sends neither, so it must not promise one.
+    const received = /the click, key or typing the page received/;
+    expect(click.description).toMatch(received);
+    expect(type.description).toMatch(received);
+    const focus = byName("focus_element");
+    expect(focus.description).not.toMatch(received);
+    expect(focus.description).toMatch(/sends no click, key or typing/);
+    expect(focus.description).toMatch(/start_timeline \/ stop_timeline/);
+
     // A repeated type replaces the same value — honestly idempotent.
     expect(type.annotations?.idempotentHint).toBe(true);
     expect(byName("focus_element").annotations?.readOnlyHint).toBe(false);
