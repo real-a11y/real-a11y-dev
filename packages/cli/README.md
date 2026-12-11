@@ -531,6 +531,14 @@ and the `skipped` count, but it doesn't fail the build. With no gate
 (`--fail-on never`, `snapshot`'s default) every unsuppressed finding is a
 `<failure>`, because the report is then the only verdict.
 
+While a modal dialog is open, the missing-`<h1>` and missing-`<main>` checks
+can't run, so they are skipped and every format says so: a `Skipped:` line in
+the text and `md` reports, a `skipped` array on the page in JSON and the
+artifact, a `<skipped/>` test case in JUnit, a flagged line in JSONL, and a
+note-level tool notification in SARIF. A skip never counts as a finding or
+trips `--fail-on`, and `diff` lists a check one side skipped as
+`not compared` instead of fixed or new.
+
 ## Pages behind a login
 
 Log in once and reuse the session — no password ever reaches the tool:

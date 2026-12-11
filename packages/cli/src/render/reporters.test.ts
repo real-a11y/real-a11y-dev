@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 
 import { renderJsonl } from "./jsonl.js";
 import { renderJUnit } from "./junit.js";
+import { renderSnapshotMarkdown } from "./md.js";
 import { renderSarif } from "./sarif.js";
 
 const finding = (over: Partial<Finding> = {}): Finding =>
@@ -263,5 +264,69 @@ describe("renderJsonl", () => {
       JSON.parse(renderJsonl(buildArtifact([p], meta)).trim()).suppressed,
     ).toBe(true);
     expect(renderJsonl(buildArtifact([page("B", [])], meta))).toBe("");
+  });
+});
+
+describe("snapshot formats with a skipped check", () => {
+  const skip = {
+    rule: "heading-order" as const,
+    message: "Not checked: Missing <h1> — a modal dialog is open.",
+  };
+  const withSkip = () =>
+    buildArtifact([page("Orders", [], { skipped: [skip] })], meta);
+
+  it("junit: the check's testcase is <skipped>, not a failure, even under --fail-on warning; the rest of the page still passes", () => {
+    const xml = renderJUnit(withSkip(), { failOn: "warning" });
+    expect(xml).toContain(
+      '<testsuite name="Orders" tests="2" failures="0" errors="0" skipped="1">',
+    );
+    expect(xml).toContain(
+      '<testcase name="heading-order" classname="Orders">\n      <skipped message="Not checked: Missing &lt;h1&gt; — a modal dialog is open."/>',
+    );
+    expect(xml).toContain('<testcase name="page audited" classname="Orders"/>');
+  });
+
+  it("sarif: a note-level tool execution notification tied to the rule, not a result", () => {
+    const sarif = JSON.parse(
+      renderSarif(withSkip(), { configPath: resolve("a11y.config.json") }),
+    );
+    expect(sarif.runs[0].results).toEqual([]);
+    expect(sarif.runs[0].invocations).toEqual([
+      {
+        executionSuccessful: true,
+        toolExecutionNotifications: [
+          {
+            level: "note",
+            message: {
+              text: "Not checked: Missing <h1> — a modal dialog is open. [page: Orders, http://localhost/Orders]",
+            },
+            associatedRule: { id: "heading-order" },
+          },
+        ],
+      },
+    ]);
+    // A run with no skip carries no invocations at all, as before.
+    const clean = JSON.parse(
+      renderSarif(buildArtifact([page("Orders", [])], meta), {
+        configPath: resolve("a11y.config.json"),
+      }),
+    );
+    expect(clean.runs[0]).not.toHaveProperty("invocations");
+  });
+
+  it("jsonl: one line per skip, flagged and without severity", () => {
+    expect(JSON.parse(renderJsonl(withSkip()).trim())).toEqual({
+      page: "Orders",
+      url: "http://localhost/Orders",
+      rule: "heading-order",
+      skipped: true,
+      message: skip.message,
+    });
+  });
+
+  it("md: a Skipped line under the page", () => {
+    expect(renderSnapshotMarkdown(withSkip())).toContain(
+      `0 issue(s) — 0 error(s), 0 warning(s)\n\n- Skipped: ${skip.message}\n`,
+    );
   });
 });

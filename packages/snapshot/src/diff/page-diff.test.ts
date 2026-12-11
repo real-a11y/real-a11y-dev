@@ -415,3 +415,56 @@ describe("skippedViews is honest about every axis, not just tabs", () => {
     expect(result.pages[0].views.tree.added).toContain("button");
   });
 });
+
+describe("diffArtifacts across a skipped check", () => {
+  const missingH1: Finding = {
+    rule: "heading-order",
+    severity: "warning",
+    message:
+      "Missing <h1>: every document should have exactly one top-level heading.",
+  };
+  const skipH1 = {
+    rule: "heading-order" as const,
+    message: "Not checked: Missing <h1> — a modal dialog is open.",
+  };
+
+  it("leaves a check the PR skipped out of both sides: neither fixed nor new", () => {
+    const base = artifact([page("Orders", [missingH1, button])]);
+    const pr = artifact([page("Orders", [button], { skipped: [skipH1] })]);
+    const result = diffArtifacts(base, pr);
+    expect(result.summary).toMatchObject({ new: 0, removed: 0 });
+    expect(result.pages[0].notCompared).toEqual([
+      { rule: "heading-order", check: "Missing <h1>", side: "pr" },
+    ]);
+  });
+
+  it("and the other way round: a base that skipped it doesn't make the PR's finding new", () => {
+    const base = artifact([page("Orders", [], { skipped: [skipH1] })]);
+    const pr = artifact([page("Orders", [missingH1])]);
+    const result = diffArtifacts(base, pr);
+    expect(result.summary.new).toBe(0);
+    expect(result.pages[0].notCompared?.[0].side).toBe("base");
+  });
+
+  it("keeps an unpaired page's finding: a modal on one route says nothing about another", () => {
+    const base = artifact([page("Orders", [], { skipped: [skipH1] })]);
+    const pr = artifact([page("Settings", [missingH1])]);
+    const result = diffArtifacts(base, pr);
+    expect(result.summary.new).toBe(1);
+    expect(result.pages.every((p) => p.notCompared === undefined)).toBe(true);
+  });
+
+  it("names both sides when both skipped, and leaves other findings of the rule alone", () => {
+    const skipped: Finding = {
+      rule: "heading-order",
+      severity: "warning",
+      message:
+        'Heading level skipped: "b" is h4 but the previous heading was h2.',
+    };
+    const base = artifact([page("Orders", [], { skipped: [skipH1] })]);
+    const pr = artifact([page("Orders", [skipped], { skipped: [skipH1] })]);
+    const result = diffArtifacts(base, pr);
+    expect(result.summary.new).toBe(1);
+    expect(result.pages[0].notCompared?.[0].side).toBe("both");
+  });
+});

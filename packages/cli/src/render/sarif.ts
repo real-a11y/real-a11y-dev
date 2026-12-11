@@ -75,6 +75,32 @@ function cap(text: string): string {
     : text;
 }
 
+/**
+ * A check that couldn't run, as a tool-execution notification (SARIF 2.1.0
+ * §3.20.21) rather than a result: `level: "note"`, tied to its rule, so code
+ * scanning never shows it as an alert and the run still says it happened.
+ * `{}` when nothing was skipped, so a clean run's SARIF is unchanged.
+ */
+function skipInvocations(artifact: SnapshotArtifact): {
+  invocations?: unknown[];
+} {
+  const notifications = artifact.pages.flatMap((page) =>
+    (page.skipped ?? []).map((s) => ({
+      level: "note",
+      message: {
+        text: cap(`${s.message} [page: ${page.name}, ${page.url}]`),
+      },
+      associatedRule: { id: s.rule },
+    })),
+  );
+  if (notifications.length === 0) return {};
+  return {
+    invocations: [
+      { executionSuccessful: true, toolExecutionNotifications: notifications },
+    ],
+  };
+}
+
 export function renderSarif(
   artifact: SnapshotArtifact,
   ctx: SarifContext,
@@ -140,6 +166,7 @@ export function renderSarif(
           },
         },
         automationDetails: { id: `real-a11y/${configStem}` },
+        ...skipInvocations(artifact),
         results,
       },
     ],

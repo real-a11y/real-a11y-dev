@@ -1258,11 +1258,14 @@ main
     code "states: false"
     text "exports without it."
   paragraph
-    text "A checkpoint captured while a modal dialog hid the page is refused too. Its audit skipped the missing-"
-    code "<h1>"
-    text "and missing-"
-    code "<main>"
-    text "checks, and an artifact can't record a skipped check yet, so a later diff against the page with the dialog closed would report those findings as new. Close the dialog and re-capture it, or compare in-session, where the diff tools keep the skips."
+    text "A checkpoint captured while a modal dialog hid the page exports with the checks its audit skipped, as a"
+    code "skipped"
+    text "array on the page, and"
+    link "import_checkpoint"
+      code "import_checkpoint"
+    text "restores them. A diff of the imported checkpoint against the page with the dialog closed then still says"
+    code "Not compared: Missing <h1> — …"
+    text "rather than reporting it as new."
   paragraph "Parameters:"
   list
     listitem

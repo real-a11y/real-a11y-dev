@@ -654,3 +654,50 @@ describe("mixed-pair notes ride the report", () => {
     expect(parsed.notes).toEqual([]);
   });
 });
+
+describe("a check one side skipped", () => {
+  const missingH1: Finding = {
+    rule: "heading-order",
+    severity: "warning",
+    message:
+      "Missing <h1>: every document should have exactly one top-level heading.",
+  };
+  const skipped = diffArtifacts(
+    buildArtifact([page("Orders", [missingH1])], {
+      toolName: "t",
+      toolVersion: "1",
+    }),
+    buildArtifact(
+      [
+        {
+          ...page("Orders", []),
+          skipped: [
+            {
+              rule: "heading-order",
+              message: "Not checked: Missing <h1> — a modal dialog is open.",
+            },
+          ],
+        },
+      ],
+      { toolName: "t", toolVersion: "1" },
+    ),
+  );
+  const line =
+    "not compared: Missing <h1> — the check was skipped on the PR (a modal dialog was open), so it reads as neither fixed nor new";
+
+  it("pretty: listed as not compared, not fixed, and the count stays zero", () => {
+    const out = renderDiffPretty(skipped, { color: false });
+    expect(out).toContain(`== Orders\n  ${line}`);
+    expect(out).not.toContain("fixed [warning]");
+    expect(out).toContain("findings: 0 new · 0 changed · 0 fixed");
+  });
+
+  it("md and json say the same", () => {
+    expect(renderDiffMarkdown(skipped)).toContain(
+      `- ${line.replace("Missing <h1>", "`Missing <h1>`")}`,
+    );
+    expect(JSON.parse(renderDiffJson(skipped)).pages[0].notCompared).toEqual([
+      { rule: "heading-order", check: "Missing <h1>", side: "pr" },
+    ]);
+  });
+});

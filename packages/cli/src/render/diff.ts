@@ -15,7 +15,12 @@
  * result regardless, so a filter in a CI job can't disable enforcement.
  */
 
-import type { DiffEntry, DiffResult, PageDiff } from "@real-a11y-dev/snapshot";
+import type {
+  DiffEntry,
+  DiffResult,
+  NotCompared,
+  PageDiff,
+} from "@real-a11y-dev/snapshot";
 import { hunkHeader } from "@real-a11y-dev/snapshot";
 
 import { palette, type Palette } from "./color.js";
@@ -99,9 +104,34 @@ function skippedNotes(
  * structural diff, or incomparable (an errored side matters to both axes). */
 function isChanged(page: PageDiff, only?: DiffSection): boolean {
   if (page.status === "incomparable") return true;
-  if (only === "findings") return shownEntries(page).length > 0;
+  // A check one side skipped is worth showing even when nothing else moved:
+  // it is the reason a finding is missing from the counts.
+  const findings = shownEntries(page).length > 0 || hasNotCompared(page);
+  if (only === "findings") return findings;
   if (only === "views") return hasHunks(page);
-  return shownEntries(page).length > 0 || hasHunks(page);
+  return findings || hasHunks(page);
+}
+
+function hasNotCompared(page: PageDiff): boolean {
+  return (page.notCompared?.length ?? 0) > 0;
+}
+
+const SKIPPED_ON: Readonly<Record<NotCompared["side"], string>> = {
+  base: "the base",
+  pr: "the PR",
+  both: "both sides",
+};
+
+/**
+ * `not compared: Missing <h1> — skipped on the PR (…)`, one per check. The
+ * check names are the audit's own constants, never page text; markdown wraps
+ * them in backticks so `<h1>` shows as text rather than a tag.
+ */
+function notComparedLines(page: PageDiff, code = false): string[] {
+  return (page.notCompared ?? []).map(
+    (n) =>
+      `not compared: ${code ? `\`${n.check}\`` : n.check} — the check was skipped on ${SKIPPED_ON[n.side]} (a modal dialog was open), so it reads as neither fixed nor new`,
+  );
 }
 
 // ── unified diff → capped line blocks ────────────────────────────────────────
@@ -237,6 +267,7 @@ function prettyFindingEntries(page: PageDiff, c: Palette): string[] {
       out.push(`  ${c.dim(`- fixed [${f.severity}]`)} ${f.rule}: ${f.message}`);
     }
   }
+  for (const line of notComparedLines(page)) out.push(`  ${c.dim(line)}`);
   return out;
 }
 
@@ -360,6 +391,7 @@ export function renderDiffJson(
           removed: p.entries
             .filter((e) => e.kind === "removed")
             .map((e) => e.finding),
+          ...(p.notCompared?.length ? { notCompared: p.notCompared } : {}),
         }
       : {}),
     // Structural detail — omitted under --findings-only.
@@ -453,7 +485,8 @@ function mdFindingEntries(page: PageDiff): string[] {
     else if (e.kind === "removed")
       out.push(`- ✅ **fixed** \`${f.rule}\`: ${f.message}`);
   }
-  if (shown.length) out.push("");
+  for (const line of notComparedLines(page, true)) out.push(`- ${line}`);
+  if (shown.length || hasNotCompared(page)) out.push("");
   return out;
 }
 

@@ -6,7 +6,7 @@
  * breaking changes bump it (and get a changeset).
  */
 
-import type { Finding } from "@real-a11y-dev/audit";
+import type { Finding, SkippedCheck } from "@real-a11y-dev/audit";
 
 import type { FingerprintedFinding } from "@real-a11y-dev/snapshot";
 
@@ -25,6 +25,11 @@ export interface PageReport {
   /** Final (redacted) URL after navigation. */
   url: string;
   findings: FingerprintedFinding[];
+  /**
+   * The checks the audit couldn't run, such as the missing-`<h1>` check while
+   * a modal dialog hid the page. Not findings: they never count or gate.
+   */
+  skipped?: SkippedCheck[];
   /** Serialized views — present per command (tree/inspect etc.). */
   tree?: string;
   outline?: string;
@@ -86,6 +91,7 @@ export function renderJson(
       url: page.url,
       summary: summarize(page.findings),
       findings: page.findings,
+      ...(page.skipped?.length ? { skipped: page.skipped } : {}),
       ...(page.tree !== undefined ? { tree: page.tree } : {}),
       ...(page.outline !== undefined ? { outline: page.outline } : {}),
       ...(page.tabs !== undefined ? { tabs: page.tabs } : {}),

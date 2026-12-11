@@ -233,6 +233,101 @@ describe("snapshot --update-baseline", () => {
   });
 });
 
+describe("a modal dialog open on load", () => {
+  // The page has an <h1> and a <main>; the dialog opened on load takes them
+  // out of Chromium's tree.
+  const modal =
+    '<main><h1>Orders</h1></main><dialog id="d" aria-label="Edit order"><button>Save</button></dialog><script>d.showModal()</script>';
+  const reason =
+    "a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.";
+  const H1 = `Not checked: Missing <h1> — ${reason}`;
+  const MAIN = `Not checked: Missing <main> — ${reason}`;
+
+  it("audit prints the skips, counts no issue, and exits 0 under --fail-on warning", async () => {
+    const { code, stdout } = await runCli(
+      ["audit", dataUrl(modal), "--fail-on", "warning"],
+      { A11Y_PAGES: "" },
+    );
+    expect(code).toBe(0);
+    expect(stdout).toBe(
+      `  Skipped: ${H1}\n  Skipped: ${MAIN}\n\nNo accessibility issues found.\n`,
+    );
+    const json = await runCli(["audit", dataUrl(modal), "--format", "json"], {
+      A11Y_PAGES: "",
+    });
+    const parsed = JSON.parse(json.stdout) as {
+      summary: { total: number };
+      pages: { skipped: { rule: string; message: string }[] }[];
+    };
+    expect(parsed.summary.total).toBe(0);
+    expect(parsed.pages[0].skipped).toEqual([
+      { rule: "heading-order", message: H1 },
+      { rule: "landmark-structure", message: MAIN },
+    ]);
+  });
+
+  it("inspect lists them under its findings", async () => {
+    const { code, stdout } = await runCli(["inspect", dataUrl(modal)], {
+      A11Y_PAGES: "",
+    });
+    expect(code).toBe(0);
+    expect(stdout).toContain(`  Skipped: ${H1}\n  Skipped: ${MAIN}\n`);
+  });
+
+  it("snapshot records them in the artifact and in every format", async () => {
+    const env = {
+      A11Y_PAGES: JSON.stringify([{ name: "Orders", url: dataUrl(modal) }]),
+    };
+    const json = await runCli(["snapshot", "-q", "--fail-on", "warning"], env);
+    expect(json.code).toBe(0);
+    const artifact = JSON.parse(json.stdout) as {
+      pages: { findings: unknown[]; skipped: unknown[] }[];
+    };
+    expect(artifact.pages[0].findings).toEqual([]);
+    expect(artifact.pages[0].skipped).toHaveLength(2);
+
+    const junit = await runCli(["snapshot", "-q", "-f", "junit"], env);
+    expect(junit.stdout).toContain('failures="0" errors="0" skipped="2"');
+    const jsonl = await runCli(["snapshot", "-q", "-f", "jsonl"], env);
+    expect(
+      jsonl.stdout
+        .trim()
+        .split("\n")
+        .map((l) => (JSON.parse(l) as { skipped?: boolean }).skipped),
+    ).toEqual([true, true]);
+    const md = await runCli(["snapshot", "-q", "--md"], env);
+    expect(md.stdout).toContain(`- Skipped: ${H1}\n- Skipped: ${MAIN}\n`);
+  });
+
+  it("diff doesn't read a check the PR skipped as fixed, and exits 0", async () => {
+    const run = mkdtempSync(join(tmpdir(), "real-a11y-modal-"));
+    // The base page really lacks an <h1> and a <main>.
+    const plain = '<div><h2>Orders</h2><button id="e">Edit</button></div>';
+    const opened = `${plain}<dialog id="d" aria-label="Edit order"><button>Save</button></dialog><script>d.showModal()</script>`;
+    const as = (html: string) =>
+      JSON.stringify([{ name: "Orders", url: dataUrl(html) }]);
+    await runCli(["snapshot", "-o", join(run, "base.json"), "-q"], {
+      A11Y_PAGES: as(plain),
+    });
+    await runCli(["snapshot", "-o", join(run, "pr.json"), "-q"], {
+      A11Y_PAGES: as(opened),
+    });
+    const { code, stdout } = await runCli([
+      "diff",
+      join(run, "base.json"),
+      join(run, "pr.json"),
+      "--fail-on",
+      "warning",
+    ]);
+    expect(code).toBe(0);
+    expect(stdout).toContain(
+      "not compared: Missing <h1> — the check was skipped on the PR (a modal dialog was open), so it reads as neither fixed nor new",
+    );
+    expect(stdout).toContain("not compared: Missing <main>");
+    expect(stdout).toContain("findings: 0 new · 0 changed · 0 fixed");
+  });
+});
+
 describe("diff", () => {
   it("exits 1 on a NEW finding (default fail-on error)", async () => {
     const { code, stdout } = await runCli(["diff", base, more]);

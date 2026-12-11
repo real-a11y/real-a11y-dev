@@ -241,3 +241,37 @@ describe("identity is the page id, not its label", () => {
     expect(suppressed).toBe(1);
   });
 });
+
+describe("a baseline across a skipped check", () => {
+  const missingH1 = raw({
+    rule: "heading-order",
+    severity: "warning",
+    message:
+      "Missing <h1>: every document should have exactly one top-level heading.",
+    role: undefined,
+    tagName: undefined,
+    locator: undefined,
+  });
+  const skipH1 = {
+    rule: "heading-order" as const,
+    message: "Not checked: Missing <h1> — a modal dialog is open.",
+  };
+
+  it("doesn't call an entry stale when this capture skipped its check", () => {
+    const { baseline } = buildBaseline([page("Orders", [missingH1])]);
+    const open = { ...page("Orders", []), skipped: [skipH1] };
+    expect(applyBaseline([open], baseline).stale).toEqual([]);
+    // Without the skip, the same entry is stale (the h1 was added).
+    expect(applyBaseline([page("Orders", [])], baseline).stale).toHaveLength(1);
+  });
+
+  it("--update-baseline carries the entry, note included, instead of pruning it", () => {
+    const { baseline } = buildBaseline([page("Orders", [missingH1])]);
+    baseline.entries[0].note = "Tracked in DESIGN-12";
+    const open = { ...page("Orders", []), skipped: [skipH1] };
+    const next = buildBaseline([open], baseline);
+    expect(next.removed).toBe(0);
+    expect(next.added).toBe(0);
+    expect(next.baseline.entries).toEqual(baseline.entries);
+  });
+});

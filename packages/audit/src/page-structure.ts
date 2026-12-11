@@ -59,8 +59,27 @@ export function withoutSkippedAbsences<
   return findings.filter((f) => !drop.has(f.message));
 }
 
-function modalSkip(rule: A11yRule, check: string): SkippedCheck {
-  return { rule, message: `Not checked: ${check} — ${MODAL_SKIP_REASON}` };
+/**
+ * The short name of the check a skip stands for (`Missing <h1>`), for a
+ * line that has to name it without the whole skip message. `undefined` for
+ * a rule with no skippable check.
+ *
+ * @internal Shared with the CLI and MCP diffs.
+ */
+export function skippedCheckName(rule: string): string | undefined {
+  return CHECK_NAMES[rule as A11yRule];
+}
+
+const CHECK_NAMES: Readonly<Partial<Record<A11yRule, string>>> = {
+  "heading-order": "Missing <h1>",
+  "landmark-structure": "Missing <main>",
+};
+
+function modalSkip(rule: A11yRule): SkippedCheck {
+  return {
+    rule,
+    message: `Not checked: ${CHECK_NAMES[rule] ?? rule} — ${MODAL_SKIP_REASON}`,
+  };
 }
 
 /**
@@ -202,7 +221,7 @@ export function headingOrderFindings({
   const outline = pageHeadings(tree, inFrame);
   const h1s = outline.filter((e) => e.level === 1);
   if (h1s.length === 0 && modal) {
-    skipped.push(modalSkip("heading-order", "Missing <h1>"));
+    skipped.push(modalSkip("heading-order"));
   } else if (h1s.length === 0) {
     findings.push({
       rule: "heading-order",
@@ -247,7 +266,7 @@ export function landmarkStructureFindings({
     findAllByRole(tree, role).filter((n) => !inFrame.has(n.id));
   const mains = landmarks("main");
   if (mains.length === 0 && modal) {
-    skipped.push(modalSkip("landmark-structure", "Missing <main>"));
+    skipped.push(modalSkip("landmark-structure"));
   } else if (mains.length === 0) {
     findings.push({
       rule: "landmark-structure",

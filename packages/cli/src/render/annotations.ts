@@ -78,6 +78,13 @@ export function emitAnnotations(
         `::${severity} title=${escapeProperty(rule)}::${escapeData(message)}\n`,
       );
     }
+    // A skipped check is a notice: visible on the run, never an error or a
+    // warning, since it isn't a finding.
+    for (const s of page.skipped ?? []) {
+      write(
+        `::notice title=${escapeProperty(s.rule)}::${escapeData(`${page.name} — ${s.message}`)}\n`,
+      );
+    }
   }
 }
 
@@ -129,6 +136,7 @@ export function appendStepSummary(
         `[${severity}] ${rule}: ${findings.length} × ${findings[0].message}${suffix}`,
       );
     }
+    for (const s of page.skipped ?? []) lines.push(`Skipped: ${s.message}`);
     parts.push(fencedBlock(lines.join("\n")), "");
   }
   let body = `${parts.join("\n")}\n`;

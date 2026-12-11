@@ -37,7 +37,9 @@ function pageSection(page: SnapshotPage, only?: SnapshotSection): string {
       const where = f.locator ? ` \`${f.locator}\`` : "";
       parts.push(`- [${f.severity}] \`${f.rule}\`: ${f.message}${where}`);
     }
-    if (page.findings.length) parts.push("");
+    // A check the audit couldn't run: never counted above, never silent.
+    for (const s of page.skipped ?? []) parts.push(`- Skipped: ${s.message}`);
+    if (page.findings.length || page.skipped?.length) parts.push("");
   }
   if (only !== "findings") {
     parts.push(

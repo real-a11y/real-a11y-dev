@@ -74,6 +74,7 @@ export function buildSnapshotPage(
     ...(options.sourcePath ? { sourcePath: options.sourcePath } : {}),
     status: "ok",
     findings: fingerprintFindings(id, snapshot.findings),
+    ...(snapshot.skipped?.length ? { skipped: [...snapshot.skipped] } : {}),
     tree: snapshot.tree,
     outline: snapshot.outline,
     ...(options.tabOrder === false ? {} : { tabs: snapshot.tabOrder }),

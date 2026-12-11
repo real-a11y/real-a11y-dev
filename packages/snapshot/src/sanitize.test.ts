@@ -8,6 +8,7 @@ import {
   redactUrl,
   redactUrlsIn,
   sanitizeText,
+  projectSkipped,
 } from "./sanitize.js";
 
 describe("sanitizeText", () => {
@@ -410,5 +411,21 @@ describe("redactUrl — a malformed escape must not cancel the decoded view", ()
     // `#zoom=50%` and destroy the hash-route identity the cut exists to keep.
     expect(redactUrl("https://h/p#zoom=50%")).toBe("https://h/p#zoom=50%");
     expect(redactUrl("https://h/p#a=100%&b=2")).toBe("https://h/p#a=100%&b=2");
+  });
+});
+
+describe("projectSkipped", () => {
+  it("keeps known rules, one line, and drops the rest", () => {
+    expect(
+      projectSkipped([
+        { rule: "heading-order", message: "Not checked:\nMissing <h1>" },
+        { rule: "made-up", message: "x" },
+        { rule: "landmark-structure", message: "" },
+        "junk",
+      ]),
+    ).toEqual([
+      { rule: "heading-order", message: "Not checked: Missing <h1>" },
+    ]);
+    expect(projectSkipped(undefined)).toEqual([]);
   });
 });

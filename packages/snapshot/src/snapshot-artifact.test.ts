@@ -524,3 +524,52 @@ describe("meta.states — the tree view carries {…} blocks", () => {
     expect(carriesStates({ meta: undefined as never })).toBe(false);
   });
 });
+
+describe("a page's skipped checks in the artifact", () => {
+  const base = {
+    schemaVersion: 2,
+    tool: { name: "t", version: "1" },
+    meta: { rules: null, device: null, viewport: null, only: null },
+  };
+  const pageWith = (skipped: unknown) => ({
+    name: "Orders",
+    url: "http://x/orders",
+    root: "body",
+    status: "ok",
+    findings: [],
+    tree: "",
+    outline: "",
+    tabs: "",
+    ...(skipped === undefined ? {} : { skipped }),
+  });
+
+  it("round-trips a page's skips and drops malformed ones", () => {
+    const parsed = parseSnapshotArtifact(
+      JSON.stringify({
+        ...base,
+        pages: [
+          pageWith([
+            { rule: "heading-order", message: "Not checked: Missing <h1>" },
+            { rule: "nope", message: "x" },
+          ]),
+        ],
+      }),
+    );
+    expect(parsed.pages[0].skipped).toEqual([
+      { rule: "heading-order", message: "Not checked: Missing <h1>" },
+    ]);
+  });
+
+  it("reads an artifact without them, and an empty list as absent", () => {
+    const parsed = parseSnapshotArtifact(
+      JSON.stringify({
+        ...base,
+        pages: [
+          pageWith(undefined),
+          { ...pageWith([]), name: "Cart", url: "http://x/cart" },
+        ],
+      }),
+    );
+    expect(parsed.pages.map((p) => "skipped" in p)).toEqual([false, false]);
+  });
+});

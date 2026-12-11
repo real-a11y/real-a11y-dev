@@ -17,7 +17,6 @@ import { z } from "zod";
 
 import { renderAudit, renderSnapshot } from "./render.js";
 import type { SessionRecord } from "./sessions.js";
-import { skippedOn } from "./skips.js";
 import {
   errText,
   READ_ONLY,
@@ -68,12 +67,8 @@ function registerAudit(ctx: InspectToolContext): void {
     async ({ rules, session }) =>
       withSession(session, async (rec) => {
         // Findings are computed in Node over Chromium's own tree.
-        const tree = await readTree(rec);
-        const snap = projectNativeTree(tree, { rules });
-        return text(
-          renderAudit(snap.findings, skippedOn(tree, rules)),
-          RULES_HINT,
-        );
+        const snap = projectNativeTree(await readTree(rec), { rules });
+        return text(renderAudit(snap.findings, snap.skipped), RULES_HINT);
       }),
   );
 }
@@ -114,17 +109,13 @@ function registerInspect(ctx: InspectToolContext): void {
     },
     async ({ rules, includeGeneric, states, session }) =>
       withSession(session, async (rec) => {
-        const tree = await readTree(rec);
-        const snap = projectNativeTree(tree, {
+        const snap = projectNativeTree(await readTree(rec), {
           rules,
           includeGeneric,
           values: liveValues,
           states,
         });
-        return text(
-          renderSnapshot({ ...snap, skipped: skippedOn(tree, rules) }),
-          `${RULES_HINT} ${SLICE_HINT}`,
-        );
+        return text(renderSnapshot(snap), `${RULES_HINT} ${SLICE_HINT}`);
       }),
   );
 

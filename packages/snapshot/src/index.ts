@@ -63,7 +63,12 @@ export type {
   DiffSummary,
 } from "./diff/findings-diff.js";
 export { diffArtifacts, noPagesMatched } from "./diff/page-diff.js";
-export type { DiffResult, DiffOptions, PageDiff } from "./diff/page-diff.js";
+export type {
+  DiffResult,
+  DiffOptions,
+  NotCompared,
+  PageDiff,
+} from "./diff/page-diff.js";
 export { diffViews } from "./diff/views-diff.js";
 export type { ViewDiff } from "./diff/views-diff.js";
 
@@ -84,10 +89,12 @@ export type { DiffLine, Hunk, ViewHunks } from "./diff/unified-diff.js";
 export {
   projectFinding,
   projectFindings,
+  projectSkipped,
   projectSnapshot,
   redactUrl,
   redactUrlsIn,
   sanitizeText,
+  withSkipped,
 } from "./sanitize.js";
 export type { CleanSnapshot } from "./sanitize.js";
 
