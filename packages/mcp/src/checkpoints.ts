@@ -9,6 +9,7 @@
  * rendering. The tool wiring lives in `server.ts`.
  */
 
+import type { SkippedCheck } from "@real-a11y-dev/audit";
 import {
   buildArtifact,
   diffArtifacts,
@@ -52,6 +53,13 @@ export interface Checkpoint {
    * so an export records it.
    */
   states?: boolean;
+  /**
+   * The checks the audit skipped (`skippedChecks`), such as `Missing <h1>`
+   * while a modal dialog was open. Kept so a diff leaves a skipped check's
+   * finding out on both sides instead of reading it as fixed or new. An
+   * imported artifact has none.
+   */
+  skipped?: SkippedCheck[];
 }
 
 /**
@@ -209,6 +217,21 @@ export function diffCheckpointPages(
  */
 function idIsLabelFallback(page: SnapshotPage): boolean {
   return pageIdOf(page.url) === undefined;
+}
+
+/**
+ * Whether the diff will pair `base` and `head` as one page: the same id, or,
+ * for two independently-labeled checkpoints (`labeled`), neither with a route
+ * ({@link diffLabeledCheckpoints}). Unpaired pages have their findings
+ * reported on their own, as fixed and new.
+ */
+export function pagesPair(
+  base: SnapshotPage,
+  head: SnapshotPage,
+  labeled: boolean,
+): boolean {
+  if (base.id === head.id) return true;
+  return labeled && idIsLabelFallback(base) && idIsLabelFallback(head);
 }
 
 /** The literal both sides are re-keyed to when neither has a real route. */

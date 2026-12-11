@@ -19,6 +19,10 @@
 
 ## Unreleased
 
+- Internal: the bundled engine's in-page walk now gives an open modal
+  `dialog` or `alertdialog` the `modal` state, as Chromium does. The side
+  panel shows Chromium's own tree, so nothing it shows changes
+  ([#839](https://github.com/real-a11y/real-a11y-dev/pull/839)).
 - Internal: the `chrome.debugger` frame transport moved out of
   `debugger-session.ts` into its own module; no behaviour change
   ([#828](https://github.com/real-a11y/real-a11y-dev/pull/828)).

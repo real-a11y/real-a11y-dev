@@ -2,6 +2,7 @@
 h1 Assertions
   h2 collectFindings(root, rules?)
     h3 ALL_RULES
+  h2 skippedChecks(root, rules?)
   h2 listByRole(root, filter)
   h2 assertNoUnlabeledInteractive(root)
   h2 assertHeadingOrder(root)

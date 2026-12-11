@@ -4,7 +4,6 @@ import {
   findAllByRole,
   getElementRefs,
   isExtractionResult,
-  isNativeIframeRole,
   isLabelled,
   linearize,
   ROLE_FILTER_GROUPS,
@@ -16,6 +15,12 @@ import {
 
 import { imageAltFindings } from "./image-alt.js";
 import { locate } from "./locate.js";
+import {
+  headingOrderFindings,
+  landmarkStructureFindings,
+  pageScope,
+  type SkippedCheck,
+} from "./page-structure.js";
 import { uniqueInteractiveNamesFindings } from "./unique-names.js";
 
 /** Roles we consider intrinsically interactive for labeling checks. */
@@ -252,151 +257,6 @@ function requireRules(rules: readonly A11yRule[], fn: string): void {
   }
 }
 
-/**
- * The nodes of a frame's document: everything under a native tree's `html-iframe`
- * row. A frame is a document of its own — an embedded widget's `<h1>` or
- * `<main>` is not a second one of the page's — so the rules that describe
- * the page's document (`heading-order`, `landmark-structure`) leave these
- * out. The rules about one node apply inside a frame as anywhere. A DOM tree
- * never enters a frame, so it has none.
- */
-function frameContent(tree: ExtractionResult): Set<string> {
-  const out = new Set<string>();
-  const stack: string[] = [];
-  for (const node of tree.nodes.values()) {
-    if (isNativeIframeRole(node.a11y.role)) stack.push(...node.childIds);
-  }
-  while (stack.length > 0) {
-    const id = stack.pop()!;
-    if (out.has(id)) continue;
-    out.add(id);
-    stack.push(...(tree.nodes.get(id)?.childIds ?? []));
-  }
-  return out;
-}
-
-/**
- * The level `heading-order` compares a heading with no usable level at. It is
- * the level Chromium computes, and the implicit default WAI-ARIA 1.1 gave the
- * heading role. ARIA 1.2 has none, and the DOM producer deliberately emits no
- * `level` there (see `getHeadingLevel` in core's `role-map.ts`). The missing
- * attribute itself is `toBeValidA11yTree`'s to report, not this rule's.
- */
-const UNLEVELLED_HEADING_LEVEL = 2;
-
-/**
- * The page's headings in document order, each with a level. Not `getOutline`:
- * it leaves out a heading with no finite level, and the DOM producer emits
- * none for a `role="heading"` without a usable `aria-level`. AT still reaches
- * that heading, so the rule keeps it and compares it at
- * `UNLEVELLED_HEADING_LEVEL`. A native tree carries Chromium's own level; a
- * heading it gives none (an SVG `role="heading"`) stays out, as it did under
- * `getOutline` — the fallback fills the DOM producer's gap, not Chromium's.
- */
-function pageHeadings(
-  tree: ExtractionResult,
-  inFrame: ReadonlySet<string>,
-): { id: string; level: number; name: string }[] {
-  const out: { id: string; level: number; name: string }[] = [];
-  const isNative = tree.source?.producer === "native";
-  for (const node of linearize(tree, { includeNotExposed: false })) {
-    if (node.a11y.role !== "heading" || inFrame.has(node.id)) continue;
-    const raw = node.a11y.properties?.level;
-    const parsed = raw !== undefined ? Number(raw) : NaN;
-    const usable = Number.isInteger(parsed) && parsed >= 1;
-    if (!usable && isNative) continue;
-    out.push({
-      id: node.id,
-      level: usable ? parsed : UNLEVELLED_HEADING_LEVEL,
-      name: node.a11y.name,
-    });
-  }
-  return out;
-}
-
-/** `heading-order`: exactly one `<h1>`, and no skipped heading levels, in the
- *  page's own document. Appends to `findings`. */
-function headingOrderFindings(
-  tree: ExtractionResult,
-  findings: Finding[],
-  inFrame: ReadonlySet<string>,
-): void {
-  const outline = pageHeadings(tree, inFrame);
-  const h1s = outline.filter((e) => e.level === 1);
-  if (h1s.length === 0) {
-    findings.push({
-      rule: "heading-order",
-      severity: "warning",
-      message:
-        "Missing <h1>: every document should have exactly one top-level heading.",
-    });
-  } else if (h1s.length > 1) {
-    findings.push({
-      rule: "heading-order",
-      severity: "warning",
-      message: `Expected exactly one <h1>, found ${h1s.length}: ${h1s
-        .map((h) => `"${h.name}"`)
-        .join(", ")}`,
-    });
-  }
-
-  let prev = 0;
-  for (const entry of outline) {
-    if (entry.level > prev + 1 && prev !== 0) {
-      findings.push({
-        rule: "heading-order",
-        severity: "warning",
-        name: entry.name,
-        message: `Heading level skipped: "${entry.name}" is h${entry.level} but the previous heading was h${prev}.`,
-      });
-    }
-    prev = entry.level;
-  }
-}
-
-/** `landmark-structure`: one `main`, and at most one top-level banner /
- *  contentinfo, in the page's own document. Appends to `findings`. */
-function landmarkStructureFindings(
-  tree: ExtractionResult,
-  findings: Finding[],
-  inFrame: ReadonlySet<string>,
-): void {
-  const landmarks = (role: string): SemanticNode[] =>
-    findAllByRole(tree, role).filter((n) => !inFrame.has(n.id));
-  const mains = landmarks("main");
-  if (mains.length === 0) {
-    findings.push({
-      rule: "landmark-structure",
-      severity: "warning",
-      message: "Missing <main>: a page should have one main landmark.",
-    });
-  } else if (mains.length > 1) {
-    findings.push({
-      rule: "landmark-structure",
-      severity: "warning",
-      message: `Expected exactly one <main> landmark, found ${mains.length}.`,
-    });
-  }
-
-  const banners = landmarks("banner");
-  if (banners.length > 1) {
-    findings.push({
-      rule: "landmark-structure",
-      severity: "warning",
-      message: `More than one top-level <header> (banner landmark): found ${banners.length}.`,
-    });
-  }
-
-  const footers = landmarks("contentinfo");
-  if (footers.length > 1) {
-    findings.push({
-      rule: "landmark-structure",
-      severity: "warning",
-      message: `More than one top-level <footer> (contentinfo landmark): found ${footers.length}.`,
-    });
-  }
-}
-
 /** `no-unlabeled-interactive`: an interactive or name-required role with no accessible name. Appends to `findings`. */
 function unlabeledInteractiveFindings(
   tree: ExtractionResult,
@@ -495,9 +355,36 @@ export function collectFindings(
   rules: readonly A11yRule[] = ALL_RULES,
 ): Finding[] {
   requireRules(rules, "collectFindings");
-  const tree = toTree(root, "collectFindings");
+  return runRules(toTree(root, "collectFindings"), rules).findings;
+}
+
+/**
+ * The checks {@link collectFindings} skipped on this tree, each with a
+ * message that says what wasn't checked and why. Today that is the
+ * missing-`<h1>` (`heading-order`) and missing-`<main>`
+ * (`landmark-structure`) checks while a modal dialog is open: the rest of the
+ * page is out of the accessibility tree then, so its absence there proves
+ * nothing. Every other check still runs. Empty when nothing was skipped.
+ *
+ * @param root  The same element or tree passed to `collectFindings`.
+ * @param rules The same rules. Defaults to {@link ALL_RULES}.
+ */
+export function skippedChecks(
+  root: Element | ExtractionResult,
+  rules: readonly A11yRule[] = ALL_RULES,
+): SkippedCheck[] {
+  requireRules(rules, "skippedChecks");
+  return runRules(toTree(root, "skippedChecks"), rules).skipped;
+}
+
+/** Run `rules` over `tree` once, for both the findings and the skips. */
+function runRules(
+  tree: ExtractionResult,
+  rules: readonly A11yRule[],
+): { findings: Finding[]; skipped: SkippedCheck[] } {
   const want = new Set(rules);
   const findings: Finding[] = [];
+  const skipped: SkippedCheck[] = [];
 
   if (want.has("no-unlabeled-interactive"))
     unlabeledInteractiveFindings(tree, findings);
@@ -506,23 +393,18 @@ export function collectFindings(
 
   if (want.has("image-alt")) imageAltFindings(tree, findings);
 
-  // The page's own document, for the rules that describe it.
-  const inFrame =
-    want.has("heading-order") || want.has("landmark-structure")
-      ? frameContent(tree)
-      : new Set<string>();
-
-  if (want.has("heading-order")) headingOrderFindings(tree, findings, inFrame);
+  // The page's own document, for the two rules that describe it.
+  const page = pageScope(tree, want, findings, skipped);
+  if (page && want.has("heading-order")) headingOrderFindings(page);
 
   if (want.has("dialog-labeled")) dialogLabeledFindings(tree, findings);
 
-  if (want.has("landmark-structure"))
-    landmarkStructureFindings(tree, findings, inFrame);
+  if (page && want.has("landmark-structure")) landmarkStructureFindings(page);
 
   if (want.has("unique-interactive-names"))
     uniqueInteractiveNamesFindings(tree, findings);
 
-  return findings;
+  return { findings, skipped };
 }
 
 /** Filter categories for {@link listByRole} — the groups behind the extension's tabs. */
@@ -633,7 +515,9 @@ export function formatFindings(findings: Finding[]): string {
 }
 
 /**
- * Throw an {@link A11yAssertionError} if any of `rules` produced a finding.
+ * Throw an {@link A11yAssertionError} if any of `rules` produced a finding,
+ * or had a check skipped ({@link skippedChecks}): a check that did not run
+ * never passes.
  * Shared body for the single-rule `assert*` helpers below, and exported so
  * callers can assert an arbitrary rule subset — over a DOM `Element` or a
  * pre-extracted tree (e.g. a native `ExtractionResult` from a real browser).
@@ -658,9 +542,13 @@ function assertRulesAs(
   fn: string,
 ): void {
   requireRules(rules, fn);
-  const findings = collectFindings(toTree(root, fn), rules);
-  if (findings.length) {
-    throw new A11yAssertionError(formatFindings(findings));
+  const { findings, skipped } = runRules(toTree(root, fn), rules);
+  // A check that didn't run never passes: the page may still lack what it
+  // looks for. The findings come first, then one line per skipped check.
+  if (findings.length || skipped.length) {
+    const parts = findings.length ? [formatFindings(findings)] : [];
+    for (const s of skipped) parts.push(s.message);
+    throw new A11yAssertionError(parts.join("\n"));
   }
 }
 
@@ -720,3 +608,5 @@ export function assertUniqueInteractiveNames(
 }
 
 export { A11yAssertionError };
+export type { SkippedCheck } from "./page-structure.js";
+export { withoutSkippedAbsences } from "./page-structure.js";

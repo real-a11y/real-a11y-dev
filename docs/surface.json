@@ -134,6 +134,7 @@
             "RoleFilter",
             "SemanticNode",
             "SerializeOptions",
+            "SkippedCheck",
             "TreeDiff",
             "TreeDiffSerializeOptions",
             "WaitForMutationsOptions"
@@ -170,6 +171,7 @@
             "recordTimeline",
             "serializeTree",
             "serializeTreeDiff",
+            "skippedChecks",
             "stopAllTimelines",
             "tabSequenceSnapshot",
             "treeSnapshot",

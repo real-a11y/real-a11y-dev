@@ -35,11 +35,13 @@ import {
   differentUrl,
   diffCheckpointPages,
   diffLabeledCheckpoints,
+  pagesPair,
   renderDiff,
   scopeMismatch,
   statesMismatch,
 } from "./checkpoints.js";
 import type { SessionRecord } from "./sessions.js";
+import { compareAcrossSkips, skippedOn } from "./skips.js";
 import {
   errText,
   MAX_OUTPUT_CHARS,
@@ -141,11 +143,13 @@ function registerSaveFindings(
         // producer. `tabOrder: false` is the other half: a native page omits the
         // tabs view rather than storing an empty one.
         const captureValues = values === true && !redactInput;
-        const snap = projectNativeTree(await readTree(rec), {
+        const tree = await readTree(rec);
+        const snap = projectNativeTree(tree, {
           rules,
           values: captureValues,
           states,
         });
+        const skipped = skippedOn(tree, rules);
         const page = buildSnapshotPage(name, pageUrl(rec), snap, {
           root: "body",
           tabOrder: false,
@@ -158,6 +162,8 @@ function registerSaveFindings(
           // records it (`meta.states`). Read from the snapshot, which says
           // how its tree was printed.
           ...(snap.states === true ? { states: true } : {}),
+          // Kept so a diff doesn't read a skipped check as fixed or new.
+          ...(skipped.length > 0 ? { skipped } : {}),
         });
         const treeKb = (page.tree.length / 1024).toFixed(1);
         return text(
@@ -193,7 +199,8 @@ function registerDiffFindings(
         }
         // Re-snapshot with the SAME rule set the checkpoint was captured with, so
         // findings from rules the base never ran don't read as spurious NEW.
-        const snap = projectNativeTree(await readTree(rec), {
+        const tree = await readTree(rec);
+        const snap = projectNativeTree(tree, {
           // Stored loosely as `string[]`; validated against the rule enum when
           // the checkpoint was saved.
           rules: base.rules as A11yRule[] | undefined,
@@ -234,15 +241,32 @@ function registerDiffFindings(
           base.states !== true && !otherPage
             ? `Note: checkpoint "${name}" carries no {…} states blocks (captured with states: false, or imported from an artifact from before them), so the current page was read without them too, and the structural summary compares no states: a checkbox that flipped or a disclosure that collapsed does not show. A checkpoint captured with states on compares them.`
             : undefined;
-        const note = [scopeNote, valuesNote, statesNote]
+        // A check skipped on either side (a modal dialog open) is left out of
+        // both, so its finding reads as neither fixed nor new.
+        const compared = compareAcrossSkips(
+          base,
+          {
+            page: head,
+            skipped: skippedOn(tree, base.rules as A11yRule[] | undefined),
+          },
+          {
+            base: `checkpoint "${name}"`,
+            head: "the current page",
+            paired: pagesPair(base.page, head, false),
+          },
+        );
+        const note = [scopeNote, valuesNote, statesNote, compared.note]
           .filter(Boolean)
           .join("\n\n");
         // Checkpoints survive navigation by design, so the agent may well have
         // moved to another page between saving and diffing.
-        const body = renderDiff(diffCheckpointPages(base.page, head), {
-          source: { kind: "live", checkpoint: name },
-          differentUrl: otherPage,
-        });
+        const body = renderDiff(
+          diffCheckpointPages(compared.base, compared.head),
+          {
+            source: { kind: "live", checkpoint: name },
+            differentUrl: otherPage,
+          },
+        );
         return text(note ? `${note}\n\n${body}` : body, RULES_HINT);
       }),
   );
@@ -277,16 +301,25 @@ function registerCheckpointDiffs(
         // Two different routes get no structural summary, so the states note,
         // which explains tree lines, would describe nothing in the output.
         const otherPage = differentUrl(b.page, h.page);
+        const compared = compareAcrossSkips(b, h, {
+          base: `"${base}"`,
+          head: `"${head}"`,
+          paired: pagesPair(b.page, h.page, true),
+        });
         const note = [
           scopeMismatch(b.page, h.page),
           otherPage ? undefined : statesMismatch(b, h),
+          compared.note,
         ]
           .filter(Boolean)
           .join("\n\n");
-        const rendered = renderDiff(diffLabeledCheckpoints(b.page, h.page), {
-          source: { kind: "stored", base, head },
-          differentUrl: otherPage,
-        });
+        const rendered = renderDiff(
+          diffLabeledCheckpoints(compared.base, compared.head),
+          {
+            source: { kind: "stored", base, head },
+            differentUrl: otherPage,
+          },
+        );
         return text(note ? `${note}\n\n${rendered}` : rendered, RULES_HINT);
       }),
   );
@@ -350,6 +383,19 @@ function registerExportCheckpoint(
         if (cp.values === true && values !== true) {
           return errText(
             `Checkpoint "${name}" was captured with field values, so its artifact would carry what users typed. Pass values: true to export it anyway, or re-capture it with checkpoint_findings (values: false) for an artifact without them.`,
+          );
+        }
+        // A checkpoint whose audit skipped checks (a modal dialog hid the
+        // page) can't say so in an artifact yet: the format has no place for
+        // it. Exported anyway, a later diff against the page with the dialog
+        // closed would read a long-standing `Missing <h1>` as NEW. Refuse
+        // until the artifact can carry the skips.
+        if (cp.skipped?.length) {
+          const checks = cp.skipped
+            .map((s) => s.message.replace(/^Not checked: /, "").split(" — ")[0])
+            .join(" and ");
+          return errText(
+            `Checkpoint "${name}" was captured while a modal dialog hid the page, so its audit skipped ${checks}. An artifact can't record a skipped check yet, so a later diff against the page with the dialog closed would report those findings as new. Close the dialog and re-capture with checkpoint_findings to export it, or compare in-session with diff_findings / diff_checkpoints, which keep the skips.`,
           );
         }
         const artifact = buildArtifact([cp.page], {

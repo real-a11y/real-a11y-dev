@@ -1,5 +1,5 @@
 import { roleTakesState } from "./aria-state-roles.js";
-import { ariaTristate } from "./aria-tokens.js";
+import { ariaBoolean, ariaTristate } from "./aria-tokens.js";
 import {
   safeGetAttribute,
   safeParentElement,
@@ -17,6 +17,7 @@ import {
   takesInheritedDisabled,
 } from "./element-state.js";
 import { addFieldStates, optionStates } from "./field-states.js";
+import { isModal } from "./overlay-scope.js";
 import { popoverExpanded } from "./popover-expanded.js";
 import { getExplicitRole, isDropDownSelect } from "./role-map.js";
 
@@ -153,6 +154,26 @@ function summaryStates(
 }
 
 /**
+ * Whether a `dialog` or `alertdialog` is modal, as Chromium exposes it in the
+ * `modal` state: an `aria-modal` that reads as a boolean decides, and
+ * otherwise a `<dialog>` is modal while it matches `:modal` (opened with
+ * `showModal()`). `aria-modal` reads as Chromium's ARIA booleans do: any
+ * value but `"false"`, an empty one and `"undefined"` is true. Any other role
+ * has no modal state. The audit reads it to tell that the rest of the page is
+ * out of the tree (see `skippedChecks` in `audit`).
+ */
+function modalState(
+  element: Element,
+  tag: string,
+  role: string,
+): boolean | undefined {
+  if (role !== "dialog" && role !== "alertdialog") return undefined;
+  const authored = ariaBoolean(safeGetAttribute(element, "aria-modal"));
+  if (authored !== null) return authored;
+  return tag === "dialog" && isModal(element) ? true : undefined;
+}
+
+/**
  * Get ARIA states from an element. `role` is its computed role, and
  * `focusable` its `isFocusable()` answer, both of which the caller already
  * has.
@@ -181,6 +202,10 @@ export function getAriaStates(
     if (value !== undefined) states[state] = value;
 
   addFieldStates(element, tag, role, states);
+
+  // Chromium sends `modal` only when true; an explicit `aria-modal="false"`
+  // leaves it unset there too.
+  if (modalState(element, tag, role) === true) states["modal"] = true;
 
   // A disabled control is disabled whatever its aria-disabled says. Anything
   // else with an explicit aria-disabled keeps it. The rest inherit from an

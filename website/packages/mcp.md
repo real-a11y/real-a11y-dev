@@ -272,6 +272,10 @@ different jobs.
   accessible-name / role computation, not the browser's native accessibility tree.
   It is tuned to match what assistive tech announces, but can diverge on edge
   cases.
+- **A modal dialog hides the page.** While one is open, Chromium's tree holds
+  only the dialog, so `audit_page` skips the missing-`<h1>` and
+  missing-`<main>` checks and says so on a `Skipped:` line. Audit again with
+  the dialog closed to check them.
 - **Requires a real browser.** The assistant's environment must be able to launch
   Chromium or connect to one over CDP.
 

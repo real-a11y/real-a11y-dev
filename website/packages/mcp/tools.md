@@ -172,6 +172,14 @@ Parameters:
 
 Audits **Chromium's own accessibility tree**, read over CDP, so it reaches structure no in-page walk can — most visibly a `<video controls>`'s user-agent-shadow media controls. Findings carry CSS locators, so that reach costs nothing in actionability. Whole-document; Chromium only.
 
+While a modal dialog is open, Chromium leaves the rest of the page out of its tree, so the missing-`<h1>` and missing-`<main>` checks can't run. They are skipped, not reported as issues, and the result says so on one `Skipped:` line each, after the issues (or after `No accessibility issues found.`). Skips aren't counted in the `N issue(s)` header. When there are issues, the JSON block that follows them also carries the skips as `skipped`; a page with no issues prints no JSON block, as before, so the `Skipped:` lines are where to read them. A second `<h1>` or `<main>` and a skipped heading level are still reported. [`inspect_page`](#inspect-page) shows the same lines. [`diff_findings`](#diff-findings) and [`diff_checkpoints`](#diff-checkpoints) leave a skipped check's finding out of both sides, so a checkpoint saved with the dialog closed doesn't report `Missing <h1>` as fixed once it opens, and say so: `Not compared: Missing <h1> — the check was skipped on the current page (a modal dialog was open), so it reads as neither fixed nor new.`
+
+```
+No accessibility issues found.
+Skipped: Not checked: Missing <h1> — a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.
+Skipped: Not checked: Missing <main> — a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.
+```
+
 An agent calls this to get the full defect list, or narrows it to the rules it cares about:
 
 ```json
@@ -395,6 +403,8 @@ Return a stored checkpoint as a Real A11y snapshot artifact — the same `a11y-s
 The artifact has to come back as **one valid JSON string**, so it is never truncated — a checkpoint over the 40,000-character cap fails instead. Checkpoints are whole-document, so there is no scope to narrow (a `rules` subset shrinks the findings, never the tree); the error reports both sizes so you can tell which. To *compare* an oversized checkpoint, diff it in-session with [`diff_findings`](#diff-findings) / [`diff_checkpoints`](#diff-checkpoints), which need no export. To *keep* one, capture the page with the CLI instead — `real-a11y snapshot <url> --output a11y-snapshot.json` writes the identical artifact to a file, uncapped.
 
 An artifact carries field values only when the checkpoint was captured with them **and** you ask here too: exporting a checkpoint that holds values without `values: true` is refused, so values captured for an in-session diff can't slip into a file on a default. The exported artifact records `meta.values: true`, and importing it back keeps that. A checkpoint whose tree carries `{…}` states blocks exports with `meta.states: true`; one captured with `states: false` exports without it.
+
+A checkpoint captured while a modal dialog hid the page is refused too. Its audit skipped the missing-`<h1>` and missing-`<main>` checks, and an artifact can't record a skipped check yet, so a later diff against the page with the dialog closed would report those findings as new. Close the dialog and re-capture it, or compare in-session, where the diff tools keep the skips.
 
 Parameters:
 

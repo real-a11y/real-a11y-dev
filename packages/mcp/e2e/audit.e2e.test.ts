@@ -515,6 +515,144 @@ describe("MCP end-to-end against a real browser", () => {
     expect(out).toMatch(/get_tab_order/);
   });
 
+  it("audit_page with a modal dialog open skips the Missing checks and says so", async () => {
+    // The page from the report: a dialog opened with showModal() takes the
+    // page out of Chromium's tree, so its <h1> and <main> aren't there.
+    const html = `<!doctype html><html lang="en"><head><title>Orders</title></head><body>
+<main>
+  <h1>Orders</h1>
+  <button type="button" onclick="dlg.showModal()">Edit order</button>
+  <p role="status" id="st"></p>
+</main>
+<dialog id="dlg" aria-labelledby="t">
+  <h2 id="t">Edit order</h2>
+  <label>Quantity <input value="1"></label>
+  <button type="button" onclick="dlg.close(); st.textContent = 'Order saved.'">Save</button>
+</dialog>
+</body></html>`;
+    await client.callTool({
+      name: "open_page",
+      arguments: { url: dataUrl(html) },
+    });
+    const closed = textOf(
+      await client.callTool({ name: "audit_page", arguments: {} }),
+    );
+    expect(closed).toBe("No accessibility issues found.");
+
+    await client.callTool({
+      name: "click_element",
+      arguments: { role: "button", name: "Edit order" },
+    });
+    const open = textOf(
+      await client.callTool({ name: "audit_page", arguments: {} }),
+    );
+    const reason =
+      "a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.";
+    expect(open).toBe(
+      [
+        "No accessibility issues found.",
+        `Skipped: Not checked: Missing <h1> — ${reason}`,
+        `Skipped: Not checked: Missing <main> — ${reason}`,
+      ].join("\n"),
+    );
+
+    // inspect_page shows the same skips, from its one read.
+    const inspected = textOf(
+      await client.callTool({ name: "inspect_page", arguments: {} }),
+    );
+    expect(inspected).toContain(
+      `No accessibility issues found.\nSkipped: Not checked: Missing <h1> — ${reason}`,
+    );
+
+    // A rule subset skips only what it asked for.
+    const headingsOnly = textOf(
+      await client.callTool({
+        name: "audit_page",
+        arguments: { rules: ["heading-order"] },
+      }),
+    );
+    expect(headingsOnly).toBe(
+      `No accessibility issues found.\nSkipped: Not checked: Missing <h1> — ${reason}`,
+    );
+  });
+
+  it("diff_findings doesn't read a check a modal skipped as fixed", async () => {
+    // A page with neither an <h1> nor a <main>: checkpointed with the dialog
+    // closed, it has both Missing findings. With the dialog open both checks
+    // are skipped, so the diff must not call them fixed.
+    const html = `<!doctype html><html lang="en"><head><title>Orders</title></head><body>
+<div>
+  <h2>Orders</h2>
+  <button type="button" onclick="dlg.showModal()">Edit order</button>
+</div>
+<dialog id="dlg" aria-label="Edit order"><h2>Edit</h2><button type="button">Save</button></dialog>
+</body></html>`;
+    await client.callTool({
+      name: "open_page",
+      arguments: { url: dataUrl(html) },
+    });
+    await client.callTool({
+      name: "checkpoint_findings",
+      arguments: { name: "closed" },
+    });
+    await client.callTool({
+      name: "click_element",
+      arguments: { role: "button", name: "Edit order" },
+    });
+    const diff = textOf(
+      await client.callTool({
+        name: "diff_findings",
+        arguments: { name: "closed" },
+      }),
+    );
+    expect(diff).toContain(
+      "Not compared: Missing <h1> — the check was skipped on the current page (a modal dialog was open), so it reads as neither fixed nor new.",
+    );
+    expect(diff).toContain(
+      "Not compared: Missing <main> — the check was skipped on the current page (a modal dialog was open), so it reads as neither fixed nor new.",
+    );
+    expect(diff).toContain(
+      'Live page vs. saved checkpoint "closed": 0 new, 0 fixed, 0 changed, 0 unchanged.',
+    );
+
+    // The same pair as two stored checkpoints, in the other direction: the
+    // closed side's findings must not read as new.
+    await client.callTool({
+      name: "checkpoint_findings",
+      arguments: { name: "open" },
+    });
+    const stored = textOf(
+      await client.callTool({
+        name: "diff_checkpoints",
+        arguments: { base: "open", head: "closed" },
+      }),
+    );
+    expect(stored).toContain(
+      'Not compared: Missing <h1> — the check was skipped on "open" (a modal dialog was open)',
+    );
+    expect(stored).toMatch(/: 0 new, 0 fixed, 0 changed, 0 unchanged\./);
+
+    // An artifact can't carry the skips yet, so the open-dialog checkpoint
+    // isn't exported, rather than exported into a later false "new".
+    const exported = textOf(
+      await client.callTool({
+        name: "export_checkpoint",
+        arguments: { name: "open" },
+      }),
+    );
+    expect(exported).toContain(
+      'Checkpoint "open" was captured while a modal dialog hid the page, so its audit skipped Missing <h1> and Missing <main>.',
+    );
+    // The closed one exports as before.
+    const closedArtifact = textOf(
+      await client.callTool({
+        name: "export_checkpoint",
+        arguments: { name: "closed" },
+      }),
+    );
+    expect(JSON.parse(closedArtifact).pages).toHaveLength(1);
+  });
+
   it("audit_page is whole-document — a stray rootSelector cannot narrow it", async () => {
     // The unlabeled button sits OUTSIDE <main>. Under the old DOM producer,
     // rootSelector:"main" would have hidden it. The parameter no longer exists,
