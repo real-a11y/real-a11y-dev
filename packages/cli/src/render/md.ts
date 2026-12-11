@@ -37,7 +37,13 @@ function pageSection(page: SnapshotPage, only?: SnapshotSection): string {
       const where = f.locator ? ` \`${f.locator}\`` : "";
       parts.push(`- [${f.severity}] \`${f.rule}\`: ${f.message}${where}`);
     }
-    if (page.findings.length) parts.push("");
+    // A check the audit couldn't run: never counted above, never silent. Its
+    // message names the check as a tag (`Missing <h1>`); escaped, so a
+    // renderer that allows inline HTML shows it as text.
+    for (const s of page.skipped ?? []) {
+      parts.push(`- Skipped: ${s.message.replaceAll("<", "\\<")}`);
+    }
+    if (page.findings.length || page.skipped?.length) parts.push("");
   }
   if (only !== "findings") {
     parts.push(

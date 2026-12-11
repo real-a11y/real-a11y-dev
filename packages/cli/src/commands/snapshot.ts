@@ -298,6 +298,9 @@ export async function runSnapshotOnSession(
     id: p.id,
     name: p.name,
     findings: p.findings,
+    // A baselined finding for a check this capture skipped is carried, not
+    // pruned or reported stale.
+    ...(p.skipped ? { skipped: p.skipped } : {}),
   }));
 
   // --update-baseline: accept the current state as the new baseline and stop —
@@ -383,11 +386,12 @@ export async function runSnapshotOnSession(
   const partial =
     only && effectiveFormat === "json"
       ? buildArtifact(
-          snapshotPages.map((p) =>
-            only === "views"
-              ? { ...p, findings: [] }
-              : { ...p, tree: "", outline: "" },
-          ),
+          snapshotPages.map((p) => {
+            if (only !== "views") return { ...p, tree: "", outline: "" };
+            // The findings axis goes, skips with it: they describe findings.
+            const { skipped: _skipped, ...views } = p;
+            return { ...views, findings: [] };
+          }),
           {
             toolName: "@real-a11y-dev/cli",
             toolVersion: CLI_VERSION,

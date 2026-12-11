@@ -191,6 +191,14 @@ presentational in WAI-ARIA (`button`, `checkbox`, `radio`, `switch`, `tab`,
 settings"><svg>…</svg></button>` by the button's name, never the icon. An
 unnamed image inside a link, or inside a button with no name, is still reported.
 
+While a modal dialog is open, Chromium's tree holds only the dialog, so the
+missing-`<h1>` and missing-`<main>` checks can't run. They are **skipped**, not
+reported: each prints a `Skipped: Not checked: Missing <h1> — …` line under the
+page (`--format json`: a `skipped` array on the page; GitHub Actions: a
+`::notice` annotation). A skip is not a finding. It never counts in the totals
+and never trips [`--fail-on`](#fail-on-level). `inspect` and `snapshot` say the
+same, and every other check still runs on what the tree shows.
+
 ```sh
 real-a11y audit http://localhost:3000
 real-a11y audit https://stage.example.com --device "iPhone 13" --fail-on warning
@@ -570,6 +578,16 @@ test report agrees with the exit code. A finding under the gate is a
 warning under `--fail-on error`. With no gate (`never`, the default) the
 report is the only verdict, and every unsuppressed finding is a `<failure>`.
 
+A check the audit skipped (the missing-`<h1>` and missing-`<main>` checks while
+a modal dialog is open) is recorded on the page as `skipped`, a list of
+`{ rule, message }`, and shown in each format's own way: a `- Skipped: …`
+line in `md`, a `<testcase>` with `<skipped/>` in `junit`, a line flagged
+`"skipped": true` (no severity or fingerprint) in `jsonl`, and a
+`level: "note"` entry in `invocations[0].toolExecutionNotifications`, tied to
+its rule, in `sarif`. It never counts as a finding or trips the gate. A
+[baseline](#baseline-file) entry for a skipped check is kept as it is: neither
+reported stale nor pruned by [`--update-baseline`](#update-baseline).
+
 The artifact's tree view leaves field values out: it gets committed, uploaded
 and posted into PR comments. [`--values`](#values) puts them in (a sensitive
 field still reads `[redacted]`) and records `meta.values: true`, so a
@@ -632,6 +650,14 @@ means the two runs really did capture different routes, so check each entry's
 To override the derived identity — to separate two sites that share a route, or
 join two the path keeps apart — set an explicit `id` on the entry (config `urls`,
 or `A11Y_PAGES` as `[{ id, name, url }]`).
+
+A check one side skipped (a capture taken with a modal dialog open) isn't
+compared: its finding is left out of both sides and the page lists
+`not compared: Missing <h1> — the check was skipped on the PR (a modal dialog
+was open), so it reads as neither fixed nor new`. So a base with a real
+`Missing <h1>` never reads as fixed by a PR captured with a dialog open, and
+the reverse never reads as new or fails the gate. `--format json` carries it as
+`notCompared` on the page.
 
 The structural diff shows field values only when the artifacts carry them — it
 follows whatever [`snapshot --values`](#values) captured. When just one side

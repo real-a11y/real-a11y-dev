@@ -304,3 +304,46 @@ describe("colorEnabled", () => {
     expect(colorEnabled(pipe)).toBe(true);
   });
 });
+
+describe("a check the audit skipped", () => {
+  const skipped = [
+    {
+      rule: "heading-order" as const,
+      message:
+        "Not checked: Missing <h1> — a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.",
+    },
+  ];
+
+  it("pretty: a Skipped line under the page, never counted", () => {
+    expect(
+      renderPretty([page({ findings: [], skipped })], { color: false }),
+    ).toBe(
+      `  Skipped: ${skipped[0].message}\n\nNo accessibility issues found.\n`,
+    );
+    // Among several pages, under that page's own heading.
+    const multi = renderPretty(
+      [page({ findings: [], skipped }), page({ name: "b", findings: [] })],
+      { color: false },
+    );
+    expect(multi).toContain(
+      `  no issues\n  Skipped: ${skipped[0].message}\n\n== b`,
+    );
+  });
+
+  it("json: a skipped array on the page only when there is one, outside the summary", () => {
+    const parsed = JSON.parse(
+      renderJson("audit", [page({ findings: [], skipped }), page()]),
+    );
+    expect(parsed.pages[0].skipped).toEqual(skipped);
+    expect(parsed.pages[0].summary.total).toBe(0);
+    expect(parsed.pages[1]).not.toHaveProperty("skipped");
+  });
+
+  it("annotations: a ::notice, never ::error or ::warning", () => {
+    const lines: string[] = [];
+    emitAnnotations([page({ findings: [], skipped })], (l) => lines.push(l));
+    expect(lines).toEqual([
+      `::notice title=heading-order::https://example.com/ — ${skipped[0].message}\n`,
+    ]);
+  });
+});

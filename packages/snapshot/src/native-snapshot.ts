@@ -15,7 +15,7 @@
  * use the DOM producer.
  */
 
-import { collectFindings, type A11yRule } from "@real-a11y-dev/audit";
+import { auditTree, type A11yRule } from "@real-a11y-dev/audit";
 import type { ExtractionResult } from "@real-a11y-dev/core";
 import { serializeOutline, serializeTree } from "@real-a11y-dev/serialize";
 
@@ -60,9 +60,12 @@ export function projectNativeTree(
   // native audit must never silently pass a page the DOM audit would flag.
   const rules = options.rules?.length ? options.rules : undefined;
   const states = options.states !== false;
+  // One run of the rules gives both the findings and the checks they skipped.
+  const { findings, skipped } = auditTree(tree, rules);
   return {
     ...projectSnapshot({
-      findings: collectFindings(tree, rules),
+      findings,
+      skipped,
       tree: serializeTree(tree, {
         includeGeneric,
         values: options.values === true,

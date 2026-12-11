@@ -3,7 +3,8 @@
  * Just findings: no header/footer framing records (deliberately cut — a
  * consumer that wants the run metadata reads the JSON artifact instead).
  * Suppressed findings are included, flagged — filter with
- * `jq 'select(.suppressed | not)'`.
+ * `jq 'select(.suppressed | not)'`. A check the audit skipped (a modal dialog
+ * hid the page) is a line of its own, flagged `skipped`.
  */
 
 import type { SnapshotArtifact } from "@real-a11y-dev/snapshot";
@@ -23,6 +24,20 @@ export function renderJsonl(artifact: SnapshotArtifact): string {
           ...(f.context !== undefined ? { context: f.context } : {}),
           fingerprint: f.fingerprint,
           ...(f.suppressed ? { suppressed: true } : {}),
+        }),
+      );
+    }
+    // A check the audit couldn't run, one line each, marked `skipped` and
+    // with no severity or fingerprint: it is not a finding. Findings only:
+    // `jq 'select(.skipped | not)'`.
+    for (const s of page.skipped ?? []) {
+      lines.push(
+        JSON.stringify({
+          page: page.name,
+          url: page.url,
+          rule: s.rule,
+          skipped: true,
+          message: s.message,
         }),
       );
     }

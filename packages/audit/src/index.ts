@@ -377,6 +377,19 @@ export function skippedChecks(
   return runRules(toTree(root, "skippedChecks"), rules).skipped;
 }
 
+/**
+ * {@link collectFindings} and {@link skippedChecks} from one run of the
+ * rules, for a caller that wants both (a report that lists the findings and
+ * says which checks it couldn't run).
+ */
+export function auditTree(
+  root: Element | ExtractionResult,
+  rules: readonly A11yRule[] = ALL_RULES,
+): { findings: Finding[]; skipped: SkippedCheck[] } {
+  requireRules(rules, "auditTree");
+  return runRules(toTree(root, "auditTree"), rules);
+}
+
 /** Run `rules` over `tree` once, for both the findings and the skips. */
 function runRules(
   tree: ExtractionResult,
@@ -609,4 +622,4 @@ export function assertUniqueInteractiveNames(
 
 export { A11yAssertionError };
 export type { SkippedCheck } from "./page-structure.js";
-export { withoutSkippedAbsences } from "./page-structure.js";
+export { skippedCheckName, withoutSkippedAbsences } from "./page-structure.js";

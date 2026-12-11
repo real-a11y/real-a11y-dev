@@ -7,7 +7,7 @@
  * renderers assume clean input.
  */
 
-import type { Finding } from "@real-a11y-dev/audit";
+import type { Finding, SkippedCheck } from "@real-a11y-dev/audit";
 import { ALL_RULES } from "@real-a11y-dev/audit";
 
 /**
@@ -373,9 +373,39 @@ export function projectFindings(raw: unknown): Finding[] {
   return out;
 }
 
+/**
+ * The checks an audit skipped, projected like findings: an entry whose `rule`
+ * isn't a known rule is dropped, and the message is sanitized to one line and
+ * capped. An artifact is read from disk, so a hand-edited `skipped` passes
+ * through here too. Never more entries than rules.
+ */
+export function projectSkipped(raw: unknown): SkippedCheck[] {
+  if (!Array.isArray(raw)) return [];
+  const out: SkippedCheck[] = [];
+  for (const item of raw) {
+    if (out.length >= ALL_RULES.length) break;
+    if (typeof item !== "object" || item === null) continue;
+    const { rule, message } = item as Record<string, unknown>;
+    if (typeof rule !== "string") continue;
+    if (!(ALL_RULES as readonly string[]).includes(rule)) continue;
+    if (typeof message !== "string" || message.trim() === "") continue;
+    out.push({
+      rule: rule as SkippedCheck["rule"],
+      message: sanitizeText(message, { singleLine: true }).slice(0, FIELD_CAP),
+    });
+  }
+  return out;
+}
+
 /** A `PageSnapshot` after projection — same fields, provably clean strings. */
 export interface CleanSnapshot {
   findings: Finding[];
+  /**
+   * The checks the audit couldn't run (`skippedChecks`), such as the
+   * missing-`<h1>` check while a modal dialog hid the page. Absent when none
+   * were skipped.
+   */
+  skipped?: SkippedCheck[];
   tree: string;
   outline: string;
   tabOrder: string;
@@ -397,8 +427,16 @@ export function projectSnapshot(raw: unknown): CleanSnapshot {
     typeof v === "string" ? sanitizeText(v) : "";
   return {
     findings: projectFindings(r.findings),
+    ...withSkipped(projectSkipped(r.skipped)),
     tree: text(r.tree),
     outline: text(r.outline),
     tabOrder: text(r.tabOrder),
   };
+}
+
+/** `{ skipped }` when there is any, else nothing: an empty list is absent. */
+export function withSkipped(skipped: readonly SkippedCheck[] | undefined): {
+  skipped?: SkippedCheck[];
+} {
+  return skipped?.length ? { skipped: [...skipped] } : {};
 }

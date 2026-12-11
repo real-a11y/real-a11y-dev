@@ -9,7 +9,11 @@
  * reach costs nothing in actionability.
  */
 
-import { fingerprintFindings, redactUrl } from "@real-a11y-dev/snapshot";
+import {
+  fingerprintFindings,
+  redactUrl,
+  withSkipped,
+} from "@real-a11y-dev/snapshot";
 
 import {
   inputPolicy,
@@ -142,6 +146,7 @@ export async function runAuditOnSession(
           pageIdentityOf(target, target.page),
           snapshot.findings,
         ),
+        ...withSkipped(snapshot.skipped),
       });
       if (flags.verbose === true) {
         progress(`  done in ${Date.now() - started}ms`, { quiet });

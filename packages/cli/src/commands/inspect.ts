@@ -11,7 +11,11 @@
  * findings, which it previously did not.
  */
 
-import { fingerprintFindings, redactUrl } from "@real-a11y-dev/snapshot";
+import {
+  fingerprintFindings,
+  redactUrl,
+  withSkipped,
+} from "@real-a11y-dev/snapshot";
 
 import {
   inputPolicy,
@@ -81,6 +85,7 @@ export async function runInspectOnSession(
     // same reason as `audit`: whole-document.
     url: redactUrl(finalUrl),
     findings: fingerprintFindings(pageIdentityOf(target), snapshot.findings),
+    ...withSkipped(snapshot.skipped),
     tree: snapshot.tree,
     outline: snapshot.outline,
   };

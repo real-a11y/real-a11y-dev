@@ -16,7 +16,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import type { Finding } from "@real-a11y-dev/audit";
+import {
+  withoutSkippedAbsences,
+  type Finding,
+  type SkippedCheck,
+} from "@real-a11y-dev/audit";
 
 import { diffFindings } from "./diff/findings-diff.js";
 import { SnapshotFormatError } from "./errors.js";
@@ -77,6 +81,22 @@ export interface BaselinePage {
   id: string;
   name: string;
   findings: FingerprintedFinding[];
+  /**
+   * The checks this capture skipped (a modal dialog hid the page). A
+   * baseline entry for one of them can't be checked against this capture:
+   * it is neither stale nor pruned, but carried as it is.
+   */
+  skipped?: readonly SkippedCheck[];
+}
+
+/** The entries for a check `skipped` says this capture didn't run. */
+function unverified(
+  entries: readonly BaselineEntry[],
+  skipped: readonly SkippedCheck[] | undefined,
+): Set<BaselineEntry> {
+  if (!skipped?.length) return new Set();
+  const checked = new Set(withoutSkippedAbsences(entries, skipped));
+  return new Set(entries.filter((e) => !checked.has(e)));
 }
 
 /** Reconstruct the matcher-facing finding from a stored entry (exact — the
@@ -199,6 +219,9 @@ export function applyBaseline(
   for (const page of pages) {
     const entries = byPage.get(page.id);
     if (!entries || entries.length === 0) continue;
+    // An entry for a check this capture skipped can't be checked: neither
+    // matched nor stale.
+    for (const e of unverified(entries, page.skipped)) matchedEntries.add(e);
     // Reconstruct base findings; keep a reference back to each source entry so a
     // "removed" (unmatched-base) result maps to the right stale entry.
     const baseFindings = entries.map(entryToFinding);
@@ -269,24 +292,34 @@ export function buildBaseline(
 
   const carriedNote = new Map<FingerprintedFinding, string>();
   const matchedOld = new Set<BaselineEntry>();
+  // Old entries for a check this capture skipped: kept as they are, since
+  // this run can't say whether the page still has the problem.
+  const carried: BaselineEntry[] = [];
   let added = 0;
 
   for (const page of pages) {
+    const oldEntries = oldByPage.get(page.id) ?? [];
+    const keep = unverified(oldEntries, page.skipped);
+    for (const e of keep) {
+      matchedOld.add(e);
+      carried.push(e);
+    }
     added += matchPageToOld(
-      oldByPage.get(page.id) ?? [],
+      oldEntries.filter((e) => !keep.has(e)),
       page.findings,
       carriedNote,
       matchedOld,
     );
   }
 
-  const entries = pages
-    .flatMap((page) =>
+  const entries = [
+    ...pages.flatMap((page) =>
       page.findings.map((f) =>
         findingToEntry(page.id, page.name, f, carriedNote.get(f)),
       ),
-    )
-    .sort(byCanonicalOrder);
+    ),
+    ...carried,
+  ].sort(byCanonicalOrder);
 
   const removed = (old?.entries.length ?? 0) - matchedOld.size;
   return {

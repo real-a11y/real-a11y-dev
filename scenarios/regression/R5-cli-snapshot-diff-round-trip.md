@@ -40,6 +40,12 @@ notion: "https://app.notion.com/p/3aa1c354b0b581488056fb7ec111c33d"
     then `real-a11y snapshot <url> --no-states -o without.json`; read both
     artifacts' `meta.states` and the checkbox's tree line, then
     `real-a11y diff without.json with.json`
+13. A page with **no `<h1>` and no `<main>`** and a button that calls
+    `showModal()` on a `<dialog>`. `real-a11y snapshot <url> -o closed.json`;
+    then the same page with the dialog opened on load
+    (`<script>dlg.showModal()</script>`), `real-a11y snapshot <url> -o open.json`
+    and `real-a11y audit <url> --fail-on warning`; then
+    `real-a11y diff closed.json open.json --fail-on warning`
 
 ## Expected
 
@@ -76,6 +82,16 @@ notion: "https://app.notion.com/p/3aa1c354b0b581488056fb7ec111c33d"
   line as changed; findings are unaffected. The same warning is what a baseline
   captured on cli 0.1.0-beta.13 or earlier gets on its first diff against a newer
   capture
+
+- **13** — `open.json`'s page has no `Missing <h1>` / `Missing <main>` finding
+  and a `skipped` array with both checks. `audit` prints two
+  `Skipped: Not checked: Missing <…> — a modal dialog is open, …` lines, then
+  `No accessibility issues found.`, and exits `0`. The diff lists
+  `not compared: Missing <h1> — the check was skipped on the PR (a modal dialog
+  was open), …` (and the same for `<main>`), reports `0 new · 0 changed · 0 fixed`
+  and exits `0`. From cli ≥ 0.1.0-beta.17. On 0.1.0-beta.16 and earlier the open
+  page reports both `Missing` warnings and the diff shows them unchanged, which is
+  the old behaviour, not a fail of this row
 
 ## Why this exists
 

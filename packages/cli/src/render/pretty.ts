@@ -75,6 +75,35 @@ export interface PrettyOptions {
   color: boolean;
 }
 
+/** One page's lines: its failure, or its issues and the checks it skipped. */
+function pageLines(page: PageReport, multi: boolean, c: Palette): string[] {
+  if (page.error) return [`  ${c.red("[error]")} page failed: ${page.error}`];
+  const lines: string[] = [];
+  const groups = groupFindings(page.findings);
+  if (groups.length === 0 && multi) lines.push(`  ${c.dim("no issues")}`);
+  for (const group of groups) {
+    const tag =
+      group.severity === "error" ? c.red("[error]") : c.yellow("[warning]");
+    const count =
+      group.findings.length > 1 ? ` (×${group.findings.length})` : "";
+    lines.push(`  ${tag} ${group.rule}: ${group.message}${count}`);
+    const located = group.findings.filter((f) => f.locator);
+    for (const finding of located.slice(0, MAX_LOCATORS)) {
+      const context = finding.context ? `  ${c.dim(finding.context)}` : "";
+      lines.push(`      ${finding.locator}${context}`);
+    }
+    if (located.length > MAX_LOCATORS) {
+      lines.push(c.dim(`      … +${located.length - MAX_LOCATORS} more`));
+    }
+  }
+  // A check that couldn't run, under the page's issues: never counted, but
+  // never silent, so "no issues" can't read as "checked and passed".
+  for (const s of page.skipped ?? []) {
+    lines.push(`  ${c.dim("Skipped:")} ${s.message}`);
+  }
+  return lines;
+}
+
 export function renderPretty(
   pages: readonly PageReport[],
   options: PrettyOptions,
@@ -88,30 +117,7 @@ export function renderPretty(
       if (lines.length) lines.push("");
       lines.push(c.bold(`== ${page.name}`));
     }
-    if (page.error) {
-      lines.push(`  ${c.red("[error]")} page failed: ${page.error}`);
-      continue;
-    }
-    const groups = groupFindings(page.findings);
-    if (groups.length === 0 && multi) {
-      lines.push(`  ${c.dim("no issues")}`);
-      continue;
-    }
-    for (const group of groups) {
-      const tag =
-        group.severity === "error" ? c.red("[error]") : c.yellow("[warning]");
-      const count =
-        group.findings.length > 1 ? ` (×${group.findings.length})` : "";
-      lines.push(`  ${tag} ${group.rule}: ${group.message}${count}`);
-      const located = group.findings.filter((f) => f.locator);
-      for (const finding of located.slice(0, MAX_LOCATORS)) {
-        const context = finding.context ? `  ${c.dim(finding.context)}` : "";
-        lines.push(`      ${finding.locator}${context}`);
-      }
-      if (located.length > MAX_LOCATORS) {
-        lines.push(c.dim(`      … +${located.length - MAX_LOCATORS} more`));
-      }
-    }
+    lines.push(...pageLines(page, multi, c));
   }
 
   if (lines.length) lines.push("");

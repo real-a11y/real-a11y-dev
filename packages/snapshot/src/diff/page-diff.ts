@@ -4,6 +4,7 @@
  * classified result out, no browser.
  */
 
+import { skippedCheckName, withoutSkippedAbsences } from "@real-a11y-dev/audit";
 import { splitStatesBlock } from "@real-a11y-dev/serialize";
 
 import {
@@ -50,6 +51,59 @@ export interface PageDiff {
   viewHunks: ViewHunks;
   /** Why a page is incomparable (the errored side's message). */
   note?: string;
+  /**
+   * Checks skipped on one side or both (such as `Missing <h1>` while a modal
+   * dialog hid the page), whose finding was therefore left out of both
+   * sides: it reads as neither fixed nor new, and never gates. Absent when
+   * neither side skipped a check.
+   */
+  notCompared?: NotCompared[];
+}
+
+/** One check a page diff couldn't compare, because a side skipped it. */
+export interface NotCompared {
+  rule: string;
+  /** The check's short name, `Missing <h1>`. */
+  check: string;
+  /** Which capture skipped it. */
+  side: "base" | "pr" | "both";
+}
+
+/**
+ * The two pages' findings with every skipped check's finding taken out of
+ * both, and which checks that was. A check skipped on one side has no answer
+ * there, so its finding on the other side would otherwise read as fixed (a
+ * base `Missing <h1>`, a PR captured with a modal open) or new.
+ */
+function acrossSkips(
+  base: SnapshotPage,
+  pr: SnapshotPage,
+): {
+  base: SnapshotPage["findings"];
+  pr: SnapshotPage["findings"];
+  notCompared: NotCompared[];
+} {
+  const b = base.skipped ?? [];
+  const p = pr.skipped ?? [];
+  if (b.length === 0 && p.length === 0) {
+    return { base: base.findings, pr: pr.findings, notCompared: [] };
+  }
+  const both = [...b, ...p];
+  const rules = [...new Set(both.map((s) => s.rule))];
+  const notCompared = rules.map((rule): NotCompared => {
+    const onBase = b.some((s) => s.rule === rule);
+    const onPr = p.some((s) => s.rule === rule);
+    return {
+      rule,
+      check: skippedCheckName(rule) ?? rule,
+      side: onBase && onPr ? "both" : onBase ? "base" : "pr",
+    };
+  });
+  return {
+    base: withoutSkippedAbsences(base.findings, both),
+    pr: withoutSkippedAbsences(pr.findings, both),
+    notCompared,
+  };
 }
 
 export interface DiffOptions {
@@ -196,6 +250,33 @@ export function noPagesMatched(
 /** An outline line (`h2 Name`): heading text unquoted, never a block. */
 const OUTLINE_LINE = /^h\d+(?: |$)/;
 
+/** The diff of one page both sides captured cleanly. */
+function pairedPage(
+  basePage: SnapshotPage,
+  prPage: SnapshotPage,
+  ignore: Ignore,
+  compare: ReadonlySet<SnapshotView>,
+): PageDiff {
+  const views = pageViews(basePage, prPage, ignore, compare);
+  const across = acrossSkips(basePage, prPage);
+  return {
+    name: prPage.name,
+    status: "ok",
+    entries: diffFindings(across.base, across.pr),
+    ...(across.notCompared.length > 0
+      ? { notCompared: across.notCompared }
+      : {}),
+    views,
+    structural: summarizeViews({
+      views,
+      base: comparable(basePage, compare),
+      pr: comparable(prPage, compare),
+      ignore,
+    }),
+    viewHunks: pageHunks(basePage, prPage, ignore, compare),
+  };
+}
+
 /**
  * The `--ignore-view-line` test. A tree or tab line matches with or without
  * its `{…}` states block, so a pattern written before the line carried states
@@ -270,20 +351,7 @@ export function diffArtifacts(
       });
       continue;
     }
-    const views = pageViews(basePage, prPage, ignore, compare);
-    pages.push({
-      name: prPage.name,
-      status: "ok",
-      entries: diffFindings(basePage.findings, prPage.findings),
-      views,
-      structural: summarizeViews({
-        views,
-        base: comparable(basePage, compare),
-        pr: comparable(prPage, compare),
-        ignore,
-      }),
-      viewHunks: pageHunks(basePage, prPage, ignore, compare),
-    });
+    pages.push(pairedPage(basePage, prPage, ignore, compare));
   }
 
   for (const basePage of base.pages) {

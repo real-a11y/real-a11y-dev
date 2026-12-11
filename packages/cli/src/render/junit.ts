@@ -13,7 +13,7 @@
  * the report is the only verdict, so every unsuppressed finding fails it.
  */
 
-import type { SnapshotArtifact } from "@real-a11y-dev/snapshot";
+import type { SnapshotArtifact, SnapshotPage } from "@real-a11y-dev/snapshot";
 
 import { exceedsThreshold, type FailOn } from "../exit.js";
 
@@ -31,6 +31,86 @@ function esc(text: string): string {
     .replaceAll("'", "&apos;");
 }
 
+/** One `<testcase>` wrapping `inner`, or self-closed with none. */
+function testcase(name: string, page: string, inner?: string): string {
+  const open = `    <testcase name="${name}" classname="${esc(page)}"`;
+  return inner === undefined
+    ? `${open}/>`
+    : `${open}>\n      ${inner}\n    </testcase>`;
+}
+
+interface PageCases {
+  cases: string[];
+  failures: number;
+  errors: number;
+  skipped: number;
+}
+
+/** A page's test cases and its counts. */
+function pageCases(page: SnapshotPage, failOn: FailOn): PageCases {
+  const out: PageCases = { cases: [], failures: 0, errors: 0, skipped: 0 };
+  if (page.status === "error") {
+    out.errors += 1;
+    out.cases.push(
+      testcase(
+        "page audited",
+        page.name,
+        `<error message="${esc(page.error ?? "page failed to audit")}"/>`,
+      ),
+    );
+    return out;
+  }
+  // Every rule that ran passed: a skipped check leaves the rest audited.
+  if (page.findings.length === 0) {
+    out.cases.push(testcase("page audited", page.name));
+  }
+  for (const f of page.findings) {
+    const name = esc(`${f.rule}${f.locator ? ` at ${f.locator}` : ""}`);
+    const body = esc(
+      `${f.message}${f.context ? ` (${f.context})` : ""} [${f.fingerprint}]`,
+    );
+    if (f.suppressed) {
+      out.skipped += 1;
+      out.cases.push(
+        testcase(name, page.name, `<skipped message="baselined: ${body}"/>`),
+      );
+    } else if (failOn !== "never" && !exceedsThreshold([f], failOn)) {
+      out.skipped += 1;
+      out.cases.push(
+        testcase(
+          name,
+          page.name,
+          `<skipped message="below --fail-on ${failOn} (${esc(f.severity)}): ${body}"/>`,
+        ),
+      );
+    } else {
+      out.failures += 1;
+      out.cases.push(
+        testcase(
+          name,
+          page.name,
+          `<failure message="${body}" type="${esc(f.severity)}"/>`,
+        ),
+      );
+    }
+  }
+  // A check the audit couldn't run: JUnit's own "not run", never a failure,
+  // whatever the gate. Named apart from the rule's own findings: a finding
+  // with no locator is named by its rule alone, and a report that keeps one
+  // test case per name would drop the skip.
+  for (const s of page.skipped ?? []) {
+    out.skipped += 1;
+    out.cases.push(
+      testcase(
+        esc(`${s.rule} (not checked)`),
+        page.name,
+        `<skipped message="${esc(s.message)}"/>`,
+      ),
+    );
+  }
+  return out;
+}
+
 export function renderJUnit(
   artifact: SnapshotArtifact,
   { failOn = "never" }: JUnitOptions = {},
@@ -42,53 +122,7 @@ export function renderJUnit(
   let totalSkipped = 0;
 
   for (const page of artifact.pages) {
-    const cases: string[] = [];
-    let failures = 0;
-    let errors = 0;
-    let skipped = 0;
-
-    if (page.status === "error") {
-      errors += 1;
-      cases.push(
-        `    <testcase name="page audited" classname="${esc(page.name)}">\n` +
-          `      <error message="${esc(page.error ?? "page failed to audit")}"/>\n` +
-          `    </testcase>`,
-      );
-    } else if (page.findings.length === 0) {
-      cases.push(
-        `    <testcase name="page audited" classname="${esc(page.name)}"/>`,
-      );
-    } else {
-      for (const f of page.findings) {
-        const name = esc(`${f.rule}${f.locator ? ` at ${f.locator}` : ""}`);
-        const body = esc(
-          `${f.message}${f.context ? ` (${f.context})` : ""} [${f.fingerprint}]`,
-        );
-        if (f.suppressed) {
-          skipped += 1;
-          cases.push(
-            `    <testcase name="${name}" classname="${esc(page.name)}">\n` +
-              `      <skipped message="baselined: ${body}"/>\n` +
-              `    </testcase>`,
-          );
-        } else if (failOn !== "never" && !exceedsThreshold([f], failOn)) {
-          skipped += 1;
-          cases.push(
-            `    <testcase name="${name}" classname="${esc(page.name)}">\n` +
-              `      <skipped message="below --fail-on ${failOn} (${esc(f.severity)}): ${body}"/>\n` +
-              `    </testcase>`,
-          );
-        } else {
-          failures += 1;
-          cases.push(
-            `    <testcase name="${name}" classname="${esc(page.name)}">\n` +
-              `      <failure message="${body}" type="${esc(f.severity)}"/>\n` +
-              `    </testcase>`,
-          );
-        }
-      }
-    }
-
+    const { cases, failures, errors, skipped } = pageCases(page, failOn);
     const tests = Math.max(cases.length, 1);
     totalTests += tests;
     totalFailures += failures;

@@ -9,12 +9,15 @@
  * changes need no bump); a version mismatch is a hard error ("re-snapshot").
  */
 
+import type { SkippedCheck } from "@real-a11y-dev/audit";
+
 import { SnapshotFormatError } from "./errors.js";
 import {
   fingerprintFindings,
   type FingerprintedFinding,
 } from "./fingerprint.js";
 import { pageIdOf, scopeId } from "./page-id.js";
+import { projectSkipped } from "./sanitize.js";
 
 /**
  * Bumped to 2 when the fingerprint's page component became the page **id**
@@ -65,6 +68,15 @@ export interface SnapshotPage {
   /** Present (sanitized) when status is "error"; the page is incomparable. */
   error?: string;
   findings: FingerprintedFinding[];
+  /**
+   * The checks the audit couldn't run on this page, such as the missing-`<h1>`
+   * check while a modal dialog hid the rest of the page. Each is
+   * `{ rule, message }`; absent when none were skipped. Not a finding: it has
+   * no severity and never gates. `diff` reads it so a check skipped on one
+   * side reads as "not compared" rather than fixed or new. Additive: an
+   * artifact without it is valid.
+   */
+  skipped?: SkippedCheck[];
   tree: string;
   outline: string;
   /**
@@ -340,6 +352,11 @@ function normalizePage(
   const p = page as SnapshotPage;
   const backFilled = backFillPageId(p);
   if (!Array.isArray(p.findings)) p.findings = [];
+  // Read from disk, so projected like any page input: unknown rules and
+  // empty messages drop, and an empty list is absent.
+  const skipped = projectSkipped(p.skipped);
+  if (skipped.length > 0) p.skipped = skipped;
+  else delete p.skipped;
   if (typeof p.tree !== "string") p.tree = "";
   if (typeof p.outline !== "string") p.outline = "";
   if (!measured.has("tabs")) delete p.tabs;

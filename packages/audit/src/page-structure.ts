@@ -38,29 +38,55 @@ const MISSING_H1 =
   "Missing <h1>: every document should have exactly one top-level heading.";
 const MISSING_MAIN = "Missing <main>: a page should have one main landmark.";
 
-/** The finding each skippable absence check gives when it does run. */
-const ABSENCE_MESSAGES: Readonly<Partial<Record<A11yRule, string>>> = {
-  "heading-order": MISSING_H1,
-  "landmark-structure": MISSING_MAIN,
-};
-
 /**
  * `findings` without the absence findings of the checks in `skipped`. For a
  * comparison between two audits where one side skipped a check: its
  * `Missing <h1>` on the other side can then read as neither fixed nor new,
  * since one side never looked. Every other finding of the same rule stays.
  *
- * @internal Shared with the MCP's findings checkpoints.
+ * An absence finding is matched by its rule and the check's name at the
+ * start of its message (`Missing <main>`), the same discriminator the
+ * fingerprint uses, not by the whole message: a baseline or artifact from
+ * an older release carries that release's wording (`Missing <main>: every
+ * page needs a main landmark.`), and is still the same finding.
+ *
+ * @internal Shared with the snapshot diff and baselines.
  */
 export function withoutSkippedAbsences<
   F extends { rule: string; message: string },
 >(findings: readonly F[], skipped: readonly SkippedCheck[]): F[] {
-  const drop = new Set(skipped.map((s) => ABSENCE_MESSAGES[s.rule]));
-  return findings.filter((f) => !drop.has(f.message));
+  const prefixes = new Map<string, string>();
+  for (const s of skipped) {
+    const name = CHECK_NAMES[s.rule];
+    if (name) prefixes.set(s.rule, name);
+  }
+  return findings.filter((f) => {
+    const prefix = prefixes.get(f.rule);
+    return prefix === undefined || !f.message.startsWith(prefix);
+  });
 }
 
-function modalSkip(rule: A11yRule, check: string): SkippedCheck {
-  return { rule, message: `Not checked: ${check} — ${MODAL_SKIP_REASON}` };
+/**
+ * The short name of the check a skip stands for (`Missing <h1>`), for a
+ * line that has to name it without the whole skip message. `undefined` for
+ * a rule with no skippable check.
+ *
+ * @internal Shared with the CLI and MCP diffs.
+ */
+export function skippedCheckName(rule: string): string | undefined {
+  return CHECK_NAMES[rule as A11yRule];
+}
+
+const CHECK_NAMES: Readonly<Partial<Record<A11yRule, string>>> = {
+  "heading-order": "Missing <h1>",
+  "landmark-structure": "Missing <main>",
+};
+
+function modalSkip(rule: A11yRule): SkippedCheck {
+  return {
+    rule,
+    message: `Not checked: ${CHECK_NAMES[rule] ?? rule} — ${MODAL_SKIP_REASON}`,
+  };
 }
 
 /**
@@ -202,7 +228,7 @@ export function headingOrderFindings({
   const outline = pageHeadings(tree, inFrame);
   const h1s = outline.filter((e) => e.level === 1);
   if (h1s.length === 0 && modal) {
-    skipped.push(modalSkip("heading-order", "Missing <h1>"));
+    skipped.push(modalSkip("heading-order"));
   } else if (h1s.length === 0) {
     findings.push({
       rule: "heading-order",
@@ -247,7 +273,7 @@ export function landmarkStructureFindings({
     findAllByRole(tree, role).filter((n) => !inFrame.has(n.id));
   const mains = landmarks("main");
   if (mains.length === 0 && modal) {
-    skipped.push(modalSkip("landmark-structure", "Missing <main>"));
+    skipped.push(modalSkip("landmark-structure"));
   } else if (mains.length === 0) {
     findings.push({
       rule: "landmark-structure",
