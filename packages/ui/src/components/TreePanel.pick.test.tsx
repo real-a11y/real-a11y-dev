@@ -268,4 +268,22 @@ describe("TreePanel pick in the list views", () => {
 
     expect(document.activeElement?.getAttribute("role")).toBe("tree");
   });
+
+  it("leaves focus on a list box of the page's own", async () => {
+    const pageList = document.createElement("div");
+    pageList.setAttribute("role", "listbox");
+    pageList.tabIndex = 0;
+    document.body.appendChild(pageList);
+    const tree = extractA11yTree(host);
+    panel(tree, { defaultRoleFilter: "button" });
+    pageList.focus();
+    panel(tree, {
+      defaultRoleFilter: "button",
+      pickedNodeId: idByRole(tree, "heading"),
+    });
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+
+    expect(document.activeElement).toBe(pageList);
+    pageList.remove();
+  });
 });

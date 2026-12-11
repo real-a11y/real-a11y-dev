@@ -210,11 +210,16 @@ export function usePickIntoList(options: PickIntoListOptions): PickIntoList {
 }
 
 /**
- * True when the panel's focus is on a list box (the TAB view or the
- * role-filter list), read through any element in the panel, which may sit in
- * a shadow root.
+ * True when focus is on one of the panel's own list boxes (the TAB view or
+ * the role-filter list). `anchor` is any element in the panel, which may sit
+ * in a shadow root or, mounted in light DOM, share the page's document, so a
+ * list box of the page's own doesn't count.
  */
 export function listHasFocus(anchor: Element | null): boolean {
   const root = anchor?.getRootNode() as Document | ShadowRoot | undefined;
-  return root?.activeElement?.getAttribute("role") === "listbox";
+  const active = root?.activeElement;
+  return (
+    active?.getAttribute("role") === "listbox" &&
+    !!anchor?.closest(".sn-root")?.contains(active)
+  );
 }
