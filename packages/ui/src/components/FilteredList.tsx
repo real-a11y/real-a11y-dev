@@ -21,7 +21,11 @@ import {
   isTypeAheadKey,
 } from "../hooks/typeAhead.js";
 import { listOptionDomId, useInstanceId } from "../hooks/useInstanceId.js";
-import { type ListReveal, useListReveal } from "../hooks/useListReveal.js";
+import {
+  type ListReveal,
+  scrollRowIntoList,
+  useListReveal,
+} from "../hooks/useListReveal.js";
 
 // Filters whose items have meaningful activate actions
 const INTERACTIVE_FILTERS = new Set(["link", "button", "form"]);
@@ -107,7 +111,7 @@ export function FilteredList({
   useEffect(() => {
     if (!listRef.current || selectedIndex < 0) return;
     const el = listRef.current.querySelector(`[data-index="${selectedIndex}"]`);
-    el?.scrollIntoView({ block: "nearest" });
+    if (el) scrollRowIntoList(listRef.current, el);
   }, [selectedIndex]);
 
   const handleKeyDown = useCallback(

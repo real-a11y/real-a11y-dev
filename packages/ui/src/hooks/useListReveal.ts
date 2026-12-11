@@ -35,10 +35,22 @@ export function useListReveal(
     setSelectedIndex(index);
     // Scrolled here as well as by the list's selection effect, which doesn't
     // re-run when the revealed row is the one already selected.
-    list.ref.current
-      ?.querySelector(`[${list.indexAttribute}="${index}"]`)
-      ?.scrollIntoView({ block: "nearest" });
+    const el = list.ref.current;
+    const row = el?.querySelector(`[${list.indexAttribute}="${index}"]`);
+    if (el && row) scrollRowIntoList(el, row);
     // Only a new request re-runs it: `items` changing under a search must
     // not drag the selection back to an old pick.
   }, [reveal?.nonce]);
+}
+
+/**
+ * Scroll `list` (the element that scrolls) just enough to show `row`, and
+ * nothing else: `scrollIntoView` would scroll the page too, which a pick made
+ * with the panel off screen must not do.
+ */
+export function scrollRowIntoList(list: Element, row: Element): void {
+  const box = list.getBoundingClientRect();
+  const { top, bottom } = row.getBoundingClientRect();
+  if (top < box.top) list.scrollTop -= box.top - top;
+  else if (bottom > box.bottom) list.scrollTop += bottom - box.bottom;
 }

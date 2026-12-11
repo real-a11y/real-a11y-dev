@@ -20,7 +20,11 @@ import {
   isTypeAheadKey,
 } from "../hooks/typeAhead.js";
 import { listOptionDomId, useInstanceId } from "../hooks/useInstanceId.js";
-import { type ListReveal, useListReveal } from "../hooks/useListReveal.js";
+import {
+  type ListReveal,
+  scrollRowIntoList,
+  useListReveal,
+} from "../hooks/useListReveal.js";
 
 interface TabSequenceViewProps {
   nodes: Map<string, SemanticNode>;
@@ -116,7 +120,7 @@ export function TabSequenceView({
     const el = listRef.current.querySelector(
       `[data-tab-index="${selectedIndex}"]`,
     );
-    el?.scrollIntoView({ block: "nearest" });
+    if (el) scrollRowIntoList(listRef.current, el);
   }, [selectedIndex]);
 
   const handleKeyDown = useCallback(

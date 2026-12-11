@@ -59,14 +59,14 @@ function describePicked(node: DomSemanticNode): string {
   return `${node.a11y.role} "${shown}"`;
 }
 
-/** The picked node, or the nearest ancestor of it, that is one of `rows`. */
-function nearestRow(
+/** The picked node, or the nearest ancestor of it, that `matches`. */
+function nearest(
   node: DomSemanticNode,
   nodes: Map<string, SemanticNode>,
-  rows: Map<string, number>,
+  matches: (n: DomSemanticNode) => boolean,
 ): DomSemanticNode | undefined {
   let cur: DomSemanticNode | undefined = node;
-  while (cur && !rows.has(cur.id)) {
+  while (cur && !matches(cur)) {
     cur = cur.parentId ? asDom(nodes.get(cur.parentId)) : undefined;
   }
   return cur;
@@ -76,29 +76,46 @@ function nearestRow(
  * A pick in the TAB view: the picked tab stop, or the tab stop it sits inside
  * (an icon in a link is reached by Tab through the link), or a notice that it
  * is no tab stop.
+ *
+ * An item a withheld choice is made among (`choiceWithheld`, as the options of
+ * a sensitive list box are) gets one answer whichever it is. Selecting the
+ * chosen one, or saying "not a tab stop" of the others, would tell which
+ * option is chosen, which the TAB view's own row withholds (`asStop`).
  */
 function pickInTabView(
   node: DomSemanticNode,
   treeData: ExtractionResult,
   query: string,
 ): ListPick {
+  const withheld = nearest(
+    node,
+    treeData.nodes,
+    (n) => !!n.a11y.choiceWithheld,
+  );
+  if (withheld) {
+    return {
+      notice: `The picked ${withheld.a11y.role} is in a field whose choice is withheld, so the TAB view doesn't say whether it is a tab stop.`,
+    };
+  }
   const sequence = getTabSequence(treeData) as DomSemanticNode[];
   const position = new Map(sequence.map((stop, i) => [stop.id, i]));
-  const stop = nearestRow(node, treeData.nodes, position);
+  const stop = nearest(node, treeData.nodes, (n) => position.has(n.id));
   if (!stop) {
     return { notice: `The picked ${describePicked(node)} is not a tab stop.` };
   }
+  const index = position.get(stop.id)!;
   return {
     rowId: stop.id,
     hiddenBySearch: !filterTabStops(sequence, query).some(
       (n) => n.id === stop.id,
     ),
+    // The stop as its row shows it.
     notice:
       stop === node
         ? undefined
         : `The picked ${describePicked(node)} is inside tab stop ${
-            position.get(stop.id)! + 1
-          }, ${describePicked(stop)}.`,
+            index + 1
+          }, ${describePicked(sequence[index]!)}.`,
   };
 }
 
@@ -114,7 +131,7 @@ function pickInRoleList(
 ): ListPick {
   const all = filteredListMatches(treeData.nodes, roleFilter, "");
   const rows = new Map(all.map((row, i) => [row.id, i]));
-  const row = nearestRow(node, treeData.nodes, rows);
+  const row = nearest(node, treeData.nodes, (n) => rows.has(n.id));
   if (!row) return {};
   return {
     rowId: row.id,
@@ -190,4 +207,14 @@ export function usePickIntoList(options: PickIntoListOptions): PickIntoList {
   }, []);
 
   return { pickIntoList, listReveal, pickNotice, clearPickNotice };
+}
+
+/**
+ * True when the panel's focus is on a list box (the TAB view or the
+ * role-filter list), read through any element in the panel, which may sit in
+ * a shadow root.
+ */
+export function listHasFocus(anchor: Element | null): boolean {
+  const root = anchor?.getRootNode() as Document | ShadowRoot | undefined;
+  return root?.activeElement?.getAttribute("role") === "listbox";
 }

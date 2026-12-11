@@ -212,4 +212,60 @@ describe("TreePanel pick in the list views", () => {
       ),
     ).not.toBeNull();
   });
+
+  it("says nothing of which option a sensitive field's popup has chosen", () => {
+    host.innerHTML =
+      `<input role="combobox" aria-label="Month" aria-expanded="true" aria-controls="lb" autocomplete="cc-exp-month">` +
+      `<ul role="listbox" id="lb" aria-label="Months">` +
+      `<li role="option" id="jan" tabindex="-1">01</li>` +
+      `<li role="option" id="mar" tabindex="0" aria-selected="true">03</li></ul>`;
+    const tree = extractA11yTree(host);
+    panel(tree, { viewMode: "tab" });
+    const before = selectedOption();
+
+    const answers = ["mar", "jan"].map((id) => {
+      panel(tree, { viewMode: "tab", pickedNodeId: idOf(tree, id) });
+      return [selectedOption(), status()];
+    });
+
+    // The chosen option (03, the tab stop) and another one get one answer.
+    expect(answers[0]).toEqual(answers[1]);
+    expect(answers[0]).toEqual([
+      before,
+      "The picked option is in a field whose choice is withheld, so the TAB view doesn't say whether it is a tab stop.",
+    ]);
+    expect(container.textContent).not.toContain("03");
+  });
+
+  it("opens the tree to a pick made in the TAB view", () => {
+    const tree = extractA11yTree(host);
+    const button = idOf(tree, "open-native");
+    for (const node of tree.nodes.values()) {
+      if (node.ui && node.childIds.length > 0) node.ui.expanded = false;
+    }
+    panel(tree, { viewMode: "tab" });
+    panel(tree, { viewMode: "tab", pickedNodeId: button });
+    panel(tree, { viewMode: "a11y", pickedNodeId: null });
+
+    expect(
+      container.querySelector(
+        `[data-node-id="${button}"][aria-selected="true"]`,
+      ),
+    ).not.toBeNull();
+  });
+
+  it("gives the tree focus when a pick clears the focused role-filter list", async () => {
+    const tree = extractA11yTree(host);
+    panel(tree, { defaultRoleFilter: "button" });
+    act(() => {
+      container.querySelector<HTMLElement>('[role="listbox"]')!.focus();
+    });
+    panel(tree, {
+      defaultRoleFilter: "button",
+      pickedNodeId: idByRole(tree, "heading"),
+    });
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+
+    expect(document.activeElement?.getAttribute("role")).toBe("tree");
+  });
 });

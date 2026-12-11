@@ -38,7 +38,7 @@ import { useIndexById } from "../hooks/useIndexById.js";
 import { useInputModality } from "../hooks/useInputModality.js";
 import { treeRowDomId, useInstanceId } from "../hooks/useInstanceId.js";
 import { usePanelChanges } from "../hooks/usePanelChanges.js";
-import { usePickIntoList } from "../hooks/usePickIntoList.js";
+import { listHasFocus, usePickIntoList } from "../hooks/usePickIntoList.js";
 import { useSearch } from "../hooks/useSearch.js";
 import { useHiddenChanges } from "../hooks/useTreeChanges.js";
 import { useTreeKeyboard } from "../hooks/useTreeKeyboard.js";
@@ -414,14 +414,15 @@ export function TreePanel({
       onPickedNodeHandled?.();
       return;
     }
+    // Expanded in every view, so a pick made in a list is on show in the tree
+    // too. Always re-render: a role filter the pick clears changes the rows.
+    expandAncestors(treeData.nodes, pickedNodeId);
+    forceRender();
+    const listFocused = listHasFocus(searchInputRef.current);
     if (pickIntoList(asDom(node)!)) {
       onPickedNodeHandled?.();
       return;
     }
-    // Always re-render: the expansion, or a role filter the pick cleared
-    // (`usePickIntoList`), changes which rows are visible.
-    expandAncestors(treeData.nodes, pickedNodeId);
-    forceRender();
     setSelectedId(pickedNodeId);
     // Scroll the picked row into view on every pick — including a re-pick of an
     // already-selected, already-expanded node that the user has since scrolled
@@ -438,6 +439,8 @@ export function TreePanel({
     requestAnimationFrame(() => {
       const index = visibleIndexByIdRef.current.get(pickedNodeId) ?? -1;
       if (index !== -1) scrollToIndex(index, "nearest");
+      // A role-filter list that held focus is gone: the tree takes it.
+      if (listFocused) treeRef.current?.focus({ preventScroll: true });
     });
     onPickedNodeHandled?.();
     // `pickIntoList` is stable, so it isn't a dependency.
