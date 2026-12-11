@@ -25,9 +25,10 @@ function keepNode(node: SemanticNode, rootId: string): boolean {
   // still walked and promoted to the parent via the flattening branch.
   // Carve-out: a focusable element with role="presentation" keeps its
   // implicit role per spec (presenting it as decorative would lose
-  // keyboard access), so we keep interactive presentational elements.
+  // keyboard access), so we keep interactive presentational elements, and
+  // focusable ones: a `tabindex="-1"` element that can hold focus keeps a node.
   if (node.a11y.role === "presentation") {
-    return node.interaction!.isInteractive;
+    return node.interaction!.isInteractive || node.interaction!.isFocusable;
   }
 
   // HTML-AAM's header/footer-in-sectioning-content roles. Its mapping note
@@ -44,10 +45,14 @@ function keepNode(node: SemanticNode, rootId: string): boolean {
 
   // Keep named or interactive generics, and the root — and a generic holding a
   // value: a role-less editor is a field (ADR-0001), not a wrapper to fold.
+  // A focusable one stays too, interactive or not: a `<div tabindex="-1">` a
+  // page moves focus to must have an accessible object when it is focused
+  // (WAI-ARIA 1.2 §7.2), and Chromium keeps it as a focusable generic.
   if (
     node.a11y.name ||
     node.a11y.value !== undefined ||
     node.interaction!.isInteractive ||
+    node.interaction!.isFocusable ||
     node.id === rootId
   )
     return true;
@@ -76,10 +81,11 @@ function keepsBareSection(node: SemanticNode): boolean {
 }
 
 /**
- * True if `nodeId`'s subtree contains at least one interactive element
- * (self-inclusive). Used inside SUPPRESS_KEEP_INTERACTIVE handling to drop
- * decorative/text-only descendants whose content is already consumed as the
- * container's accessible name.
+ * True if `nodeId`'s subtree contains at least one interactive or focusable
+ * element (self-inclusive). Used inside SUPPRESS_KEEP_INTERACTIVE handling to
+ * drop decorative/text-only descendants whose content is already consumed as
+ * the container's accessible name. A focusable one stays, interactive or not:
+ * a `tabindex="-1"` target can hold focus, so it keeps a node of its own.
  */
 function hasInteractiveDescendant(
   nodeId: string,
@@ -87,7 +93,7 @@ function hasInteractiveDescendant(
 ): boolean {
   const n = domNodes.get(nodeId);
   if (!n) return false;
-  if (n.interaction!.isInteractive) return true;
+  if (n.interaction!.isInteractive || n.interaction!.isFocusable) return true;
   for (const childId of n.childIds) {
     if (hasInteractiveDescendant(childId, domNodes)) return true;
   }

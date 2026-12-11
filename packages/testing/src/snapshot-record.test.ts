@@ -382,6 +382,45 @@ describe("snapshot recorder", () => {
       expect(tab("01").interaction).toEqual(tab("03").interaction);
     });
 
+    it.each([
+      [
+        "a list",
+        `<ul aria-label="Months">` +
+          `<li id="c1" tabindex="-1">01</li>` +
+          `<li id="c2" tabindex="0" aria-current="true">02</li>` +
+          `<li id="c3" tabindex="-1">03</li></ul>`,
+      ],
+      [
+        "a grid",
+        `<table role="grid" aria-label="May"><tbody><tr>` +
+          `<td><span id="c1" tabindex="-1">01</span></td>` +
+          `<td><span id="c2" tabindex="0" aria-current="date">02</span></td>` +
+          `<td><span id="c3" tabindex="-1">03</span></td></tr></tbody></table>`,
+      ],
+      [
+        "a list box",
+        `<div role="listbox" aria-label="Months">` +
+          `<div id="c1" tabindex="-1">01</div>` +
+          `<div id="c2" tabindex="0" aria-selected="true">02</div>` +
+          `<div id="c3" tabindex="-1">03</div></div>`,
+      ],
+    ])(
+      "gives every item of a roving choice in %s the same actions, whatever its tabindex",
+      (_, items) => {
+        // A tabindex="0" stop gets a click from its tabindex, and its
+        // tabindex="-1" peers, focus targets, none. A record mustn't tell
+        // them apart, or it says which one is the stop.
+        const root = mount(popup(items));
+        root.querySelector<HTMLElement>("#c2")!.focus();
+        a11ySnapshotSerializer.serialize(boxedTreeSnapshot(root));
+        const nodes = records()[0]!.tree!.nodes.map(([, n]) => n);
+        const item = (id: string) =>
+          nodes.find((n) => n.dom?.attributes.id === id);
+        expect(item("c2")?.interaction).toEqual(item("c1")?.interaction);
+        expect(item("c2")?.interaction).toEqual(item("c3")?.interaction);
+      },
+    );
+
     it("keeps a chosen button as most of its siblings read, not as a disabled one", () => {
       a11ySnapshotSerializer.serialize(
         boxedTreeSnapshot(
