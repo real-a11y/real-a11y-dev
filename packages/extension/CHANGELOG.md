@@ -22,6 +22,10 @@
 - Internal: the page-key numbering stages of the native read moved out of
   `native-core.ts` into their own module; no behaviour change
   ([#846](https://github.com/real-a11y/real-a11y-dev/pull/846)).
+- Internal: the bundled panel package's element picker now selects a pick's
+  row in the TAB view and the role-filter list. The side panel uses only
+  helpers from that package, not its panel, so nothing it shows changes
+  ([#844](https://github.com/real-a11y/real-a11y-dev/pull/844)).
 - Internal: the bundled engine's in-page walk now gives an open modal
   `dialog` or `alertdialog` the `modal` state, as Chromium does. The side
   panel shows Chromium's own tree, so nothing it shows changes
