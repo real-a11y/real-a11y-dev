@@ -179,4 +179,37 @@ describe("TreePanel pick in the list views", () => {
 
     expect(selectedOption()).toContain("Search");
   });
+
+  it("selects the row a pick sits inside in the role-filter list", () => {
+    const tree = extractA11yTree(host);
+    panel(tree, { defaultRoleFilter: "link" });
+    panel(tree, {
+      defaultRoleFilter: "link",
+      pickedNodeId: idOf(tree, "logo"),
+    });
+
+    expect(selectedOption()).toContain("Home");
+    expect(status()).toBe('The picked img "Home" is inside link "Home".');
+  });
+
+  it("clears a search that would hide a pick shown in the tree", () => {
+    const tree = extractA11yTree(host);
+    const input = idOf(tree, "search");
+    panel(tree, { defaultRoleFilter: "heading" });
+    const search = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Search tree nodes"]',
+    )!;
+    act(() => {
+      search.value = "orders";
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    panel(tree, { defaultRoleFilter: "heading", pickedNodeId: input });
+
+    expect(search.value).toBe("");
+    expect(
+      container.querySelector(
+        `[data-node-id="${input}"][aria-selected="true"]`,
+      ),
+    ).not.toBeNull();
+  });
 });

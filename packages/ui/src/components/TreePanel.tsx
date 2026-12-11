@@ -418,7 +418,10 @@ export function TreePanel({
       onPickedNodeHandled?.();
       return;
     }
-    if (expandAncestors(treeData.nodes, pickedNodeId)) forceRender();
+    // Always re-render: the expansion, or a role filter the pick cleared
+    // (`usePickIntoList`), changes which rows are visible.
+    expandAncestors(treeData.nodes, pickedNodeId);
+    forceRender();
     setSelectedId(pickedNodeId);
     // Scroll the picked row into view on every pick — including a re-pick of an
     // already-selected, already-expanded node that the user has since scrolled
