@@ -38,6 +38,7 @@ import { useIndexById } from "../hooks/useIndexById.js";
 import { useInputModality } from "../hooks/useInputModality.js";
 import { treeRowDomId, useInstanceId } from "../hooks/useInstanceId.js";
 import { usePanelChanges } from "../hooks/usePanelChanges.js";
+import { usePickIntoList } from "../hooks/usePickIntoList.js";
 import { useSearch } from "../hooks/useSearch.js";
 import { useHiddenChanges } from "../hooks/useTreeChanges.js";
 import { useTreeKeyboard } from "../hooks/useTreeKeyboard.js";
@@ -50,9 +51,10 @@ import {
   type TreeChangesProp,
 } from "../tree-changes.js";
 
-import { getVisibleNodeIds } from "../visible-rows.js";
+import { expandAncestors, getVisibleNodeIds } from "../visible-rows.js";
 
 import { FilteredList } from "./FilteredList.js";
+import { PickStatus } from "./PickStatus.js";
 import { TabSequenceView } from "./TabSequenceView.js";
 import { ChangeNoticeRegion, TreeChangesBar } from "./TreeChangesBar.js";
 import { TreeNode } from "./TreeNode.js";
@@ -391,6 +393,20 @@ export function TreePanel({
   // selection: expand ancestors so the row is visible, set selectedId,
   // scroll into view, and acknowledge so the caller can clear the
   // value (otherwise re-picking the same node wouldn't retrigger).
+  //
+  // The TAB view and the role-filter list keep their own selected row, so a
+  // pick there goes through `listReveal` instead (`usePickIntoList`).
+  const { pickIntoList, listReveal, pickNotice, clearPickNotice } =
+    usePickIntoList({
+      treeData,
+      viewMode,
+      roleFilter,
+      query,
+      updateQuery,
+      setSelectedId,
+      setRoleFilter,
+    });
+
   useEffect(() => {
     if (!pickedNodeId) return;
     const node = treeData.nodes.get(pickedNodeId);
@@ -398,17 +414,11 @@ export function TreePanel({
       onPickedNodeHandled?.();
       return;
     }
-    let cur: DomSemanticNode | undefined = asDom(node);
-    let mutated = false;
-    while (cur?.parentId) {
-      const parent = asDom(treeData.nodes.get(cur.parentId));
-      if (parent && !parent.ui.expanded) {
-        parent.ui.expanded = true;
-        mutated = true;
-      }
-      cur = parent;
+    if (pickIntoList(asDom(node)!)) {
+      onPickedNodeHandled?.();
+      return;
     }
-    if (mutated) forceRender();
+    if (expandAncestors(treeData.nodes, pickedNodeId)) forceRender();
     setSelectedId(pickedNodeId);
     // Scroll the picked row into view on every pick — including a re-pick of an
     // already-selected, already-expanded node that the user has since scrolled
@@ -427,6 +437,7 @@ export function TreePanel({
       if (index !== -1) scrollToIndex(index, "nearest");
     });
     onPickedNodeHandled?.();
+    // `pickIntoList` is stable, so it isn't a dependency.
   }, [pickedNodeId, treeData, forceRender, onPickedNodeHandled, scrollToIndex]);
 
   // ── Handlers ────────────────────────────────────────────────────────────────
@@ -434,13 +445,14 @@ export function TreePanel({
   const handleSelect = useCallback(
     (id: string) => {
       setSelectedId(id);
+      clearPickNotice();
       const node = treeData.nodes.get(id);
       if (node) {
         onNodeSelect?.(node);
         onSelect?.(id, node);
       }
     },
-    [treeData, onNodeSelect, onSelect],
+    [treeData, onNodeSelect, onSelect, clearPickNotice],
   );
 
   const handleToggle = useCallback(
@@ -603,6 +615,7 @@ export function TreePanel({
         }
       />
       {changes && <ChangeNoticeRegion notice={marks.view.notice} />}
+      {enablePicker && <PickStatus notice={pickNotice} />}
       <div
         ref={isTreeBranch ? containerRef : undefined}
         class="sn-tree-container"
@@ -617,6 +630,7 @@ export function TreePanel({
             onActivate={handleActivate}
             onHover={handleHover}
             onFocusSearch={focusSearch}
+            reveal={listReveal}
           />
         ) : roleFilter ? (
           <FilteredList
@@ -626,6 +640,7 @@ export function TreePanel({
             onSelect={handleSelect}
             onActivate={handleActivate}
             onFocusSearch={focusSearch}
+            reveal={listReveal}
           />
         ) : (
           <div

@@ -1687,3 +1687,17 @@
   outline: 2px solid var(--sn-border-focus);
   outline-offset: 1px;
 }
+
+/* ---- Pick notice ---- */
+/* What a pick did in a list view when it couldn't simply select the picked
+   element's row. The status region stays mounted, empty, so the text is
+   announced when it arrives. */
+.sn-pick-notice {
+  margin: 0;
+  padding: 6px 12px;
+  background: var(--sn-bg-toolbar);
+  border-bottom: 1px solid var(--sn-border);
+  color: var(--sn-text);
+  font-family: var(--sn-font);
+  font-size: 12px;
+}

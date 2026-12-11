@@ -48,3 +48,25 @@ export function getVisibleNodeIds(
   walk(rootId, 1, 1);
   return { ids, positions };
 }
+
+/**
+ * Expand every collapsed ancestor of `id`, so its row is visible. Mutates
+ * `ui.expanded` in place, as the panel's own toggles do; returns whether
+ * anything changed, for the caller to re-render.
+ */
+export function expandAncestors(
+  nodes: Map<string, SemanticNode>,
+  id: string,
+): boolean {
+  let cur = nodes.get(id) as DomSemanticNode | undefined;
+  let mutated = false;
+  while (cur?.parentId) {
+    const parent = nodes.get(cur.parentId) as DomSemanticNode | undefined;
+    if (parent && !parent.ui.expanded) {
+      parent.ui.expanded = true;
+      mutated = true;
+    }
+    cur = parent;
+  }
+  return mutated;
+}

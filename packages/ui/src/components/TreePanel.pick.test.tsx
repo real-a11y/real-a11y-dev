@@ -1,0 +1,182 @@
+import { extractA11yTree, type ExtractionResult } from "@real-a11y-dev/core";
+import { render } from "preact";
+import { act } from "preact/test-utils";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+
+import { TreePanel } from "./TreePanel.js";
+
+/**
+ * A pick in the TAB view and in the role-filter list. Both lists keep their own
+ * selected row, so a pick used to be acknowledged there and then dropped: the
+ * selection stayed where it was, and nothing said why.
+ */
+describe("TreePanel pick in the list views", () => {
+  let host: HTMLElement;
+  let container: HTMLElement;
+  let originalScrollIntoView: typeof Element.prototype.scrollIntoView;
+
+  beforeEach(() => {
+    host = document.createElement("div");
+    host.innerHTML = `
+      <main>
+        <h1>Orders</h1>
+        <label>Search <input id="search"></label>
+        <button id="open-aria">Delete order (ARIA modal)</button>
+        <button id="open-native">Delete order (native dialog)</button>
+        <a href="/home" id="home"><img id="logo" src="logo.png" alt="Home"></a>
+      </main>
+    `;
+    document.body.appendChild(host);
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    originalScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function () {};
+  });
+
+  afterEach(() => {
+    render(null, container);
+    container.remove();
+    host.remove();
+    Element.prototype.scrollIntoView = originalScrollIntoView;
+  });
+
+  function panel(
+    treeData: ExtractionResult,
+    props: Record<string, unknown> = {},
+  ) {
+    act(() => {
+      render(
+        <TreePanel
+          treeData={treeData}
+          viewMode="a11y"
+          onViewModeChange={() => {}}
+          enablePicker
+          {...props}
+        />,
+        container,
+      );
+    });
+  }
+
+  function idOf(tree: ExtractionResult, elementId: string): string {
+    const node = [...tree.nodes.values()].find(
+      (n) =>
+        "dom" in n &&
+        (n as { dom?: { attributes?: Record<string, string> } }).dom?.attributes
+          ?.id === elementId,
+    );
+    if (!node) throw new Error(`no node for #${elementId}`);
+    return node.id;
+  }
+
+  function idByRole(tree: ExtractionResult, role: string): string {
+    const node = [...tree.nodes.values()].find((n) => n.a11y.role === role);
+    if (!node) throw new Error(`no ${role} node`);
+    return node.id;
+  }
+
+  const selectedOption = () =>
+    container.querySelector('[role="option"][aria-selected="true"]')
+      ?.textContent ?? null;
+  const status = () =>
+    container.querySelector('[role="status"]')?.textContent ?? null;
+
+  it("selects a picked tab stop's row in the TAB view", () => {
+    const tree = extractA11yTree(host);
+    const handled = vi.fn();
+    panel(tree, { viewMode: "tab", onPickedNodeHandled: handled });
+    expect(selectedOption()).toContain("Search");
+
+    panel(tree, {
+      viewMode: "tab",
+      pickedNodeId: idOf(tree, "open-native"),
+      onPickedNodeHandled: handled,
+    });
+
+    expect(handled).toHaveBeenCalled();
+    expect(selectedOption()).toContain("Delete order (native dialog)");
+    expect(selectedOption()).toMatch(/^3/);
+    expect(status()).toBe("");
+  });
+
+  it("says so when the picked element isn't a tab stop, and keeps the selection", () => {
+    const tree = extractA11yTree(host);
+    panel(tree, { viewMode: "tab" });
+    panel(tree, {
+      viewMode: "tab",
+      pickedNodeId: idByRole(tree, "heading"),
+    });
+
+    expect(selectedOption()).toContain("Search");
+    expect(status()).toBe('The picked heading "Orders" is not a tab stop.');
+  });
+
+  it("selects the tab stop a picked element sits inside, and names both", () => {
+    const tree = extractA11yTree(host);
+    panel(tree, { viewMode: "tab" });
+    panel(tree, { viewMode: "tab", pickedNodeId: idOf(tree, "logo") });
+
+    expect(selectedOption()).toMatch(/^4link/);
+    expect(status()).toBe(
+      'The picked img "Home" is inside tab stop 4, link "Home".',
+    );
+  });
+
+  it("clears a search that hides the picked tab stop", () => {
+    const tree = extractA11yTree(host);
+    panel(tree, { viewMode: "tab" });
+    const search = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Search tree nodes"]',
+    )!;
+    act(() => {
+      search.value = "ARIA modal";
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(selectedOption()).toContain("Delete order (ARIA modal)");
+
+    panel(tree, { viewMode: "tab", pickedNodeId: idOf(tree, "open-native") });
+
+    expect(search.value).toBe("");
+    expect(selectedOption()).toContain("Delete order (native dialog)");
+  });
+
+  it("selects a picked row in the role-filter list", () => {
+    const tree = extractA11yTree(host);
+    panel(tree, { defaultRoleFilter: "button" });
+    expect(selectedOption()).toContain("Delete order (ARIA modal)");
+
+    panel(tree, {
+      defaultRoleFilter: "button",
+      pickedNodeId: idOf(tree, "open-native"),
+    });
+
+    expect(selectedOption()).toContain("Delete order (native dialog)");
+  });
+
+  it("shows a pick outside the role-filter list in the tree", () => {
+    const tree = extractA11yTree(host);
+    const heading = idByRole(tree, "heading");
+    panel(tree, { defaultRoleFilter: "button" });
+    panel(tree, { defaultRoleFilter: "button", pickedNodeId: heading });
+
+    expect(container.querySelector('[role="listbox"]')).toBeNull();
+    expect(
+      container.querySelector(
+        `[data-node-id="${heading}"][aria-selected="true"]`,
+      ),
+    ).not.toBeNull();
+  });
+
+  it("doesn't replay an old pick when the TAB view mounts again", () => {
+    const tree = extractA11yTree(host);
+    const picked = idOf(tree, "open-native");
+    panel(tree, { viewMode: "tab" });
+    panel(tree, { viewMode: "tab", pickedNodeId: picked });
+    expect(selectedOption()).toContain("Delete order (native dialog)");
+
+    panel(tree, { viewMode: "a11y", pickedNodeId: null });
+    panel(tree, { viewMode: "tab", pickedNodeId: null });
+
+    expect(selectedOption()).toContain("Search");
+  });
+});
