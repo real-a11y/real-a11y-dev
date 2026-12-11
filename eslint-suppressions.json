@@ -7,11 +7,6 @@
       "count": 1
     }
   },
-  "packages/cli/src/chrome-install.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "packages/cli/src/commands/snapshot.ts": {
     "complexity": {
       "count": 1

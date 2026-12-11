@@ -271,51 +271,29 @@ async function targetBuildId(
 }
 
 /**
- * Orchestrates the whole `install` command: skip-check → resolve buildId →
- * clean partials → download with progress → verify → write the manifest
- * atomically (the commit point) → prune old versions → print the path.
+ * Whether the cached install already answers the request without asking the
+ * network anything: the pinned build is the cached one, or a bare `install`
+ * names nothing, so the cache is trusted — zero network, which is what makes
+ * re-runs instant.
  */
-export async function runInstall(
+function cacheSatisfiesRequest(
+  existing: InstalledChrome,
   req: InstallRequest,
-  overrides: {
-    deps?: Partial<InstallerDeps>;
-    env?: NodeJS.ProcessEnv;
-    os?: HostOs;
-  } = {},
-): Promise<number> {
-  const env = overrides.env ?? process.env;
-  const deps: InstallerDeps = { ...REAL_DEPS, ...overrides.deps };
-  const os = overrides.os ?? { platform: osPlatform(), arch: arch() };
+): boolean {
+  if (req.version !== undefined) return existing.buildId === req.version;
+  return !req.channel;
+}
 
-  assertInstallFlags(req);
-
-  const cacheDir = chromeCacheDir(env);
-  const platform = assertSupportedPlatform(deps.detectBrowserPlatform(), os);
-  if (req.verbose) {
-    process.stderr.write(`cache directory: ${cacheDir}\n`);
-  }
-
-  const existing = readChromeManifest(env);
-  const usingVersion = req.version !== undefined;
-
-  if (existing && !req.force) {
-    if (usingVersion && existing.buildId === req.version) {
-      return reportAlreadyInstalled(existing, req.quiet);
-    }
-    if (!usingVersion && !req.channel) {
-      // Bare `install`, nothing pinned/tracked explicitly: trust the cache,
-      // zero network — this is what makes re-runs instant.
-      return reportAlreadyInstalled(existing, req.quiet);
-    }
-  }
-
-  const channel: ChromeChannel = req.channel ?? "stable";
-  const buildId = await targetBuildId(req, channel, deps, platform);
-
-  if (existing && !req.force && existing.buildId === buildId) {
-    return reportAlreadyInstalled(existing, req.quiet);
-  }
-
+/** Clear the target first under `--force`, then download it and report where
+ *  it landed. */
+async function downloadBuild(args: {
+  req: InstallRequest;
+  deps: InstallerDeps;
+  cacheDir: string;
+  platform: BrowserPlatform;
+  buildId: string;
+}): Promise<{ executablePath: string }> {
+  const { req, deps, cacheDir, platform, buildId } = args;
   if (req.force) {
     // Make --force a genuine overwrite. @puppeteer/browsers' install() treats
     // an existing, executable-containing build directory as already done and
@@ -344,6 +322,55 @@ export async function runInstall(
       "check your network connection, or pin a known-good build with --version.",
     );
   }
+  return installed;
+}
+
+/**
+ * Orchestrates the whole `install` command: skip-check → resolve buildId →
+ * clean partials → download with progress → verify → write the manifest
+ * atomically (the commit point) → prune old versions → print the path.
+ */
+export async function runInstall(
+  req: InstallRequest,
+  overrides: {
+    deps?: Partial<InstallerDeps>;
+    env?: NodeJS.ProcessEnv;
+    os?: HostOs;
+  } = {},
+): Promise<number> {
+  const env = overrides.env ?? process.env;
+  const deps: InstallerDeps = { ...REAL_DEPS, ...overrides.deps };
+  const os = overrides.os ?? { platform: osPlatform(), arch: arch() };
+
+  assertInstallFlags(req);
+
+  const cacheDir = chromeCacheDir(env);
+  const platform = assertSupportedPlatform(deps.detectBrowserPlatform(), os);
+  if (req.verbose) {
+    process.stderr.write(`cache directory: ${cacheDir}\n`);
+  }
+
+  const existing = readChromeManifest(env);
+  const usingVersion = req.version !== undefined;
+
+  if (existing && !req.force && cacheSatisfiesRequest(existing, req)) {
+    return reportAlreadyInstalled(existing, req.quiet);
+  }
+
+  const channel: ChromeChannel = req.channel ?? "stable";
+  const buildId = await targetBuildId(req, channel, deps, platform);
+
+  if (existing && !req.force && existing.buildId === buildId) {
+    return reportAlreadyInstalled(existing, req.quiet);
+  }
+
+  const installed = await downloadBuild({
+    req,
+    deps,
+    cacheDir,
+    platform,
+    buildId,
+  });
 
   const manifest: InstalledChrome = {
     manifestVersion: CHROME_MANIFEST_VERSION,
