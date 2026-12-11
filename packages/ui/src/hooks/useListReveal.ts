@@ -44,13 +44,31 @@ export function useListReveal(
 }
 
 /**
- * Scroll `list` (the element that scrolls) just enough to show `row`, and
- * nothing else: `scrollIntoView` would scroll the page too, which a pick made
- * with the panel off screen must not do.
+ * Scroll just enough to show `row`, inside the panel and nowhere else:
+ * `scrollIntoView` would scroll the page too, which a pick made with the
+ * panel off screen must not do. The element that scrolls is the row's
+ * nearest scrolling ancestor, from `list` up (the list itself, or the panel's
+ * tree container when the list grows to its rows), and never the document.
  */
 export function scrollRowIntoList(list: Element, row: Element): void {
-  const box = list.getBoundingClientRect();
+  const doc = list.ownerDocument;
+  let scroller: Element | null = list;
+  while (
+    scroller &&
+    scroller !== doc.documentElement &&
+    scroller !== doc.body &&
+    !(
+      scroller.scrollHeight > scroller.clientHeight &&
+      /auto|scroll/.test(getComputedStyle(scroller).overflowY)
+    )
+  ) {
+    scroller = scroller.parentElement;
+  }
+  if (!scroller || scroller === doc.documentElement || scroller === doc.body) {
+    return;
+  }
+  const box = scroller.getBoundingClientRect();
   const { top, bottom } = row.getBoundingClientRect();
-  if (top < box.top) list.scrollTop -= box.top - top;
-  else if (bottom > box.bottom) list.scrollTop += bottom - box.bottom;
+  if (top < box.top) scroller.scrollTop -= box.top - top;
+  else if (bottom > box.bottom) scroller.scrollTop += bottom - box.bottom;
 }
