@@ -2,7 +2,7 @@
   "packages/extension/src/background.ts": 703,
   "packages/extension/src/content.ts": 530,
   "packages/extension/src/native/debugger-session.ts": 570,
-  "packages/extension/src/native/native-core.ts": 1027,
+  "packages/extension/src/native/native-core.ts": 971,
   "packages/extension/src/sidepanel/App.tsx": 1823,
   "packages/extension/src/sidepanel/NativeTreeView.tsx": 1015,
   "scripts/pr-risk.mjs": 1180
