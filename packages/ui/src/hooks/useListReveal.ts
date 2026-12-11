@@ -46,27 +46,22 @@ export function useListReveal(
 /**
  * Scroll just enough to show `row`, inside the panel and nowhere else:
  * `scrollIntoView` would scroll the page too, which a pick made with the
- * panel off screen must not do. The element that scrolls is the row's
- * nearest scrolling ancestor, from `list` up (the list itself, or the panel's
- * tree container when the list grows to its rows), and never the document.
+ * panel off screen must not do. The element that scrolls is the list itself,
+ * or the panel's tree container that holds it when the list grows to its
+ * rows. Nothing past that container: a panel that grows to its rows leaves
+ * the page's own scrolling, a pane around a light-DOM mount included, alone.
  */
 export function scrollRowIntoList(list: Element, row: Element): void {
-  const doc = list.ownerDocument;
-  let scroller: Element | null = list;
-  while (
-    scroller &&
-    scroller !== doc.documentElement &&
-    scroller !== doc.body &&
-    !(
-      scroller.scrollHeight > scroller.clientHeight &&
-      /auto|scroll/.test(getComputedStyle(scroller).overflowY)
-    )
-  ) {
-    scroller = scroller.parentElement;
-  }
-  if (!scroller || scroller === doc.documentElement || scroller === doc.body) {
-    return;
-  }
+  const bound = list.closest(".sn-tree-container");
+  const overflows = (el: Element) =>
+    el.scrollHeight > el.clientHeight &&
+    /auto|scroll/.test(getComputedStyle(el).overflowY);
+  const scroller = overflows(list)
+    ? list
+    : bound && overflows(bound)
+      ? bound
+      : null;
+  if (!scroller) return;
   const box = scroller.getBoundingClientRect();
   const { top, bottom } = row.getBoundingClientRect();
   if (top < box.top) scroller.scrollTop -= box.top - top;
