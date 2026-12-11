@@ -274,4 +274,30 @@ describe("a baseline across a skipped check", () => {
     expect(next.added).toBe(0);
     expect(next.baseline.entries).toEqual(baseline.entries);
   });
+
+  it("carries an entry in an older release's wording too (`Missing <main>: every page needs…`)", () => {
+    const oldMain = raw({
+      rule: "landmark-structure",
+      severity: "error",
+      message: "Missing <main>: every page needs a main landmark.",
+      role: undefined,
+      tagName: undefined,
+      locator: undefined,
+    });
+    const { baseline } = buildBaseline([page("Orders", [oldMain])]);
+    baseline.entries[0].note = "Tracked in DESIGN-12";
+    const open = {
+      ...page("Orders", []),
+      skipped: [
+        {
+          rule: "landmark-structure" as const,
+          message: "Not checked: Missing <main> — a modal dialog is open.",
+        },
+      ],
+    };
+    expect(applyBaseline([open], baseline).stale).toEqual([]);
+    const next = buildBaseline([open], baseline);
+    expect(next.removed).toBe(0);
+    expect(next.baseline.entries).toEqual(baseline.entries);
+  });
 });

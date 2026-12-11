@@ -296,7 +296,11 @@ describe("a modal dialog open on load", () => {
         .map((l) => (JSON.parse(l) as { skipped?: boolean }).skipped),
     ).toEqual([true, true]);
     const md = await runCli(["snapshot", "-q", "--md"], env);
-    expect(md.stdout).toContain(`- Skipped: ${H1}\n- Skipped: ${MAIN}\n`);
+    // `<` escaped, so a rendered report still names the check.
+    const esc = (m: string) => m.replaceAll("<", "\\<");
+    expect(md.stdout).toContain(
+      `- Skipped: ${esc(H1)}\n- Skipped: ${esc(MAIN)}\n`,
+    );
   });
 
   it("diff doesn't read a check the PR skipped as fixed, and exits 0", async () => {

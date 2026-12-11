@@ -281,9 +281,27 @@ describe("snapshot formats with a skipped check", () => {
       '<testsuite name="Orders" tests="2" failures="0" errors="0" skipped="1">',
     );
     expect(xml).toContain(
-      '<testcase name="heading-order" classname="Orders">\n      <skipped message="Not checked: Missing &lt;h1&gt; — a modal dialog is open."/>',
+      '<testcase name="heading-order (not checked)" classname="Orders">\n      <skipped message="Not checked: Missing &lt;h1&gt; — a modal dialog is open."/>',
     );
     expect(xml).toContain('<testcase name="page audited" classname="Orders"/>');
+  });
+
+  it("junit: a skip's name stays apart from a locator-less finding of the same rule", () => {
+    const gap = finding({
+      rule: "heading-order",
+      severity: "warning",
+      message: "Heading level skipped: h2 → h4.",
+      role: undefined,
+      tagName: undefined,
+      locator: undefined,
+    });
+    const xml = renderJUnit(
+      buildArtifact([page("Orders", [gap], { skipped: [skip] })], meta),
+    );
+    const names = [...xml.matchAll(/<testcase name="([^"]*)"/g)].map(
+      (m) => m[1],
+    );
+    expect(names).toEqual(["heading-order", "heading-order (not checked)"]);
   });
 
   it("sarif: a note-level tool execution notification tied to the rule, not a result", () => {
@@ -326,7 +344,7 @@ describe("snapshot formats with a skipped check", () => {
 
   it("md: a Skipped line under the page", () => {
     expect(renderSnapshotMarkdown(withSkip())).toContain(
-      `0 issue(s) — 0 error(s), 0 warning(s)\n\n- Skipped: ${skip.message}\n`,
+      "0 issue(s) — 0 error(s), 0 warning(s)\n\n- Skipped: Not checked: Missing \\<h1> — a modal dialog is open.\n",
     );
   });
 });

@@ -467,4 +467,21 @@ describe("diffArtifacts across a skipped check", () => {
     expect(result.summary.new).toBe(1);
     expect(result.pages[0].notCompared?.[0].side).toBe("both");
   });
+
+  it("matches an older release's wording of the absence (`Missing <main>: every page needs…`)", () => {
+    const oldMain: Finding = {
+      rule: "landmark-structure",
+      severity: "error",
+      message: "Missing <main>: every page needs a main landmark.",
+    };
+    const skipMain = {
+      rule: "landmark-structure" as const,
+      message: "Not checked: Missing <main> — a modal dialog is open.",
+    };
+    const base = artifact([page("Orders", [oldMain])]);
+    const pr = artifact([page("Orders", [], { skipped: [skipMain] })]);
+    const result = diffArtifacts(base, pr);
+    expect(result.summary).toMatchObject({ new: 0, removed: 0 });
+    expect(result.pages[0].notCompared?.[0].check).toBe("Missing <main>");
+  });
 });

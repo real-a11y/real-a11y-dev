@@ -95,12 +95,14 @@ function pageCases(page: SnapshotPage, failOn: FailOn): PageCases {
     }
   }
   // A check the audit couldn't run: JUnit's own "not run", never a failure,
-  // whatever the gate.
+  // whatever the gate. Named apart from the rule's own findings: a finding
+  // with no locator is named by its rule alone, and a report that keeps one
+  // test case per name would drop the skip.
   for (const s of page.skipped ?? []) {
     out.skipped += 1;
     out.cases.push(
       testcase(
-        esc(s.rule),
+        esc(`${s.rule} (not checked)`),
         page.name,
         `<skipped message="${esc(s.message)}"/>`,
       ),
