@@ -66,11 +66,6 @@
       "count": 4
     }
   },
-  "packages/core/src/interaction/picker.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "packages/core/src/native/ax-normalize.ts": {
     "complexity": {
       "count": 2

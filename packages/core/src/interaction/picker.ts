@@ -69,6 +69,77 @@ export interface Picker {
   teardown(): void;
 }
 
+/**
+ * The capture-phase handlers one enabled stretch of pick mode installs, as
+ * `[event type, handler]` pairs in the order they are added and removed.
+ */
+type PickerListeners = ReadonlyArray<readonly [string, (e: Event) => void]>;
+
+/** Walk up from `start` to the nearest element `findId` tracks. */
+function resolveTracked(
+  start: Element | null,
+  findId: PickerOptions["findId"],
+): string | undefined {
+  let el: Element | null = start;
+  while (el) {
+    const id = findId(el);
+    if (id) return id;
+    el = safeParentElement(el);
+  }
+  return undefined;
+}
+
+/**
+ * Build a fresh set of handlers. `exit` turns pick mode off; the click and
+ * Escape handlers call it.
+ */
+function createListeners(
+  callbacks: Pick<
+    PickerOptions,
+    "findId" | "onHighlight" | "onClearHighlight" | "onPicked"
+  >,
+  exit: () => void,
+): PickerListeners {
+  const { findId, onHighlight, onClearHighlight, onPicked } = callbacks;
+  const suppress = (e: Event) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  return [
+    [
+      "click",
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const id = resolveTracked(e.target as Element | null, findId);
+        if (id) onPicked(id);
+        // Whether or not we found a tracked element, exit pick mode so the
+        // user doesn't get stuck — picking on padding or whitespace is
+        // expected to do nothing meaningful but should still close the mode.
+        exit();
+      },
+    ],
+    [
+      "mousemove",
+      (e) => {
+        const id = resolveTracked(e.target as Element | null, findId);
+        if (id) onHighlight(id);
+        else onClearHighlight();
+      },
+    ],
+    [
+      "keydown",
+      (e) => {
+        if ((e as KeyboardEvent).key === "Escape") {
+          e.preventDefault();
+          exit();
+        }
+      },
+    ],
+    ...SUPPRESSED_EVENTS.map((type) => [type, suppress] as const),
+  ];
+}
+
 export function createPicker(options: PickerOptions): Picker {
   const {
     doc,
@@ -82,54 +153,15 @@ export function createPicker(options: PickerOptions): Picker {
 
   let enabled = false;
   let prevCursor: string | null = null;
-  let onClick: ((e: MouseEvent) => void) | null = null;
-  let onMove: ((e: MouseEvent) => void) | null = null;
-  let onKey: ((e: KeyboardEvent) => void) | null = null;
-  let onSuppress: ((e: Event) => void) | null = null;
-
-  function resolveTracked(start: Element | null): string | undefined {
-    let el: Element | null = start;
-    while (el) {
-      const id = findId(el);
-      if (id) return id;
-      el = safeParentElement(el);
-    }
-    return undefined;
-  }
+  let listeners: PickerListeners | null = null;
 
   function install(): void {
-    onClick = (e: MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const id = resolveTracked(e.target as Element | null);
-      if (id) onPicked(id);
-      // Whether or not we found a tracked element, exit pick mode so the
-      // user doesn't get stuck — picking on padding or whitespace is
-      // expected to do nothing meaningful but should still close the mode.
-      setEnabled(false);
-    };
-    onMove = (e: MouseEvent) => {
-      const id = resolveTracked(e.target as Element | null);
-      if (id) onHighlight(id);
-      else onClearHighlight();
-    };
-    onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setEnabled(false);
-      }
-    };
-
-    onSuppress = (e: Event) => {
-      e.preventDefault();
-      e.stopPropagation();
-    };
-
-    doc.addEventListener("click", onClick, true);
-    doc.addEventListener("mousemove", onMove, true);
-    doc.addEventListener("keydown", onKey, true);
-    for (const type of SUPPRESSED_EVENTS) {
-      doc.addEventListener(type, onSuppress, true);
+    listeners = createListeners(
+      { findId, onHighlight, onClearHighlight, onPicked },
+      () => setEnabled(false),
+    );
+    for (const [type, listener] of listeners) {
+      doc.addEventListener(type, listener, true);
     }
 
     if (!isSubFrame && doc.body) {
@@ -139,18 +171,12 @@ export function createPicker(options: PickerOptions): Picker {
   }
 
   function uninstall(): void {
-    if (onClick) doc.removeEventListener("click", onClick, true);
-    if (onMove) doc.removeEventListener("mousemove", onMove, true);
-    if (onKey) doc.removeEventListener("keydown", onKey, true);
-    if (onSuppress) {
-      for (const type of SUPPRESSED_EVENTS) {
-        doc.removeEventListener(type, onSuppress, true);
+    if (listeners) {
+      for (const [type, listener] of listeners) {
+        doc.removeEventListener(type, listener, true);
       }
+      listeners = null;
     }
-    onClick = null;
-    onMove = null;
-    onKey = null;
-    onSuppress = null;
 
     onClearHighlight();
 
