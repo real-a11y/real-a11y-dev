@@ -65,9 +65,11 @@ Five consequences that are easy to get wrong:
   everything is `native`.
 - **`tabs` is the first DOM holdout, and it is not a fallback.** A native tree
   knows per-node focusability but not the _sequence_ — `tabindex` never reaches a
-  native node — so an in-page walk is the only source there is. It is also why
-  `tabs` alone still takes `--root`. The extension's TAB view is the same
-  holdout, for the same reason. Do not "unify" either.
+  native node — so an in-page walk is the only source there is. Its `--root`
+  starts that walk at an element. The native reads take `--root` too, but
+  there it cuts the finished whole-document tree at the element (`rootSelector`
+  in `browser`'s `nativeTree`): same flag, two mechanisms. The extension's TAB
+  view is the same holdout, for the same reason. Do not "unify" either.
 - **The timeline view is the second, by
   [ADR-0002](https://app.notion.com/p/4251c354b0b581a4b080c4a3943ec5b5).** It
   lists focus moves and live-region announcements in the order the page made

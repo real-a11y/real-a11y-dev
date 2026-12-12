@@ -49,9 +49,11 @@ Then, for each command name, run `real-a11y <c> --help` and record its exit code
 - **7** — no flag in the help is an unimplemented error, and none is silently
   ignored
 - **8** — both exit `2`, but **only `--root` is refused by name.** `assertRootApplies`
-  in `run.ts` exists for exactly that: it pre-empts the strict parser so a leftover
-  `--root` gets "there is nothing for --root to scope" plus the remedy, rather than
-  "Unknown option", which reads like a typo instead of a deliberate removal.
+  in `run.ts` exists for exactly that: it pre-empts the strict parser so a
+  `--root` there gets "acts on the whole page: --root scopes a read, and this
+  command takes none" plus the remedy, rather than "Unknown option", which
+  reads like a typo instead of a flag that belongs to other commands. (Before
+  cli ≥ 0.1.0-beta.17: "there is nothing for --root to scope".)
   `--producer` has no such handler — the axis was deleted outright at #258, so no
   command declares it and the generic parser error is what you get. Assert the exit
   code for both and the named message for `--root` only; demanding one for

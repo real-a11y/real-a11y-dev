@@ -15,11 +15,6 @@
       "count": 1
     }
   },
-  "packages/cli/src/commands/views.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "packages/cli/src/daemon/client.ts": {
     "complexity": {
       "count": 1

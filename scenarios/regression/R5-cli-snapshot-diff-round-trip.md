@@ -71,10 +71,13 @@ notion: "https://app.notion.com/p/3aa1c354b0b581488056fb7ec111c33d"
   survives locator churn: re-indentation and a renumbered `:nth-of-type` must not
   re-identify a finding
 - **11** — refused, exit `2`, with an explanation rather than the parser's
-  "Unknown option". The reason changed at #258: not "scope per route instead" but
-  _whole-document_ — `snapshot` reads Chromium's own tree, which has no subtree to
-  narrow to. `urls[].rootSelector` no longer scopes it either; a config that sets
-  one warns on stderr, names the routes, and keeps running
+  "Unknown option": a snapshot reads each page at its own `urls[].rootSelector`,
+  and one `--root` across the set would re-key every page. From cli ≥ 0.1.0-beta.17 a
+  route's `rootSelector` (else `defaults.root`) scopes its page again and is
+  recorded as the page's `root` and in its `id` (R56). On 0.1.0-beta.3 to
+  0.1.0-beta.16 the refusal says _whole-document_ instead, and a config that
+  sets a `rootSelector` warns on stderr, names the routes, and reads the whole
+  page: the old behaviour, not a fail
 - **12** — `with.json` records `meta.states: true` and prints
   `checkbox "…" {checked}`; `without.json` has no `meta.states` and prints the
   line without its block. The diff warns on stderr that only the PR snapshot

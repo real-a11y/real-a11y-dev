@@ -5,7 +5,10 @@
  * outcome is always findable. ASCII markers only; LF only; deterministic.
  */
 
-import type { FingerprintedFinding } from "@real-a11y-dev/snapshot";
+import {
+  sanitizeText,
+  type FingerprintedFinding,
+} from "@real-a11y-dev/snapshot";
 
 import { palette, type Palette } from "./color.js";
 import { summarizeAll, type PageReport } from "./json.js";
@@ -79,6 +82,13 @@ export interface PrettyOptions {
 function pageLines(page: PageReport, multi: boolean, c: Palette): string[] {
   if (page.error) return [`  ${c.red("[error]")} page failed: ${page.error}`];
   const lines: string[] = [];
+  // A page read at a root says so first: what follows is that element's
+  // issues, not the page's, and "no issues" is about that element only.
+  if (page.root !== undefined) {
+    lines.push(
+      `  ${c.dim("Root:")} ${sanitizeText(page.root, { singleLine: true })}`,
+    );
+  }
   const groups = groupFindings(page.findings);
   if (groups.length === 0 && multi) lines.push(`  ${c.dim("no issues")}`);
   for (const group of groups) {

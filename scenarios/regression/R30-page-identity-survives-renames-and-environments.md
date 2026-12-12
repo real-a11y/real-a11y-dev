@@ -50,7 +50,8 @@ holds anyway.
 9. **Audit a `data:` URL.** Snapshot the same `data:text/html,…` document twice with
    one byte of content changed between the runs, and diff the two artifacts.
 10. **List one URL twice with different `rootSelector`s** — the pattern the CI guide
-    used to show. Run `snapshot`.
+    used to show. Run `snapshot`. Then give both entries the same `rootSelector`
+    and run it again.
 11. **Collide two routes from `A11Y_PAGES`, not a config.**
     `A11Y_PAGES='[{"name":"A","url":"http://127.0.0.1:8821/"},{"name":"B","url":"http://127.0.0.1:8822/"}]' real-a11y snapshot -o out.json`.
     Then add `"id":"b-home"` to the second entry and re-run.
@@ -110,10 +111,13 @@ holds anyway.
   pages. A `data:` URL's path is the document itself, so deriving an id from it would
   make every content edit a new page; it gets no id and falls back to the label.
   Confirm too that the artifact does not contain the page's own HTML in an `id`
-- **10** — refused, naming both entries. Since the native-only migration `audit` and
-  `snapshot` both read the whole document, so those two entries measure the *same*
-  thing under two labels — one page. It used to warn and audit the page twice
-  identically. Deleting the redundant entry is the fix; an explicit `id` also works
+- **10** — two pages, each read at its own root: the artifact's ids are the
+  path plus the root (`/app#⟨main⟩`, `/app#⟨nav⟩`), and each page's `root` and
+  tree are its own. With the same `rootSelector` on both it is refused, naming
+  both entries: one page under two labels. Deleting the redundant entry is the
+  fix; an explicit `id` also works. (From cli ≥ 0.1.0-beta.17. On 0.1.0-beta.3 to
+  0.1.0-beta.16 both reads were whole-document, so the first run is refused
+  too: the old behaviour, not a fail.)
 - **11** — refused the same way as (5), and the `"id"` fixes it **without moving to a
   config file**. The refusal names `id` as the remedy, so `A11Y_PAGES` has to accept
   one: it is the documented drop-in for the CI guide and what this repo's own audit

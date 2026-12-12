@@ -106,10 +106,10 @@ export interface CommandSpec {
    * It was a set because `--producer` let a user pick; now each surface has
    * exactly one correct producer and the flag is gone. The field stays — and
    * stays an array — because it is still the fact that explains each command's
-   * shape (whole-document reach and no `--root`, versus a scopable in-page
-   * walk), it is what `isNativeCommand` derives the `--root` refusal from, and
-   * `docs/surface.json` publishes it. A hand-written second copy of that list
-   * is the drift this file exists to prevent.
+   * shape (Chromium's tree, cut at `--root`, versus an in-page walk started
+   * there), `isNativeCommand` derives the act commands' `--root` refusal from
+   * it, and `docs/surface.json` publishes it. A hand-written second copy of
+   * that list is the drift this file exists to prevent.
    */
   producers: readonly Producer[];
   options: Options;
@@ -133,6 +133,10 @@ export const COMMANDS: Record<string, CommandSpec> = {
     group: "audit",
     producers: ["native"],
     options: AUDIT_FLAGS,
+    // A page set: `defaults.root` is each page's fallback root, under that
+    // page's own `rootSelector` (`resolvePageList`), so it must not arrive as
+    // `--root`, which overrides every page's.
+    excludeDefaults: ["root"],
     help: HELP_AUDIT,
     load: async () => (await import("./commands/audit.js")).auditCommand,
   },
@@ -168,8 +172,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
     group: "view",
     // The first DOM holdout, and not a fallback: a native tree knows per-node
     // focusability but not the SEQUENCE, so this is the only source there is.
-    // Being an in-page walk is also why it takes `--root`, as `timeline`,
-    // the second holdout, does.
+    // Its `--root` is where the in-page walk starts, as `timeline`'s is.
     producers: ["dom"],
     options: TABS_FLAGS,
     help: HELP_TABS,
@@ -253,9 +256,10 @@ export const COMMANDS: Record<string, CommandSpec> = {
   snapshot: {
     summary: "Audit a page set → a diffable JSON artifact",
     group: "artifact",
-    // Whole-document now: a route's urls[].rootSelector no longer scopes it
-    // (snapshot warns, it doesn't fail), and the artifact records the views it
-    // measured so the absent tabs view reads as unmeasured, not emptied.
+    // Each page is read at its own urls[].rootSelector, else `defaults.root`,
+    // else whole (`resolvePageList`); the artifact records the root per page
+    // and the views it measured, so the absent tabs view reads as unmeasured,
+    // not emptied.
     producers: ["native"],
     options: SNAPSHOT_FLAGS,
     help: HELP_SNAPSHOT,
@@ -380,8 +384,8 @@ export function parseFormat<T extends string>(
  * This is no longer a choice a user makes — there is no `--producer` flag,
  * because each surface has exactly one correct producer. It stays as a
  * DESCRIPTION, because which producer a command reads is still the fact that
- * explains its shape: whole-document reach and no `--root` for native, a
- * scopable in-page walk for `tabs`.
+ * explains its shape: Chromium's tree, with a reach no in-page walk has, for
+ * native, and an in-page walk for `tabs`.
  */
 export type Producer = "dom" | "native";
 
@@ -391,9 +395,9 @@ export type Producer = "dom" | "native";
  *
  * DERIVED from the command table, never hand-listed. A second copy of this
  * list is exactly the drift `docs/surface.json` exists to prevent, and it is
- * load-bearing: it tells a user who still types `--root` (or ships a config
- * `defaults.root`) why it no longer applies, instead of leaving the strict
- * parser to answer with "Unknown option".
+ * load-bearing: it tells a user who types `--root` on an act command why it
+ * doesn't apply there, instead of leaving the strict parser to answer with
+ * "Unknown option".
  */
 export function isNativeCommand(command: string): boolean {
   const producers = COMMANDS[command]?.producers;

@@ -50,6 +50,37 @@ describe("renderSnapshotMarkdown", () => {
     expect(out).toContain("### Tab order");
   });
 
+  it("names the root of a page read at one, under its heading", () => {
+    const scoped = buildArtifact(
+      [{ ...page("Home", [button]), root: "#app > main" }],
+      { toolName: "cli", toolVersion: "0" },
+    );
+    const lines = renderSnapshotMarkdown(scoped).split("\n");
+    const heading = lines.indexOf("## Home");
+    expect(lines.slice(heading, heading + 4)).toEqual([
+      "## Home",
+      "",
+      "Root: `#app > main`",
+      "",
+    ]);
+    // …under either filter, and never for a whole-page capture.
+    expect(renderSnapshotMarkdown(scoped, "views")).toContain("Root: `");
+    expect(renderSnapshotMarkdown(scoped, "findings")).toContain("Root: `");
+    expect(renderSnapshotMarkdown(artifact)).not.toContain("Root:");
+  });
+
+  it("keeps a root inside its code span, on one line", () => {
+    const hostile = buildArtifact(
+      [{ ...page("Home", []), root: "a`\n# Injected heading\n`b" }],
+      { toolName: "cli", toolVersion: "0" },
+    );
+    const out = renderSnapshotMarkdown(hostile);
+    expect(out).not.toMatch(/^# Injected heading/m);
+    const root = out.split("\n").find((l) => l.startsWith("Root: "));
+    // One opening and one closing backtick: the span can't be closed early.
+    expect(root?.match(/`/g)).toHaveLength(2);
+  });
+
   it("--findings-only drops the view sections, keeps the findings", () => {
     const out = renderSnapshotMarkdown(artifact, "findings");
     expect(out).toContain("- [error] `no-unlabeled-interactive`");

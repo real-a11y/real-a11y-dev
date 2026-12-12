@@ -43,6 +43,8 @@ import {
   ensurePageOpen,
   outputOf,
   pageIdentityOf,
+  rootField,
+  rootOf,
   sessionFlags,
   singleTarget,
   type Target,
@@ -74,6 +76,7 @@ export async function runInspectOnSession(
     values: liveValues,
     states: printsStates(flags),
     redactInput,
+    root: rootOf(flags),
   });
   const page: PageReport = {
     name: target.name,
@@ -81,10 +84,14 @@ export async function runInspectOnSession(
     // through the shared derivation, matching `audit` and `snapshot` — one
     // finding must not carry a different "stable" id per command. No config
     // entry to consult: `inspect` takes a positional URL only, so there is
-    // never an explicit id to honour here. Unscoped by `rootSelector` for the
-    // same reason as `audit`: whole-document.
+    // never an explicit id to honour here. Scoped by the root the read was
+    // cut at, as `audit`'s is.
     url: redactUrl(finalUrl),
-    findings: fingerprintFindings(pageIdentityOf(target), snapshot.findings),
+    ...rootField(snapshot.root),
+    findings: fingerprintFindings(
+      pageIdentityOf(target, undefined, snapshot.root),
+      snapshot.findings,
+    ),
     ...withSkipped(snapshot.skipped),
     tree: snapshot.tree,
     outline: snapshot.outline,

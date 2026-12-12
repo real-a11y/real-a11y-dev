@@ -6,7 +6,12 @@
  * accessible name from ever rendering as markdown).
  */
 
-import type { SnapshotArtifact, SnapshotPage } from "@real-a11y-dev/snapshot";
+import {
+  DEFAULT_ROOT,
+  sanitizeText,
+  type SnapshotArtifact,
+  type SnapshotPage,
+} from "@real-a11y-dev/snapshot";
 
 /** Which axis of the report to render; undefined = both. Mirrors the diff
  * renderer's filter — an OUTPUT concern only (the --fail-on gate always runs
@@ -17,8 +22,19 @@ function fence(body: string): string {
   return `\`\`\`\n${body.trim() === "" ? "(empty)" : body}\n\`\`\``;
 }
 
+/** A page's root as inline code: the operator's selector, on one line, with
+ *  no backtick to close the span early. */
+function rootCode(root: string): string {
+  return `\`${sanitizeText(root, { singleLine: true }).replaceAll("`", "'")}\``;
+}
+
 function pageSection(page: SnapshotPage, only?: SnapshotSection): string {
   const parts: string[] = [`## ${page.name}`, ""];
+  // A page read at a root says so under its heading: the findings and the
+  // views below are that element's, not the whole page's.
+  if (page.root && page.root !== DEFAULT_ROOT) {
+    parts.push(`Root: ${rootCode(page.root)}`, "");
+  }
   if (page.status === "error") {
     parts.push(`> Snapshot failed: ${page.error ?? "unknown error"}`, "");
     return parts.join("\n");

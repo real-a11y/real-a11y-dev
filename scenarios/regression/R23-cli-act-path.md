@@ -66,7 +66,9 @@ page.
 - **9** — parses; `steps`, `diff` and `navigated` present; `url` is the final address
 - **10** — both exit `2`; these commands accept neither flag. Only `--root` is
   refused **by name** (`assertRootApplies` in `run.ts` pre-empts the parser so a
-  leftover `--root` gets the reason and the remedy). `--producer` has no handler —
+  `--root` gets the reason and the remedy: the command acts on the whole page,
+  and `--nth` picks between matches. Before cli ≥ 0.1.0-beta.17 the reason read "nothing for
+  --root to scope"). `--producer` has no handler —
   the axis was deleted at #258 rather than deprecated — so it exits through the
   generic parser path. Assert exit `2` for both, the named message for `--root` only
 

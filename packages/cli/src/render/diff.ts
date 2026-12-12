@@ -568,7 +568,9 @@ function mdFooterNotes(
   for (const note of skippedNotes(result, (cmd) => `\`${cmd}\``)) {
     out.push(`_${note}_`, "");
   }
-  for (const note of notes) out.push(`_${note}_`, "");
+  // A note may name a page and its root, which come from an artifact file:
+  // escaped, as a page's heading is.
+  for (const note of notes) out.push(`_${mdEscape(note)}_`, "");
   return out;
 }
 

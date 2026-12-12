@@ -89,27 +89,50 @@ describe("the producer axis is gone", () => {
     }
   });
 
-  it("declares --root on the two DOM holdouts alone", () => {
-    // `tabs`: tab ORDER is layout work the native tree doesn't expose.
-    // `timeline`: the order of focus moves and announcements exists only in
-    // the page (ADR-0002). A DOM walk is the only thing a selector can scope.
+  it("declares --root on every command that reads a tree, and no other", () => {
+    // The native reads cut Chromium's tree at the element. `tabs` and
+    // `timeline`, the two in-page walks, start their walk there.
     const withRoot = Object.entries(COMMANDS)
       .filter(([, spec]) => "root" in spec.options)
       .map(([name]) => name);
-    expect(withRoot.sort()).toEqual(["tabs", "timeline"]);
+    expect(withRoot.sort()).toEqual([
+      "audit",
+      "inspect",
+      "list",
+      "outline",
+      "tabs",
+      "timeline",
+      "tree",
+    ]);
+  });
+
+  it("keeps defaults.root from arriving as audit's --root", () => {
+    // `audit` reads `defaults.root` per page, under each page's own
+    // `rootSelector`. Seeded as `--root` it would read as typed, and override
+    // every page's selector. (`snapshot` declares no `root` to seed.)
+    expect(COMMANDS.audit.excludeDefaults).toContain("root");
+    // A single-page read has no per-page selector to protect.
+    for (const name of ["inspect", "tree", "outline", "list", "tabs"]) {
+      expect(COMMANDS[name].excludeDefaults ?? [], name).not.toContain("root");
+    }
   });
 
   it("derives the native set from the table, so it can't drift", () => {
-    // This is what turns a leftover `--root` into an explanation rather than
-    // "Unknown option". A hand-written second copy is exactly the drift the
-    // surface extraction exists to prevent — so it reads `producers`.
-    for (const name of nativeCommands()) {
-      expect(COMMANDS, `${name} is not a command`).toHaveProperty(name);
-      expect(
-        COMMANDS[name].options,
-        `${name} declares --root`,
-      ).not.toHaveProperty("root");
-    }
+    // This is what turns `--root` on an act command into an explanation
+    // rather than "Unknown option". A hand-written second copy is exactly the
+    // drift the surface extraction exists to prevent — so it reads
+    // `producers`. The native commands without the flag are the act commands
+    // and `snapshot`, which reads each page at its own configured root.
+    const withoutRoot = nativeCommands().filter(
+      (name) => !("root" in COMMANDS[name].options),
+    );
+    expect(withoutRoot.sort()).toEqual([
+      "click",
+      "focus",
+      "interact",
+      "snapshot",
+      "type",
+    ]);
     expect(isNativeCommand("tabs")).toBe(false);
     expect(isNativeCommand("audit")).toBe(true);
     // An unknown name is not native — the safe direction: it falls through to

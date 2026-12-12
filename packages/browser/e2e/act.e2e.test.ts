@@ -226,6 +226,31 @@ describe("BrowserSession.act (native producer, write side)", () => {
     });
   });
 
+  it("reads the tree at a root, under the node ids the whole tree has", async () => {
+    await session.open(PAGE);
+    const whole = await session.nativeTree();
+    const scoped = await session.nativeTree({ rootSelector: "main" });
+    expect(whole.source.root).toBeUndefined();
+    expect(scoped.source.root).toBe("main");
+    expect(scoped.nodes.get(scoped.rootId)?.a11y.role).toBe("main");
+
+    // Each node keeps the id the whole tree gives it, so a target found in a
+    // scoped read is one `act` takes.
+    const buttonId = findId(scoped, "button", "Go");
+    expect(buttonId).toBeDefined();
+    expect(buttonId).toBe(findId(whole, "button", "Go"));
+    expect(await session.act({ nodeId: buttonId!, action: "click" })).toEqual({
+      success: true,
+    });
+    const after = await session.nativeTree({ rootSelector: "#out" });
+    expect(findId(after, "heading", "clicked")).toBeDefined();
+    expect(findId(after, "button")).toBeUndefined();
+
+    await expect(
+      session.nativeTree({ rootSelector: "#nope" }),
+    ).rejects.toMatchObject({ name: "NativeRootError", reason: "no-match" });
+  });
+
   it("reports a stale id when a backend node no longer resolves", async () => {
     await session.open(PAGE);
     // A well-formed `ax-dom-<n>` id whose backend node doesn't exist — exercises

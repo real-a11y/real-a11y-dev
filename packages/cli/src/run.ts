@@ -35,19 +35,34 @@ import { CliError, EXIT, formatCliError } from "./exit.js";
 import { readPlaywrightVersion } from "./playwright-resolve.js";
 
 /**
- * `--root` used to be on nearly every command; now it is on `tabs` alone.
+ * `--root` scopes a read, and two kinds of native command don't take one.
+ * `snapshot` is a record of its page list: each page is read at its own
+ * `urls[].rootSelector`, else the config's `defaults.root`, and one `--root`
+ * across the set would re-scope every page for one run, and with it the id
+ * each finding's fingerprint and a committed baseline are keyed on. The act
+ * commands (`interact`, `click`, `type`, `focus`) find their target and diff
+ * the result on the whole page.
  *
- * The strict parser would answer a leftover `--root` with "Unknown option",
- * which reads like a typo rather than a deliberate removal — so name the reason
- * and point at what still scopes. Pre-parse, so it beats parseArgs to the punch.
+ * The strict parser would answer `--root` there with "Unknown option", which
+ * reads like a typo rather than a flag that belongs to other commands — so
+ * name the reason and point at what does scope. Pre-parse, so it beats
+ * parseArgs to the punch, and client-side, so a session daemon never sees it.
  */
 function assertRootApplies(name: string, flagTokens: readonly string[]): void {
-  if (!isNativeCommand(name)) return;
+  if (!isNativeCommand(name) || COMMANDS[name]?.options.root !== undefined) {
+    return;
+  }
   if (!flagTokens.some((t) => t === "--root" || t.startsWith("--root=")))
     return;
+  if (name === "snapshot") {
+    throw new CliError(
+      "snapshot reads each page at its own `urls[].rootSelector` — it can't apply one --root across the set.",
+      'set "rootSelector" on the entries in `urls` that need a root (or `defaults.root` for all of them), or use `real-a11y audit --root` for a one-off scoped run',
+    );
+  }
   throw new CliError(
-    `\`${name}\` reads Chromium's whole-document accessibility tree — there is nothing for --root to scope.`,
-    "drop --root. 'real-a11y tabs --root <selector>' still scopes the tab-order walk, and a route's urls[].rootSelector still identifies it.",
+    `\`${name}\` acts on the whole page: --root scopes a read, and this command takes none.`,
+    "drop --root. To pick between matches use --nth (nth=<n> in an interact step). The read commands (audit, inspect, tree, outline, list, tabs) take --root.",
   );
 }
 
@@ -276,25 +291,10 @@ export async function run(argv: string[]): Promise<number> {
           cdpDroppedDefaultsWarning(dropped, basename(resolved.path)),
         );
       }
-      // `defaults.root` now reaches only `tabs` and `timeline`. Warn rather than hard-error:
-      // the config loader is strict and fail-closed, so erroring here would red
-      // every CI that set this key — mid-beta, over config that was correct
-      // when it was written, for a change the user didn't make.
-      //
-      // Only the commands that read the native tree, because the warning makes
-      // a claim about WHY the key is inert. `diff`, `install`, and `login`
-      // auto-discover the config too (they take --config), but they never open
-      // a page — telling them they "read Chromium's accessibility tree" would
-      // be plainly false, and noise in every CI log that runs `diff`.
-      if (
-        resolved.config.defaults.root !== undefined &&
-        isNativeCommand(name)
-      ) {
-        process.stderr.write(
-          `real-a11y: warning: \`defaults.root\` in a11y.config.json doesn't apply to \`${name}\` — ` +
-            `it reads Chromium's whole-document accessibility tree. Only \`tabs\` and \`timeline\` still scope.\n`,
-        );
-      }
+      // `defaults.root` needs no note here: it seeds `--root` on the commands
+      // that declare it, like every other default, and `audit` and `snapshot`
+      // read it per page (`resolvePageList`). The act commands declare no
+      // `--root`, so it never reaches them.
     }
     const idleTimeoutValue = values["session-idle-timeout"] as FlagValue;
     if (

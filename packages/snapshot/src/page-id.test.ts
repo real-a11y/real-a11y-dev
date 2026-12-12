@@ -86,12 +86,10 @@ describe("pageIdOf", () => {
   });
 
   it("scopes an id by the audited subtree, leaving the default root bare", () => {
-    // Only the artifact READ path uses this. Fresh captures are whole-document
-    // and record `root: "body"` as a literal, so nothing varies — but an
-    // artifact written while `rootSelector` still narrowed a run can hold two
-    // pages at one URL with different roots and genuinely different findings.
-    // Those carry no id, so without this the back-fill collapses them into one
-    // and a coherent old file fails to read at all.
+    // A capture scoped to an element holds different findings than a
+    // whole-page one of the same URL, and a config can hold two entries at
+    // one URL with different roots. A fresh capture and the back-fill of an
+    // id-less artifact page both qualify the id this way.
     expect(scopeId("/", "header")).not.toBe(scopeId("/", "body"));
     expect(scopeId("/", "header")).not.toBe(scopeId("/", "footer"));
     // The default root contributes nothing, so an ordinary page's id is the

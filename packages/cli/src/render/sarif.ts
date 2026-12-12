@@ -25,6 +25,8 @@ import { ALL_RULES, type A11yRule } from "@real-a11y-dev/audit";
 
 import type { SnapshotArtifact } from "@real-a11y-dev/snapshot";
 
+import { pageLabel } from "./page-label.js";
+
 /** Most severe level each rule can emit (per assertions.ts) — SARIF wants the
  *  rule-level default; the per-result `level` still carries the actual one.
  *  Keyed by `A11yRule`, as is the description table, so a new rule can't ship
@@ -88,7 +90,7 @@ function skipInvocations(artifact: SnapshotArtifact): {
     (page.skipped ?? []).map((s) => ({
       level: "note",
       message: {
-        text: cap(`${s.message} [page: ${page.name}, ${page.url}]`),
+        text: cap(`${s.message} [page: ${pageLabel(page)}, ${page.url}]`),
       },
       associatedRule: { id: s.rule },
     })),
@@ -119,7 +121,7 @@ export function renderSarif(
       const where = [
         f.locator ? ` — at ${f.locator}` : "",
         f.context ? ` (${f.context})` : "",
-        ` [page: ${page.name}, ${page.url}]`,
+        ` [page: ${pageLabel(page)}, ${page.url}]`,
       ].join("");
       results.push({
         ruleId: f.rule,

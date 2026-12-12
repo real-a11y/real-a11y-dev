@@ -6,6 +6,7 @@
 import { serializeTree } from "@real-a11y-dev/serialize";
 import { describe, expect, it } from "vitest";
 
+import { scopedTreeIsEmpty } from "./native-scope.js";
 import {
   buildNativeTree,
   type NativeDomInfo,
@@ -455,6 +456,40 @@ describe("buildNativeTree — scoped to a root element", () => {
     });
     expect(strict.nodes.get("ax-dom-25")?.a11y.value).toBeUndefined();
     expect(strict.source).toMatchObject({ redactInput: true, root: "input" });
+  });
+
+  describe("scopedTreeIsEmpty", () => {
+    it("is true for a root that holds nothing: one outside the tree, and an empty one", () => {
+      // `display: none`: no node in Chromium's tree, and nothing under it.
+      expect(scopedTreeIsEmpty(scoped(40, "#gone"))).toBe(true);
+      // An empty mount point: a `generic` node of its own, with no children.
+      const empty = buildNativeTree(
+        linked([ax(1, "RootWebArea", "Page", [2]), ax(2, "generic", "", [])]),
+        new Map<number, NativeDomInfo>([
+          [2, { tagName: "div", attributes: { id: "app" }, locator: "#app" }],
+        ]),
+        "159",
+        { root: { backendNodeId: 2, selector: "#app" } },
+      );
+      expect(scopedTreeIsEmpty(empty)).toBe(true);
+    });
+
+    it("is false for a root that holds a row, or is one", () => {
+      expect(scopedTreeIsEmpty(scoped(21, "#wrap"))).toBe(false);
+      expect(scopedTreeIsEmpty(scoped(20, "main"))).toBe(false);
+      // One row of its own and nothing under it: a button is not empty.
+      expect(scopedTreeIsEmpty(scoped(23, "button"))).toBe(false);
+    });
+
+    it("is false for a whole-document tree, whatever it holds", () => {
+      expect(scopedTreeIsEmpty(whole())).toBe(false);
+      const blank = buildNativeTree(
+        linked([ax(1, "RootWebArea", "", [])]),
+        new Map(),
+        "159",
+      );
+      expect(scopedTreeIsEmpty(blank)).toBe(false);
+    });
   });
 
   it("stamps the selector on a scoped tree's source, and nothing on a whole one", () => {

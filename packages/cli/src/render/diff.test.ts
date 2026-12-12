@@ -653,6 +653,19 @@ describe("mixed-pair notes ride the report", () => {
     const parsed = JSON.parse(renderDiffJson(result)) as { notes: string[] };
     expect(parsed.notes).toEqual([]);
   });
+
+  it("escapes a note in markdown, as a page's heading is", () => {
+    // The root-mismatch note names pages and their roots, which a diff reads
+    // from an artifact file. Raw, a name could close the emphasis and open a
+    // tag in a PR comment.
+    const hostile = [
+      "A page was captured at a different root on each side: " +
+        "Home_ <img src=x> (body → #app > *).",
+    ];
+    const md = renderDiffMarkdown(result, { notes: hostile });
+    expect(md).not.toContain("<img");
+    expect(md).toContain("Home\\_ &lt;img src=x&gt; (body → \\#app &gt; \\*).");
+  });
 });
 
 describe("a check one side skipped", () => {

@@ -27,7 +27,7 @@ versions.
    without a browser instead: run `real-a11y <cmd> <flag>` with no URL, giving a
    value-taking flag a value. `Unknown option '<flag>'` means the parser doesn't accept
    it. A refusal that names the flag means that command doesn't take it either — `--root`
-   on a native command, which only `tabs` takes — so the reference must not document it
+   on an act command or on `snapshot` — so the reference must not document it
    there. Any other error, a missing URL ("takes exactly one URL", "no URL given"), means
    the flag is accepted. Then list what it accepts that `--help` and the reference don't
    mention
