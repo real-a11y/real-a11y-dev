@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { DomNode } from "./dom-document.js";
 import {
   domNodesWithin,
+  isDocumentRoot,
   matchNativeRoot,
   NativeRootError,
 } from "./native-root.js";
@@ -192,6 +193,46 @@ describe("NativeRootError", () => {
       message:
         'rootSelector "main" named a different element by the end of the read: the page is still changing.',
     });
+  });
+});
+
+describe("isDocumentRoot", () => {
+  const page: Parameters<typeof isDocumentRoot>[0] = {
+    nodeId: 1,
+    backendNodeId: 1,
+    nodeType: 9,
+    children: [
+      { backendNodeId: 2, nodeType: 10, nodeName: "html" },
+      {
+        backendNodeId: 3,
+        nodeType: 1,
+        nodeName: "HTML",
+        children: [
+          { backendNodeId: 4, nodeType: 1, nodeName: "HEAD" },
+          {
+            backendNodeId: 5,
+            nodeType: 1,
+            nodeName: "BODY",
+            children: [{ backendNodeId: 6, nodeType: 1, nodeName: "BODY" }],
+          },
+          { backendNodeId: 7, nodeType: 1, nodeName: "BODY" },
+        ],
+      },
+    ],
+  };
+
+  it("is the document's own <html> and its first <body>", () => {
+    expect(isDocumentRoot(page, 3)).toBe(true);
+    expect(isDocumentRoot(page, 5)).toBe(true);
+  });
+
+  it("is not a <body> the page made somewhere else", () => {
+    expect(isDocumentRoot(page, 6)).toBe(false);
+    expect(isDocumentRoot(page, 7)).toBe(false);
+  });
+
+  it("goes by the tag when the walk recorded no <html>", () => {
+    expect(isDocumentRoot({ nodeId: 1, nodeType: 9 }, 5)).toBe(true);
   });
 });
 

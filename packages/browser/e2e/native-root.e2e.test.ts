@@ -276,6 +276,21 @@ describe("a native tree scoped to a root selector", () => {
     expect(error).toMatchObject({ reason, selector: rootSelector });
   });
 
+  it("scopes to a <body> element that is not the document's own", async () => {
+    // `createElement("body")` anywhere in the page: its tag doesn't make it
+    // the whole document.
+    await load(`<main><h1>Orders</h1></main><button>Outside</button>`);
+    await page.evaluate(() => {
+      const inner = document.createElement("body");
+      inner.id = "inner";
+      inner.innerHTML = "<button>Inside</button>";
+      document.querySelector("main")!.append(inner);
+    });
+    const tree = await nativeTree(page, { rootSelector: "#inner" });
+    expect(tree.source?.root).toBe("#inner");
+    expect(serializeTree(tree)).toBe('button "Inside"');
+  });
+
   describe("on a page that replaces the root while it is read", () => {
     // The accessibility tree and the selector are read at different moments.
     // Each read here swaps <main> for a copy just before the tree is read,

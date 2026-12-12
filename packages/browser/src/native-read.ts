@@ -35,6 +35,7 @@ import {
 } from "./native-frames.js";
 import {
   domNodesWithin,
+  isDocumentRoot,
   matchNativeRoot,
   NativeRootError,
 } from "./native-root.js";
@@ -167,8 +168,8 @@ export async function readNative(
 /**
  * The root of a scoped read, once the tree and the DOM are both read: the
  * element the selector names now, which must be the one it named before the
- * read (`first`), or `undefined` for `<body>` and `<html>`, the whole
- * document. What the element holds in the DOM is recorded only for one with
+ * read (`first`), or `undefined` for the document's own `<body>` and
+ * `<html>`, the whole document. What the element holds in the DOM is recorded only for one with
  * no node in Chromium's tree, the one case the cut reads it for.
  */
 async function settledRoot(
@@ -183,7 +184,9 @@ async function settledRoot(
     read.document.nodeId,
   );
   if (backendNodeId !== first) throw new NativeRootError("changed", selector);
-  if (wholeDocument) return undefined;
+  if (wholeDocument && isDocumentRoot(read.document, backendNodeId)) {
+    return undefined;
+  }
   const hasNode = read.rawNodes.some(
     (raw) => raw.backendDOMNodeId === backendNodeId,
   );

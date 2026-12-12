@@ -52,8 +52,9 @@ export class NativeRootError extends Error {
 /** The element a root selector matched. */
 export interface NativeRootMatch {
   backendNodeId: number;
-  /** `<body>` or `<html>`: the whole document, which is read as it always
-   *  was, with no cut and no `source.root`. */
+  /** A `<body>` or an `<html>` element. The document's own is the whole
+   *  document ({@link isDocumentRoot}), read as it always was, with no cut
+   *  and no `source.root`. */
   wholeDocument: boolean;
 }
 
@@ -105,6 +106,27 @@ export async function matchNativeRoot(
     backendNodeId: node.backendNodeId,
     wholeDocument: tag === "body" || tag === "html",
   };
+}
+
+/**
+ * Whether element `backendNodeId` is `document`'s own `<html>` or `<body>`,
+ * in the document as the DOM walk recorded it. A page can make a second
+ * `<body>` element anywhere (`createElement("body")`), and a root that names
+ * one is scoped like any other element: its tag alone doesn't make it the
+ * page. True as well when the walk recorded no `<html>` to compare with,
+ * where the tag is all there is to go on.
+ */
+export function isDocumentRoot(
+  document: DomNode,
+  backendNodeId: number,
+): boolean {
+  const html = (document.children ?? []).find((node) => node.nodeType === 1);
+  if (!html) return true;
+  if (html.backendNodeId === backendNodeId) return true;
+  const body = (html.children ?? []).find(
+    (node) => node.nodeName?.toLowerCase() === "body",
+  );
+  return body?.backendNodeId === backendNodeId;
 }
 
 /**
