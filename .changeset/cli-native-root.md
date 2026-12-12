@@ -25,6 +25,11 @@ real-a11y audit http://localhost:3000 --root "#checkout"
 - Its derived `id` carries the root (`/checkout#⟨form⟩`), and so does the fingerprint of every finding on it. A baseline entry for that page goes stale (`snapshot --update-baseline` rewrites it), and a `diff` against an artifact captured before this release reports the page as removed and added rather than changed. `diff` says when that is why, on stderr and in the report: `a page was captured at a different root on each side, so the two captures are compared as different pages: Checkout (body → form)`. An explicit `id` is kept as written. With one, `diff` joins the two captures and says that what is outside the smaller root reads as added or removed.
 - One URL listed twice at two roots is two pages again. It was refused as a duplicate while both entries read the whole document.
 
+**A page that cannot be read no longer costs its baseline or reads as a fix.** A root that stops matching is a new, ordinary way for one page of a run to fail, so two things a failed page did are fixed for every failed page, whatever failed it:
+
+- `snapshot --update-baseline` writes nothing when a page could not be read. It exits `2`, as it did, and now names each page and why: `--update-baseline wrote nothing: 1 of 4 pages could not be read, and a baseline rebuilt without it would drop every finding accepted there, notes included`. It used to rewrite the baseline without that page's entries and their notes, and then exit `2`. A run gated on the baseline (`snapshot --baseline`, `diff --baseline`) no longer reports that page's entries as stale, with advice to prune them.
+- `diff` pairs a failed capture with the page's last good one even when the two are keyed on different roots, and reports the page as not compared, with the failure. A `rootSelector` that named the document's own `<body>` is keyed on the route alone, and on the selector once it matches nothing; that pair used to read as one page removed with every finding fixed, and one added.
+
 The act commands (`interact`, `click`, `type`, `focus`) still take no `--root` and still say so, in new words: they act on the whole page, and `--nth` picks between matches.
 
 `diff --format md` escapes its capture notes, which can now name a page and its root.

@@ -6,7 +6,7 @@
  */
 
 import { execFile } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -91,12 +91,23 @@ const PAGE = dataUrl(PAGE_HTML);
  */
 let server: Server;
 let SHOP: string;
+/**
+ * The page again, with a class on its `<body>` that a test can move: the
+ * selector `body.app` names the document's own `<body>` until it does.
+ */
+let APP: string;
+let appBodyClass = "app";
 
 beforeAll(async () => {
   server = createServer((req, res) => {
     if ((req.url ?? "").startsWith("/shop")) {
       res.writeHead(200, { "content-type": "text/html" });
       res.end(PAGE_HTML);
+    } else if ((req.url ?? "").startsWith("/app")) {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end(
+        PAGE_HTML.replace("<header>", `<body class='${appBodyClass}'><header>`),
+      );
     } else {
       res.writeHead(404);
       res.end();
@@ -104,7 +115,13 @@ beforeAll(async () => {
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
   const addr = server.address();
-  SHOP = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}/shop`;
+  const origin = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}`;
+  SHOP = `${origin}/shop`;
+  APP = `${origin}/app`;
+});
+
+beforeEach(() => {
+  appBodyClass = "app";
 });
 
 afterAll(async () => {
@@ -379,8 +396,8 @@ describe("a --root that names the document itself (built bin)", () => {
 
 describe("a --root with nothing in the accessibility tree (built bin)", () => {
   // An empty scoped read is the true answer for a hidden element, and for a
-  // mount point read before its app rendered. An audit over it finds
-  // nothing inside the root, so the run says why on stderr.
+  // mount point read before its app rendered. An audit over it has nothing
+  // inside the root to judge, so the run says why on stderr.
   const EMPTY_PAGE = dataUrl(
     "<!doctype html><html lang='en'><title>T</title>" +
       "<main><h1>Hi</h1><button class='pay'>Pay</button></main>" +
@@ -563,6 +580,111 @@ describe("a page set read at each page's own root (built bin)", () => {
     expect(pages[1].id.endsWith("#⟨#gone⟩")).toBe(true);
     expect(code).toBe(2);
     expect(stderr).not.toContain("--root");
+  });
+
+  it("--update-baseline writes nothing when a root stops matching, and names the page", async () => {
+    // The findings accepted on a page, and the notes written on them, are
+    // only in the baseline. A run that could not read the page has nothing
+    // to rebuild them from.
+    const baseline = join(dir, ".a11y-baseline.json");
+    config({
+      urls: [
+        { name: "Shop", url: SHOP, rootSelector: "main" },
+        { name: "Footer", url: SHOP, rootSelector: "footer" },
+      ],
+    });
+    const accepted = await runCli(["snapshot", "--update-baseline", "-q"]);
+    expect(accepted.code).toBe(0);
+    const before = readFileSync(baseline, "utf8");
+    const entries = (
+      JSON.parse(before) as { entries: { pageId: string }[] }
+    ).entries.map((entry) => entry.pageId);
+    expect(entries).toContain("/shop#⟨main⟩");
+    expect(entries).toContain("/shop#⟨footer⟩");
+
+    // The element is renamed in the page, and the config still names it.
+    config({
+      urls: [
+        { name: "Shop", url: SHOP, rootSelector: "#payment" },
+        { name: "Footer", url: SHOP, rootSelector: "footer" },
+      ],
+    });
+    // A gated run fails on the page, and does not call the entries it could
+    // not check stale, with advice to prune them.
+    const gated = await runCli([
+      "snapshot",
+      "--baseline",
+      ".a11y-baseline.json",
+      "-o",
+      "out.json",
+      "-q",
+    ]);
+    expect(gated.code).toBe(2);
+    expect(gated.stderr).not.toContain("no longer match");
+
+    const refused = await runCli(["snapshot", "--update-baseline", "-q"]);
+    expect(refused.code).toBe(2);
+    expect(refused.stderr).toContain(
+      "error: --update-baseline wrote nothing: 1 of 2 pages could not be read",
+    );
+    expect(refused.stderr).toContain(
+      '  Shop: no element matches rootSelector "#payment" on the page',
+    );
+    expect(refused.stderr).not.toMatch(/^baseline /m);
+    expect(readFileSync(baseline, "utf8")).toBe(before);
+  });
+
+  it("--update-baseline writes no first baseline from a run with a failed page", async () => {
+    config({ urls: [{ name: "Shop", url: SHOP, rootSelector: "#payment" }] });
+    const refused = await runCli(["snapshot", "--update-baseline", "-q"]);
+    expect(refused.code).toBe(2);
+    expect(refused.stderr).toContain("1 of 1 page could not be read");
+    expect(existsSync(join(dir, ".a11y-baseline.json"))).toBe(false);
+  });
+
+  it("a read that fails at a root is incomparable with the page's last good capture, not a fix", async () => {
+    // `body.app` names the document's own <body>, so the page is read whole
+    // and keyed `/app`. When the class moves, the same config matches
+    // nothing, and the failed capture is keyed on the selector instead.
+    config({ urls: [{ name: "App", url: APP, rootSelector: "body.app" }] });
+    expect((await runCli(["snapshot", "-o", "base.json", "-q"])).code).toBe(0);
+    expect((await runCli(["snapshot", "--update-baseline", "-q"])).code).toBe(
+      0,
+    );
+    appBodyClass = "moved";
+    expect((await runCli(["snapshot", "-o", "pr.json", "-q"])).code).toBe(2);
+    const ids = (file: string) =>
+      readArtifact(file).pages.map((page) => page.id);
+    expect(ids("base.json")).toEqual(["/app"]);
+    expect(ids("pr.json")).toEqual(["/app#⟨body.app⟩"]);
+
+    const shown = await runCli(["diff", "base.json", "pr.json"]);
+    expect(shown.stderr).not.toContain("different root");
+    expect(shown.stderr).not.toContain("captured different routes");
+    // The entries accepted on the page are not stale: nothing was read there.
+    const gated = await runCli([
+      "diff",
+      "base.json",
+      "pr.json",
+      "--baseline",
+      ".a11y-baseline.json",
+    ]);
+    expect(gated.stderr).not.toContain("no longer match");
+    const json = JSON.parse(
+      (await runCli(["diff", "base.json", "pr.json", "--format", "json", "-q"]))
+        .stdout,
+    ) as {
+      pages: { status: string; note?: string }[];
+      summary: { new: number; removed: number };
+      notes: string[];
+    };
+    expect(json.pages.map((page) => page.status)).toEqual(["incomparable"]);
+    expect(json.pages[0]!.note).toContain(
+      'no element matches rootSelector "body.app" on the page',
+    );
+    expect(json.summary.removed).toBe(0);
+    expect(json.summary.new).toBe(0);
+    expect(json.notes).toEqual([]);
   });
 
   it("audit names a failing root by where it was set", async () => {

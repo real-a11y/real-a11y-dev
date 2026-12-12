@@ -703,6 +703,13 @@ on both sides the pair still joins, and the note says instead that what is
 outside the smaller root reads as added or removed. Capture both sides at the
 same root for a like-for-like diff.
 
+A page one side could not read is not compared: it is listed with the failure,
+and nothing on it reads as fixed or new. That holds when the failed capture
+is keyed on another root than the page's last good one. A `rootSelector` that
+named the document's own `<body>` is read whole and keyed on the route alone,
+and once it matches nothing the failed capture is keyed on the selector; `diff`
+still pairs the two when they are the only captures of that route.
+
 A check one side skipped (a capture taken with a modal dialog open) isn't
 compared: its finding is left out of both sides and the page lists
 `not compared: Missing <h1> — the check was skipped on the PR (a modal dialog
@@ -1100,8 +1107,9 @@ from Chromium's accessibility tree, and then cut at the element:
   tree. That is the true answer, so the exit code is what it would be, and
   stderr carries `warning: --root "#app" has nothing in the accessibility tree
   (the element is empty, hidden, inert, or behind an open modal dialog), so
-  nothing was read.` An audit over an empty root finds nothing inside it:
-  treat the warning as the result.
+  nothing was read.` An audit over an empty root has nothing to judge but
+  what is absent, so it reports a missing `<h1>` and `<main>` like any root
+  without them: treat the warning as the result.
 - **The scope never widens.** An overlay mounted outside the root (a toast, a
   dialog portaled to `<body>`) is not in a scoped read. Behind an open modal
   dialog the scoped tree is empty, as Chromium's is: scope to the dialog to
@@ -1121,6 +1129,11 @@ from Chromium's accessibility tree, and then cut at the element:
   `tip:` of a scoped `audit` suggests `inspect` with the same `--root`.
 - **`heading-order` and `landmark-structure` judge what they are given.** A
   root with no `<h1>` or `<main>` inside it reports them missing.
+- **A rule that looks above an element finds nothing above the root.**
+  `image-alt` leaves out an icon inside a named button, because the button's
+  name is what a screen reader reads. Scope to the icon itself and the button
+  is not in the read, so the icon is reported. Scope to the control, not to
+  what is inside it.
 
 **On `tabs` and `timeline start`**, which run in the page, the selector starts
 the in-page walk at the element: the tab order inside it, or what a timeline
@@ -1650,6 +1663,14 @@ path, else the config's `defaults.baseline` (relative to the config file), else
 It writes no report, so [`-o`](#o-output-file) is rejected (exit `2`) with a
 pointer to `--baseline`. `A11Y_SNAPSHOT_OUT` only gets a warning, since it is
 often set once for a whole CI job.
+
+A run in which a page could not be read writes nothing. It exits `2` and names
+each page and why: `--update-baseline wrote nothing: 1 of 4 pages could not be
+read, and a baseline rebuilt without it would drop every finding accepted
+there, notes included`. A baseline is rebuilt from what the run found, so a
+page that failed to open, or whose [`rootSelector`](/packages/cli/configuration#urls)
+no longer matches an element, would lose its entries otherwise. Fix what
+failed, or take the page out of the run, and update again.
 
 ```sh
 real-a11y snapshot --config a11y.config.json --update-baseline

@@ -92,6 +92,29 @@ describe("rootMismatchNotes", () => {
     expect(notes[1]).toContain("Shop (body → main)");
   });
 
+  it("says nothing about a pair with a failed capture", () => {
+    // The diff joins the failed read to the route's last good capture and
+    // reports it as incomparable, so nothing reads as removed or added.
+    const broken: SnapshotPage = {
+      ...derived("/shop", "body.app", "Shop"),
+      status: "error",
+      error: 'rootSelector "body.app" matched no element on the page',
+    };
+    expect(
+      rootMismatchNotes(
+        artifact(derived("/shop", "body", "Shop")),
+        artifact(broken),
+      ),
+    ).toEqual([]);
+    // With an explicit id on both sides too.
+    expect(
+      rootMismatchNotes(
+        artifact(page("shop", "body", "Shop")),
+        artifact({ ...broken, id: "shop" }),
+      ),
+    ).toEqual([]);
+  });
+
   it("ignores pages only one side has", () => {
     expect(
       rootMismatchNotes(

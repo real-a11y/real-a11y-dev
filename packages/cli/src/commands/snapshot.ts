@@ -18,6 +18,7 @@ import type { BrowserSession } from "@real-a11y-dev/browser";
 import {
   applyBaseline,
   assertDistinctPageIds,
+  belongsToUnreadPage,
   buildArtifact,
   buildBaseline,
   buildSnapshotPage,
@@ -26,6 +27,7 @@ import {
   loadBaseline,
   pageIdOf,
   redactUrl,
+  sanitizeText,
   scopeId,
   serializeArtifact,
   serializeBaseline,
@@ -84,6 +86,35 @@ export const SNAPSHOT_FORMATS = [
   "jsonl",
 ] as const;
 type SnapshotFormat = (typeof SNAPSHOT_FORMATS)[number];
+
+/**
+ * Refuse `--update-baseline` on a run where a page could not be read.
+ *
+ * A baseline is rebuilt from what the run found, so a page with no read
+ * would lose every finding accepted on it and the notes written on them,
+ * which nothing can regenerate. A root that stops matching makes that an
+ * ordinary event: rename the element a `rootSelector` names, and the next
+ * update would have emptied that page's entries on its way to exit 2.
+ *
+ * The failures are named here because this path writes no report, which is
+ * where a failed page's error is otherwise read.
+ */
+function refuseBaselineOfFailedRun(pages: readonly SnapshotPage[]): void {
+  const failed = pages.filter((page) => page.status === "error");
+  if (failed.length === 0) return;
+  const clean = (text: string) => sanitizeText(text, { singleLine: true });
+  const lines = failed.map(
+    (page) =>
+      `\n  ${clean(page.name)}: ${clean(page.error ?? "unknown error")}`,
+  );
+  throw new CliError(
+    `--update-baseline wrote nothing: ${failed.length} of ${pages.length} ` +
+      `page${pages.length === 1 ? "" : "s"} could not be read, and a baseline ` +
+      `rebuilt without ${failed.length === 1 ? "it" : "them"} would drop every ` +
+      `finding accepted there, notes included${lines.join("")}`,
+    "fix what failed, or take the page out of the run, then update the baseline again",
+  );
+}
 
 export function resolveSnapshotTargets(
   positionals: readonly string[],
@@ -308,8 +339,10 @@ export async function runSnapshotOnSession(
   }));
 
   // --update-baseline: accept the current state as the new baseline and stop —
-  // it writes the baseline file (not the artifact) and never gates.
+  // it writes the baseline file (not the artifact) and never gates. A run
+  // that could not read a page accepts nothing.
   if (updateBaseline) {
+    refuseBaselineOfFailedRun(snapshotPages);
     const writePath = baselinePath ?? DEFAULT_BASELINE_PATH;
     // `-o` is rejected up front (validateSnapshot). The environment variable
     // is often set once for a whole CI job, so it only earns a warning: failing
@@ -350,9 +383,7 @@ export async function runSnapshotOnSession(
     process.stderr.write(
       `baseline ${written}: +${added} new, -${removed} stale\n`,
     );
-    return snapshotPages.some((p) => p.status === "error")
-      ? EXIT.ERROR
-      : EXIT.OK;
+    return EXIT.OK;
   }
 
   // --baseline: suppress accepted findings (kept in the artifact, out of the
@@ -365,10 +396,16 @@ export async function runSnapshotOnSession(
     if (suppressed > 0 && !quiet) {
       process.stderr.write(`baseline: ${suppressed} finding(s) suppressed\n`);
     }
-    if (stale.length > 0) {
+    // A page that could not be read matched nothing because nothing was
+    // read. Its entries are not stale, and pruning them is the one thing
+    // `--update-baseline` refuses to do on a run like this.
+    const fixed = stale.filter(
+      (entry) => !belongsToUnreadPage(entry.pageId, snapshotPages),
+    );
+    if (fixed.length > 0) {
       process.stderr.write(
-        `real-a11y: warning: ${stale.length} baseline entr${
-          stale.length === 1 ? "y no longer matches" : "ies no longer match"
+        `real-a11y: warning: ${fixed.length} baseline entr${
+          fixed.length === 1 ? "y no longer matches" : "ies no longer match"
         } — run --update-baseline to prune\n`,
       );
     }

@@ -500,6 +500,7 @@ link "--fail-on"
 link "Adopt the gate on existing debt"
 link "--baseline"
 link "-o"
+link "rootSelector"
 button "Copy Code"
 generic
 link "--only findings"

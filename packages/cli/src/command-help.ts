@@ -452,7 +452,8 @@ Flags:
   --update-baseline      Rewrite the baseline from the current findings, then
                          stop (writes --baseline's path, else the config's
                          defaults.baseline, else .a11y-baseline.json in the
-                         working directory). Writes no report: rejects -o
+                         working directory). Writes no report: rejects -o.
+                         Writes nothing when a page could not be read
   --fail-on <level>      Gate on unsuppressed findings: error | warning | never
                          (default: never — snapshot just writes the artifact).
                          junit fails only what fails the gate; a finding below

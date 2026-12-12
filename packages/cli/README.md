@@ -232,6 +232,10 @@ tree withholds stays withheld. Worth knowing:
   baseline of one never accepts the other.
 - **`heading-order` and `landmark-structure` judge what they are given.** A
   root with no `<h1>` or `<main>` inside it reports them missing.
+- **A rule that looks above an element finds nothing above the root.**
+  `image-alt` leaves out an icon inside a named button; scope to the icon
+  itself and it is reported, because the button is not in the read. Scope to
+  the control, not to what is inside it.
 
 `tabs` and `timeline start` take `--root` too. They run in the page, so there
 it starts the in-page walk at the element (and what a timeline records).
@@ -559,7 +563,9 @@ the baseline changes what *gates*, never what's *reported*. Matching uses the
 same identity matcher as `diff`, so locator churn doesn't un-suppress an
 accepted finding. When a baselined finding gets fixed, you get a stale-entry
 warning (never a failure); re-run `--update-baseline` to prune, and `note`
-fields you've added to entries survive the rewrite.
+fields you've added to entries survive the rewrite. A run in which a page
+could not be read updates nothing (exit `2`, naming the page): rebuilding the
+baseline without it would drop what was accepted there.
 
 `diff` takes `--baseline` too: a NEW finding the baseline accepts is reported
 as `new (baselined)` but never gates.

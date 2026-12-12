@@ -13,6 +13,7 @@ import { resolve } from "node:path";
 
 import {
   applyBaseline,
+  belongsToUnreadPage,
   loadBaseline,
   diffArtifacts,
   noPagesMatched,
@@ -20,11 +21,12 @@ import {
   carriesStates,
   carriesValues,
   DEFAULT_ROOT,
+  joinPages,
   parseSnapshotArtifact,
   sanitizeText,
-  scopeId,
   type SnapshotArtifact,
   type SnapshotPage,
+  unscopedId,
 } from "@real-a11y-dev/snapshot";
 
 import {
@@ -135,18 +137,6 @@ const ROOT_MISMATCH_NAMED = 3;
 
 const rootOfPage = (page: SnapshotPage): string => page.root || DEFAULT_ROOT;
 
-/**
- * A page's id without the root a derived id carries (`scopeId`): what the
- * same route's whole-page capture is keyed on. An explicit id, which carries
- * no root, comes back as it is.
- */
-function unscopedId(page: SnapshotPage): string {
-  const suffix = scopeId("", rootOfPage(page));
-  return suffix !== "" && page.id.endsWith(suffix)
-    ? page.id.slice(0, -suffix.length)
-    : page.id;
-}
-
 /** `Shop (body → main), …, and 2 more`, and the count the sentence opens on. */
 function rootMoves(pairs: readonly [SnapshotPage, SnapshotPage][]): {
   subject: string;
@@ -174,6 +164,10 @@ function rootMoves(pairs: readonly [SnapshotPage, SnapshotPage][]): {
  * without a note the only explanation on screen is a list of unmatched
  * pages. With an explicit `id` on both sides the pair does join, and then
  * everything outside the smaller root reads as added or removed.
+ *
+ * A pair with a failed capture on either side gets neither note. The diff
+ * compares nothing of it (it reads as incomparable, with the failure as its
+ * note), and a failed capture's root is only the selector it was asked for.
  */
 export function rootMismatchNotes(
   base: SnapshotArtifact,
@@ -188,14 +182,16 @@ function rootMismatch(
   base: SnapshotArtifact,
   pr: SnapshotArtifact,
 ): { joined?: string; split?: string } {
-  const baseById = new Map(base.pages.map((page) => [page.id, page]));
-  const prIds = new Set(pr.pages.map((page) => page.id));
-  const unjoinedBase = base.pages.filter((page) => !prIds.has(page.id));
+  const partners = joinPages(base, pr);
+  const paired = new Set(partners.values());
+  const unjoinedBase = base.pages.filter((page) => !paired.has(page));
+  const failed = (page: SnapshotPage) => page.status === "error";
   const joined: [SnapshotPage, SnapshotPage][] = [];
   const split: [SnapshotPage, SnapshotPage][] = [];
   for (const page of pr.pages) {
-    const before = baseById.get(page.id);
+    const before = partners.get(page);
     if (before) {
+      if (failed(before) || failed(page)) continue;
       if (rootOfPage(before) !== rootOfPage(page)) joined.push([before, page]);
       continue;
     }
@@ -293,10 +289,15 @@ export const diffCommand: CommandFn = async (positionals, flags) => {
       pr.pages.map((p) => ({ id: p.id, name: p.name, findings: p.findings })),
       loadBaseline(flags.baseline),
     );
-    if (stale.length > 0) {
+    // A page the PR run could not read matched nothing because nothing was
+    // read there: its entries are not stale, as in `snapshot --baseline`.
+    const fixed = stale.filter(
+      (entry) => !belongsToUnreadPage(entry.pageId, pr.pages),
+    );
+    if (fixed.length > 0) {
       process.stderr.write(
-        `real-a11y: warning: ${stale.length} baseline entr${
-          stale.length === 1 ? "y no longer matches" : "ies no longer match"
+        `real-a11y: warning: ${fixed.length} baseline entr${
+          fixed.length === 1 ? "y no longer matches" : "ies no longer match"
         } — run snapshot --update-baseline to prune\n`,
       );
     }
