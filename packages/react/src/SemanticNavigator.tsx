@@ -145,10 +145,19 @@ export interface SemanticNavigatorProps {
    * mouse, keyboard and screen reader alike. A closed `<dialog>` renders
    * nothing, the panel included.
    *
+   * For a library's dialog, pass the element that carries `role="dialog"`
+   * and the focus trap, not the portal around it: a panel beside the content
+   * is still outside the trap, and a click on it counts as an outside click.
+   * That element mounts in the library's own portal, so pass it from a
+   * callback ref kept in state: a ref object is only read when this
+   * component commits, and would miss it.
+   *
    * Changing it moves the panel, which remounts it: position, size and the
    * tree's selection and expansion start over. A container that is (or sits
-   * inside) a `transform`ed or `filter`ed element becomes the panel's
-   * containing block, so the panel is placed relative to it, not the viewport.
+   * inside) an element with a `transform`, `filter`, `perspective`,
+   * `backdrop-filter`, `contain` or `will-change` that creates a containing
+   * block (a dialog's enter animation, say) holds the panel instead of the
+   * viewport: it is placed, and clipped, within that element's box.
    */
   container?: SemanticTreeTarget;
 

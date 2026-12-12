@@ -446,6 +446,61 @@ describe("DomObserver", () => {
       expect(onTreeChange).not.toHaveBeenCalled();
     });
 
+    // A panel host is this project's own chrome, which extraction skips
+    // whole. React's floating panel sits inside the observed root once an app
+    // portals it into a modal dialog of the page, and it rewrites its own
+    // `style` on every drag frame and its Collapse button's `aria-label`.
+    it("skips an attribute change inside a panel host", async () => {
+      const panel = document.createElement("div");
+      panel.setAttribute("data-real-a11y-panel", "");
+      const collapse = document.createElement("button");
+      collapse.setAttribute("aria-label", "Collapse panel");
+      panel.appendChild(collapse);
+      document.body.appendChild(panel);
+
+      observer = new DomObserver(document.body, onTreeChange, 100);
+      observer.start();
+
+      panel.style.left = "40px";
+      collapse.setAttribute("aria-label", "Expand panel");
+
+      await settleObserver(100);
+
+      expect(onTreeChange).not.toHaveBeenCalled();
+    });
+
+    it("skips a panel host being added or removed, and a child added inside it", async () => {
+      observer = new DomObserver(document.body, onTreeChange, 100);
+      observer.start();
+
+      const panel = document.createElement("div");
+      panel.setAttribute("data-real-a11y-panel", "");
+      document.body.appendChild(panel);
+      await settleObserver(100);
+      panel.appendChild(document.createElement("div"));
+      await settleObserver(100);
+      panel.remove();
+      await settleObserver(100);
+
+      expect(onTreeChange).not.toHaveBeenCalled();
+    });
+
+    it("still fires on a page change beside a panel host", async () => {
+      const panel = document.createElement("div");
+      panel.setAttribute("data-real-a11y-panel", "");
+      const button = document.createElement("button");
+      document.body.append(panel, button);
+
+      observer = new DomObserver(document.body, onTreeChange, 100);
+      observer.start();
+
+      button.setAttribute("aria-label", "Save");
+
+      await settleObserver(100);
+
+      expect(onTreeChange).toHaveBeenCalled();
+    });
+
     it("custom internalIds still filters the built-in sentinel ids", async () => {
       // Passing a custom set must ADD to the built-ins, not replace them.
       // If it replaced them, the highlight overlay would be observed as a

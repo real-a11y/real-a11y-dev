@@ -160,8 +160,13 @@ const DEFAULT_INTERNAL_IDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * True if `node` is an Element with one of the sentinel ids — meaning
- * mutations involving it are our own and should be ignored.
+ * True if `node` is an Element with one of the sentinel ids, or hosts one of
+ * this project's panels — meaning mutations involving it are our own and
+ * should be ignored. Extraction skips a panel host's whole subtree, so
+ * nothing in it can change the tree; and a panel can sit inside the observed
+ * root (React's floating panel, portaled into a modal dialog of the page),
+ * where its drags and its Collapse button would otherwise re-extract the page
+ * on every frame.
  *
  * A sentinel shields its whole subtree, so an id registered through the
  * constructor's `internalIds` must name an element that holds no page
@@ -175,6 +180,7 @@ function isInternalNode(node: Node, internalIds: ReadonlySet<string>): boolean {
   // is a child element, not a string (see dom-extractor's clobbering guards).
   // And through the prototype's getAttribute, since a control named
   // `getAttribute` shadows that too — and a throw here loses the whole batch.
+  if (safeGetAttribute(el, PANEL_HOST_ATTRIBUTE) !== null) return true;
   return internalIds.has(safeGetAttribute(el, "id") ?? "");
 }
 
