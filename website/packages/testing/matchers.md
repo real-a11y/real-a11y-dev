@@ -108,6 +108,8 @@ expect(container).toHaveUniqueInteractiveNames();
 expect(brokenContainer).not.toHaveValidLandmarks();
 ```
 
+`toHaveValidHeadingOrder()` and `toHaveValidLandmarks()` also say the page has an `<h1>` and a `<main>`, so give them the page (`document.body`) or a container that holds one. On a container that holds neither they fail with `Not checked: Missing <h1> — …`, because one element can't say what the page has: see [`skippedChecks`](/packages/testing/assertions#skippedchecks-root-rules).
+
 On failure the matcher surfaces the underlying assertion's message:
 
 ```

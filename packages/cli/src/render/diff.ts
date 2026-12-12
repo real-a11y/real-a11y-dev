@@ -21,7 +21,7 @@ import type {
   NotCompared,
   PageDiff,
 } from "@real-a11y-dev/snapshot";
-import { hunkHeader } from "@real-a11y-dev/snapshot";
+import { hunkHeader, notComparedWhy } from "@real-a11y-dev/snapshot";
 
 import { palette, type Palette } from "./color.js";
 
@@ -122,6 +122,13 @@ const SKIPPED_ON: Readonly<Record<NotCompared["side"], string>> = {
   both: "both sides",
 };
 
+/** ` (a modal dialog was open)`: why a side skipped the check, or nothing
+ *  when the two sides had different reasons. */
+function skipWhy(n: NotCompared): string {
+  const why = notComparedWhy(n);
+  return why ? ` (${why})` : "";
+}
+
 /**
  * `not compared: Missing <h1> — skipped on the PR (…)`, one per check. The
  * check names are the audit's own constants, never page text; markdown wraps
@@ -130,7 +137,7 @@ const SKIPPED_ON: Readonly<Record<NotCompared["side"], string>> = {
 function notComparedLines(page: PageDiff, code = false): string[] {
   return (page.notCompared ?? []).map(
     (n) =>
-      `not compared: ${code ? `\`${n.check}\`` : n.check} — the check was skipped on ${SKIPPED_ON[n.side]} (a modal dialog was open), so it reads as neither fixed nor new`,
+      `not compared: ${code ? `\`${n.check}\`` : n.check} — the check was skipped on ${SKIPPED_ON[n.side]}${skipWhy(n)}, so it reads as neither fixed nor new`,
   );
 }
 

@@ -275,6 +275,27 @@ describe("a baseline across a skipped check", () => {
     expect(next.baseline.entries).toEqual(baseline.entries);
   });
 
+  it("an entry for a check skipped because the page is read at a root is stale, and pruned", () => {
+    // Accepted before a scoped read skipped the check. It is not coming back
+    // while the page is read this way, so the entry is dead weight.
+    const { baseline } = buildBaseline([page("Card", [missingH1])]);
+    const scoped = {
+      ...page("Card", []),
+      skipped: [
+        {
+          rule: "heading-order" as const,
+          message:
+            "Not checked: Missing <h1> — the tree was read from one element.",
+          reason: "scoped" as const,
+        },
+      ],
+    };
+    expect(applyBaseline([scoped], baseline).stale).toHaveLength(1);
+    const next = buildBaseline([scoped], baseline);
+    expect(next.removed).toBe(1);
+    expect(next.baseline.entries).toEqual([]);
+  });
+
   it("carries an entry in an older release's wording too (`Missing <main>: every page needs…`)", () => {
     const oldMain = raw({
       rule: "landmark-structure",

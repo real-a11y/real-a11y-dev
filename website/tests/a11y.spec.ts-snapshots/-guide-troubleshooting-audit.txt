@@ -118,6 +118,18 @@ main
     text "— a portaled dialog, a docs widget, an email preview iframe — scope the assertion to the subtree that should have its own hierarchy, or skip it. (A native tree,"
     code "attach(page, { tree: "native" })"
     text ", already leaves an iframe's headings out: the frame is a document of its own.)"
+  paragraph
+    text "On an element that is not the page and holds no"
+    code "h1"
+    text ", the message is"
+    code "Not checked: Missing <h1> — the tree was read from one element, not the whole page, …"
+    text ": one element can't say whether the page has an"
+    code "h1"
+    text ", and a check that didn't run never passes. To check only what the element holds (no skipped level, no second"
+    code "h1"
+    text "), read the findings:"
+    code "expect(collectFindings(el, ["heading-order"])).toEqual([])"
+    text "."
   button "Copy Code"
   code "// Scope to main content const main = document.querySelector("main")!; assertHeadingOrder(main);"
   paragraph

@@ -428,4 +428,21 @@ describe("projectSkipped", () => {
     ]);
     expect(projectSkipped(undefined)).toEqual([]);
   });
+
+  it("keeps a reason the audit gives, and drops any other", () => {
+    const skip = { rule: "heading-order", message: "Not checked" };
+    expect(
+      projectSkipped([
+        { ...skip, reason: "scoped" },
+        { ...skip, reason: "modal" },
+        { ...skip, reason: "because\u001B[31m" },
+        { ...skip, reason: 7 },
+      ]),
+    ).toEqual([
+      { ...skip, reason: "scoped" },
+      { ...skip, reason: "modal" },
+      skip,
+      skip,
+    ]);
+  });
 });

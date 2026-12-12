@@ -230,8 +230,10 @@ tree withholds stays withheld. Worth knowing:
   `--format jsonl` line. A finding inside a root carries a
   different fingerprint from the same finding in a whole-page run, so a
   baseline of one never accepts the other.
-- **`heading-order` and `landmark-structure` judge what they are given.** A
-  root with no `<h1>` or `<main>` inside it reports them missing.
+- **A scoped audit can't say the page has no `<h1>` or `<main>`.** A root that
+  holds neither prints two `Skipped: Not checked: …` lines instead of two
+  findings, since the page may have both outside the root. A skip never trips
+  `--fail-on`. Everything else those rules check runs on what the root holds.
 - **A rule that looks above an element finds nothing above the root.**
   `image-alt` leaves out an icon inside a named button; scope to the icon
   itself and it is reported, because the button is not in the read. Scope to
@@ -595,13 +597,14 @@ and the `skipped` count, but it doesn't fail the build. With no gate
 (`--fail-on never`, `snapshot`'s default) every unsuppressed finding is a
 `<failure>`, because the report is then the only verdict.
 
-While a modal dialog is open, the missing-`<h1>` and missing-`<main>` checks
-can't run, so they are skipped and every format says so: a `Skipped:` line in
-the text and `md` reports, a `skipped` array on the page in JSON and the
-artifact, a `<skipped/>` test case in JUnit, a flagged line in JSONL, and a
-note-level tool notification in SARIF. A skip never counts as a finding or
-trips `--fail-on`, and `diff` lists a check one side skipped as
-`not compared` instead of fixed or new.
+While a modal dialog is open, and on a page read at a `--root` that holds no
+`<h1>` or `<main>`, the missing-`<h1>` and missing-`<main>` checks can't run,
+so they are skipped and every format says so: a `Skipped:` line in the text
+and `md` reports, a `skipped` array on the page in JSON and the artifact
+(each entry with its `reason`, `"modal"` or `"scoped"`), a `<skipped/>` test
+case in JUnit, a flagged line in JSONL, and a note-level tool notification in
+SARIF. A skip never counts as a finding or trips `--fail-on`, and `diff` lists
+a check one side skipped as `not compared` instead of fixed or new.
 
 ## Pages behind a login
 

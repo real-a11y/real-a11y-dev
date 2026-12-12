@@ -121,8 +121,11 @@ describe("assertions", () => {
   });
 
   it("assertHeadingOrder flags missing h1", () => {
-    const root = mount(`<h2>Only</h2>`);
-    expect(() => assertHeadingOrder(root)).toThrow(/Missing <h1>/);
+    // On the page: a container's tree can't say the page has none.
+    mount(`<h2>Only</h2>`);
+    expect(() => assertHeadingOrder(document.body)).toThrow(
+      /^Found 1 accessibility issue:\n {2}- Missing <h1>/,
+    );
   });
 
   it("assertHeadingOrder flags skipped level", () => {
@@ -143,8 +146,10 @@ describe("assertions", () => {
   });
 
   it("assertLandmarkStructure requires exactly one <main>", () => {
-    const rootNone = mount(`<div>no main</div>`);
-    expect(() => assertLandmarkStructure(rootNone)).toThrow(/Missing <main>/);
+    mount(`<div>no main</div>`);
+    expect(() => assertLandmarkStructure(document.body)).toThrow(
+      /^Found 1 accessibility issue:\n {2}- Missing <main>/,
+    );
 
     const rootTwo = mount(`<main>A</main><main>B</main>`);
     expect(() => assertLandmarkStructure(rootTwo)).toThrow(

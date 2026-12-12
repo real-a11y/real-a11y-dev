@@ -436,8 +436,9 @@ as a change. What the contract guarantees:
   gate), `2` usage/navigation/engine error.
 - `--format json` carries `schemaVersion`; within 0.x, changes are additive-only.
   A page whose audit skipped a check (the missing-`<h1>` and missing-`<main>`
-  checks while a modal dialog is open) carries a `skipped` array of
-  `{ rule, message }`; it isn't a finding and never counts in `summary`.
+  checks while a modal dialog is open, or on a page read at a `--root` that
+  holds neither) carries a `skipped` array of `{ rule, message, reason }`; it
+  isn't a finding and never counts in `summary`.
 - Fingerprints (`v1:…`) are immutable per version — a better algorithm ships as
   `v2` alongside, never by mutating `v1`.
 - Reports are **deterministic**: no timestamps, stable ordering, LF-only — so

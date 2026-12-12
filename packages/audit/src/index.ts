@@ -362,9 +362,11 @@ export function collectFindings(
  * The checks {@link collectFindings} skipped on this tree, each with a
  * message that says what wasn't checked and why. Today that is the
  * missing-`<h1>` (`heading-order`) and missing-`<main>`
- * (`landmark-structure`) checks while a modal dialog is open: the rest of the
- * page is out of the accessibility tree then, so its absence there proves
- * nothing. Every other check still runs. Empty when nothing was skipped.
+ * (`landmark-structure`) checks on a tree that doesn't hold the page: one
+ * read from a single element (`reason: "scoped"`), or the whole page while a
+ * modal dialog is open and the rest of it is out of the accessibility tree
+ * (`reason: "modal"`). What is missing from such a tree proves nothing about
+ * the page. Every other check still runs. Empty when nothing was skipped.
  *
  * @param root  The same element or tree passed to `collectFindings`.
  * @param rules The same rules. Defaults to {@link ALL_RULES}.
@@ -621,5 +623,9 @@ export function assertUniqueInteractiveNames(
 }
 
 export { A11yAssertionError };
-export type { SkippedCheck } from "./page-structure.js";
-export { skippedCheckName, withoutSkippedAbsences } from "./page-structure.js";
+export type { SkippedCheck, SkipReason } from "./page-structure.js";
+export {
+  skippedCheckName,
+  skipReasonNote,
+  withoutSkippedAbsences,
+} from "./page-structure.js";

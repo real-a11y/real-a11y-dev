@@ -31,6 +31,7 @@ link "Scoping to a root"
 link "field values"
 button "Copy Code"
 generic
+link "skippedChecks"
 button "Copy Code"
 generic
 link "timeline"

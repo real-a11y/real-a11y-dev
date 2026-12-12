@@ -377,7 +377,9 @@ export function projectFindings(raw: unknown): Finding[] {
  * The checks an audit skipped, projected like findings: an entry whose `rule`
  * isn't a known rule is dropped, and the message is sanitized to one line and
  * capped. An artifact is read from disk, so a hand-edited `skipped` passes
- * through here too. Never more entries than rules.
+ * through here too. Never more entries than rules. A `reason` is kept only
+ * when it is one of the audit's own; an artifact written before skips
+ * carried one has none, which reads as a modal.
  */
 export function projectSkipped(raw: unknown): SkippedCheck[] {
   if (!Array.isArray(raw)) return [];
@@ -385,13 +387,14 @@ export function projectSkipped(raw: unknown): SkippedCheck[] {
   for (const item of raw) {
     if (out.length >= ALL_RULES.length) break;
     if (typeof item !== "object" || item === null) continue;
-    const { rule, message } = item as Record<string, unknown>;
+    const { rule, message, reason } = item as Record<string, unknown>;
     if (typeof rule !== "string") continue;
     if (!(ALL_RULES as readonly string[]).includes(rule)) continue;
     if (typeof message !== "string" || message.trim() === "") continue;
     out.push({
       rule: rule as SkippedCheck["rule"],
       message: sanitizeText(message, { singleLine: true }).slice(0, FIELD_CAP),
+      ...(reason === "modal" || reason === "scoped" ? { reason } : {}),
     });
   }
   return out;
