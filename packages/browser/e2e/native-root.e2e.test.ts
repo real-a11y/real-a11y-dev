@@ -276,6 +276,36 @@ describe("a native tree scoped to a root selector", () => {
     expect(error).toMatchObject({ reason, selector: rootSelector });
   });
 
+  describe("a root with no node of its own, inside a sentence", () => {
+    // Chromium has no node for `<b>` or `<i>`: their text is the
+    // paragraph's own, joined with the text around it into one `text` row.
+    it("keeps only the root's part of the text, wherever it falls in the run", async () => {
+      await load(
+        `<p id="later">Pure <b>bold</b> text. <a href="/d">Details</a></p>
+         <p id="first"><b>Bold</b> text. <a href="/d">Details</a></p>`,
+      );
+      expect(serializeTree(await nativeTree(page))).toContain(
+        'text "Pure bold text."',
+      );
+      expect(await scoped("#later b")).toBe('text "bold"');
+      expect(await scoped("#first b")).toBe('text "Bold"');
+    });
+
+    it("cuts each run the root crosses, and keeps what is between them", async () => {
+      await load(`<p>One <i>two <a href="/d">Details</a> three</i> four</p>`);
+      expect(await scoped("i")).toBe(
+        ['text "two"', 'link "Details"', 'text "three"'].join("\n"),
+      );
+    });
+
+    it("holds nothing where the paragraph is named from its text", async () => {
+      // No row prints between the pieces of text here: the text is the
+      // paragraph's name, and the paragraph is outside the root.
+      await load(`<p>Pure <b>bold</b> text.</p>`);
+      expect(await scoped("b")).toBe("");
+    });
+  });
+
   it("scopes to a <body> element that is not the document's own", async () => {
     // `createElement("body")` anywhere in the page: its tag doesn't make it
     // the whole document.

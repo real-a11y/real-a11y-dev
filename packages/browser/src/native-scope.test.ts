@@ -282,6 +282,147 @@ describe("buildNativeTree — scoped to a root element", () => {
     expect(serializeTree(tree)).toBe(serializeTree(scoped(20, "main")));
   });
 
+  describe("a root with no node, inside a run of text", () => {
+    // `<p>…<a>Details</a></p>`, with an inline element Chromium has no node
+    // for (`<b>`, DOM node 50): its text is the paragraph's own, in one run
+    // with the text around it. `texts` are the paragraph's text nodes.
+    const paragraph = (
+      children: Array<[id: number, role: string, name?: string]>,
+      extra: RawNode[] = [],
+    ): RawNodes =>
+      linked([
+        ax(1, "RootWebArea", "Page", [2]),
+        ax(
+          2,
+          "paragraph",
+          "",
+          children.map(([id]) => id),
+        ),
+        ...children.map(([id, role, name]) => ax(id, role, name)),
+        ...extra,
+      ]);
+    const cut = (nodes: RawNodes, within: number[], redactInput = false) =>
+      buildNativeTree(nodes, new Map(), "159", {
+        redactInput,
+        root: { backendNodeId: 50, selector: "b", within: new Set(within) },
+      });
+    const LINK: [number, string, string] = [9, "link", "Details"];
+
+    it("keeps only the root's part of a run that starts outside it", () => {
+      // <p>Pure <b>bold</b> text. <a>Details</a></p>
+      const nodes = paragraph([
+        [5, "StaticText", "Pure "],
+        [7, "StaticText", "bold"],
+        [8, "StaticText", " text. "],
+        LINK,
+      ]);
+      expect(serializeTree(buildNativeTree(nodes, new Map(), "159"))).toBe(
+        ["paragraph", '  text "Pure bold text."', '  link "Details"'].join(
+          "\n",
+        ),
+      );
+      const tree = cut(nodes, [7]);
+      expect(serializeTree(tree)).toBe('text "bold"');
+      // A row of its own, under the root, with the id of its first text.
+      expect(tree.nodes.get("ax-dom-7")).toMatchObject({
+        parentId: "ax-dom-50",
+        childIds: [],
+        depth: 1,
+        a11y: { role: "text", name: "bold" },
+      });
+      expect(tree.nodes.has("ax-dom-5")).toBe(false);
+    });
+
+    it("keeps none of the text after the root in a run that starts inside it", () => {
+      // <p><b>Bold</b> text. <a>Details</a></p>
+      const nodes = paragraph([
+        [7, "StaticText", "Bold"],
+        [8, "StaticText", " text. "],
+        LINK,
+      ]);
+      expect(serializeTree(cut(nodes, [7]))).toBe('text "Bold"');
+    });
+
+    it("cuts each run the root crosses, and keeps the rows between them", () => {
+      // <p>One <i>two <a>Details</a> three</i> four</p>
+      const nodes = paragraph([
+        [5, "StaticText", "One "],
+        [6, "StaticText", "two "],
+        LINK,
+        [10, "StaticText", " three"],
+        [11, "StaticText", " four"],
+      ]);
+      expect(serializeTree(cut(nodes, [6, 9, 10]))).toBe(
+        ['text "two"', 'link "Details"', 'text "three"'].join("\n"),
+      );
+    });
+
+    it("takes a run that is wholly inside as the whole tree's own row", () => {
+      // <p><b>Bold</b><a>Details</a> after</p>
+      const nodes = paragraph([
+        [7, "StaticText", "Bold"],
+        LINK,
+        [10, "StaticText", " after"],
+      ]);
+      const tree = cut(nodes, [7]);
+      expect(serializeTree(tree)).toBe('text "Bold"');
+      const own = buildNativeTree(nodes, new Map(), "159").nodes.get(
+        "ax-dom-7",
+      );
+      expect(tree.nodes.get("ax-dom-7")).toEqual({
+        ...own,
+        parentId: "ax-dom-50",
+        depth: 1,
+      });
+    });
+
+    it("reads a line break inside the root as the space the run gave it", () => {
+      // <p>a <b>b<br>c</b> d <a>Details</a></p>
+      const nodes = paragraph([
+        [5, "StaticText", "a "],
+        [6, "StaticText", "b"],
+        [7, "LineBreak", "\n"],
+        [8, "StaticText", "c"],
+        [10, "StaticText", " d "],
+        LINK,
+      ]);
+      expect(serializeTree(cut(nodes, [6, 7, 8]))).toBe('text "b c"');
+    });
+
+    it("leaves out a root that holds only white space", () => {
+      const nodes = paragraph([
+        [6, "StaticText", " "],
+        [8, "StaticText", "text "],
+        LINK,
+      ]);
+      expect(serializeTree(cut(nodes, [6]))).toBe("");
+    });
+
+    it("has no run to cut where strict mode withholds an editor's text", () => {
+      // Strict mode blanks an editor's content before the rows are made, so
+      // the paragraph prints no `text` row at all, whole or scoped. A row
+      // renamed after it was joined is native-scope-text.test.ts's case.
+      const nodes = linked([
+        ax(1, "RootWebArea", "Page", [2]),
+        ax(2, "paragraph", "", [5, 7, 8, 9], {
+          properties: [
+            { name: "editable", value: { type: "token", value: "richtext" } },
+          ],
+        }),
+        ax(5, "StaticText", "Dear "),
+        ax(7, "StaticText", "SECRET-NAME"),
+        ax(8, "StaticText", ", hello "),
+        ax(9, "link", "Details"),
+      ]);
+      expect(serializeTree(cut(nodes, [7]))).toBe('text "SECRET-NAME"');
+      const strict = serializeTree(
+        buildNativeTree(nodes, new Map(), "159", { redactInput: true }),
+      );
+      expect(strict).toBe(["paragraph", '  link "[redacted]"'].join("\n"));
+      expect(serializeTree(cut(nodes, [7], true))).toBe("");
+    });
+  });
+
   it("an element the DOM walk never saw still gets a row, with no dom facet", () => {
     const tree = scoped(41, "#late");
     expect([...tree.nodes.keys()]).toEqual(["ax-dom-41"]);

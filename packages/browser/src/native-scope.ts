@@ -21,6 +21,9 @@
  * there is no node to cut at. A `role="presentation"` wrapper is one: its
  * button hangs from the nearest node around the wrapper. What the element
  * holds in the DOM (`NativeRoot.within`) then says which nodes are inside.
+ * Such a root can sit in the middle of a sentence (`<b>`), where the one
+ * row that is not the whole-document tree's own is made: a run of text cut
+ * to the part inside the root (`native-scope-text.ts`).
  */
 
 import type {
@@ -28,6 +31,7 @@ import type {
   SemanticNode,
 } from "@real-a11y-dev/core";
 
+import { cutTextRuns } from "./native-scope-text.js";
 import type { NativeDomInfo } from "./native-sensitivity.js";
 
 /** The element a native tree is scoped to. */
@@ -86,7 +90,12 @@ export function scopeNativeNodes(
   const rootRaw = rawNodes.find(
     (raw) => raw.backendDOMNodeId === root.backendNodeId,
   );
-  const tops = topRows(nodes, idsInside(root, rootRaw, rawNodes, idOf));
+  const inside = idsInside(root, rootRaw, rawNodes, idOf);
+  // Only a root with no node of its own can cut through a run of text.
+  const runs = rootRaw
+    ? undefined
+    : cutTextRuns({ nodes, inside, rawNodes, idOf });
+  const tops = topRows(nodes, inside, runs);
   const out = new Map<string, SemanticNode>();
 
   // The tree kept the element's own row: that is the root, with what the
@@ -160,10 +169,13 @@ function idsInside(
  * The kept rows nearest the top of the scope: the root's own, or, when the
  * tree kept none for it, each row inside whose parent is outside. In the
  * order the whole tree reads them, which is its `childIds`, not the Map's.
+ * `runs` has the last word on a run of text the root cuts through: the row
+ * to take in its place, or `null` for none.
  */
 function topRows(
   nodes: ReadonlyMap<string, SemanticNode>,
   inside: ReadonlySet<string>,
+  runs?: ReadonlyMap<string, SemanticNode | null>,
 ): SemanticNode[] {
   const tops: SemanticNode[] = [];
   const walk = [...nodes.values()]
@@ -174,6 +186,11 @@ function topRows(
     const node = walk.pop()!;
     if (walked.has(node.id)) continue;
     walked.add(node.id);
+    const run = runs?.get(node.id);
+    if (run !== undefined) {
+      if (run) tops.push(run);
+      continue;
+    }
     if (inside.has(node.id)) {
       // Everything under a top comes with it.
       tops.push(node);
