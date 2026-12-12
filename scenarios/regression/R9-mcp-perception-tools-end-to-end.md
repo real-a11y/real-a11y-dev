@@ -6,7 +6,7 @@ area: MCP
 type: Automated
 priority: P0
 status: Active
-validFrom: "mcp ≥ 0.1.0-beta.1. Native list_elements locators from mcp ≥ 0.1.0-beta.2 / browser ≥ 0.1.0-beta.12. From the producer migration (#258): no `producer` param, `rootSelector` on `get_tab_order` + the tree checkpoints only. 20 tools from mcp ≥ 0.1.0-beta.3 (`list_sessions` added with named sessions); 19 before that. `get_tab_order` has no end date. Step 6b is from mcp ≥ 0.1.0-beta.2 / audit ≥ 0.1.0-beta.12; earlier releases print a bare `(none)`, which is the old behaviour, not a fail. Step 4b is from mcp ≥ 0.1.0-beta.9; earlier releases print no line for the block of text, which is the old behaviour, not a fail. Step 4c (the states block) and step 4d (`states: false`) are from mcp ≥ 0.1.0-beta.14."
+validFrom: "mcp ≥ 0.1.0-beta.1. Native list_elements locators from mcp ≥ 0.1.0-beta.2 / browser ≥ 0.1.0-beta.12. From the producer migration (#258): no `producer` param, `rootSelector` on `get_tab_order` + the tree checkpoints only; from mcp ≥ 0.1.0-beta.17 the native reads take a `rootSelector` of their own (step 8, and R57). 20 tools from mcp ≥ 0.1.0-beta.3 (`list_sessions` added with named sessions); 19 before that. `get_tab_order` has no end date. Step 6b is from mcp ≥ 0.1.0-beta.2 / audit ≥ 0.1.0-beta.12; earlier releases print a bare `(none)`, which is the old behaviour, not a fail. Step 4b is from mcp ≥ 0.1.0-beta.9; earlier releases print no line for the block of text, which is the old behaviour, not a fail. Step 4c (the states block) and step 4d (`states: false`) are from mcp ≥ 0.1.0-beta.14."
 validUntil: ""
 expected: "each returns non-empty, correctly-shaped text; audit reports the seeded violation; list_elements returns role + name + a CSS locator (native included — that was fixed, docs used to say native carried none), and an empty category explains itself (scanned count + the roles it looked for) rather than a bare (none)"
 twin: D4
@@ -92,15 +92,21 @@ Against a page seeding a known violation:
   what explains the miss. An empty tree says so in its own words instead: _"the
   tree is empty, so nothing could match…"_
 - **7** — a clear "no page open" error, not a crash or a stale result
-- **8** — **both ignored, and neither changes the result.** The tool schemas no
+- **8** — `producer` is **ignored, and changes nothing**: the tool schemas no
   longer declare `additionalProperties: false` (zod 4 stopped advertising it for
   the SDK's raw-shape inputs, mcp ≥ the zod 4 upgrade; earlier releases advertised
-  it, though the server already dropped unknown keys), so the call succeeds. The
-  assertion is that the axis is really gone: the output is the whole-document
-  native tree whatever `producer`/`rootSelector` says, and `tools/list` shows
-  neither parameter
-- **9** — tab order **numbered** at render, and `rootSelector` scopes the walk.
-  This is the one read that still takes it
+  it, though the server already dropped unknown keys), so the call succeeds, the
+  output is the whole-page native tree, and `tools/list` shows no such
+  parameter. `rootSelector: "main"` is **applied** from mcp ≥ 0.1.0-beta.17:
+  the result opens with `Scoped to rootSelector "main": that element and what it
+  holds, not the whole page.`, its first row is `main`, and nothing outside
+  `<main>` is in it; `tools/list` shows the parameter, optional and with no
+  default. On 0.1.0-beta.16 and earlier it is dropped like `producer` and the
+  whole page comes back with no sign of it, which is the old behaviour
+  reproduced, not a fail of this row. R57 is the row for the scoped reads
+- **9** — tab order **numbered** at render, and `rootSelector` starts the walk at
+  the element. This is the one in-page read, and its `rootSelector` keeps its
+  `body` default
 - **10** — 20 tools, `get_tab_order` and `list_sessions` among them,
   `compare_producers` absent. Assert names: a count alone passes while the wrong
   tool is missing
@@ -139,6 +145,12 @@ adding `list_sessions`). Step 8 is the guard for that — and it checks
 _schema rejection_ on purpose, because a parameter that is accepted and silently
 ignored is worse than one that errors, and looks identical from the outside.
 
+That last sentence is what mcp 0.1.0-beta.17 acts on for `rootSelector`. The
+schemas stopped rejecting unknown keys, so a scope an agent asked for was
+accepted and not applied. The native reads now take the parameter and cut
+Chromium's tree at the element (R57), which is why step 8 asserts two different
+things for its two parameters.
+
 ## Notes
 
 Since mcp 0.1.0-beta.2 the tools take an optional `session` parameter and
@@ -150,7 +162,9 @@ Producer migration (#258) — `get_tab_order` SURVIVES, on the DOM producer, and
 the one tool that still takes `rootSelector`. It was expected to be deleted; it
 wasn't, because native knows per-node `focusable` but not the _sequence_. What did
 go is the `producer` param (every read is native now) and `rootSelector` on every
-other tool — neither is declared, so a call passing either has it ignored
-(releases before the zod 4 upgrade also advertised `additionalProperties: false`). `compare_producers` is gone too: 20 → 19 tools, and named sessions then added
+other tool — neither was declared, so a call passing either had it ignored
+(releases before the zod 4 upgrade also advertised `additionalProperties: false`).
+From mcp 0.1.0-beta.17 the native reads declare a `rootSelector` again, as a cut
+of Chromium's tree rather than an in-page walk; `producer` stays gone. `compare_producers` is gone too: 20 → 19 tools, and named sessions then added
 `list_sessions` for 20 again. Steps
 4/6/8 rewritten accordingly.

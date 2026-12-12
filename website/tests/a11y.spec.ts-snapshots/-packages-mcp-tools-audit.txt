@@ -6,6 +6,8 @@ navigation "On this page"
     listitem
       link "Session"
     listitem
+      link "Reading one element"
+    listitem
       link "Audit"
     listitem
       link "Views"
@@ -94,12 +96,19 @@ main
     strong "Chromium's own accessibility tree"
     text ", read over CDP. There is no"
     code "producer"
-    text "parameter: each surface has exactly one correct producer, so there is nothing to choose. That tree is whole-document, so the audit and view tools take no"
+    text "parameter: each surface has exactly one correct producer, so there is nothing to choose. Each read is the whole page, or one element of it when you pass a"
     code "rootSelector"
-    text "— the one exception is"
+    text "("
+    link "Reading one element"
+    text ")."
     link "get_tab_order"
       code "get_tab_order"
-    text ", which runs in the page, where a selector means something. It includes the page's"
+    text "and"
+    link "start_timeline"
+      code "start_timeline"
+    text "take a"
+    code "rootSelector"
+    text "too, and there it is where an in-page walk starts: one name, two mechanisms. It includes the page's"
     code "<iframe>"
     text "s: each frame's document sits under its"
     code "html-iframe"
@@ -115,9 +124,9 @@ main
     strong "40,000 characters"
     text "; a larger page is truncated with a note naming the lever that tool actually has — a"
     code "rules"
-    text "subset, a narrower"
+    text "subset, a"
     code "rootSelector"
-    text "where one applies, or a smaller sibling read such as"
+    text "to read one region, or a smaller sibling read such as"
     link "get_heading_outline"
       code "get_heading_outline"
     text "."
@@ -506,6 +515,162 @@ main
     text ", like every other tool here."
     code "list_sessions({session})"
     text "is not a filtered view; it is a mistake, and it says so instead of quietly returning the full list."
+  heading "Reading one element" (level 2)
+  paragraph
+    emphasis
+      code "rootSelector"
+      text "on"
+      link "audit_page"
+        code "audit_page"
+      text ","
+      link "inspect_page"
+        code "inspect_page"
+      text ","
+      link "get_semantic_tree"
+        code "get_semantic_tree"
+      text ","
+      link "get_heading_outline"
+        code "get_heading_outline"
+      text ","
+      link "list_elements"
+        code "list_elements"
+      text ","
+      link "checkpoint_findings"
+        code "checkpoint_findings"
+      text "and"
+      link "checkpoint_tree"
+        code "checkpoint_tree"
+      text "."
+  paragraph
+    text "Each of those reads the whole page unless you pass"
+    code "rootSelector"
+    text ", a CSS selector for one element. The read is then that element and what it holds in Chromium's accessibility tree:"
+  button "Copy Code"
+  code "{ "rootSelector": "#checkout" }"
+  button "Copy Code"
+  code "Scoped to rootSelector "#checkout": that element and what it holds, not the whole page. form "Card" textbox "Name" button "Pay""
+  paragraph "A scoped result opens with that line, so findings from one region never read as the page's. A whole-page result has no such line and is byte for byte what it was before the parameter existed."
+  paragraph
+    text "The selector is"
+    code "document.querySelector"
+    text "'s: the"
+    strong "first match in the page's own document"
+    text ", not inside an"
+    code "<iframe>"
+    text "or a shadow root. There is no default: leave it out for the whole page. A selector that names the document's own"
+    code "<body>"
+    text "or"
+    code "<html>"
+    text "("
+    code "body"
+    text ","
+    code ":root"
+    text ","
+    code "body.app"
+    text ") reads the whole page too, and is reported as that, with no scope line."
+  paragraph "The page is read whole and then cut at the element:"
+  list
+    listitem
+      paragraph
+        strong "Every line is the whole tree's line."
+        text "A node inside the root has the role, name and states it has in an unscoped read, and a value the whole tree withholds stays withheld,"
+        link "REAL_A11Y_REDACT_INPUT=1"
+          code "REAL_A11Y_REDACT_INPUT=1"
+        text "included. The first line is the element's own row; an element with no row of its own, such as a bare"
+        code "<div>"
+        text ", prints what it holds from the left margin."
+    listitem
+      paragraph
+        strong "What is inside follows Chromium's tree, not the markup."
+        text "The controls Chromium draws for a"
+        code "<video controls>"
+        text ", each"
+        code "<iframe>"
+        text "'s document and a shadow host's content come with the root. What an element inside the root owns through"
+        code "aria-owns"
+        text "is in; what one outside it owns is out."
+    listitem
+      paragraph
+        strong "The scope never widens."
+        text "An overlay mounted outside the root (a toast, a dialog portaled to"
+        code "<body>"
+        text ") is not in a scoped read. Behind an open modal dialog a root outside the dialog reads empty, as Chromium's tree is: scope to the dialog to read it."
+    listitem
+      paragraph
+        strong "A root with nothing in the tree says so."
+        text "An element hidden from assistive technology ("
+        code "aria-hidden"
+        text ","
+        code "display: none"
+        text ","
+        code "hidden"
+        text "), an inert one, one behind an open modal dialog and an empty one (a mount point read before the app rendered) all read as an empty tree. That is the true answer, and the result opens with it rather than passing quietly:"
+      button "Copy Code"
+      code "Scoped to rootSelector "#toast", which has nothing in the accessibility tree (the element is empty, hidden, inert, or behind an open modal dialog), so nothing was read."
+    listitem
+      paragraph
+        strong "A selector that names no element is refused."
+        text "It is a tool error naming the selector, never an empty result and never the whole page in its place:"
+      button "Copy Code"
+      code "rootSelector "#nope" matched no element on the page. Pass a CSS selector that matches an element in the page's own document (not inside an <iframe> or a shadow root), or omit rootSelector to read the whole page. rootSelector "a[" is not a valid CSS selector. Pass one document.querySelector accepts, such as main or #app, or omit rootSelector to read the whole page. The page kept replacing the element rootSelector "main" matches while it was read. Let the page settle, then read again."
+      paragraph
+        text "The third is a page still rendering: the read is made again when the page replaces the element under it, and fails after three tries. Open the page with a"
+        code "settleMs"
+        text "or"
+        code "waitUntil: "networkidle""
+        text "."
+    listitem
+      paragraph
+        strong
+          text "A scoped audit can't say the page has no"
+          code "<h1>"
+          text "or"
+          code "<main>"
+          text "."
+        text "A root that holds neither gets two"
+        code "Skipped: Not checked: …"
+        text "lines instead of two findings: the page may well have both, outside the root. Everything else"
+        code "heading-order"
+        text "and"
+        code "landmark-structure"
+        text "check runs on what the root holds. Read the whole page to check for the two."
+    listitem
+      paragraph
+        strong "A rule that looks above an element finds nothing above the root."
+        code "image-alt"
+        text "leaves out an icon inside a named button, because the button's name is what a screen reader reads. Scope to the icon itself and the button is not in the read, so the icon is reported. Scope to the control, not to what is inside it."
+    listitem
+      paragraph
+        strong "The act tools still find their target on the whole page."
+        text "A scoped read is a smaller view, not a mode:"
+        link "click_element"
+          code "click_element"
+        text "resolves"
+        code "role"
+        text "+"
+        code "name"
+        text "against the whole tree, so a name that is unique inside the root can still be ambiguous on the page."
+  paragraph
+    text "A checkpoint remembers its root."
+    link "diff_findings"
+      code "diff_findings"
+    text "and"
+    link "diff_tree"
+      code "diff_tree"
+    text "take no"
+    code "rootSelector"
+    text "of their own: each reads the page again at the root its checkpoint was captured at, so the two sides are the same element."
+  paragraph
+    link "get_tab_order"
+      code "get_tab_order"
+    text "and"
+    link "start_timeline"
+      code "start_timeline"
+    text "run in the page, and their"
+    code "rootSelector"
+    text "(default"
+    code ""body""
+    text ") is where that walk starts: the tab order inside the element, or what a timeline records."
   heading "Audit" (level 2)
   paragraph
     text "The reason the server exists. Both tools report violations a screen reader would announce;"
@@ -515,7 +680,10 @@ main
   heading "audit_page" (level 3)
     code "audit_page"
   paragraph
-    emphasis "Read-only · whole-document · the primary tool."
+    emphasis
+      text "Read-only · the whole page, or"
+      link "one element"
+      text "of it · the primary tool."
   paragraph "Run the accessibility rules against the current page and return every violation — unlabeled interactive controls (and unnamed tree items, tooltips, meters and progress bars), form controls labeled only by title or aria-describedby, images missing alt text (not an icon inside a named button, tab or option, whose children are presentational), skipped/missing/duplicate heading levels, unlabeled dialogs, broken landmark structure, and controls that share an accessible name. Findings come back grouped and counted (so "17 unlabeled links" is one row, each with its CSS locator) plus a machine-readable JSON block."
   paragraph "Parameters:"
   list
@@ -537,12 +705,18 @@ main
       text "|"
       code ""unique-interactive-names""
       text "— optional — a subset of rules to run. Omit to run all."
+    listitem
+      strong
+        code "rootSelector"
+      text "— string — optional — CSS selector for"
+      link "one element"
+      text "to read instead of the whole page. Omit for the whole page; one that matches nothing is refused."
   paragraph
     text "Audits"
     strong "Chromium's own accessibility tree"
     text ", read over CDP, so it reaches structure no in-page walk can — most visibly a"
     code "<video controls>"
-    text "'s user-agent-shadow media controls. Findings carry CSS locators, so that reach costs nothing in actionability. Whole-document; Chromium only."
+    text "'s user-agent-shadow media controls. Findings carry CSS locators, so that reach costs nothing in actionability. Chromium only."
   paragraph
     text "While a modal dialog is open, Chromium leaves the rest of the page out of its tree, so the missing-"
     code "<h1>"
@@ -577,13 +751,30 @@ main
     code "Not compared: Missing <h1> — the check was skipped on the current page (a modal dialog was open), so it reads as neither fixed nor new."
   button "Copy Code"
   code "No accessibility issues found. Skipped: Not checked: Missing <h1> — a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed. Skipped: Not checked: Missing <main> — a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed."
-  paragraph "An agent calls this to get the full defect list, or narrows it to the rules it cares about:"
+  paragraph
+    text "With a"
+    code "rootSelector"
+    text ", the same two checks are skipped for the other reason there is: the tree holds one element, and the page may have its"
+    code "<h1>"
+    text "and"
+    code "<main>"
+    text "outside it. A root that holds an"
+    code "<h1>"
+    text "or a"
+    code "<main>"
+    text "is checked as on the whole page."
   button "Copy Code"
-  code "{ "rules": ["dialog-labeled", "no-unlabeled-interactive"] }"
+  code "Scoped to rootSelector "#promo": that element and what it holds, not the whole page. No accessibility issues found. Skipped: Not checked: Missing <h1> — the tree was read from one element, not the whole page, so it can't say whether the page has one. Read the whole page to check. Skipped: Not checked: Missing <main> — the tree was read from one element, not the whole page, so it can't say whether the page has one. Read the whole page to check."
+  paragraph "An agent calls this to get the full defect list, or narrows it to the rules it cares about, or to the region it is working on:"
+  button "Copy Code"
+  code "{ "rules": ["dialog-labeled", "no-unlabeled-interactive"] } { "rootSelector": "#checkout" }"
   heading "inspect_page" (level 3)
     code "inspect_page"
   paragraph
-    emphasis "Read-only · whole-document · prefer on dynamic pages."
+    emphasis
+      text "Read-only · the whole page, or"
+      link "one element"
+      text "of it · prefer on dynamic pages."
   paragraph
     text "Return the audit findings"
     strong "and"
@@ -634,19 +825,30 @@ main
       text "states block. Pass"
       code "false"
       text "for lines without blocks, byte for byte the text from before they existed, e.g. to compare with tree text captured then."
-  paragraph "An agent calls this for a consistent whole-page picture in a single round-trip:"
+    listitem
+      strong
+        code "rootSelector"
+      text "— string — optional — CSS selector for"
+      link "one element"
+      text "to read instead of the whole page. Omit for the whole page; one that matches nothing is refused."
+  paragraph "An agent calls this for a consistent picture of the page, or of one region of it, in a single round-trip:"
   button "Copy Code"
   code "{ "includeGeneric": false }"
   heading "Views" (level 2)
   paragraph
-    text "Token-efficient perception primitives — the individual slices of what a screen reader traverses. All are read-only. All read Chromium's own tree (whole-document) except"
+    text "Token-efficient perception primitives — the individual slices of what a screen reader traverses. All are read-only. All read Chromium's own tree, whole or at"
+    link "one element"
+    text ", except"
     link "get_tab_order"
       code "get_tab_order"
     text "."
   heading "get_semantic_tree" (level 3)
     code "get_semantic_tree"
   paragraph
-    emphasis "Read-only · whole-document."
+    emphasis
+      text "Read-only · the whole page, or"
+      link "one element"
+      text "of it."
   paragraph
     text "Return the page's accessibility tree as a deterministic, indented role + accessible-name outline — what a screen reader would traverse — read from"
     strong "Chromium's own accessibility tree"
@@ -794,11 +996,20 @@ main
       text "states block. Pass"
       code "false"
       text "for lines without blocks, byte for byte the text from before they existed, e.g. to compare with tree text captured then."
+    listitem
+      strong
+        code "rootSelector"
+      text "— string — optional — CSS selector for"
+      link "one element"
+      text "to read instead of the whole page. Omit for the whole page; one that matches nothing is refused."
   paragraph "An agent calls this to reason about page structure or diff it against another rendering."
   heading "get_heading_outline" (level 3)
     code "get_heading_outline"
   paragraph
-    emphasis "Read-only · whole-document."
+    emphasis
+      text "Read-only · the whole page, or"
+      link "one element"
+      text "of it."
   paragraph
     text "Return the heading outline ("
     code "h1"
@@ -807,6 +1018,12 @@ main
     text "in document order) as an indented list — the structure a screen-reader user navigates by heading. Derived from Chromium's own accessibility tree."
   paragraph "Parameters:"
   list
+    listitem
+      strong
+        code "rootSelector"
+      text "— string — optional — CSS selector for"
+      link "one element"
+      text "to read instead of the whole page. Omit for the whole page; one that matches nothing is refused. The outline is then the headings inside it."
     listitem
       strong
         code "session"
@@ -822,10 +1039,7 @@ main
   heading "get_tab_order" (level 3)
     code "get_tab_order"
   paragraph
-    emphasis
-      text "Read-only · the one in-page read · the one tool"
-      code "rootSelector"
-      text "scopes."
+    emphasis "Read-only · the one in-page read."
   paragraph
     text "Return the focusable elements in the order a keyboard user reaches them with Tab — numbered, each with role + accessible name and its states and description in a"
     code "{…}"
@@ -898,7 +1112,7 @@ main
         code "rootSelector"
       text "— string — optional (default"
       code ""body""
-      text ") — CSS selector for the walk."
+      text ") — CSS selector for the element the walk starts at."
     listitem
       strong
         code "states"
@@ -917,9 +1131,14 @@ main
     emphasis "sequence"
     text ":"
     code "tabindex"
-    text "never reaches a native node, and ordering by it is DOM/layout work the AX tree doesn't expose. Because this one runs in the page, a selector means something here — which is why it keeps"
+    text "never reaches a native node, and ordering by it is DOM/layout work the AX tree doesn't expose. Because this one runs in the page, its"
     code "rootSelector"
-    text "."
+    text "is where that walk starts, with"
+    code "body"
+    text "as the default. The other reads'"
+    link "rootSelector"
+      code "rootSelector"
+    text "cuts Chromium's tree at an element and has no default."
   paragraph
     text "A rich-text editor counts the way Chromium counts it. Each"
     code "contenteditable"
@@ -930,7 +1149,10 @@ main
   heading "list_elements" (level 3)
     code "list_elements"
   paragraph
-    emphasis "Read-only · whole-document."
+    emphasis
+      text "Read-only · the whole page, or"
+      link "one element"
+      text "of it."
   paragraph
     text "List every element of one category as role + accessible name + CSS locator — a focused view of one kind of element (e.g."
     code "image"
@@ -973,6 +1195,14 @@ main
       text "—"
       strong "required"
       text "— the category to list."
+    listitem
+      strong
+        code "rootSelector"
+      text "— string — optional — CSS selector for"
+      link "one element"
+      text "to read instead of the whole page. Omit for the whole page; one that matches nothing is refused. The locators stay whole-page paths ("
+      code "body > main > form > button"
+      text ")."
   paragraph "An empty category says why, because "none" otherwise answers three different questions the same way — the page has none of these, nothing was extracted, or the category doesn't cover the role you meant:"
   button "Copy Code"
   code "(none — filter "image" matched 0 of 412 nodes; it looks for role img) (none — the tree is empty, so nothing could match filter "image"; the page may not have loaded, or extraction failed)"
@@ -1080,8 +1310,21 @@ main
       text "does ("
       code "--no-states"
       text "there)."
+    listitem
+      strong
+        code "rootSelector"
+      text "— string — optional — CSS selector for"
+      link "one element"
+      text "to capture instead of the whole page. The checkpoint records it, as the CLI's"
+      code "--root"
+      text "does: it is the page's"
+      code "root"
+      text "in an export and part of the page's identity, so a checkpoint of one region and one of the whole page are two pages, and"
+      link "diff_findings"
+        code "diff_findings"
+      text "reads the page at the same root."
   paragraph
-    text "Whole-document, and built from the same producer"
+    text "Built from the same producer"
     code "real-a11y snapshot"
     text "uses — which is what lets a checkpoint captured here be diffed by the CLI, and vice versa. The exported artifact records which views it measured ("
     code "meta.views"
@@ -1126,6 +1369,20 @@ main
     text ", is compared against a re-read without them, so its stateful lines don't all read as changed. No state is compared then, so a note above the header says so: a checkpoint captured with"
     code "states"
     text "on shows a flipped checkbox or a collapsed disclosure. A diff against a different page gets no structural summary, and so neither this note nor the field-values one."
+  paragraph
+    text "The root is re-read the same way. A checkpoint captured with a"
+    code "rootSelector"
+    text ", or imported from an artifact the CLI captured at a"
+    code "--root"
+    text ", is compared with the"
+    strong "same element"
+    text "of the current page, and the result opens with the"
+    link "scope line"
+    text ". That is what makes the diff like for like: against the whole page, every finding outside the root would arrive as NEW. When no element matches the checkpoint's root on the current page there is nothing to compare, and the diff is refused rather than answered with"
+    code "0 new"
+    text ":"
+  button "Copy Code"
+  code "Checkpoint "checkout" is scoped to one element, and diff_findings reads the current page at the same root: rootSelector "#checkout" matched no element on the page. There is nothing on the current page to compare the checkpoint with: open the page that has that element, or save a new checkpoint."
   paragraph "The header names the operation and the checkpoint it read, so an output can be traced back to its input when several are stored:"
   button "Copy Code"
   code "Live page vs. saved checkpoint "prod": 1 new, 0 fixed, 0 changed, 12 unchanged."
@@ -1228,9 +1485,14 @@ main
   paragraph
     text "The artifact has to come back as"
     strong "one valid JSON string"
-    text ", so it is never truncated — a checkpoint over the 40,000-character cap fails instead. Checkpoints are whole-document, so there is no scope to narrow (a"
+    text ", so it is never truncated — a checkpoint over the 40,000-character cap fails instead. A"
     code "rules"
-    text "subset shrinks the findings, never the tree); the error reports both sizes so you can tell which. To"
+    text "subset shrinks the findings, never the tree, and a"
+    code "rootSelector"
+    text "on"
+    link "checkpoint_findings"
+      code "checkpoint_findings"
+    text "captures one region instead of the page, which is a different page from the whole one; the error reports both sizes so you can tell which. To"
     emphasis "compare"
     text "an oversized checkpoint, diff it in-session with"
     link "diff_findings"
@@ -1267,11 +1529,15 @@ main
       code "import_checkpoint"
     text "restores them. A diff of the imported checkpoint against the page with the dialog closed then still says"
     code "Not compared: Missing <h1> — …"
-    text "rather than reporting it as new. An artifact the CLI captured at a"
+    text "rather than reporting it as new. A checkpoint captured with a"
+    code "rootSelector"
+    text ", like an artifact the CLI captured at a"
     code "--root"
-    text "carries its own skips, with"
+    text ", carries its"
+    code "root"
+    text "and its own skips, with"
     code "reason: "scoped""
-    text ", and a diff against it words the note"
+    text ". A diff of two captures at the same root says nothing of those checks, since neither side could hold the finding; against a capture that did run them, the note reads"
     code "(the read was scoped to one element)"
     text "."
   paragraph "Parameters:"
@@ -1341,10 +1607,22 @@ main
     link "diff_tree"
       code "diff_tree"
     text ". Re-capturing re-baselines."
-  paragraph
-    text "Whole-document, like every other native read — there is no"
-    code "rootSelector"
-    text "to scope it."
+  paragraph "Parameters:"
+  list
+    listitem
+      strong
+        code "rootSelector"
+      text "— string — optional — CSS selector for"
+      link "one element"
+      text "to capture instead of the whole page."
+      link "diff_tree"
+        code "diff_tree"
+      text "then compares that same element."
+  paragraph "Scope it to the region a step should change, and the diff is that region's: a click that also moves focus or updates a counter elsewhere on the page adds nothing to it. A root that is hidden until the step shows it works too. The checkpoint is of an empty tree, and says so, and the diff is everything that appeared:"
+  button "Copy Code"
+  code "// checkpoint_tree({ "rootSelector": "#toast" }) → click_element({ "role": "button", "name": "Save" }) → diff_tree()"
+  button "Copy Code"
+  code "Scoped to rootSelector "#toast": that element and what it holds, not the whole page. + status "Saved""
   heading "diff_tree" (level 3)
     code "diff_tree"
   paragraph
@@ -1368,7 +1646,9 @@ main
   paragraph
     text "Takes no parameters beyond"
     code "session"
-    text ": it re-reads the whole document and compares it against the captured tree."
+    text ": it re-reads what the checkpoint read, the whole page or the element its"
+    code "rootSelector"
+    text "named, and compares that against the captured tree."
   paragraph
     text "A field's value is part of what changed for a screen reader, so after a"
     link "type_text"
@@ -1385,6 +1665,10 @@ main
     text "If the page navigated or reloaded in between, this says so — naming where the page started and where it ended up — instead of emitting a diff in which every node was removed and every node added. Call"
     code "checkpoint_tree"
     text "again to start a new comparison."
+  paragraph
+    text "A checkpoint scoped to an element the step removed from the page gets the same kind of answer, not an error:"
+    code "The element the checkpoint is scoped to (rootSelector "#promo") is no longer on the page, so everything the checkpoint holds was removed"
+    text ". The checkpoint is kept, so asking again answers the same. If the page navigated, the answer is the navigation one above, whether or not the new page has an element matching the selector."
   paragraph
     text "A page that stays put is diffed, however much of it left the tree. Opening a modal"
     code "<dialog>"
