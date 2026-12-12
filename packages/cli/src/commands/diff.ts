@@ -249,6 +249,36 @@ function warnNoPagesMatched(
   );
 }
 
+/**
+ * `--baseline`: mark the PR's accepted findings as suppressed, in place, and
+ * warn about the entries that match nothing any more.
+ *
+ * Each page goes in with its skipped checks, as `snapshot --baseline` passes
+ * them: an entry for a check a modal dialog hid on the PR is not stale. Nor
+ * is an entry of a page the PR run could not read, which matched nothing
+ * because nothing was read there.
+ */
+function markAccepted(pr: SnapshotArtifact, baselinePath: string): void {
+  const { stale } = applyBaseline(
+    pr.pages.map((p) => ({
+      id: p.id,
+      name: p.name,
+      findings: p.findings,
+      ...(p.skipped ? { skipped: p.skipped } : {}),
+    })),
+    loadBaseline(baselinePath),
+  );
+  const fixed = stale.filter(
+    (entry) => !belongsToUnreadPage(entry.pageId, pr.pages),
+  );
+  if (fixed.length === 0) return;
+  process.stderr.write(
+    `real-a11y: warning: ${fixed.length} baseline entr${
+      fixed.length === 1 ? "y no longer matches" : "ies no longer match"
+    } — run snapshot --update-baseline to prune\n`,
+  );
+}
+
 export const diffCommand: CommandFn = async (positionals, flags) => {
   if (positionals.length !== 2) {
     throw new CliError(
@@ -284,24 +314,7 @@ export const diffCommand: CommandFn = async (positionals, flags) => {
   // --baseline: mark accepted findings on the PR side BEFORE diffing — the
   // suppressed flag rides the finding object into the entries, so a NEW
   // finding the baseline accepts is reported (truth) but never gates (policy).
-  if (typeof flags.baseline === "string") {
-    const { stale } = applyBaseline(
-      pr.pages.map((p) => ({ id: p.id, name: p.name, findings: p.findings })),
-      loadBaseline(flags.baseline),
-    );
-    // A page the PR run could not read matched nothing because nothing was
-    // read there: its entries are not stale, as in `snapshot --baseline`.
-    const fixed = stale.filter(
-      (entry) => !belongsToUnreadPage(entry.pageId, pr.pages),
-    );
-    if (fixed.length > 0) {
-      process.stderr.write(
-        `real-a11y: warning: ${fixed.length} baseline entr${
-          fixed.length === 1 ? "y no longer matches" : "ies no longer match"
-        } — run snapshot --update-baseline to prune\n`,
-      );
-    }
-  }
+  if (typeof flags.baseline === "string") markAccepted(pr, flags.baseline);
 
   const result = diffArtifacts(base, pr, { ignoreViewLine });
 

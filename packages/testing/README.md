@@ -79,7 +79,7 @@ test("login form is fully labeled", () => {
 
 `assertDialogsLabeled`, `assertLandmarkStructure` and `assertUniqueInteractiveNames` (no two buttons, links, checkboxes or switches with one accessible name) work the same way, and each has an `expect` matcher in `@real-a11y-dev/testing/matchers`. [Assertions](https://real-a11y.dev/packages/testing/assertions) says what each one checks.
 
-While a modal dialog is open, the rest of the page is out of the tree, so the missing-`<h1>` and missing-`<main>` checks can't run. They are skipped, never passed: `skippedChecks(root)` lists them next to `collectFindings`, and `assertHeadingOrder` / `assertLandmarkStructure` throw with a `Not checked:` line saying why.
+The missing-`<h1>` and missing-`<main>` checks say something about the page, so they can't run while a modal dialog is open (the rest of the page is out of the tree) or on a `container` that is one element of the page and holds neither. They are skipped, never passed: `skippedChecks(root)` lists them next to `collectFindings`, each with its `reason` (`"modal"` or `"scoped"`), and `assertHeadingOrder` / `assertLandmarkStructure` throw with a `Not checked:` line saying why. Pass `document.body` to check the page.
 
 ## Assert what an interaction changed
 

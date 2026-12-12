@@ -40,6 +40,32 @@ describe("notComparedNote", () => {
     );
   });
 
+  it("says a read scoped to one element is why, when that is why", () => {
+    const skipped = [
+      {
+        rule: "heading-order" as const,
+        message: "Not checked: Missing <h1>",
+        reason: "scoped" as const,
+      },
+    ];
+    const sides = { base: 'checkpoint "a"', head: "the current page" };
+    expect(
+      notComparedNote(
+        diffArtifacts(art(page()), art(page({ skipped }))),
+        sides,
+      ),
+    ).toBe(
+      "Not compared: Missing <h1> — the check was skipped on the current page (the read was scoped to one element), so it reads as neither fixed nor new.",
+    );
+    // Both sides read at the root: nothing was left out of either.
+    expect(
+      notComparedNote(
+        diffArtifacts(art(page({ skipped })), art(page({ skipped }))),
+        sides,
+      ),
+    ).toBeUndefined();
+  });
+
   it("is undefined when no side skipped anything", () => {
     const result = diffArtifacts(art(page()), art(page()));
     expect(notComparedNote(result, { base: "a", head: "b" })).toBeUndefined();

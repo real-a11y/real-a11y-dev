@@ -107,7 +107,7 @@ What is inside the root follows Chromium's tree, not the markup:
 
 `"body"`, the default, and `"html"` are the whole document. The selector is resolved again on each read. One that matches nothing rejects as above, and one that is not a selector rejects with `rootSelector "!!bad" is not a valid CSS selector.`. A read is made again when the page replaced the root element while it was being read, and rejects if the element still hasn't held still after three reads: wait for the page to settle first.
 
-`assertHeadingOrder()` and `assertLandmarkStructure()` judge the scope as if it were the page, as they do with the DOM tree: a scope with no `<h1>` or no `<main>` in it reports one missing. Run those two on a whole-page handle.
+`assertHeadingOrder()` and `assertLandmarkStructure()` also say the page has an `<h1>` and a `<main>`, which a scoped tree can't. On a scope that holds none they reject with `Not checked: Missing <h1> — the tree was read from one element, not the whole page, so it can't say whether the page has one. Read the whole page to check.`, with either tree: a check that didn't run never passes ([`skippedChecks`](/packages/testing/assertions#skippedchecks-root-rules)). A scope that holds an `<h1>` and a `<main>` passes. Run those two on a whole-page handle.
 
 ### Strict mode (`redactInput`)
 

@@ -87,7 +87,7 @@ notion: "https://app.notion.com/p/3aa1c354b0b581488056fb7ec111c33d"
   capture
 
 - **13** — `open.json`'s page has no `Missing <h1>` / `Missing <main>` finding
-  and a `skipped` array with both checks. `audit` prints two
+  and a `skipped` array with both checks, each `"reason": "modal"`. `audit` prints two
   `Skipped: Not checked: Missing <…> — a modal dialog is open, …` lines, then
   `No accessibility issues found.`, and exits `0`. The diff lists
   `not compared: Missing <h1> — the check was skipped on the PR (a modal dialog

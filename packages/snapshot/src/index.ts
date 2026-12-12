@@ -62,7 +62,11 @@ export type {
   DiffClass,
   DiffSummary,
 } from "./diff/findings-diff.js";
-export { diffArtifacts, noPagesMatched } from "./diff/page-diff.js";
+export {
+  diffArtifacts,
+  noPagesMatched,
+  notComparedWhy,
+} from "./diff/page-diff.js";
 export {
   belongsToUnreadPage,
   joinPages,

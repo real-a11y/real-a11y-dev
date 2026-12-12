@@ -404,7 +404,7 @@ The artifact has to come back as **one valid JSON string**, so it is never trunc
 
 An artifact carries field values only when the checkpoint was captured with them **and** you ask here too: exporting a checkpoint that holds values without `values: true` is refused, so values captured for an in-session diff can't slip into a file on a default. The exported artifact records `meta.values: true`, and importing it back keeps that. A checkpoint whose tree carries `{…}` states blocks exports with `meta.states: true`; one captured with `states: false` exports without it.
 
-A checkpoint captured while a modal dialog hid the page exports with the checks its audit skipped, as a `skipped` array on the page, and [`import_checkpoint`](#import-checkpoint) restores them. A diff of the imported checkpoint against the page with the dialog closed then still says `Not compared: Missing <h1> — …` rather than reporting it as new.
+A checkpoint captured while a modal dialog hid the page exports with the checks its audit skipped, as a `skipped` array on the page (each entry with its `reason`), and [`import_checkpoint`](#import-checkpoint) restores them. A diff of the imported checkpoint against the page with the dialog closed then still says `Not compared: Missing <h1> — …` rather than reporting it as new. An artifact the CLI captured at a `--root` carries its own skips, with `reason: "scoped"`, and a diff against it words the note `(the read was scoped to one element)`.
 
 Parameters:
 

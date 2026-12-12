@@ -27,6 +27,17 @@ function mount(html: string): HTMLElement {
   return root;
 }
 
+/**
+ * Mount `html` and return `<body>`: the whole page. What a page lacks (an
+ * `<h1>`, a `<main>`) is only a finding there. A tree read from the element
+ * `mount` returns holds that element and not the page, so the same absence is
+ * a skipped check.
+ */
+function page(html: string): HTMLElement {
+  mount(html);
+  return document.body;
+}
+
 describe("collectFindings — no-unlabeled-interactive", () => {
   it("flags an unlabeled button and records role + tagName", () => {
     const root = mount(`<button></button>`);
@@ -402,7 +413,7 @@ describe("collectFindings — label-title-only", () => {
 
 describe("collectFindings — heading-order", () => {
   it("flags a missing h1", () => {
-    const root = mount(`<h2>Only</h2>`);
+    const root = page(`<h2>Only</h2>`);
     const findings = collectFindings(root, ["heading-order"]);
     expect(findings).toHaveLength(1);
     expect(findings[0]?.message).toMatch(/Missing <h1>/);
@@ -464,7 +475,7 @@ describe("collectFindings — heading-order, headings without a usable level", (
   });
 
   it("does not count an unlevelled heading as an h1", () => {
-    const root = mount(`<main><div role="heading">x</div><h2>two</h2></main>`);
+    const root = page(`<main><div role="heading">x</div><h2>two</h2></main>`);
     expect(
       collectFindings(root, ["heading-order"]).map((f) => f.message),
     ).toEqual([
@@ -493,9 +504,7 @@ describe("collectFindings — heading-order, headings without a usable level", (
   });
 
   it("still gives Missing <h1> for an aria-hidden h1", () => {
-    const root = mount(
-      `<main><h1 aria-hidden="true">t</h1><h2>two</h2></main>`,
-    );
+    const root = page(`<main><h1 aria-hidden="true">t</h1><h2>two</h2></main>`);
     expect(
       collectFindings(root, ["heading-order"]).map((f) => f.message),
     ).toEqual([
@@ -536,7 +545,7 @@ describe("collectFindings — dialog-labeled", () => {
 
 describe("collectFindings — landmark-structure", () => {
   it("flags a missing main", () => {
-    const root = mount(`<div>no landmarks</div>`);
+    const root = page(`<div>no landmarks</div>`);
     const findings = collectFindings(root, ["landmark-structure"]);
     expect(findings.some((f) => /Missing <main>/.test(f.message))).toBe(true);
   });
@@ -544,7 +553,7 @@ describe("collectFindings — landmark-structure", () => {
   // No spec requires a main landmark (WAI-ARIA 1.2 only caps it at one), so a
   // page without one is a best-practice warning, not a blocking error.
   it("reports a missing main as a warning, not an error", () => {
-    const root = mount(`<div><h1>t</h1><p>x</p></div>`);
+    const root = page(`<div><h1>t</h1><p>x</p></div>`);
     const findings = collectFindings(root, ["landmark-structure"]);
     expect(findings).toHaveLength(1);
     expect(findings[0]?.severity).toBe("warning");
@@ -552,8 +561,10 @@ describe("collectFindings — landmark-structure", () => {
   });
 
   it("still throws from assertLandmarkStructure on a missing main", () => {
-    const root = mount(`<div><h1>t</h1><p>x</p></div>`);
-    expect(() => assertLandmarkStructure(root)).toThrow(/Missing <main>/);
+    const root = page(`<div><h1>t</h1><p>x</p></div>`);
+    expect(() => assertLandmarkStructure(root)).toThrow(
+      "Found 1 accessibility issue:\n  - Missing <main>: a page should have one main landmark.",
+    );
   });
 
   it("keeps a banner inside main counted as a second banner", () => {
@@ -615,7 +626,7 @@ describe("collectFindings — rule selection & aggregation", () => {
 
   it("defaults to all rules and aggregates findings across them", () => {
     // h1->h3 skip + unlabeled button + no main → three distinct rules fire.
-    const root = mount(`<h1>A</h1><h3>B</h3><button></button>`);
+    const root = page(`<h1>A</h1><h3>B</h3><button></button>`);
     const findings = collectFindings(root);
     const rules = new Set(findings.map((f) => f.rule));
     expect(rules.has("no-unlabeled-interactive")).toBe(true);
@@ -919,7 +930,7 @@ describe("collectFindings — locators, context & severity", () => {
     ]);
     expect(unlabeled[0]?.severity).toBe("error");
 
-    const heading = collectFindings(mount(`<h2>Only</h2>`), ["heading-order"]);
+    const heading = collectFindings(page(`<h2>Only</h2>`), ["heading-order"]);
     expect(heading[0]?.severity).toBe("warning");
   });
 });
@@ -1227,13 +1238,6 @@ describe("an open modal dialog: the absence checks are skipped, not failed", () 
     "Not checked: Missing <main> — a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.";
   const PAGE_RULES = ["heading-order", "landmark-structure"] as const;
 
-  // Mount `html` and audit the whole page, as the skip only applies to a
-  // whole-page read: a scoped one never saw the rest of the page.
-  const page = (html: string): HTMLElement => {
-    mount(html);
-    return document.body;
-  };
-
   // An aria-modal dialog over a page its author made inert, as WAI-ARIA 1.2
   // advises: the page's <h1> and <main> are out of the tree.
   const behindModal = (wrap: "inert" | 'aria-hidden="true"') =>
@@ -1248,8 +1252,8 @@ describe("an open modal dialog: the absence checks are skipped, not failed", () 
       const root = behindModal(wrap);
       expect(collectFindings(root, [...PAGE_RULES])).toEqual([]);
       expect(skippedChecks(root, [...PAGE_RULES])).toEqual([
-        { rule: "heading-order", message: NOT_H1 },
-        { rule: "landmark-structure", message: NOT_MAIN },
+        { rule: "heading-order", message: NOT_H1, reason: "modal" },
+        { rule: "landmark-structure", message: NOT_MAIN, reason: "modal" },
       ]);
     },
   );
@@ -1320,7 +1324,7 @@ describe("an open modal dialog: the absence checks are skipped, not failed", () 
   it("only the asked-for rules are skipped", () => {
     const root = behindModal("inert");
     expect(skippedChecks(root, ["heading-order"])).toEqual([
-      { rule: "heading-order", message: NOT_H1 },
+      { rule: "heading-order", message: NOT_H1, reason: "modal" },
     ]);
     expect(skippedChecks(root, ["no-unlabeled-interactive"])).toEqual([]);
     // Skips never count as findings, so a full audit has no Missing line.
@@ -1365,21 +1369,18 @@ describe("an open modal dialog: the absence checks are skipped, not failed", () 
     );
   });
 
-  it("an audit scoped to the aria-modal banner itself skips nothing", () => {
+  it("an audit scoped to the aria-modal banner itself is skipped as scoped, not as a modal", () => {
     // The caller asked about one component; the tree never held the page, so
-    // it can't say the page is hidden.
+    // it can't say the page is hidden, only that it wasn't read.
     page(
       `<main><h1>Orders</h1></main>` +
         `<div id="b" role="dialog" aria-modal="true" aria-label="Cookies"><button>OK</button></div>`,
     );
     const banner = document.getElementById("b")!;
-    expect(
-      collectFindings(banner, [...PAGE_RULES]).map((f) => f.message),
-    ).toEqual([
-      "Missing <h1>: every document should have exactly one top-level heading.",
-      "Missing <main>: a page should have one main landmark.",
-    ]);
-    expect(skippedChecks(banner, [...PAGE_RULES])).toEqual([]);
+    expect(collectFindings(banner, [...PAGE_RULES])).toEqual([]);
+    expect(skippedChecks(banner, [...PAGE_RULES]).map((s) => s.reason)).toEqual(
+      ["scoped", "scoped"],
+    );
   });
 
   it("reads exposure the way the rules do, aria-hidden inherited, in a DOM-view tree", () => {
@@ -1442,16 +1443,179 @@ describe("an open modal dialog: the absence checks are skipped, not failed", () 
     ]);
   });
 
-  it("a native tree scoped to the dialog itself skips nothing", () => {
+  it("a native tree scoped to the dialog itself is skipped as scoped, not as a modal", () => {
     // As with a DOM audit scoped to one component: the caller asked for the
     // dialog, so the tree never held the page and can't say it is hidden.
     const tree = nativeModal("dialog");
+    expect(collectFindings(tree, [...PAGE_RULES])).toEqual([]);
+    expect(skippedChecks(tree, [...PAGE_RULES]).map((s) => s.reason)).toEqual([
+      "scoped",
+      "scoped",
+    ]);
+  });
+});
+
+describe("a tree scoped to one element: the absence checks are skipped, not failed", () => {
+  const NOT_H1 =
+    "Not checked: Missing <h1> — the tree was read from one element, not the whole page, so it can't say whether the page has one. Read the whole page to check.";
+  const NOT_MAIN =
+    "Not checked: Missing <main> — the tree was read from one element, not the whole page, so it can't say whether the page has one. Read the whole page to check.";
+  const PAGE_RULES = ["heading-order", "landmark-structure"] as const;
+  const MISSING = [
+    "Missing <h1>: every document should have exactly one top-level heading.",
+    "Missing <main>: a page should have one main landmark.",
+  ];
+
+  it("a component with neither: no Missing finding, two skips", () => {
+    const card = mount(`<h2>Card</h2><p>Body</p>`);
+    expect(collectFindings(card, [...PAGE_RULES])).toEqual([]);
+    expect(skippedChecks(card, [...PAGE_RULES])).toEqual([
+      { rule: "heading-order", message: NOT_H1, reason: "scoped" },
+      { rule: "landmark-structure", message: NOT_MAIN, reason: "scoped" },
+    ]);
+  });
+
+  it("the same markup read from <body> or <html> is the page: Missing is reported", () => {
+    mount(`<h2>Card</h2><p>Body</p>`);
+    for (const root of [document.body, document.documentElement]) {
+      expect(
+        collectFindings(root, [...PAGE_RULES]).map((f) => f.message),
+      ).toEqual(MISSING);
+      expect(skippedChecks(root, [...PAGE_RULES])).toEqual([]);
+    }
+  });
+
+  it("an element that holds an h1 and a main: no finding, no skip", () => {
+    const app = mount(`<main><h1>Orders</h1></main>`);
+    expect(collectFindings(app, [...PAGE_RULES])).toEqual([]);
+    expect(skippedChecks(app, [...PAGE_RULES])).toEqual([]);
+  });
+
+  it("each check is skipped on its own", () => {
+    const app = mount(`<main><h2>Orders</h2></main>`);
+    expect(skippedChecks(app, [...PAGE_RULES]).map((s) => s.rule)).toEqual([
+      "heading-order",
+    ]);
+    expect(skippedChecks(app, ["landmark-structure"])).toEqual([]);
+    expect(skippedChecks(app, ["no-unlabeled-interactive"])).toEqual([]);
+  });
+
+  it("still reports what the element does hold: a duplicate h1, a skipped level, two mains", () => {
+    const root = mount(
+      `<h1>One</h1><h1>Two</h1><h4>Deep</h4><main>a</main><main>b</main>`,
+    );
+    expect(
+      collectFindings(root, [...PAGE_RULES]).map((f) => f.message),
+    ).toEqual([
+      'Expected exactly one <h1>, found 2: "One", "Two"',
+      'Heading level skipped: "Deep" is h4 but the previous heading was h1.',
+      "Expected exactly one <main> landmark, found 2.",
+    ]);
+    expect(skippedChecks(root, [...PAGE_RULES])).toEqual([]);
+  });
+
+  it("a root the DOM producer widened to the page for an overlay is the page", () => {
+    // A menu portalled to <body>, outside the root: the producer reads the
+    // whole page so the menu is in the tree, and that tree can answer.
+    const root = mount(`<h2>Card</h2>`);
+    const menu = document.createElement("div");
+    menu.setAttribute("role", "menu");
+    menu.innerHTML = `<button role="menuitem">Edit</button>`;
+    document.body.appendChild(menu);
+    const tree = extractA11yTree(root);
+    expect(tree.nodes.get(tree.rootId)?.dom?.tagName).toBe("body");
     expect(
       collectFindings(tree, [...PAGE_RULES]).map((f) => f.message),
-    ).toEqual([
-      "Missing <h1>: every document should have exactly one top-level heading.",
-      "Missing <main>: a page should have one main landmark.",
-    ]);
+    ).toEqual(MISSING);
     expect(skippedChecks(tree, [...PAGE_RULES])).toEqual([]);
+  });
+
+  // A two-node tree with no `dom` facet. `root` is the selector a scoped
+  // native read stamps on its source.
+  const bare = (source: ExtractionResult["source"]): ExtractionResult => {
+    const node = (
+      id: string,
+      parentId: string | null,
+      role: string,
+      childIds: string[],
+    ): [string, SemanticNode] => [
+      id,
+      {
+        id,
+        parentId,
+        childIds,
+        depth: parentId === null ? 0 : 1,
+        a11y: {
+          role,
+          name: role,
+          description: "",
+          states: {},
+          properties: {},
+          isExposedToAT: true,
+        },
+      },
+    ];
+    return {
+      nodes: new Map([
+        node("form", null, "form", ["save"]),
+        node("save", "form", "button", []),
+      ]),
+      rootId: "form",
+      source,
+    };
+  };
+
+  it("a native tree cut at a selector skips both, and a whole one reports both", () => {
+    const scoped = bare({ producer: "native", root: "form" });
+    expect(collectFindings(scoped, [...PAGE_RULES])).toEqual([]);
+    expect(
+      skippedChecks(scoped, [...PAGE_RULES]).map((s) => s.message),
+    ).toEqual([NOT_H1, NOT_MAIN]);
+    const whole = bare({ producer: "native" });
+    expect(
+      collectFindings(whole, [...PAGE_RULES]).map((f) => f.message),
+    ).toEqual(MISSING);
+    expect(skippedChecks(whole, [...PAGE_RULES])).toEqual([]);
+  });
+
+  it("a scoped native tree with nothing in it skips both", () => {
+    // A root hidden from assistive technology: the cut leaves no node.
+    const empty: ExtractionResult = {
+      nodes: new Map(),
+      rootId: "",
+      source: { producer: "native", root: "#hidden" },
+    };
+    expect(collectFindings(empty, [...PAGE_RULES])).toEqual([]);
+    expect(skippedChecks(empty, [...PAGE_RULES]).map((s) => s.reason)).toEqual([
+      "scoped",
+      "scoped",
+    ]);
+  });
+
+  it("a DOM tree with no element on its root is audited as before", () => {
+    // Built by hand, or carried without its `dom` facet: it says nothing
+    // about where it was read, so it is not known to be scoped.
+    const tree = bare({ producer: "dom" });
+    expect(
+      collectFindings(tree, [...PAGE_RULES]).map((f) => f.message),
+    ).toEqual(MISSING);
+    expect(skippedChecks(tree, [...PAGE_RULES])).toEqual([]);
+  });
+
+  it("assertions never pass over a skipped check", () => {
+    const card = mount(`<h2>Card</h2>`);
+    expect(() => assertHeadingOrder(card)).toThrow(A11yAssertionError);
+    expect(() => assertHeadingOrder(card)).toThrow(NOT_H1);
+    expect(() => assertLandmarkStructure(card)).toThrow(NOT_MAIN);
+    // What the element holds is still asserted, and listed first.
+    const skippedLevel = mount(`<h2>a</h2><h4>b</h4>`);
+    expect(() => assertHeadingOrder(skippedLevel)).toThrow(
+      `Found 1 accessibility issue:\n  - Heading level skipped: "b" is h4 but the previous heading was h2.\n${NOT_H1}`,
+    );
+  });
+
+  it("an assertion passes on an element that holds what it looks for", () => {
+    const app = mount(`<main><h1>Orders</h1><h2>Open</h2></main>`);
+    expect(() => assertRules(app, [...PAGE_RULES])).not.toThrow();
   });
 });
