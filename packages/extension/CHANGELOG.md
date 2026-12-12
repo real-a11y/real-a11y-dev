@@ -21,7 +21,10 @@
 
 - Internal: the bundled DOM observer now ignores changes and field input inside
   one of the project's own panels, which extraction already left out of the
-  tree. No behaviour change in the extension, whose panel isn't in the page
+  tree, and watches inside a portaled dialog that was already open when it
+  started. No behaviour change in the extension: its panel isn't in the page,
+  and its content script observes the whole document, where portal watching
+  doesn't apply
   ([#848](https://github.com/real-a11y/real-a11y-dev/pull/848)).
 - Internal: the page-key numbering stages of the native read moved out of
   `native-core.ts` into their own module; no behaviour change

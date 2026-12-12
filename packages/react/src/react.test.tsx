@@ -760,6 +760,59 @@ describe("<SemanticNavigator />", () => {
       }, WAIT);
     });
 
+    it("keeps the tree live inside a library dialog portaled outside the root once the panel moves into it", async () => {
+      // A library renders its dialog in a portal on <body>, outside the app's
+      // root, and the app hands it to the panel. Moving the panel remounts
+      // the inspector while that dialog is already open, so its observer has
+      // to adopt the open overlay rather than wait for it to mount.
+      function App() {
+        const rootRef = useRef<HTMLDivElement>(null);
+        const [dialog, setDialog] = useState<HTMLElement | null>(null);
+        const [label, setLabel] = useState("Before");
+        return (
+          <>
+            <div ref={rootRef}>
+              <button>Trigger</button>
+            </div>
+            {createPortal(
+              <div>
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Edit"
+                  ref={setDialog}
+                >
+                  <button onClick={() => setLabel("After")}>{label}</button>
+                </div>
+              </div>,
+              document.body,
+            )}
+            <SemanticNavigator root={rootRef} floating container={dialog} />
+          </>
+        );
+      }
+      const { getByText, getByRole } = render(<App />);
+      await waitFor(() => {
+        const panel = document.querySelector(
+          '[aria-label="Semantic Navigator panel"]',
+        );
+        expect(panel?.parentElement).toBe(getByRole("dialog"));
+      }, WAIT);
+      const { host } = await findPanel();
+      await waitFor(() => {
+        expect(host.shadowRoot!.textContent ?? "").toContain("Before");
+      }, WAIT);
+
+      await act(async () => {
+        getByText("Before").click();
+      });
+      await waitFor(() => {
+        const text = host.shadowRoot!.textContent ?? "";
+        expect(text).toContain("After");
+        expect(text).not.toContain("Before");
+      }, WAIT);
+    });
+
     it("keeps its own chrome out of the tree when the container is inside the root", async () => {
       // The dialog an app hands the panel is usually part of the page under
       // inspection, so the panel then sits inside the root it shows.

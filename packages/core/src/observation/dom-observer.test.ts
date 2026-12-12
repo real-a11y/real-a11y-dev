@@ -824,6 +824,52 @@ describe("DomObserver", () => {
       expect(onTreeChange).toHaveBeenCalledTimes(1);
     });
 
+    // A navigator started while a library's dialog is open (React's floating
+    // panel moved into that dialog with `container`, which remounts it) has
+    // to watch inside it like one that saw it mount.
+    it("watches inside a portal overlay that was already open before start()", async () => {
+      const portal = document.createElement("div");
+      const dialog = document.createElement("div");
+      dialog.setAttribute("role", "dialog");
+      dialog.setAttribute("aria-modal", "true");
+      const field = document.createElement("input");
+      dialog.appendChild(field);
+      portal.appendChild(dialog);
+      document.body.appendChild(portal);
+
+      observer = new DomObserver(appRoot, onTreeChange, 100);
+      observer.start();
+
+      dialog.appendChild(document.createElement("button"));
+      await settleObserver(100);
+      expect(onTreeChange).toHaveBeenCalledTimes(1);
+
+      onTreeChange.mockClear();
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      vi.advanceTimersByTime(110);
+      expect(onTreeChange).toHaveBeenCalledTimes(1);
+    });
+
+    it("stops watching an overlay that was open before start() once it unmounts", async () => {
+      const portal = document.createElement("div");
+      const dialog = document.createElement("div");
+      dialog.setAttribute("role", "dialog");
+      dialog.setAttribute("aria-modal", "true");
+      portal.appendChild(dialog);
+      document.body.appendChild(portal);
+
+      observer = new DomObserver(appRoot, onTreeChange, 100);
+      observer.start();
+
+      portal.remove();
+      await settleObserver(100);
+      onTreeChange.mockClear();
+
+      dialog.appendChild(document.createElement("button"));
+      await settleObserver(100);
+      expect(onTreeChange).not.toHaveBeenCalled();
+    });
+
     it("fires when the portal wrapper is itself the [aria-modal] element", async () => {
       observer = new DomObserver(appRoot, onTreeChange, 100);
       observer.start();

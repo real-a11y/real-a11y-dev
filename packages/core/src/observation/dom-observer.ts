@@ -574,6 +574,22 @@ export class DomObserver {
         }
       });
       this.portalObserver.observe(body, { childList: true });
+      // An overlay open before this started mounted with no record to see:
+      // a navigator remounted while a library's dialog is open (React's
+      // floating panel moved into it with `container`). Watch inside it as
+      // if it had just mounted. A `<dialog>`, or one holding one, is left to
+      // watchDialogs, which watches a modal one and deliberately not one
+      // opened with show(); and one holding `root` is the tree already, so
+      // watching it would report every change in `root` twice.
+      const dialogs = Array.from(safeQuerySelectorAll(body, "dialog"));
+      for (const child of Array.from(body.children)) {
+        if (
+          isPortalOverlayContainer(child, this.internalIds) &&
+          !safeContains(child, this.root) &&
+          !dialogs.some((d) => safeContains(child, d))
+        )
+          this.observePortalContent(child);
+      }
     }
   }
 
