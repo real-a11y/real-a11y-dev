@@ -19,6 +19,10 @@
 
 ## Unreleased
 
+- Internal: the bundled engine's tree `source` can record the selector a
+  native read was scoped to (`root`), for the Playwright adapter. The side
+  panel reads the whole document, so nothing it shows changes
+  ([#PRNUM](https://github.com/real-a11y/real-a11y-dev/pull/PRNUM)).
 - Internal: the bundled DOM observer now ignores changes and field input inside
   one of the project's own panels, which extraction already left out of the
   tree, and watches inside a portaled dialog that was already open when it
