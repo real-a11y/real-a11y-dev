@@ -220,7 +220,9 @@ describe("rootSelector on the reads (MCP, real Chromium)", () => {
 describe("checkpoints at a root (MCP, real Chromium)", () => {
   it("checkpoint_tree watches a hidden region appear, and nothing else", async () => {
     const saved = await out("checkpoint_tree", { rootSelector: "#toast" });
-    expect(saved).toMatch(/so nothing was read\./);
+    expect(saved).toMatch(
+      /so nothing was read\.\n\nTree checkpoint captured — an empty tree\./,
+    );
 
     const clicked = await run("click_element", {
       role: "button",

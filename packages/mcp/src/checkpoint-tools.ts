@@ -20,6 +20,7 @@ import {
   captureNativeCheckpoint,
   diffNativeCheckpoint,
   documentWasReplaced,
+  scopedTreeIsEmpty,
 } from "@real-a11y-dev/browser";
 import {
   assertFullArtifact,
@@ -541,10 +542,15 @@ function registerCheckpointTree(ctx: CheckpointToolContext): void {
         // diff_tree finds it again: the checkpoint needs no field of its own.
         const tree = await readTree(rec, rootSelector);
         rec.treeCheckpoint = captureNativeCheckpoint(tree, pageUrl(rec));
+        // An empty root's tree is its one unnamed row, and "1 node(s)" under
+        // a line saying nothing was read would contradict it.
+        const held = scopedTreeIsEmpty(tree)
+          ? "an empty tree"
+          : `${tree.nodes.size} node(s)`;
         return text(
           withScopeLine(
             tree,
-            `Tree checkpoint captured — ${tree.nodes.size} node(s). Interact, then call diff_tree.`,
+            `Tree checkpoint captured — ${held}. Interact, then call diff_tree.`,
           ),
         );
       }),
