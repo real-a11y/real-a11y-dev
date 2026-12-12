@@ -124,11 +124,33 @@ export interface SemanticNavigatorProps {
    * collapsible) instead of an inline div.
    *
    * The panel is injected into `document.body` via a React portal so it is
-   * never clipped by ancestor `overflow` or `transform` styles.
+   * never clipped by ancestor `overflow` or `transform` styles, or into
+   * {@link SemanticNavigatorProps.container} when one is given.
    *
    * @default false
    */
   floating?: boolean;
+
+  /**
+   * Where the floating panel is portaled: an element, or a React ref holding
+   * one (read as {@link SemanticNavigatorProps.root} is). Floating mode only.
+   * Default `document.body`, which is also where the panel goes while this is
+   * `null` or a ref holding nothing.
+   *
+   * A modal dialog puts a panel portaled into `<body>` out of reach, as it
+   * must: `showModal()` makes everything outside the `<dialog>` inert, and a
+   * modal library that sets `aria-hidden` on `<body>`'s other children hides
+   * the panel from screen readers and keeps Tab out of it. Pass the open
+   * dialog here, and `null` once it closes, and the panel stays usable by
+   * mouse, keyboard and screen reader alike. A closed `<dialog>` renders
+   * nothing, the panel included.
+   *
+   * Changing it moves the panel, which remounts it: position, size and the
+   * tree's selection and expansion start over. A container that is (or sits
+   * inside) a `transform`ed or `filter`ed element becomes the panel's
+   * containing block, so the panel is placed relative to it, not the viewport.
+   */
+  container?: SemanticTreeTarget;
 
   /** Panel title shown in the title bar. Default "Semantic Navigator". */
   panelTitle?: string;
@@ -509,7 +531,9 @@ function FloatingPanel({
  *
  * **Floating mode (`floating`):** renders a fixed-position panel (draggable,
  * resizable, collapsible) injected into `document.body` via a React portal —
- * so it is never clipped by ancestor `overflow` or `transform` styles.
+ * so it is never clipped by ancestor `overflow` or `transform` styles. Pass
+ * `container` to portal it into an open modal dialog instead, which a panel in
+ * `<body>` can't be reached through.
  *
  * @example Inline
  * ```tsx
@@ -546,6 +570,7 @@ export function SemanticNavigator({
   panelWidth = 380,
   panelHeight = 420,
   panelGap = PANEL_GAP,
+  container,
 }: SemanticNavigatorProps) {
   // The host element is tracked in STATE via a callback ref, not a plain ref:
   // React notifies us when the node actually attaches, which is what drives the
@@ -586,6 +611,9 @@ export function SemanticNavigator({
   // depend on `root.current` as read while rendering, which never saw a root
   // that mounts later than this component.
   const rootEl = useTargetElement(root);
+  // Where the floating panel goes, read the same way. Always called, so the
+  // hook order holds when `floating` toggles; inline mode never reads it.
+  const containerEl = useTargetElement(container ?? null);
 
   // Build / tear down when the observed root, mount mode, host, or inspector
   // config flags change. `mode` is intentionally omitted — setViewMode below
@@ -660,7 +688,11 @@ export function SemanticNavigator({
   if (floating) {
     if (!portalReady) return null;
     // Portal to document.body ensures position:fixed is relative to the
-    // viewport and can never be clipped by ancestor overflow/transform.
+    // viewport and can never be clipped by ancestor overflow/transform. A
+    // `container` (an open modal dialog, say) takes its place, so the panel
+    // escapes the inertness and aria-hiding the modal puts on the rest of the
+    // page. A new target remounts the portal's content, so the host div is
+    // new and the create effect above rebuilds the inspector on it.
     return createPortal(
       <FloatingPanel
         title={panelTitle}
@@ -671,7 +703,7 @@ export function SemanticNavigator({
       >
         {hostDiv}
       </FloatingPanel>,
-      document.body,
+      containerEl ?? document.body,
     );
   }
 

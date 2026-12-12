@@ -25,6 +25,8 @@ function App() {
 
 `root` takes a ref, as here, or the element itself. A ref is read after every render, so a root behind a loading state attaches once it mounts. When the root can mount, or be replaced, without the component that holds the panel re-rendering, for example inside another component, pass the element from a callback ref kept in state: `const [root, setRoot] = useState<HTMLElement | null>(null)` and `<main ref={setRoot}>`. The hooks take either form too.
 
+A modal dialog puts a floating panel in `document.body` out of reach, as it does the rest of the page: `showModal()` makes it inert, and a library that sets `aria-hidden` on `<body>`'s other children hides it from screen readers and Tab. Pass the open dialog as `container` (`container={open ? dialog : null}`) to portal the panel into it. See [Inspecting a modal dialog](https://real-a11y.dev/packages/react#inspecting-a-modal-dialog).
+
 ## What's in the box
 
 - `<SemanticNavigator />` — drop-in tree panel (inline or floating mode, Shadow DOM isolated)

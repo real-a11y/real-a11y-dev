@@ -638,6 +638,160 @@ describe("<SemanticNavigator />", () => {
       window.matchMedia = original;
     }
   });
+
+  describe("floating `container`", () => {
+    // The panel and the inspector's host inside it: the shadow-root div.
+    function findPanel(): Promise<{ panel: Element; host: Element }> {
+      return waitFor(() => {
+        const panel = document.querySelector(
+          '[aria-label="Semantic Navigator panel"]',
+        );
+        expect(panel).not.toBeNull();
+        const host = Array.from(panel!.querySelectorAll("div")).find(
+          (d) => d.shadowRoot !== null,
+        );
+        expect(host).toBeDefined();
+        return { panel: panel!, host: host! };
+      }, WAIT);
+    }
+
+    it("portals the panel into the container element it is given", async () => {
+      // A modal dialog makes everything outside it inert, or a modal library
+      // aria-hides <body>'s other children: only a panel inside the dialog
+      // stays reachable while it is open.
+      const dialog = document.createElement("div");
+      dialog.setAttribute("role", "dialog");
+      document.body.appendChild(dialog);
+      try {
+        function App() {
+          const rootRef = useRef<HTMLDivElement>(null);
+          return (
+            <>
+              <div ref={rootRef}>
+                <button>Go</button>
+              </div>
+              <SemanticNavigator root={rootRef} floating container={dialog} />
+            </>
+          );
+        }
+        render(<App />);
+        const { panel, host } = await findPanel();
+        expect(panel.parentElement).toBe(dialog);
+        await waitFor(() => {
+          expect(host.shadowRoot!.textContent ?? "").toContain("Go");
+        }, WAIT);
+      } finally {
+        dialog.remove();
+      }
+    });
+
+    it("takes a ref, and portals into <body> while the ref holds nothing", async () => {
+      function App() {
+        const rootRef = useRef<HTMLDivElement>(null);
+        const layerRef = useRef<HTMLDivElement>(null);
+        const [open, setOpen] = useState(false);
+        return (
+          <>
+            <div ref={rootRef}>
+              <button onClick={() => setOpen(true)}>Open</button>
+            </div>
+            {open && <div ref={layerRef} data-testid="layer" />}
+            <SemanticNavigator root={rootRef} floating container={layerRef} />
+          </>
+        );
+      }
+      const { getByText, getByTestId } = render(<App />);
+      const before = await findPanel();
+      expect(before.panel.parentElement).toBe(document.body);
+
+      await act(async () => {
+        getByText("Open").click();
+      });
+      // The ref is read after the commit that attaches it, and the panel moves.
+      await waitFor(() => {
+        const panel = document.querySelector(
+          '[aria-label="Semantic Navigator panel"]',
+        );
+        expect(panel?.parentElement).toBe(getByTestId("layer"));
+      }, WAIT);
+      const after = await findPanel();
+      await waitFor(() => {
+        expect(after.host.shadowRoot!.textContent ?? "").toContain("Open");
+      }, WAIT);
+    });
+
+    it("moves back to <body> when the container is taken away, as when a dialog closes", async () => {
+      // A closed <dialog> renders nothing, its descendants included, so an
+      // app hands the panel the dialog only while it is open. The panel has
+      // to come back, with a live inspector, when the container goes.
+      function App() {
+        const rootRef = useRef<HTMLDivElement>(null);
+        const [dialog, setDialog] = useState<HTMLElement | null>(null);
+        const [open, setOpen] = useState(true);
+        return (
+          <div ref={rootRef}>
+            <button onClick={() => setOpen(false)}>Close</button>
+            {open && <div role="dialog" aria-label="Edit" ref={setDialog} />}
+            <SemanticNavigator
+              root={rootRef}
+              floating
+              container={open ? dialog : null}
+            />
+          </div>
+        );
+      }
+      const { getByText, getByRole } = render(<App />);
+      await waitFor(() => {
+        const panel = document.querySelector(
+          '[aria-label="Semantic Navigator panel"]',
+        );
+        expect(panel?.parentElement).toBe(getByRole("dialog"));
+      }, WAIT);
+
+      await act(async () => {
+        getByText("Close").click();
+      });
+      const { panel, host } = await findPanel();
+      expect(panel.parentElement).toBe(document.body);
+      await waitFor(() => {
+        const text = host.shadowRoot!.textContent ?? "";
+        expect(text).toContain("Close");
+        expect(text).not.toContain("Edit");
+      }, WAIT);
+    });
+
+    it("keeps its own chrome out of the tree when the container is inside the root", async () => {
+      // The dialog an app hands the panel is usually part of the page under
+      // inspection, so the panel then sits inside the root it shows.
+      function App() {
+        const rootRef = useRef<HTMLDivElement>(null);
+        const [dialog, setDialog] = useState<HTMLElement | null>(null);
+        return (
+          <div ref={rootRef}>
+            <div role="dialog" aria-label="Delete this order?" ref={setDialog}>
+              <button>Cancel</button>
+            </div>
+            <SemanticNavigator root={rootRef} floating container={dialog} />
+          </div>
+        );
+      }
+      const { getByRole } = render(<App />);
+      await waitFor(() => {
+        const panel = document.querySelector(
+          '[aria-label="Semantic Navigator panel"]',
+        );
+        expect(panel?.parentElement).toBe(getByRole("dialog"));
+      }, WAIT);
+      const { host } = await findPanel();
+      await waitFor(() => {
+        const text = host.shadowRoot!.textContent ?? "";
+        expect(text).toContain("Delete this order?");
+        expect(text).toContain("Cancel");
+        expect(text).not.toContain("Semantic Navigator panel");
+        expect(text).not.toContain("Collapse panel");
+      }, WAIT);
+    });
+  });
 });
 
 describe("useSemanticTree", () => {

@@ -68,13 +68,41 @@ function App() {
 | `onAction` | `(request: ActionRequest, result: ActionResult) => void` | — | Called after an interactive action is dispatched, with the dispatcher's own result. Check `result.success`: a failed action reports `{ success: false, error }`. Not called when nothing was dispatched — `interactive: false`, or a focus-moving action gated by `focusHostOnActivate`. |
 | `className` | `string` | — | Class name applied to the host `<div>` (inline mode only). |
 | `style` | `CSSProperties` | — | Inline styles for the host `<div>` (inline mode only). |
-| `floating` | `boolean` | `false` | Render as a fixed-position, draggable, resizable, collapsible panel portaled into `document.body` instead of an inline div. |
+| `floating` | `boolean` | `false` | Render as a fixed-position, draggable, resizable, collapsible panel portaled into `document.body` (or `container`) instead of an inline div. |
+| `container` | `Element \| RefObject<Element \| null> \| null` | `document.body` | Floating mode only. Where the panel is portaled: an element, or a ref read as `root` is. `null`, or a ref holding nothing, means `document.body`. Pass an open modal dialog to keep the panel usable while it is open: see [Inspecting a modal dialog](#inspecting-a-modal-dialog). Changing it moves and remounts the panel. |
 | `panelTitle` | `string` | `"Semantic Navigator"` | Title shown in the floating panel's title bar. |
 | `panelWidth` | `number` | `380` | Initial floating panel width in px. |
 | `panelHeight` | `number` | `420` | Initial floating panel height in px. |
 | `panelGap` | `number` | `16` | Gap between the floating panel and the viewport edges in px. |
 
-The component creates its own internal `<div>` host and passes it to `createInspector`. Changing `root`, `mount`, `theme`, `interactive`, `highlightOnHover`, `scrollHostOnSelect`, `focusHostOnActivate`, `enablePicker`, or `markChanges` remounts the navigator (selection, expansion, and other in-panel UI state reset); changing `mode` uses the imperative `setViewMode()` API without remounting. `defaultShowFullNames` only sets how the panel starts, so changing it remounts nothing, and the user's Show full names choice, unlike the rest of the panel's state, survives any remount, the component's own included. `styleNonce` is applied when the stylesheet is first injected and is not updated on later prop changes (shadow mount reuses the host shadow root; light mount injects `#sn-styles` into `document.head` once). `onNodeSelect` / `onAction` always invoke the latest callback the parent passed (stable wrappers over refs — recreating the prop each render does not leave a stale closure).
+The component creates its own internal `<div>` host and passes it to `createInspector`. Changing `root`, `container` (in floating mode), `mount`, `theme`, `interactive`, `highlightOnHover`, `scrollHostOnSelect`, `focusHostOnActivate`, `enablePicker`, or `markChanges` remounts the navigator (selection, expansion, and other in-panel UI state reset); changing `mode` uses the imperative `setViewMode()` API without remounting. `defaultShowFullNames` only sets how the panel starts, so changing it remounts nothing, and the user's Show full names choice, unlike the rest of the panel's state, survives any remount, the component's own included. `styleNonce` is applied when the stylesheet is first injected and is not updated on later prop changes (shadow mount reuses the host shadow root; light mount injects `#sn-styles` into `document.head` once). `onNodeSelect` / `onAction` always invoke the latest callback the parent passed (stable wrappers over refs — recreating the prop each render does not leave a stale closure).
+
+### Inspecting a modal dialog
+
+A floating panel in `document.body` sits beside your app, so a modal dialog puts it out of reach, just as it does the rest of the page. That is the specs at work, and the panel shows you what assistive technology gets:
+
+- **`<dialog>.showModal()`** makes everything outside the dialog [inert](https://html.spec.whatwg.org/multipage/interaction.html#modal-dialogs-and-inert-subtrees). The backdrop covers the panel, and no click or focus reaches it.
+- **A modal library that sets `aria-hidden="true"` on `<body>`'s other children** and traps focus hides the panel from screen readers and keeps Tab out of it. A mouse can still click it, so the panel seems to work while keyboard and screen reader users can't reach it.
+
+Pass the open dialog as `container`, and the panel is portaled into it, where neither applies. Hand it back with `null` when the dialog closes: a closed `<dialog>` renders nothing, the panel included.
+
+```tsx
+function OrdersPage() {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div ref={rootRef}>
+      <button onClick={() => { dialog?.showModal(); setOpen(true); }}>Delete order</button>
+      <dialog ref={setDialog} onClose={() => setOpen(false)}>…</dialog>
+      <SemanticNavigator root={rootRef} floating container={open ? dialog : null} />
+    </div>
+  );
+}
+```
+
+For a library's dialog, pass the element its portal renders (most take a `ref` or a container prop of their own). Moving the panel remounts it, so its position, size, selection and expansion start over. A container that is `transform`ed or `filter`ed, or sits inside one, becomes the panel's containing block, and the panel is placed relative to it rather than the viewport. The panel's own chrome stays out of the tree when the dialog is inside `root`.
 
 ::: tip Why `highlightOnHover` / `scrollHostOnSelect` / `focusHostOnActivate` default to false
 `<SemanticNavigator />` renders into the same document as your app, so activating a tree row could steal focus from the panel or scroll the page underneath you. The panel itself stays fully interactive either way — row selection, cross-link chip navigation, keyboard movement — what's gated is the side effect on the *real* DOM element. `highlightOnHover` is the safe one to turn on: it only paints an outline over the page. Turn on the other two when the panel is your own inspection tool, and leave them off where end users see it.
