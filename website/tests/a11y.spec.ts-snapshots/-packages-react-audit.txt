@@ -345,7 +345,7 @@ main
   paragraph
     text "Moving the panel remounts it, so its position, size, selection and expansion start over. The panel's own chrome stays out of the tree when the dialog is inside"
     code "root"
-    text ", and its drags and clicks don't re-read the page. Two things can still get in the way:"
+    text ", and its drags and clicks don't re-read the page. Three things can still get in the way:"
   list
     listitem
       strong "A containing block."
@@ -369,6 +369,11 @@ main
       text "closes it on every click in the panel. Have it skip events from inside the panel:"
       code "if (event.target.closest("[data-real-a11y-panel]")) return;"
       text "."
+    listitem
+      strong "Escape."
+      text "The panel is inside the dialog now, so an Escape pressed in it, on a tree row or to close its Settings menu, also asks the dialog to close, and a modal"
+      code "<dialog>"
+      text "closes. (In the search field, an Escape that clears the text doesn't.) The panel doesn't cancel the key, so close its menus by clicking while a dialog holds it."
   paragraph
     text "Why"
     code "highlightOnHover"
