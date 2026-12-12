@@ -368,10 +368,111 @@ test.describe("native tree", () => {
     await expect(sn.tabSequenceSnapshot()).rejects.toThrow(/read-only/);
   });
 
-  test("rootSelector scoping is rejected up front", async ({ page }) => {
+  test("rootSelector scopes the snapshot to the element and what it holds", async ({
+    page,
+  }) => {
+    const sn = await attach(page, { tree: "native", rootSelector: "main" });
+    const snapshot = await sn.treeSnapshot();
+    expect(snapshot.split("\n")[0]).toBe("main");
+    expect(snapshot).toContain('heading "Native tree fixture" (level 1)');
+    expect(snapshot).toContain('button "Send message"');
+    // Chromium's own controls inside the root come with it.
+    expect(snapshot).toContain("video time scrubber");
+    // The page around the root is gone, and so is the `document` row.
+    expect(snapshot).not.toContain("navigation");
+    expect(snapshot).not.toContain("contentinfo");
+    expect(snapshot).not.toContain("document");
+    expect(await sn.outlineSnapshot()).toBe(
+      ["h1 Native tree fixture", "  h2 Contact form"].join("\n"),
+    );
+  });
+
+  test("a root with no row of its own prints what it holds, as the DOM tree does", async ({
+    page,
+  }) => {
+    await page.setContent(
+      `<header><button>Menu</button></header>
+       <div id="app"><h1>Orders</h1><button>New order</button></div>`,
+    );
+    const native = await (
+      await attach(page, { tree: "native", rootSelector: "#app" })
+    ).treeSnapshot();
+    expect(native).toBe(
+      ['heading "Orders" (level 1)', 'button "New order"'].join("\n"),
+    );
+    expect(native).toBe(
+      await (await attach(page, { rootSelector: "#app" })).treeSnapshot(),
+    );
+  });
+
+  test("the assertions read the scoped tree, not the page around it", async ({
+    page,
+  }) => {
+    // An unlabeled button in the header, and a labeled page inside <main>.
+    await page.setContent(
+      `<header><button></button></header>
+       <main><h1>Orders</h1><button>New order</button></main>`,
+    );
     await expect(
-      attach(page, { tree: "native", rootSelector: "main" }),
-    ).rejects.toThrow(/rootSelector/);
+      (await attach(page, { tree: "native" })).assertNoUnlabeledInteractive(),
+    ).rejects.toThrow();
+    const main = await attach(page, { tree: "native", rootSelector: "main" });
+    await expect(main.assertNoUnlabeledInteractive()).resolves.toBeUndefined();
+    await expect(main.assertHeadingOrder()).resolves.toBeUndefined();
+    await expect(main.assertLandmarkStructure()).resolves.toBeUndefined();
+    const header = await attach(page, {
+      tree: "native",
+      rootSelector: "header",
+    });
+    await expect(header.assertNoUnlabeledInteractive()).rejects.toThrow();
+  });
+
+  test("an explicit body is the whole document, as leaving rootSelector out", async ({
+    page,
+  }) => {
+    const whole = await (await attach(page, { tree: "native" })).treeSnapshot();
+    const body = await (
+      await attach(page, { tree: "native", rootSelector: "body" })
+    ).treeSnapshot();
+    expect(body).toBe(whole);
+  });
+
+  test("a rootSelector that matches nothing rejects, worded as with the DOM tree", async ({
+    page,
+  }) => {
+    const message =
+      '@real-a11y-dev/testing/playwright: rootSelector "#nope" matched no element.';
+    const native = await attach(page, {
+      tree: "native",
+      rootSelector: "#nope",
+    });
+    await expect(native.treeSnapshot()).rejects.toThrow(message);
+    await expect(native.assertHeadingOrder()).rejects.toThrow(message);
+    const dom = await attach(page, { rootSelector: "#nope" });
+    await expect(dom.treeSnapshot()).rejects.toThrow(message);
+  });
+
+  test("a rootSelector that is not a selector rejects", async ({ page }) => {
+    const sn = await attach(page, { tree: "native", rootSelector: "!!bad" });
+    await expect(sn.treeSnapshot()).rejects.toThrow(
+      '@real-a11y-dev/testing/playwright: rootSelector "!!bad" is not a valid CSS selector.',
+    );
+  });
+
+  test("a scoped tree withholds a sensitive value as the whole one does", async ({
+    page,
+  }) => {
+    await page.evaluate(() => {
+      const pw = document.createElement("input");
+      pw.type = "password";
+      pw.setAttribute("aria-label", "Password");
+      pw.value = "PW-SECRET-hunter2";
+      document.querySelector("form")!.append(pw);
+    });
+    const sn = await attach(page, { tree: "native", rootSelector: "form" });
+    const withValues = await sn.treeSnapshot({ values: true });
+    expect(withValues).toContain('textbox "Password" = "[redacted]"');
+    expect(withValues).not.toContain("PW-SECRET");
   });
 
   test("a field's value is in the tree, printed only when a snapshot asks (ADR-0001)", async ({

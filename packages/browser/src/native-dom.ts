@@ -96,6 +96,10 @@ function shadowHost(
 export interface NativeDom {
   info: Map<number, NativeDomInfo>;
   inEditable: ReadonlySet<number>;
+  /** The document as walked. Its node ids are known to this session from
+   *  the walk, which is what lets `DOM.querySelector` resolve a root
+   *  selector against it (`resolveNativeRoot`). */
+  document: DomNode;
 }
 
 /**
@@ -208,7 +212,7 @@ export async function enrichFromDom(
   // drops, and what marks itself chosen where the tree doesn't say: see
   // NativeDomInfo.choiceTarget and .chosen.
   markChoiceReads(out, domChoiceReads(root));
-  return { info: out, inEditable };
+  return { info: out, inEditable, document: root };
 }
 
 /** Record core's `domChoiceReads` on each element of `out` it names. */

@@ -45,7 +45,7 @@ test("page heading structure", async ({ page }) => {
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `rootSelector` | `string` | `"body"` | CSS selector for the audit root element. |
+| `rootSelector` | `string` | `"body"` | CSS selector for the audit root element, with either tree. See [Narrowing the root](#narrowing-the-root). |
 | `tree` | `"dom" \| "native"` | `"dom"` | Which producer builds the tree. See [Auditing the native tree](#auditing-the-native-tree). |
 | `redactInput` | `boolean` | `false` | Withhold every field value and all rich-text editor content, with either tree. See [Strict mode](#strict-mode-redactinput). |
 
@@ -56,6 +56,10 @@ test("page heading structure", async ({ page }) => {
 const sn = await attach(page, { rootSelector: "main" });
 await sn.assertNoUnlabeledInteractive();
 ```
+
+The selector is resolved as `document.querySelector` resolves it: the first match in the page's own document, never inside a shadow root or an `<iframe>`. One that matches nothing rejects on the first read with `rootSelector "#nope" matched no element.`, and never falls back to the whole page.
+
+It works with either tree. With `{ tree: "native" }` the scope follows Chromium's tree and never widens to the page; see [Scoping to a root](#scoping-to-a-root-rootselector).
 
 ## Auditing the native tree
 
@@ -75,12 +79,35 @@ test("native tree sees the media controls", async ({ page }) => {
 
 Why a second producer: Chromium exposes structure no in-page walk can reach — most visibly a `<video controls>`'s play/scrubber/mute controls, which live in a closed user-agent shadow root. An audit run over the native tree sees them; the DOM producer stops at the `<video>` element.
 
-Native mode is **read-only and whole-document** for now:
+Native mode is **read-only**:
 
 - `tabSequenceSnapshot()` **throws** — a native tree carries no focus/interaction data, so tab order can't be computed. Use `{ tree: "dom" }` for tab-sequence snapshots.
-- `rootSelector` scoping is **not supported** — omit it (the default `"body"` audits the whole document); passing any other selector throws up front rather than silently ignoring it.
+- **`rootSelector` scopes the tree** to one element and what it holds in Chromium's tree. It differs from the DOM producer's scoping in a few ways; see [Scoping to a root](#scoping-to-a-root-rootselector).
 - **iframes are read.** Unlike the DOM producer, which stops at an `<iframe>`, a native tree puts each frame's document under its `html-iframe` row, so snapshots and the `assert*` methods cover an embedded form or payment frame. `assertHeadingOrder()` and `assertLandmarkStructure()` judge the page's own document, not a frame's, and `assertUniqueInteractiveNames()` compares each frame's controls on their own. It compares the controls Chromium draws inside a player or a field (each `<video controls>` has a "play", each date input a "Show date picker") only with the others that player or field draws, since no page can rename them. That includes a frame Chromium runs in a process of its own (under site isolation, a cross-site or `sandbox`ed `<iframe>`), read over a session of its own.
 Everything else — `treeSnapshot()`, `outlineSnapshot()`, and every `assert*` method — works identically. Both producers normalize to the *same* tree model, so a snapshot's `role "name"` grammar is the same and the two trees are directly comparable. That includes [field values](#field-values): a native tree holds what each field announces (Chromium's own value for it), sensitive fields as `"[redacted]"`, and prints them only with `treeSnapshot({ values: true })`.
+
+### Scoping to a root (`rootSelector`)
+
+```ts
+const sn = await attach(page, { tree: "native", rootSelector: "main" });
+expect(await sn.treeSnapshot()).toMatchSnapshot(); // <main> and what it holds
+await sn.assertNoUnlabeledInteractive();           // only inside <main>
+```
+
+The whole document is still read and classified, then cut at the element. So every row inside the root is the row the whole-document tree has: the same roles and names, and the same withheld values. The first line is the element's own row. An element the tree keeps no row for, such as a bare `<div>`, prints what it holds from the left margin, as the DOM producer prints the same root.
+
+What is inside the root follows Chromium's tree, not the markup:
+
+- **Chromium's own controls and frames come with it.** A `<video controls>`'s buttons and each `<iframe>`'s document sit under a row inside the root, and a shadow root's content comes with its host.
+- **`aria-owns` moves a node.** What an element inside the root owns is in, wherever its markup sits. What an element outside the root owns is out.
+- **It never widens.** The DOM producer widens a root to the page when an overlay is mounted outside it (a portalled dialog or menu). The native scope stays the element, so a toast, a chat widget or a framework's development overlay outside the root stays out of the snapshot.
+- **Behind an open modal dialog it is empty.** Chromium takes the page behind a `showModal()` dialog out of its tree, and the scope doesn't move to the dialog. Scope to the dialog to read it.
+- **A root hidden from assistive technology is empty**: `display: none`, `aria-hidden`, `inert`. A `role="presentation"` wrapper has no node of its own, but its content does, and that content is the tree.
+- **A root inside something named from its text holds no rows.** Chromium folds a button's text into the button's name, and the button is outside a root such as `button > span`.
+
+`"body"`, the default, and `"html"` are the whole document. The selector is resolved again on each read. One that matches nothing rejects as above, and one that is not a selector rejects with `rootSelector "!!bad" is not a valid CSS selector.`.
+
+`assertHeadingOrder()` and `assertLandmarkStructure()` judge the scope as if it were the page, as they do with the DOM tree: a scope with no `<h1>` or no `<main>` in it reports one missing. Run those two on a whole-page handle.
 
 ### Strict mode (`redactInput`)
 

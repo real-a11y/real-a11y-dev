@@ -134,6 +134,15 @@ export interface TreeSource {
    * read couldn't tell, such as a navigation landing mid-read.
    */
   document?: string;
+  /**
+   * The CSS selector a native tree was scoped to, when its caller asked for
+   * one element and what it holds rather than the whole document. The tree's
+   * root is then that element's row. Absent on a whole-document read, so
+   * anything that reasons about the page as a whole (a missing `<h1>`, a
+   * modal dialog hiding the rest) can tell that such a tree never held it.
+   * The DOM producer doesn't set it: its root's own element says the same.
+   */
+  root?: string;
 }
 
 /**

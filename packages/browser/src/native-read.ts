@@ -32,6 +32,8 @@ import {
   type FrameBudget,
   type NativeFramePayload,
 } from "./native-frames.js";
+import { resolveNativeRoot } from "./native-root.js";
+import type { NativeRoot } from "./native-scope.js";
 import type { NativeDomInfo, NativeTreeOptions } from "./native-sensitivity.js";
 
 /** Everything a native tree is built from. */
@@ -39,6 +41,8 @@ export interface NativeRead {
   rawNodes: RawAXNode[];
   frames: NativeFramePayload[];
   enrichment: Map<number, NativeDomInfo>;
+  /** The element the read is scoped to, when a root selector named one. */
+  root?: NativeRoot;
 }
 
 /** A renderer process the read went through: the page's, or an
@@ -87,11 +91,16 @@ function depthOf(frame: Frame): number {
  * same-process frames, one DOM walk, then every out-of-process frame
  * ({@link readRemoteFrames}). The page's frames are read before the walk so
  * that strict mode knows their editable regions.
+ *
+ * `rootSelector` is resolved against the walked document, in the page's own
+ * session (`resolveNativeRoot`): the read is the same whole-document read
+ * either way, and the tree is cut at the element afterwards.
  */
 export async function readNative(
   page: Page,
   client: CDPSession,
   options: NativeTreeOptions,
+  rootSelector?: string,
 ): Promise<NativeRead> {
   await client.send("Accessibility.enable");
   const { nodes: rawNodes } = (await client.send(
@@ -106,6 +115,12 @@ export async function readNative(
     client,
     editableRootsOf([rawNodes, ...frames.map((f) => f.rawNodes)], options),
   );
+  // Before the frames in other processes: a selector that names nothing
+  // fails the read here, with nothing more read for it.
+  const root =
+    rootSelector === undefined
+      ? undefined
+      : await resolveNativeRoot(client, dom.document, rootSelector);
   const rows = new Set<string>();
   for (const nodes of [rawNodes, ...frames.map((f) => f.rawNodes)]) {
     for (const id of iframeRowIds(nodes)) rows.add(`ax-dom-${id}`);
@@ -121,7 +136,12 @@ export async function readNative(
     options,
     budget,
   });
-  return { rawNodes, frames: [...frames, ...remote], enrichment: dom.info };
+  return {
+    rawNodes,
+    frames: [...frames, ...remote],
+    enrichment: dom.info,
+    ...(root ? { root } : {}),
+  };
 }
 
 /**

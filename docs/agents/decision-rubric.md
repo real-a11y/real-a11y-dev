@@ -107,9 +107,10 @@ those, all four answers have to hold:
 - If it can't land everywhere in one PR, land it where it matters most, under
   the name the others will use, and open a follow-up issue for each surface left.
 - A surface that can't support an option rejects it out loud, with a thrown error
-  or a non-zero exit that says why. It never ignores it. Precedent: the
-  Playwright adapter throws on `rootSelector` with the native tree rather than
-  quietly auditing the whole document.
+  or a non-zero exit that says why. It never ignores it. Precedent: with the
+  native tree, the Playwright adapter's `tabSequenceSnapshot()` throws rather
+  than returning an empty sequence, and `rootSelector` threw, rather than
+  quietly auditing the whole document, until the tree could be scoped to it.
 
 ### 6. Agents are users too
 
@@ -193,8 +194,9 @@ Past decisions that show the rules at work:
 
 - **The `[focused]` marker shipped on by default** (#154), though it changed
   committed snapshots: rule 3.
-- **The native Playwright adapter throws on `rootSelector`** instead of ignoring
-  it: rule 5.
+- **The native Playwright adapter threw on `rootSelector`** instead of ignoring
+  it, until it could scope the tree (#771), and still throws on
+  `tabSequenceSnapshot()`: rule 5.
 - **The native tree maps Blink's role tokens to the spec's computed roles** and
   keeps Chromium's own doubled names (#776): rule 2.
 - **`tabs` stayed on the DOM producer** when the CLI dropped `--producer`:

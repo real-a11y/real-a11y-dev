@@ -1396,4 +1396,62 @@ describe("an open modal dialog: the absence checks are skipped, not failed", () 
       "landmark-structure",
     ]);
   });
+
+  // Chromium's tree while a `showModal()` dialog is open: the dialog, and
+  // nothing else. `root` is the selector a scoped read stamps on its source.
+  const nativeModal = (root?: string): ExtractionResult => {
+    const node = (
+      id: string,
+      parentId: string | null,
+      role: string,
+      childIds: string[],
+      states: Record<string, boolean> = {},
+    ): [string, SemanticNode] => [
+      id,
+      {
+        id,
+        parentId,
+        childIds,
+        depth: parentId === null ? 0 : 1,
+        a11y: {
+          role,
+          name: role,
+          description: "",
+          states,
+          properties: {},
+          isExposedToAT: true,
+        },
+      },
+    ];
+    return {
+      nodes: new Map([
+        node("dialog", null, "dialog", ["save"], { modal: true }),
+        node("save", "dialog", "button", []),
+      ]),
+      rootId: "dialog",
+      source: { producer: "native", ...(root ? { root } : {}) },
+    };
+  };
+
+  it("a whole-document native tree holding only a modal skips both checks", () => {
+    const tree = nativeModal();
+    expect(collectFindings(tree, [...PAGE_RULES])).toEqual([]);
+    expect(skippedChecks(tree, [...PAGE_RULES]).map((s) => s.message)).toEqual([
+      NOT_H1,
+      NOT_MAIN,
+    ]);
+  });
+
+  it("a native tree scoped to the dialog itself skips nothing", () => {
+    // As with a DOM audit scoped to one component: the caller asked for the
+    // dialog, so the tree never held the page and can't say it is hidden.
+    const tree = nativeModal("dialog");
+    expect(
+      collectFindings(tree, [...PAGE_RULES]).map((f) => f.message),
+    ).toEqual([
+      "Missing <h1>: every document should have exactly one top-level heading.",
+      "Missing <main>: a page should have one main landmark.",
+    ]);
+    expect(skippedChecks(tree, [...PAGE_RULES])).toEqual([]);
+  });
 });
