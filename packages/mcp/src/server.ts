@@ -24,6 +24,7 @@ import { registerActTools } from "./act-tools.js";
 import { registerCheckpointTools } from "./checkpoint-tools.js";
 import type { CheckpointStore } from "./checkpoints.js";
 import { registerInspectTools } from "./inspect-tools.js";
+import type { ReadTree } from "./native-root.js";
 import {
   serverInstructions,
   serverNotes,
@@ -165,8 +166,13 @@ export function buildServer(
   // export) take their own opt-in `values` parameter.
   const redactInput = options.redactInput === true;
   const liveValues = !redactInput;
-  const readTree = (rec: SessionRecord) =>
-    rec.session.nativeTree({ redactInput });
+  // `rootSelector` is left out of a whole-document read, so that read's
+  // options are what they were before the parameter existed.
+  const readTree: ReadTree = (rec, rootSelector) =>
+    rec.session.nativeTree({
+      redactInput,
+      ...(rootSelector === undefined ? {} : { rootSelector }),
+    });
   const { valuesNote, browserMode, authNote } = serverNotes({
     redactInput,
     cdpAttached,
@@ -471,7 +477,7 @@ export function buildServer(
         "List every live named browser session: name, current URL (redacted), created/last-used times, and whether a call is running on it right now. Sessions are created lazily by the first tool call that names them and closed by close_browser or the idle timeout (which keeps their checkpoints).",
       // A strict Zod OBJECT, not the `{}` raw shape: the SDK wraps a raw shape
       // in a non-strict object that drops unknown keys (the other tools rely on
-      // that, so a stale `rootSelector` from an older client still works), and
+      // that, so a parameter an older client still sends doesn't fail it), and
       // this is exactly the tool an agent will call with `{session: "alpha"}`
       // expecting a filter. A rejected extra property beats one that is
       // silently ignored.

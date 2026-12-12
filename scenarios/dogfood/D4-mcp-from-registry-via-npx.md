@@ -6,19 +6,22 @@ area: MCP
 type: Automated
 priority: P0
 status: Active
-validFrom: "mcp ≥ 0.1.0-beta.1 via npx on the `beta` tag. Tool list: 20 from mcp 0.1.0-beta.2 (act tools); 19 from the producer migration (#258) — `compare_producers` removed, `get_tab_order` kept; **20** from mcp ≥ 0.1.0-beta.3, which adds `list_sessions`. Assert names. Step 5's named `generic` lines from mcp ≥ 0.1.0-beta.9. Step 3 with no Playwright installed beforehand from mcp ≥ 0.1.0-beta.10; earlier releases fail it, the known defect. Step 5's states block and its `states: false` from mcp ≥ 0.1.0-beta.14."
+validFrom: "mcp ≥ 0.1.0-beta.1 via npx on the `beta` tag. Tool list: 20 from mcp 0.1.0-beta.2 (act tools); 19 from the producer migration (#258) — `compare_producers` removed, `get_tab_order` kept; **20** from mcp ≥ 0.1.0-beta.3, which adds `list_sessions`. Assert names. Step 5's named `generic` lines from mcp ≥ 0.1.0-beta.9. Step 3 with no Playwright installed beforehand from mcp ≥ 0.1.0-beta.10; earlier releases fail it, the known defect. Step 5's states block and its `states: false` from mcp ≥ 0.1.0-beta.14. Step 6's scoped read from mcp ≥ 0.1.0-beta.17."
 validUntil: ""
 expected: "npx starts the published server; tools/list matches the documented set EXACTLY (assert the names, not the count); perception + audit tools return real data for the live site"
 twin:
   - R8
   - R9
   - R43
+  - R57
 covers:
   - packages.@real-a11y-dev/mcp
   - mcp.tools.open_page
   - mcp.tools.audit_page
+  - mcp.tools.audit_page.params.rootSelector
   - mcp.tools.inspect_page
   - mcp.tools.get_semantic_tree
+  - mcp.tools.get_semantic_tree.params.rootSelector
   - mcp.tools.get_heading_outline
   - mcp.tools.list_elements
   - mcp.tools.get_tab_order
@@ -49,8 +52,10 @@ to a directory holding a global Playwright, which hid a missing peer through mcp
 5. `get_semantic_tree` — there is one producer now (Chromium's own); a call passing `producer`
    is rejected by the schema. Then `get_semantic_tree { includeGeneric: true }`, and
    `get_semantic_tree { states: false }`
-6. `get_heading_outline`, `list_elements`, `get_tab_order` — the last is the only read that
-   still takes `rootSelector`
+6. `get_heading_outline`, `list_elements`, `get_tab_order`. Then
+   `get_semantic_tree { rootSelector: "#VPContent" }` (the site's page body),
+   `audit_page { rootSelector: "#VPContent" }` and
+   `get_semantic_tree { rootSelector: "#no-such-element" }`
 7. `checkpoint_findings` → navigate to another page → `diff_findings`
 8. `close_browser`
 9. Then, without prompting the agent step by step, ask it something open-ended — _"is this page
@@ -76,6 +81,13 @@ to a directory holding a global Playwright, which hid a missing peer through mcp
   outline's links carry no description: their `title` only repeats their text. With
   `states: false` no line carries a block. Earlier releases print no block, the old
   behaviour, not a fail
+- **6** — from mcp ≥ 0.1.0-beta.17, the two scoped reads open with `Scoped to rootSelector
+  "#VPContent": that element and what it holds, not the whole page.` and hold the page body
+  alone: the site's top navigation and footer are not in the tree, and no finding is located
+  outside `#VPContent`. The third is a tool error naming the selector (`rootSelector
+  "#no-such-element" matched no element on the page. …`), never the whole page. On
+  0.1.0-beta.16 and earlier all three read the whole page with no sign the selector was
+  dropped, the old behaviour, not a fail
 - **7** — the diff reports the real delta between two live pages
 - **9** — the agent picks a sensible sequence **from the tool descriptions alone**. If it
   flails, calls tools in the wrong order, or gives up, the descriptions are the finding — not

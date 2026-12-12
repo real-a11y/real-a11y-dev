@@ -337,12 +337,11 @@ describe("MCP end-to-end against a real browser", () => {
     expect(textOf(res)).toMatch(/^01\. textbox "Email"$/m);
   });
 
-  it("the read tools take no rootSelector at all", async () => {
+  it("the read tools take a rootSelector with no default, and no producer", async () => {
     const tools = (await client.listTools()).tools;
-    const props = (name: string) =>
-      Object.keys(
-        tools.find((t) => t.name === name)?.inputSchema.properties ?? {},
-      );
+    const schema = (name: string) =>
+      (tools.find((t) => t.name === name)?.inputSchema.properties ??
+        {}) as Record<string, { default?: unknown }>;
     for (const name of [
       "audit_page",
       "inspect_page",
@@ -350,15 +349,16 @@ describe("MCP end-to-end against a real browser", () => {
       "get_heading_outline",
       "list_elements",
     ]) {
-      expect(props(name), `${name} still takes rootSelector`).not.toContain(
-        "rootSelector",
-      );
-      expect(props(name), `${name} still takes producer`).not.toContain(
+      const props = schema(name);
+      // Left out, the read is the whole page: a default would scope it.
+      expect(props.rootSelector, `${name} takes no rootSelector`).toBeDefined();
+      expect(props.rootSelector).not.toHaveProperty("default");
+      expect(Object.keys(props), `${name} still takes producer`).not.toContain(
         "producer",
       );
     }
-    // …and the in-page holdout keeps it.
-    expect(props("get_tab_order")).toContain("rootSelector");
+    // The in-page holdout's is another mechanism: its walk starts at `body`.
+    expect(schema("get_tab_order").rootSelector?.default).toBe("body");
   });
 
   it("refuses to open a file:// URL by default", async () => {
@@ -664,11 +664,11 @@ describe("MCP end-to-end against a real browser", () => {
     expect(roundTrip).toMatch(/: 0 new, 0 fixed, 0 changed, 0 unchanged\./);
   });
 
-  it("audit_page is whole-document — a stray rootSelector cannot narrow it", async () => {
-    // The unlabeled button sits OUTSIDE <main>. Under the old DOM producer,
-    // rootSelector:"main" would have hidden it. The parameter no longer exists,
-    // so the finding is still reported — which is the honest behavior, and why
-    // `audit`/`snapshot` warn about a config rootSelector they can't honor.
+  it("audit_page reads the whole page, and one element of it with rootSelector", async () => {
+    // The unlabeled button sits OUTSIDE <main>. While the tool declared no
+    // `rootSelector`, one passed anyway was dropped and the finding came back
+    // with nothing to say the scope had been ignored. It is applied now, and
+    // the result says what it was scoped to.
     const html = `<!doctype html><html><head><title>x</title></head><body>
       <header><button></button></header>
       <main><h1>Title</h1></main>
@@ -677,13 +677,21 @@ describe("MCP end-to-end against a real browser", () => {
       name: "open_page",
       arguments: { url: dataUrl(html) },
     });
-    const out = textOf(
+    const whole = textOf(
+      await client.callTool({ name: "audit_page", arguments: {} }),
+    );
+    expect(whole).toMatch(/no-unlabeled-interactive/);
+    expect(whole).not.toMatch(/Scoped to rootSelector/);
+
+    const scoped = textOf(
       await client.callTool({
         name: "audit_page",
         arguments: { rootSelector: "main" },
       }),
     );
-    expect(out).toMatch(/no-unlabeled-interactive/);
+    expect(scoped).toMatch(/^Scoped to rootSelector "main": /);
+    expect(scoped).toMatch(/No accessibility issues found\./);
+    expect(scoped).not.toMatch(/no-unlabeled-interactive/);
   });
 
   it("headers name which diff ran, against a real browser", async () => {
