@@ -5,6 +5,7 @@ h1 MCP tools reference
     h3 open_page
     h3 close_browser
     h3 list_sessions
+  h2 Reading one element
   h2 Audit
     h3 audit_page
     h3 inspect_page

@@ -8,14 +8,14 @@ import { redactUrlsIn, sanitizeText } from "@real-a11y-dev/snapshot";
 import { z } from "zod";
 
 /**
- * A CSS scope for the in-page walk.
+ * A CSS scope for an in-page walk, which starts at the element.
  *
- * Only `get_tab_order` still takes it: tab SEQUENCE is layout work Chromium's
- * AX tree doesn't expose, so that one view is still an in-page walk. Everything
- * else — the tree checkpoints included, as of the native migration — reads
- * Chromium's own accessibility tree, which is whole-document: there is nothing
- * for a selector to scope, and a parameter that silently did nothing would be
- * worse than none at all.
+ * `get_tab_order` and `start_timeline` take it: tab SEQUENCE is layout work
+ * Chromium's AX tree doesn't expose, and the order a page made its focus moves
+ * and announcements in exists only in the page, so those two run there.
+ * Everything else reads Chromium's own accessibility tree and takes
+ * `nativeRootSelector` (`native-root.ts`), which cuts that tree at an element
+ * and has no default. One parameter name, two mechanisms.
  */
 export const rootSelector = z
   .string()
@@ -37,13 +37,11 @@ export const statesParam = z
 /**
  * Cap oversized tool output so a huge page can't blow the agent's context.
  *
- * The hint carries as much weight as the cap. Every truncation used to end
- * "narrow with rootSelector" — a parameter four of the five read tools no
- * longer accept, so the advice arrives attached to the one output where the
- * agent most needs a way forward and names a door that isn't there. Each caller
- * passes the lever IT actually has instead, and a tool with none passes nothing:
- * "this is the whole document" is a worse answer than a fix, and a better one
- * than a fix that doesn't exist.
+ * The hint carries as much weight as the cap: it arrives attached to the one
+ * output where the agent most needs a way forward, so it must not name a door
+ * that isn't there. Each caller passes the lever IT actually has, and a tool
+ * with none passes nothing: "this is all of it" is a worse answer than a fix,
+ * and a better one than a fix that doesn't exist.
  */
 export const MAX_OUTPUT_CHARS = 40_000;
 export function bounded(body: string, hint?: string): string {
@@ -80,15 +78,17 @@ export function text(body: string, hint?: string) {
 export const PLAYWRIGHT_MISSING_HINT =
   "Playwright isn't installed beside the server. Launch it as `npx -y -p @real-a11y-dev/mcp -p playwright real-a11y-mcp`, or install `playwright` next to `@real-a11y-dev/mcp` in the project the client starts it from.";
 
-// The three levers that survive the migration, named once so a tool can't
+// The levers a truncated result can name, each once, so a tool can't
 // advertise one it doesn't take.
-/** The one tool still built on the in-page walk: `get_tab_order`. */
+/** The one read built on the in-page walk: `get_tab_order`. */
 export const SCOPE_HINT = "Pass a narrower `rootSelector` to scope the walk.";
 /** Anything whose bulk is findings. Narrows the findings, never the tree. */
 export const RULES_HINT = "Pass a `rules` subset to report fewer findings.";
-/** The whole-document reads, which have no scope parameter at all. */
-export const SLICE_HINT =
-  "This read is whole-document and takes no `rootSelector` — `get_heading_outline` and `list_elements` return smaller slices of the same tree.";
+/** A read of Chromium's tree, which `rootSelector` cuts at one element. */
+export const ROOT_HINT =
+  "Pass a `rootSelector` to read one region of the page instead of all of it.";
+/** A read whose bulk is the tree: a region of it, or a smaller view. */
+export const SLICE_HINT = `${ROOT_HINT} \`get_heading_outline\` and \`list_elements\` return smaller slices of the same tree.`;
 
 // ── Act-tool targeting fragments ─────────────────────────────────────────
 // Targets are described in the tree's own vocabulary — role + accessible

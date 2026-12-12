@@ -293,11 +293,12 @@ describe("MCP server wiring", () => {
     expect(byName("close_browser").description).toMatch(/export_checkpoint/);
   });
 
-  it("never offers rootSelector as the remedy for a tool that dropped it", async () => {
+  it("offers each truncated read the lever it has, and no other read's", async () => {
     // The truncation note is appended to the ONE output where the agent has
-    // already lost information and most needs a way forward. Naming a parameter
-    // the tool no longer accepts spends that moment on a schema error. Each
-    // read must advertise only the lever it actually has.
+    // already lost information and most needs a way forward. Naming a lever
+    // the tool doesn't have spends that moment on a dead end. A read of
+    // Chromium's tree can be cut at one element (`rootSelector`), and the
+    // in-page walk can start at one: two hints, never swapped.
     const client = await connect(session);
     await client.callTool({
       name: "open_page",
@@ -314,15 +315,13 @@ describe("MCP server wiring", () => {
       })) as never,
     );
     expect(tree).toMatch(/output truncated at 40000 chars/);
-    // Named as ruled OUT, never offered — an agent carrying the old schema in
-    // context is exactly who reads this line, so silence would invite the retry
-    // this is trying to prevent.
-    expect(tree).toMatch(/takes no `rootSelector`/);
+    expect(tree).toMatch(/Pass a `rootSelector` to read one region/);
+    // "Narrower" is the walk's word: this read had no root to narrow.
     expect(tree).not.toMatch(/Pass a narrower `rootSelector`/);
-    expect(tree).toMatch(/get_heading_outline/); // a slice it CAN take
+    expect(tree).toMatch(/get_heading_outline/); // a slice it can take too
 
     // inspect_page carries both: its findings section takes a `rules` subset,
-    // its tree section takes nothing.
+    // its tree section a root or a smaller view.
     const inspect = textOf(
       (await client.callTool({
         name: "inspect_page",
@@ -331,10 +330,11 @@ describe("MCP server wiring", () => {
     );
     expect(inspect).toMatch(/output truncated at 40000 chars/);
     expect(inspect).toMatch(/`rules` subset/);
+    expect(inspect).toMatch(/Pass a `rootSelector` to read one region/);
     expect(inspect).not.toMatch(/Pass a narrower `rootSelector`/);
 
-    // …while the one tool that KEPT the selector still names it. Without this
-    // half, deleting every mention of rootSelector would pass.
+    // …while the in-page walk names its own. Without this half, one hint for
+    // every tool would pass.
     session.responses.tabSequenceSnapshot = "y".repeat(45_000);
     const tabs = textOf(
       (await client.callTool({
@@ -344,6 +344,7 @@ describe("MCP server wiring", () => {
     );
     expect(tabs).toMatch(/output truncated at 40000 chars/);
     expect(tabs).toMatch(/Pass a narrower `rootSelector`/);
+    expect(tabs).not.toMatch(/read one region/);
   });
 
   it("reports headless vs headful so a missing window isn't a mystery", async () => {
@@ -608,22 +609,30 @@ describe("MCP server wiring", () => {
     );
   });
 
-  it("list_elements takes no rootSelector — the native tree is whole-document", async () => {
+  it("list_elements reads Chromium's tree, at the root it is given", async () => {
     const client = await connect(session);
     const schema = (await client.listTools()).tools.find(
       (t) => t.name === "list_elements",
     )?.inputSchema;
     expect(Object.keys(schema?.properties ?? {})).toEqual([
       "filter",
+      "rootSelector",
       "session",
     ]);
-    // A rejected extra property beats one that is silently ignored.
-    const res = await client.callTool({
+    await client.callTool({
       name: "list_elements",
       arguments: { filter: "link", rootSelector: "nav" },
     });
+    // The selector reaches the native read. It is never a second, in-page
+    // walk of the same question (`native-root.test.ts` has the scoped reads).
     expect(session.calls.some((c) => c.fn === "listByRole")).toBe(false);
-    expect(res).toBeDefined();
+    expect(session.calls.filter((c) => c.fn === "nativeTree")).toEqual([
+      {
+        fn: "nativeTree",
+        rootSelector: "",
+        args: [{ redactInput: false, rootSelector: "nav" }],
+      },
+    ]);
   });
 
   it("get_tab_order numbers the page bundle's canonical (unnumbered) output", async () => {
