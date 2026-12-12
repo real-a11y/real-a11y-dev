@@ -663,6 +663,12 @@ describe("rootSelector on the reads of Chromium's tree", () => {
       // until the step under test shows it.
       const saved = await out("checkpoint_tree", { rootSelector: "#toast" });
       expect(saved).toMatch(/so nothing was read\./);
+      // Not "1 node(s)", the root's own unnamed row, under that line.
+      expect(saved).toMatch(/Tree checkpoint captured — an empty tree\./);
+      expect(await out("checkpoint_tree", { rootSelector: "nav" })).toMatch(
+        /Tree checkpoint captured — 2 node\(s\)\./,
+      );
+      await out("checkpoint_tree", { rootSelector: "#toast" });
       session.roots.set(
         "#toast",
         tree({ role: "status" }, [{ role: "paragraph", name: "Saved" }], {

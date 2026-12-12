@@ -116,7 +116,8 @@ built server (`node packages/mcp/dist/index.js`) and drive it over stdio:
   read the whole page.` and `rootSelector "a[" is not a valid CSS selector. …`.
   Neither prints a tree or a finding. The outline after them works: the session
   is intact
-- **9** — the checkpoint says nothing was read. The diff opens with the
+- **9** — the checkpoint says nothing was read, and `Tree checkpoint captured —
+  an empty tree.` (not `1 node(s)`). The diff opens with the
   `Scoped to rootSelector "#toast": …` line and holds `+ status "Saved"` and the
   root's own change. "Show toast", the focus the click moved and the page's
   headings are not in it
