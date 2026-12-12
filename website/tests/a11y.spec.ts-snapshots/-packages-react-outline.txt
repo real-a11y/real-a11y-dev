@@ -3,6 +3,7 @@ h1 @real-a11y-dev/react
   h2 Install
   h2 <SemanticNavigator />
     h3 Props
+    h3 Inspecting a modal dialog
   h2 useSemanticTree(rootRef, options?)
     h3 Concurrent-mode safety
   h2 useActiveModal(rootRef)

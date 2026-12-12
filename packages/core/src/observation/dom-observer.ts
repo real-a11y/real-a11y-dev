@@ -160,8 +160,13 @@ const DEFAULT_INTERNAL_IDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * True if `node` is an Element with one of the sentinel ids — meaning
- * mutations involving it are our own and should be ignored.
+ * True if `node` is an Element with one of the sentinel ids, or hosts one of
+ * this project's panels — meaning mutations involving it are our own and
+ * should be ignored. Extraction skips a panel host's whole subtree, so
+ * nothing in it can change the tree; and a panel can sit inside the observed
+ * root (React's floating panel, portaled into a modal dialog of the page),
+ * where its drags and its Collapse button would otherwise re-extract the page
+ * on every frame.
  *
  * A sentinel shields its whole subtree, so an id registered through the
  * constructor's `internalIds` must name an element that holds no page
@@ -175,6 +180,7 @@ function isInternalNode(node: Node, internalIds: ReadonlySet<string>): boolean {
   // is a child element, not a string (see dom-extractor's clobbering guards).
   // And through the prototype's getAttribute, since a control named
   // `getAttribute` shadows that too — and a throw here loses the whole batch.
+  if (safeGetAttribute(el, PANEL_HOST_ATTRIBUTE) !== null) return true;
   return internalIds.has(safeGetAttribute(el, "id") ?? "");
 }
 
@@ -376,6 +382,13 @@ export class DomObserver {
         )
       )
         return;
+      // A field of our own: a panel inside `root` (its search box reaches
+      // here retargeted to the panel's host), or a sentinel's subtree.
+      if (
+        e.target instanceof Node &&
+        hasInternalAncestor(e.target, this.internalIds)
+      )
+        return;
       if (e.target instanceof Element) {
         this.pendingDirtyRoots.push(e.target);
       }
@@ -539,8 +552,9 @@ export class DomObserver {
                 }
               }
             } else if (isPortalOverlayContainer(node, this.internalIds)) {
-              // A portal-shaped node we weren't tracking closed (e.g. one that
-              // was already open before start()) — still worth a re-extract.
+              // A portal-shaped node we weren't tracking closed (a live region
+              // or status present before start(), or one holding `root`) —
+              // still worth a re-extract.
               sawPortal = true;
             }
           }
@@ -561,6 +575,29 @@ export class DomObserver {
         }
       });
       this.portalObserver.observe(body, { childList: true });
+      // A dialog open before this started mounted with no record to see: a
+      // navigator remounted while a library's dialog is open (React's
+      // floating panel moved into it with `container`). Watch inside it as if
+      // it had just mounted. Dialogs only: a live region or a status already
+      // in the page shell is furniture, and watching it would refresh on its
+      // every change. Left out: a `<dialog>`, and a wrapper of a dialog
+      // watchDialogs already watches, which are that watch's; and one holding
+      // `root`, which the primary observer reports already.
+      const dialogLike =
+        '[role="dialog"],[role="alertdialog"],[aria-modal="true"]';
+      for (const child of Array.from(body.children)) {
+        if (
+          safeTagName(child) !== "dialog" &&
+          isPortalOverlayContainer(child, this.internalIds) &&
+          (safeMatches(child, dialogLike) ||
+            safeQuerySelectorAll(child, dialogLike).length > 0) &&
+          !safeContains(child, this.root) &&
+          ![...this.portalContentObservers.keys()].some((w) =>
+            safeContains(child, w),
+          )
+        )
+          this.observePortalContent(child);
+      }
     }
   }
 

@@ -446,6 +446,61 @@ describe("DomObserver", () => {
       expect(onTreeChange).not.toHaveBeenCalled();
     });
 
+    // A panel host is this project's own chrome, which extraction skips
+    // whole. React's floating panel sits inside the observed root once an app
+    // portals it into a modal dialog of the page, and it rewrites its own
+    // `style` on every drag frame and its Collapse button's `aria-label`.
+    it("skips an attribute change inside a panel host", async () => {
+      const panel = document.createElement("div");
+      panel.setAttribute("data-real-a11y-panel", "");
+      const collapse = document.createElement("button");
+      collapse.setAttribute("aria-label", "Collapse panel");
+      panel.appendChild(collapse);
+      document.body.appendChild(panel);
+
+      observer = new DomObserver(document.body, onTreeChange, 100);
+      observer.start();
+
+      panel.style.left = "40px";
+      collapse.setAttribute("aria-label", "Expand panel");
+
+      await settleObserver(100);
+
+      expect(onTreeChange).not.toHaveBeenCalled();
+    });
+
+    it("skips a panel host being added or removed, and a child added inside it", async () => {
+      observer = new DomObserver(document.body, onTreeChange, 100);
+      observer.start();
+
+      const panel = document.createElement("div");
+      panel.setAttribute("data-real-a11y-panel", "");
+      document.body.appendChild(panel);
+      await settleObserver(100);
+      panel.appendChild(document.createElement("div"));
+      await settleObserver(100);
+      panel.remove();
+      await settleObserver(100);
+
+      expect(onTreeChange).not.toHaveBeenCalled();
+    });
+
+    it("still fires on a page change beside a panel host", async () => {
+      const panel = document.createElement("div");
+      panel.setAttribute("data-real-a11y-panel", "");
+      const button = document.createElement("button");
+      document.body.append(panel, button);
+
+      observer = new DomObserver(document.body, onTreeChange, 100);
+      observer.start();
+
+      button.setAttribute("aria-label", "Save");
+
+      await settleObserver(100);
+
+      expect(onTreeChange).toHaveBeenCalled();
+    });
+
     it("custom internalIds still filters the built-in sentinel ids", async () => {
       // Passing a custom set must ADD to the built-ins, not replace them.
       // If it replaced them, the highlight overlay would be observed as a
@@ -526,6 +581,31 @@ describe("DomObserver", () => {
       vi.advanceTimersByTime(110);
 
       expect(onTreeChange).toHaveBeenCalledTimes(1);
+    });
+
+    it("ignores typing in a panel's own field inside the root", async () => {
+      // The panel's search field lives in its host's shadow root, so its
+      // composed `input` reaches `root` retargeted to the host.
+      const panel = document.createElement("div");
+      panel.setAttribute("data-real-a11y-panel", "");
+      const host = document.createElement("div");
+      panel.appendChild(host);
+      const search = document.createElement("input");
+      host.attachShadow({ mode: "open" }).appendChild(search);
+      document.body.appendChild(panel);
+
+      observer = new DomObserver(document.body, onTreeChange, 100);
+      observer.start();
+
+      search.dispatchEvent(
+        new Event("input", { bubbles: true, composed: true }),
+      );
+      search.dispatchEvent(
+        new Event("change", { bubbles: true, composed: true }),
+      );
+      vi.advanceTimersByTime(110);
+
+      expect(onTreeChange).not.toHaveBeenCalled();
     });
 
     it("fires onTreeChange when a textarea fires the input event", async () => {
@@ -742,6 +822,103 @@ describe("DomObserver", () => {
       await settleObserver(100);
 
       expect(onTreeChange).toHaveBeenCalledTimes(1);
+    });
+
+    // A navigator started while a library's dialog is open (React's floating
+    // panel moved into that dialog with `container`, which remounts it) has
+    // to watch inside it like one that saw it mount.
+    it("watches inside a portal overlay that was already open before start()", async () => {
+      const portal = document.createElement("div");
+      const dialog = document.createElement("div");
+      dialog.setAttribute("role", "dialog");
+      dialog.setAttribute("aria-modal", "true");
+      const field = document.createElement("input");
+      dialog.appendChild(field);
+      portal.appendChild(dialog);
+      document.body.appendChild(portal);
+
+      observer = new DomObserver(appRoot, onTreeChange, 100);
+      observer.start();
+
+      dialog.appendChild(document.createElement("button"));
+      await settleObserver(100);
+      expect(onTreeChange).toHaveBeenCalledTimes(1);
+
+      onTreeChange.mockClear();
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      vi.advanceTimersByTime(110);
+      expect(onTreeChange).toHaveBeenCalledTimes(1);
+    });
+
+    it("watches inside a dialog open before start() whose wrapper also holds a closed <dialog>", async () => {
+      const portal = document.createElement("div");
+      const dialog = document.createElement("div");
+      dialog.setAttribute("role", "dialog");
+      portal.append(dialog, document.createElement("dialog"));
+      document.body.appendChild(portal);
+
+      observer = new DomObserver(appRoot, onTreeChange, 100);
+      observer.start();
+
+      dialog.appendChild(document.createElement("button"));
+      await settleObserver(100);
+      expect(onTreeChange).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves a live region or status already on the page beside the root alone", async () => {
+      // Only a dialog is adopted at start: an announcer or a status in the
+      // app shell is page furniture, not an overlay that opened.
+      const shell = document.createElement("div");
+      const live = document.createElement("div");
+      live.setAttribute("aria-live", "polite");
+      const status = document.createElement("p");
+      status.setAttribute("role", "status");
+      shell.append(live, status);
+      document.body.appendChild(shell);
+
+      observer = new DomObserver(appRoot, onTreeChange, 100);
+      observer.start();
+
+      live.textContent = "Saved";
+      status.textContent = "3 new";
+      await settleObserver(100);
+      expect(onTreeChange).not.toHaveBeenCalled();
+    });
+
+    it("reports a change in the root once when a dialog open before start() holds the root", async () => {
+      const modal = document.createElement("div");
+      modal.setAttribute("role", "dialog");
+      modal.setAttribute("aria-modal", "true");
+      document.body.appendChild(modal);
+      modal.appendChild(appRoot);
+
+      observer = new DomObserver(appRoot, onTreeChange, 100);
+      observer.start();
+
+      appRoot.appendChild(document.createElement("p"));
+      await settleObserver(100);
+      expect(onTreeChange).toHaveBeenCalledTimes(1);
+      expect(onTreeChange.mock.calls[0]![0]!.mutations).toHaveLength(1);
+    });
+
+    it("stops watching an overlay that was open before start() once it unmounts", async () => {
+      const portal = document.createElement("div");
+      const dialog = document.createElement("div");
+      dialog.setAttribute("role", "dialog");
+      dialog.setAttribute("aria-modal", "true");
+      portal.appendChild(dialog);
+      document.body.appendChild(portal);
+
+      observer = new DomObserver(appRoot, onTreeChange, 100);
+      observer.start();
+
+      portal.remove();
+      await settleObserver(100);
+      onTreeChange.mockClear();
+
+      dialog.appendChild(document.createElement("button"));
+      await settleObserver(100);
+      expect(onTreeChange).not.toHaveBeenCalled();
     });
 
     it("fires when the portal wrapper is itself the [aria-modal] element", async () => {

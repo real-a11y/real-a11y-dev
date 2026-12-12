@@ -191,6 +191,8 @@ const inspector = createInspector({
 inspector.mount();
 ```
 
+A panel appended to `<body>` is out of reach while a modal dialog is open: `showModal()` makes everything outside the `<dialog>` inert, and a modal library that sets `aria-hidden="true"` on `<body>`'s other children hides the panel from screen readers and keeps Tab out of it, though a mouse can still click it. To inspect the dialog, append `panel` to the open dialog instead, and move it back to `<body>` when the dialog closes. Moving an element keeps its shadow root and the panel's state, so the inspector needs no remount.
+
 ---
 
 ## See it running

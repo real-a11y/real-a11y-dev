@@ -317,6 +317,22 @@ main
   heading "Example: dev-tools overlay" (level 2)
   button "Copy Code"
   code "// Floating overlay in the bottom-right corner of the screen. const panel = document.createElement("div"); panel.style.cssText = ` position: fixed; bottom: 0; right: 0; width: 380px; height: 50vh; z-index: 9999; border: 1px solid #ccc; background: white; overflow: hidden; `; document.body.appendChild(panel); const inspector = createInspector({ root: document.body, container: panel, highlightOnHover: true, }); inspector.mount();"
+  paragraph
+    text "A panel appended to"
+    code "<body>"
+    text "is out of reach while a modal dialog is open:"
+    code "showModal()"
+    text "makes everything outside the"
+    code "<dialog>"
+    text "inert, and a modal library that sets"
+    code "aria-hidden="true""
+    text "on"
+    code "<body>"
+    text "'s other children hides the panel from screen readers and keeps Tab out of it, though a mouse can still click it. To inspect the dialog, append"
+    code "panel"
+    text "to the open dialog instead, and move it back to"
+    code "<body>"
+    text "when the dialog closes. Moving an element keeps its shadow root and the panel's state, so the inspector needs no remount."
   separator
   heading "See it running" (level 2)
   list
