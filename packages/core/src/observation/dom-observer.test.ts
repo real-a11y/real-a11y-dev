@@ -850,6 +850,57 @@ describe("DomObserver", () => {
       expect(onTreeChange).toHaveBeenCalledTimes(1);
     });
 
+    it("watches inside a dialog open before start() whose wrapper also holds a closed <dialog>", async () => {
+      const portal = document.createElement("div");
+      const dialog = document.createElement("div");
+      dialog.setAttribute("role", "dialog");
+      portal.append(dialog, document.createElement("dialog"));
+      document.body.appendChild(portal);
+
+      observer = new DomObserver(appRoot, onTreeChange, 100);
+      observer.start();
+
+      dialog.appendChild(document.createElement("button"));
+      await settleObserver(100);
+      expect(onTreeChange).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves a live region or status already on the page beside the root alone", async () => {
+      // Only a dialog is adopted at start: an announcer or a status in the
+      // app shell is page furniture, not an overlay that opened.
+      const shell = document.createElement("div");
+      const live = document.createElement("div");
+      live.setAttribute("aria-live", "polite");
+      const status = document.createElement("p");
+      status.setAttribute("role", "status");
+      shell.append(live, status);
+      document.body.appendChild(shell);
+
+      observer = new DomObserver(appRoot, onTreeChange, 100);
+      observer.start();
+
+      live.textContent = "Saved";
+      status.textContent = "3 new";
+      await settleObserver(100);
+      expect(onTreeChange).not.toHaveBeenCalled();
+    });
+
+    it("reports a change in the root once when a dialog open before start() holds the root", async () => {
+      const modal = document.createElement("div");
+      modal.setAttribute("role", "dialog");
+      modal.setAttribute("aria-modal", "true");
+      document.body.appendChild(modal);
+      modal.appendChild(appRoot);
+
+      observer = new DomObserver(appRoot, onTreeChange, 100);
+      observer.start();
+
+      appRoot.appendChild(document.createElement("p"));
+      await settleObserver(100);
+      expect(onTreeChange).toHaveBeenCalledTimes(1);
+      expect(onTreeChange.mock.calls[0]![0]!.mutations).toHaveLength(1);
+    });
+
     it("stops watching an overlay that was open before start() once it unmounts", async () => {
       const portal = document.createElement("div");
       const dialog = document.createElement("div");

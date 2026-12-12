@@ -552,8 +552,9 @@ export class DomObserver {
                 }
               }
             } else if (isPortalOverlayContainer(node, this.internalIds)) {
-              // A portal-shaped node we weren't tracking closed (e.g. one that
-              // was already open before start()) — still worth a re-extract.
+              // A portal-shaped node we weren't tracking closed (a live region
+              // or status present before start(), or one holding `root`) —
+              // still worth a re-extract.
               sawPortal = true;
             }
           }
@@ -574,19 +575,26 @@ export class DomObserver {
         }
       });
       this.portalObserver.observe(body, { childList: true });
-      // An overlay open before this started mounted with no record to see:
-      // a navigator remounted while a library's dialog is open (React's
-      // floating panel moved into it with `container`). Watch inside it as
-      // if it had just mounted. A `<dialog>`, or one holding one, is left to
-      // watchDialogs, which watches a modal one and deliberately not one
-      // opened with show(); and one holding `root` is the tree already, so
-      // watching it would report every change in `root` twice.
-      const dialogs = Array.from(safeQuerySelectorAll(body, "dialog"));
+      // A dialog open before this started mounted with no record to see: a
+      // navigator remounted while a library's dialog is open (React's
+      // floating panel moved into it with `container`). Watch inside it as if
+      // it had just mounted. Dialogs only: a live region or a status already
+      // in the page shell is furniture, and watching it would refresh on its
+      // every change. Left out: a `<dialog>`, and a wrapper of a dialog
+      // watchDialogs already watches, which are that watch's; and one holding
+      // `root`, which the primary observer reports already.
+      const dialogLike =
+        '[role="dialog"],[role="alertdialog"],[aria-modal="true"]';
       for (const child of Array.from(body.children)) {
         if (
+          safeTagName(child) !== "dialog" &&
           isPortalOverlayContainer(child, this.internalIds) &&
+          (safeMatches(child, dialogLike) ||
+            safeQuerySelectorAll(child, dialogLike).length > 0) &&
           !safeContains(child, this.root) &&
-          !dialogs.some((d) => safeContains(child, d))
+          ![...this.portalContentObservers.keys()].some((w) =>
+            safeContains(child, w),
+          )
         )
           this.observePortalContent(child);
       }
