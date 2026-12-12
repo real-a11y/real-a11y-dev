@@ -53,6 +53,11 @@ pnpm --filter @real-a11y-dev/example-react-app dev
 11. With `floating`, pass `theme="dark"`, then `theme="light"`, then leave `theme` at
     `"auto"` and switch the OS (or DevTools' Rendering tab) between light and dark. Each
     time, does the frame, its title bar and the title change with the tree?
+12. Press **Delete account** to open the confirmation `<dialog>` (`showModal()`). Is
+    the floating panel still on top, and do its Collapse button, its rows and Tab all
+    reach it? Drag it: does the tree stay put rather than re-read? Close the dialog
+    with **Cancel**, then again with `Escape`: does the panel come back, working, each
+    time?
 
 ## Expected
 
@@ -81,6 +86,11 @@ pnpm --filter @real-a11y-dev/example-react-app dev
 - **11** — from react 0.1.0-beta.27, the frame is dark whenever the tree is, and light
   whenever it is light, with a readable title and collapse glyph in both. Earlier releases
   draw a white frame and title bar around a dark tree
+- **12** — from react 0.1.0-beta.27, the example passes the open dialog as
+  `container`, so the panel sits inside it, reachable by mouse, keyboard and screen
+  reader, and returns to `<body>` when the dialog closes, remounted. Earlier releases
+  have no `container`: the dialog makes the panel inert, as the HTML Standard requires
+  of everything outside a modal dialog
 
 ## Why this exists
 

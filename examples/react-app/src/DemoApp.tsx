@@ -123,7 +123,16 @@ function PaginationDemo({ variant }: { variant: "correct" | "broken" }) {
  * - A dialog
  * - Navigation landmarks
  */
-export function DemoApp() {
+export function DemoApp({
+  onModalChange,
+}: {
+  /**
+   * Called with the confirmation dialog once `showModal()` has opened it, and
+   * with `null` when it closes, so the app can portal the floating navigator
+   * into it: everything outside a modal `<dialog>` is inert.
+   */
+  onModalChange?: (dialog: HTMLDialogElement | null) => void;
+} = {}) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -131,12 +140,16 @@ export function DemoApp() {
   function openDialog() {
     setDialogOpen(true);
     // Use requestAnimationFrame so the dialog is in the DOM before showModal
-    requestAnimationFrame(() => dialogRef.current?.showModal());
+    requestAnimationFrame(() => {
+      dialogRef.current?.showModal();
+      onModalChange?.(dialogRef.current);
+    });
   }
 
   function closeDialog() {
     dialogRef.current?.close();
     setDialogOpen(false);
+    onModalChange?.(null);
   }
 
   return (

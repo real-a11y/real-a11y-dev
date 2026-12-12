@@ -8,6 +8,9 @@ export function App() {
   const rootRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<"a11y" | "dom">("a11y");
   const [panelVisible, setPanelVisible] = useState(true);
+  // The open modal <dialog>, if any: the panel moves into it while it is open,
+  // since a modal makes everything outside it inert, a panel in <body> too.
+  const [modal, setModal] = useState<HTMLDialogElement | null>(null);
 
   return (
     <div
@@ -53,18 +56,20 @@ export function App() {
 
       {/* Content — full width, panel floats over it */}
       <div style={{ padding: "24px 32px", maxWidth: 820, margin: "0 auto" }}>
-        <DemoApp />
+        <DemoApp onModalChange={setModal} />
       </div>
 
       {/* Screen-reader announcer */}
       <ModalAnnouncer rootRef={rootRef} />
 
-      {/* Floating Semantic Navigator — rendered into document.body via portal */}
+      {/* Floating Semantic Navigator — portaled into document.body, or into
+          the open modal dialog so it stays usable while the dialog is open */}
       {panelVisible && (
         <SemanticNavigator
           root={rootRef}
           mode={mode}
           floating
+          container={modal}
           highlightOnHover
           enablePicker
           panelTitle="Semantic Navigator"
