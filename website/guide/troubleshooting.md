@@ -58,6 +58,8 @@ The same option is on the Playwright adapter: `sn.treeSnapshot({ redact: [...] }
 
 `assertHeadingOrder()` throws if there is not exactly one `h1`. That's correct for top-level pages. For **embedded content** — a portaled dialog, a docs widget, an email preview iframe — scope the assertion to the subtree that should have its own hierarchy, or skip it. (A native tree, `attach(page, { tree: "native" })`, already leaves an iframe's headings out: the frame is a document of its own.)
 
+On an element that is not the page and holds no `h1`, the message is `Not checked: Missing <h1> — the tree was read from one element, not the whole page, …`: one element can't say whether the page has an `h1`, and a check that didn't run never passes. To check only what the element holds (no skipped level, no second `h1`), read the findings: `expect(collectFindings(el, ["heading-order"])).toEqual([])`.
+
 ```ts
 // Scope to main content
 const main = document.querySelector("main")!;

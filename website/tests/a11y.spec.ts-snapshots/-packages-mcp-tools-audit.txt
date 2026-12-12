@@ -1260,12 +1260,20 @@ main
   paragraph
     text "A checkpoint captured while a modal dialog hid the page exports with the checks its audit skipped, as a"
     code "skipped"
-    text "array on the page, and"
+    text "array on the page (each entry with its"
+    code "reason"
+    text "), and"
     link "import_checkpoint"
       code "import_checkpoint"
     text "restores them. A diff of the imported checkpoint against the page with the dialog closed then still says"
     code "Not compared: Missing <h1> — …"
-    text "rather than reporting it as new."
+    text "rather than reporting it as new. An artifact the CLI captured at a"
+    code "--root"
+    text "carries its own skips, with"
+    code "reason: "scoped""
+    text ", and a diff against it words the note"
+    code "(the read was scoped to one element)"
+    text "."
   paragraph "Parameters:"
   list
     listitem

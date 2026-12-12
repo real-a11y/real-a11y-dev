@@ -3,8 +3,10 @@
  * `heading-order` (one `<h1>`, no skipped levels) and `landmark-structure`
  * (one `<main>`, at most one top-level banner and contentinfo). Split out of
  * `index.ts`, with what they share: which nodes belong to an embedded frame,
- * and whether a modal dialog hides the rest of the page, which turns their
- * absence checks into {@link SkippedCheck}s.
+ * and whether the tree can say the page lacks something. It can't when it
+ * holds one element and not the page, or when a modal dialog hides the rest
+ * of the page, and either turns their absence checks into
+ * {@link SkippedCheck}s.
  */
 
 import {
@@ -28,11 +30,45 @@ export interface SkippedCheck {
   rule: A11yRule;
   /** Self-contained: what wasn't checked, why, and what to do about it. */
   message: string;
+  /**
+   * Why, for a reader that is not a person. Absent on a skip recorded before
+   * there were two reasons, which was a `modal`.
+   */
+  reason?: SkipReason;
 }
 
-/** Why the absence checks are skipped while a modal dialog is open. */
-const MODAL_SKIP_REASON =
-  "a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.";
+/**
+ * Why a check could not run. Either way the tree doesn't hold the page, so
+ * what is missing from it proves nothing about the page.
+ *
+ * - `modal`: a modal dialog is open, and the rest of the page is out of the
+ *   accessibility tree until it closes.
+ * - `scoped`: the tree was read from one element (`rootSelector`, `--root`,
+ *   an element passed to an assertion), so the rest of the page was never in
+ *   it.
+ */
+export type SkipReason = "modal" | "scoped";
+
+/** The second half of a skip's message: why, and what to do about it. */
+const SKIP_REASONS: Readonly<Record<SkipReason, string>> = {
+  modal:
+    "a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.",
+  scoped:
+    "the tree was read from one element, not the whole page, so it can't say whether the page has one. Read the whole page to check.",
+};
+
+/**
+ * {@link SkipReason} in a few words, for a line that names a skipped check
+ * without its whole message (`skipped on the PR (a modal dialog was open)`).
+ * A skip with no recorded reason was a modal.
+ *
+ * @internal Shared with the CLI and MCP diffs.
+ */
+export function skipReasonNote(reason: SkipReason | undefined): string {
+  return reason === "scoped"
+    ? "the read was scoped to one element"
+    : "a modal dialog was open";
+}
 
 const MISSING_H1 =
   "Missing <h1>: every document should have exactly one top-level heading.";
@@ -82,10 +118,11 @@ const CHECK_NAMES: Readonly<Partial<Record<A11yRule, string>>> = {
   "landmark-structure": "Missing <main>",
 };
 
-function modalSkip(rule: A11yRule): SkippedCheck {
+function skip(rule: A11yRule, reason: SkipReason): SkippedCheck {
   return {
     rule,
-    message: `Not checked: ${CHECK_NAMES[rule] ?? rule} — ${MODAL_SKIP_REASON}`,
+    message: `Not checked: ${CHECK_NAMES[rule] ?? rule} — ${SKIP_REASONS[reason]}`,
+    reason,
   };
 }
 
@@ -179,6 +216,27 @@ function wholePage(tree: ExtractionResult): boolean {
 }
 
 /**
+ * Whether `tree` is known to hold one element and not the page: a native
+ * tree cut at a selector, which its `source.root` records, or a DOM tree
+ * rooted at an element other than those {@link wholePage} names. The DOM
+ * producer widens a root to `<body>` for an overlay mounted outside it, and
+ * that tree is the page's again.
+ *
+ * Not the opposite of `wholePage`: a DOM tree with no element on its root
+ * (built by hand, or carried without its `dom` facet) says nothing about
+ * where it was read. It is neither, and its absence checks run as they
+ * always have.
+ */
+function scopedToAnElement(tree: ExtractionResult): boolean {
+  if (tree.source?.producer === "native") {
+    return tree.source.root !== undefined;
+  }
+  return (
+    tree.nodes.get(tree.rootId)?.dom?.tagName !== undefined && !wholePage(tree)
+  );
+}
+
+/**
  * The level `heading-order` compares a heading with no usable level at. It is
  * the level Chromium computes, and the implicit default WAI-ARIA 1.1 gave the
  * heading role. ARIA 1.2 has none, and the DOM producer deliberately emits no
@@ -219,19 +277,20 @@ function pageHeadings(
 
 /** `heading-order`: exactly one `<h1>`, and no skipped heading levels, in the
  *  page's own document. Appends to `findings`, and to `skipped` the missing-
- *  `<h1>` check while a modal is open: a duplicate or a skipped level is in
- *  the tree and so is real, but an absence can't be told from hidden. */
+ *  `<h1>` check when the tree doesn't hold the page (`absent`): a duplicate
+ *  or a skipped level is in the tree and so is real, but an absence can't be
+ *  told from hidden, or from outside the root. */
 export function headingOrderFindings({
   tree,
   findings,
   inFrame,
   skipped,
-  modal,
+  absent,
 }: PageScope): void {
   const outline = pageHeadings(tree, inFrame);
   const h1s = outline.filter((e) => e.level === 1);
-  if (h1s.length === 0 && modal) {
-    skipped.push(modalSkip("heading-order"));
+  if (h1s.length === 0 && absent) {
+    skipped.push(skip("heading-order", absent));
   } else if (h1s.length === 0) {
     findings.push({
       rule: "heading-order",
@@ -264,19 +323,20 @@ export function headingOrderFindings({
 
 /** `landmark-structure`: one `main`, and at most one top-level banner /
  *  contentinfo, in the page's own document. Appends to `findings`, and to
- *  `skipped` the missing-`<main>` check while a modal is open. */
+ *  `skipped` the missing-`<main>` check when the tree doesn't hold the page
+ *  (`absent`). */
 export function landmarkStructureFindings({
   tree,
   findings,
   inFrame,
   skipped,
-  modal,
+  absent,
 }: PageScope): void {
   const landmarks = (role: string): SemanticNode[] =>
     findAllByRole(tree, role).filter((n) => !inFrame.has(n.id));
   const mains = landmarks("main");
-  if (mains.length === 0 && modal) {
-    skipped.push(modalSkip("landmark-structure"));
+  if (mains.length === 0 && absent) {
+    skipped.push(skip("landmark-structure", absent));
   } else if (mains.length === 0) {
     findings.push({
       rule: "landmark-structure",
@@ -317,14 +377,19 @@ export interface PageScope {
   skipped: SkippedCheck[];
   /** The nodes inside an embedded frame's document. */
   inFrame: ReadonlySet<string>;
-  /** Whether a modal dialog is open in the page's own document. */
-  modal: boolean;
+  /**
+   * Why the tree can't say the page lacks something, or `null` when it can:
+   * it holds one element (`scoped`), or the whole page behind an open modal
+   * dialog (`modal`).
+   */
+  absent: SkipReason | null;
 }
 
 /**
  * What `heading-order` and `landmark-structure` read, or `null` when `want`
- * asks for neither: which nodes are in an embedded frame, and whether a modal
- * is open. Built once, so both rules agree on the page they describe.
+ * asks for neither: which nodes are in an embedded frame, and whether the
+ * tree holds the page. Built once, so both rules agree on the page they
+ * describe.
  */
 export function pageScope(
   tree: ExtractionResult,
@@ -335,5 +400,10 @@ export function pageScope(
   if (!want.has("heading-order") && !want.has("landmark-structure"))
     return null;
   const inFrame = frameContent(tree);
-  return { tree, findings, skipped, inFrame, modal: modalOpen(tree, inFrame) };
+  const absent = scopedToAnElement(tree)
+    ? "scoped"
+    : modalOpen(tree, inFrame)
+      ? "modal"
+      : null;
+  return { tree, findings, skipped, inFrame, absent };
 }

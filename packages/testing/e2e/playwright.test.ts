@@ -427,6 +427,35 @@ test.describe("native tree", () => {
     await expect(header.assertNoUnlabeledInteractive()).rejects.toThrow();
   });
 
+  test("a scoped handle never passes a check about the page, with either tree", async ({
+    page,
+  }) => {
+    // The page has an <h1> and a <main>; the root holds neither. A scoped
+    // tree can't say the page lacks them, and can't pass the check either.
+    await page.setContent(
+      `<main><h1>Orders</h1></main>
+       <aside id="card"><h2>Card</h2><h3>Details</h3></aside>`,
+    );
+    const why =
+      "the tree was read from one element, not the whole page, so it can't say whether the page has one. Read the whole page to check.";
+    for (const tree of ["dom", "native"] as const) {
+      const card = await attach(page, { tree, rootSelector: "#card" });
+      await expect(card.assertHeadingOrder(), tree).rejects.toThrow(
+        `Not checked: Missing <h1> — ${why}`,
+      );
+      await expect(card.assertLandmarkStructure(), tree).rejects.toThrow(
+        `Not checked: Missing <main> — ${why}`,
+      );
+      // The whole page answers, and passes.
+      const whole = await attach(page, { tree });
+      await expect(whole.assertHeadingOrder(), tree).resolves.toBeUndefined();
+      await expect(
+        whole.assertLandmarkStructure(),
+        tree,
+      ).resolves.toBeUndefined();
+    }
+  });
+
   test("an explicit body is the whole document, as leaving rootSelector out", async ({
     page,
   }) => {

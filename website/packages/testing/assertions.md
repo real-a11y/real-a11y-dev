@@ -48,9 +48,13 @@ Pass a subset as the second argument to run only some. The five `assert*` helper
 
 ## `skippedChecks(root, rules?)`
 
-The checks `collectFindings` could not run on this tree, as `SkippedCheck[]` (`{ rule, message }`). Takes the same `root` and `rules`, and returns `[]` when nothing was skipped. A skip is not a `Finding`: it has no severity and is never counted as an issue.
+The checks `collectFindings` could not run on this tree, as `SkippedCheck[]` (`{ rule, message, reason }`). Takes the same `root` and `rules`, and returns `[]` when nothing was skipped. A skip is not a `Finding`: it has no severity and is never counted as an issue.
 
-While a modal dialog is open (`showModal()`, or `aria-modal="true"` over a page made `inert` or `aria-hidden`), the rest of the page is out of the accessibility tree, so its absence there proves nothing. The **missing-`<h1>`** (`heading-order`) and **missing-`<main>`** (`landmark-structure`) checks are then skipped, not failed, and each skip says so: `Not checked: Missing <h1> — a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.` Every other check still runs on what the tree shows, so a second `<h1>` or `<main>`, a duplicate banner or footer, and a skipped heading level are still reported. The modal is read from the tree: a `dialog` or `alertdialog` with the `modal` state, which Chromium and the DOM producer both set, and nothing else of the page left in the tree. An `aria-modal` dialog beside a page still in the tree, such as a cookie bar, hides nothing, so a missing `<h1>` there is still reported. The skip needs a whole-page read too: audit `document.body` (or the native tree). An audit scoped to one component never saw the rest of the page, so a missing `<h1>` there is reported as before.
+Two checks can be skipped, the **missing-`<h1>`** one (`heading-order`) and the **missing-`<main>`** one (`landmark-structure`). Each says the _page_ lacks something, and a tree can only say that when it holds the page. `reason` names what got in the way: `"modal"` or `"scoped"`. Every other check still runs on what the tree shows, so a second `<h1>` or `<main>`, a duplicate banner or footer, and a skipped heading level are still reported.
+
+**`"modal"`: a modal dialog is open** (`showModal()`, or `aria-modal="true"` over a page made `inert` or `aria-hidden`). The rest of the page is out of the accessibility tree, so its absence there proves nothing. The **missing-`<h1>`** (`heading-order`) and **missing-`<main>`** (`landmark-structure`) checks are then skipped, not failed, and each skip says so: `Not checked: Missing <h1> — a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.` The modal is read from the tree: a `dialog` or `alertdialog` with the `modal` state, which Chromium and the DOM producer both set, and nothing else of the page left in the tree. An `aria-modal` dialog beside a page still in the tree, such as a cookie bar, hides nothing, so a missing `<h1>` there is still reported.
+
+**`"scoped"`: the tree was read from one element, not the page.** A component's `container`, a Playwright handle with a `rootSelector`, the CLI's `--root`. An element that holds no `<h1>` can't say the page has none, so the check is skipped: `Not checked: Missing <h1> — the tree was read from one element, not the whole page, so it can't say whether the page has one. Read the whole page to check.` An element that does hold an `<h1>`, or a `<main>`, is checked as usual. `document.body` and `document.documentElement` are the page, and so is a root the DOM tree widened to the page for an overlay mounted outside it.
 
 ```ts
 import { collectFindings, skippedChecks } from "@real-a11y-dev/testing";
@@ -58,11 +62,19 @@ import { collectFindings, skippedChecks } from "@real-a11y-dev/testing";
 dialog.showModal();
 collectFindings(document.body); // no "Missing <h1>" / "Missing <main>"
 skippedChecks(document.body);
-// [{ rule: "heading-order", message: "Not checked: Missing <h1> — …" },
-//  { rule: "landmark-structure", message: "Not checked: Missing <main> — …" }]
+// [{ rule: "heading-order", reason: "modal", message: "Not checked: Missing <h1> — …" },
+//  { rule: "landmark-structure", reason: "modal", message: "Not checked: Missing <main> — …" }]
+
+const { container } = render(<Card />); // an <h2>, no <h1>, no <main>
+collectFindings(container); // []
+skippedChecks(container);
+// [{ rule: "heading-order", reason: "scoped", message: "Not checked: Missing <h1> — …" },
+//  { rule: "landmark-structure", reason: "scoped", message: "Not checked: Missing <main> — …" }]
 ```
 
-The `assert*` helpers and matchers never pass over a skipped check: `assertHeadingOrder`, `assertLandmarkStructure` and `assertRules` throw, listing any findings first and then one `Not checked:` line per skip. Those assertions already failed on such a page with `Missing <h1>` or `Missing <main>`, so only the message changed.
+The `assert*` helpers and matchers never pass over a skipped check: `assertHeadingOrder`, `assertLandmarkStructure` and `assertRules` throw, listing any findings first and then one `Not checked:` line per skip. Those assertions already failed on such a page, and on such an element, with `Missing <h1>` or `Missing <main>`, so only the message changed.
+
+To assert on what a component holds without the two page checks, read the findings instead: `expect(collectFindings(container, ["heading-order"])).toEqual([])` passes for a component whose headings skip no level, with or without an `<h1>`.
 
 ## `listByRole(root, filter)`
 
@@ -103,7 +115,7 @@ A11yAssertionError: Found 2 accessibility issues:
 Throws if:
 - There is not exactly one `h1`
 - Any heading level is skipped (e.g., `h2` followed directly by `h4`)
-- The missing-`h1` check was skipped because a modal dialog is open (see [`skippedChecks`](#skippedchecks-root-rules))
+- The missing-`h1` check was skipped: a modal dialog is open, or `root` is one element of the page and holds no `h1` (see [`skippedChecks`](#skippedchecks-root-rules))
 
 A `role="heading"` with a missing, empty or out-of-range `aria-level` is compared as level 2, the level browsers expose. A non-numeric value such as `abc` reads as level 1, as in Chromium. The missing attribute itself is reported by `toBeValidA11yTree`, not by this assertion.
 
@@ -122,7 +134,7 @@ assertDialogsLabeled(document.body);
 ## `assertLandmarkStructure(root)`
 
 Throws if:
-- There is no `main` landmark, or that check was skipped because a modal dialog is open (see [`skippedChecks`](#skippedchecks-root-rules))
+- There is no `main` landmark, or that check was skipped: a modal dialog is open, or `root` is one element of the page and holds no `main` (see [`skippedChecks`](#skippedchecks-root-rules))
 - There is more than one `main` landmark
 - There is more than one `banner` (header) landmark
 - There is more than one `contentinfo` (footer) landmark

@@ -433,8 +433,15 @@ describe("diffArtifacts across a skipped check", () => {
     const pr = artifact([page("Orders", [button], { skipped: [skipH1] })]);
     const result = diffArtifacts(base, pr);
     expect(result.summary).toMatchObject({ new: 0, removed: 0 });
+    // A skip with no recorded reason is one from before skips carried one,
+    // which was a modal.
     expect(result.pages[0].notCompared).toEqual([
-      { rule: "heading-order", check: "Missing <h1>", side: "pr" },
+      {
+        rule: "heading-order",
+        check: "Missing <h1>",
+        side: "pr",
+        reason: "modal",
+      },
     ]);
   });
 
@@ -466,6 +473,46 @@ describe("diffArtifacts across a skipped check", () => {
     const result = diffArtifacts(base, pr);
     expect(result.summary.new).toBe(1);
     expect(result.pages[0].notCompared?.[0].side).toBe("both");
+  });
+
+  const scopedH1 = {
+    rule: "heading-order" as const,
+    message: "Not checked: Missing <h1> — the tree was read from one element.",
+    reason: "scoped" as const,
+  };
+
+  it("a page now read at a root: the finding an older capture reported there is not fixed", () => {
+    // The base is from a release that reported the absence on a scoped page.
+    const base = artifact([page("Card", [missingH1, button])]);
+    const pr = artifact([page("Card", [button], { skipped: [scopedH1] })]);
+    const result = diffArtifacts(base, pr);
+    expect(result.summary).toMatchObject({ new: 0, removed: 0 });
+    expect(result.pages[0].notCompared).toEqual([
+      {
+        rule: "heading-order",
+        check: "Missing <h1>",
+        side: "pr",
+        reason: "scoped",
+      },
+    ]);
+  });
+
+  it("says nothing when both captures read the page at a root", () => {
+    const base = artifact([page("Card", [button], { skipped: [scopedH1] })]);
+    const pr = artifact([page("Card", [button], { skipped: [scopedH1] })]);
+    const result = diffArtifacts(base, pr);
+    expect(result.pages[0].notCompared).toBeUndefined();
+    expect(result.summary).toMatchObject({ new: 0, removed: 0 });
+  });
+
+  it("names both sides, and no reason, when the two skipped it for different ones", () => {
+    const base = artifact([
+      page("Card", [], { skipped: [{ ...skipH1, reason: "modal" as const }] }),
+    ]);
+    const pr = artifact([page("Card", [], { skipped: [scopedH1] })]);
+    expect(diffArtifacts(base, pr).pages[0].notCompared).toEqual([
+      { rule: "heading-order", check: "Missing <h1>", side: "both" },
+    ]);
   });
 
   it("matches an older release's wording of the absence (`Missing <main>: every page needs…`)", () => {

@@ -115,6 +115,46 @@ describe("assertion matchers", () => {
     });
   });
 
+  describe("an element that is not the page", () => {
+    // What a test usually passes: a container, not <body>. A tree read from
+    // it can't say the page lacks an <h1> or a <main>, so those two checks
+    // are skipped, and a check that didn't run never passes.
+    const why =
+      "the tree was read from one element, not the whole page, so it can't say whether the page has one. Read the whole page to check.";
+    const NOT_H1 = `Not checked: Missing <h1> — ${why}`;
+    const NOT_MAIN = `Not checked: Missing <main> — ${why}`;
+    const card = () => mount(`<h2>Card</h2><h3>Details</h3>`);
+
+    it("collectFindings reports no Missing line, and skippedChecks says why", () => {
+      expect(collectFindings(card())).toEqual([]);
+      expect(skippedChecks(card())).toEqual([
+        { rule: "heading-order", message: NOT_H1, reason: "scoped" },
+        { rule: "landmark-structure", message: NOT_MAIN, reason: "scoped" },
+      ]);
+    });
+
+    it("the matchers fail, saying what wasn't checked", () => {
+      expect(card()).not.toHaveValidHeadingOrder();
+      expect(card()).not.toHaveValidLandmarks();
+      expect(() => expect(card()).toHaveValidHeadingOrder()).toThrow(NOT_H1);
+      expect(() => expect(card()).toHaveValidLandmarks()).toThrow(NOT_MAIN);
+    });
+
+    it("the same markup read from <body> is the page: the finding, not a skip", () => {
+      card();
+      expect(skippedChecks(document.body)).toEqual([]);
+      expect(() => expect(document.body).toHaveValidHeadingOrder()).toThrow(
+        "Missing <h1>: every document should have exactly one top-level heading.",
+      );
+    });
+
+    it("an element that holds an <h1> and a <main> passes both", () => {
+      const app = mount(`<main><h1>Orders</h1><h2>Open</h2></main>`);
+      expect(app).toHaveValidHeadingOrder();
+      expect(app).toHaveValidLandmarks();
+    });
+  });
+
   it("reports a clear error when given a non-Element", () => {
     expect(() => expect("nope").toHaveValidLandmarks()).toThrow(
       /expected a DOM Element/,

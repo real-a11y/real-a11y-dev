@@ -257,12 +257,12 @@ describe("a modal dialog open on load", () => {
     });
     const parsed = JSON.parse(json.stdout) as {
       summary: { total: number };
-      pages: { skipped: { rule: string; message: string }[] }[];
+      pages: { skipped: { rule: string; message: string; reason: string }[] }[];
     };
     expect(parsed.summary.total).toBe(0);
     expect(parsed.pages[0].skipped).toEqual([
-      { rule: "heading-order", message: H1 },
-      { rule: "landmark-structure", message: MAIN },
+      { rule: "heading-order", message: H1, reason: "modal" },
+      { rule: "landmark-structure", message: MAIN, reason: "modal" },
     ]);
   });
 
@@ -329,6 +329,46 @@ describe("a modal dialog open on load", () => {
     );
     expect(stdout).toContain("not compared: Missing <main>");
     expect(stdout).toContain("findings: 0 new · 0 changed · 0 fixed");
+  });
+
+  it("diff --baseline doesn't call an entry stale when the PR skipped its check", async () => {
+    const run = mkdtempSync(join(tmpdir(), "real-a11y-modal-bl-"));
+    const plain = '<div><h2>Orders</h2><button id="e">Edit</button></div>';
+    const opened = `${plain}<dialog id="d" aria-label="Edit order"><button>Save</button></dialog><script>d.showModal()</script>`;
+    // One route for both captures, so the baseline's entries key on it.
+    const as = (html: string) =>
+      JSON.stringify([{ id: "orders", name: "Orders", url: dataUrl(html) }]);
+    const baseline = join(run, "baseline.json");
+    // Accept the page's real Missing <h1> and Missing <main>.
+    const built = await runCli(
+      ["snapshot", "--update-baseline", "--baseline", baseline, "-q"],
+      { A11Y_PAGES: as(plain) },
+      run,
+    );
+    expect(built.stderr).toMatch(/\+2 new, -0 stale/);
+    await runCli(["snapshot", "-o", join(run, "base.json"), "-q"], {
+      A11Y_PAGES: as(plain),
+    });
+    await runCli(["snapshot", "-o", join(run, "pr.json"), "-q"], {
+      A11Y_PAGES: as(opened),
+    });
+    const { code, stderr } = await runCli([
+      "diff",
+      join(run, "base.json"),
+      join(run, "pr.json"),
+      "--baseline",
+      baseline,
+    ]);
+    expect(code).toBe(0);
+    // The dialog hid the page: the two findings are not gone, so neither
+    // entry is stale. `snapshot --baseline` says the same of this capture.
+    expect(stderr).not.toContain("no longer match");
+    const gated = await runCli(
+      ["snapshot", "--baseline", baseline, "-q", "-o", join(run, "g.json")],
+      { A11Y_PAGES: as(opened) },
+      run,
+    );
+    expect(gated.stderr).not.toContain("no longer match");
   });
 });
 

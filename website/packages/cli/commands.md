@@ -212,13 +212,23 @@ presentational in WAI-ARIA (`button`, `checkbox`, `radio`, `switch`, `tab`,
 settings"><svg>…</svg></button>` by the button's name, never the icon. An
 unnamed image inside a link, or inside a button with no name, is still reported.
 
-While a modal dialog is open, Chromium's tree holds only the dialog, so the
-missing-`<h1>` and missing-`<main>` checks can't run. They are **skipped**, not
-reported: each prints a `Skipped: Not checked: Missing <h1> — …` line under the
-page (`--format json`: a `skipped` array on the page; GitHub Actions: a
-`::notice` annotation). A skip is not a finding. It never counts in the totals
-and never trips [`--fail-on`](#fail-on-level). `inspect` and `snapshot` say the
-same, and every other check still runs on what the tree shows.
+Two things leave the missing-`<h1>` and missing-`<main>` checks with nothing to
+answer from, and then they are **skipped**, not reported:
+
+- **A modal dialog is open.** Chromium's tree holds only the dialog, so the
+  rest of the page is not there to look in.
+- **The read is scoped to one element** ([`--root`](#root-selector), or a
+  page's `rootSelector`) that holds no `<h1>`, or no `<main>`. One element
+  can't say whether the page has one. A root that holds one is checked as
+  usual, and so is everything else those rules look at inside it: a skipped
+  heading level, a second `<h1>`, two `<main>`s.
+
+Each prints a `Skipped: Not checked: Missing <h1> — …` line under the page
+(`--format json`: a `skipped` array on the page, each entry with its `reason`,
+`"modal"` or `"scoped"`; GitHub Actions: a `::notice` annotation). A skip is
+not a finding. It never counts in the totals and never trips
+[`--fail-on`](#fail-on-level). `inspect` and `snapshot` say the same, and every
+other check still runs on what the tree shows.
 
 ```sh
 real-a11y audit http://localhost:3000
@@ -620,14 +630,21 @@ warning under `--fail-on error`. With no gate (`never`, the default) the
 report is the only verdict, and every unsuppressed finding is a `<failure>`.
 
 A check the audit skipped (the missing-`<h1>` and missing-`<main>` checks while
-a modal dialog is open) is recorded on the page as `skipped`, a list of
-`{ rule, message }`, and shown in each format's own way: a `- Skipped: …`
-line in `md`, a `<testcase>` with `<skipped/>` in `junit`, a line flagged
-`"skipped": true` (no severity or fingerprint) in `jsonl`, and a
-`level: "note"` entry in `invocations[0].toolExecutionNotifications`, tied to
-its rule, in `sarif`. It never counts as a finding or trips the gate. A
-[baseline](#baseline-file) entry for a skipped check is kept as it is: neither
-reported stale nor pruned by [`--update-baseline`](#update-baseline).
+a modal dialog is open, or on a page read at a root that holds neither) is
+recorded on the page as `skipped`, a list of `{ rule, message, reason }` where
+`reason` is `"modal"` or `"scoped"`, and shown in each format's own way: a
+`- Skipped: …` line in `md`, a `<testcase>` with `<skipped/>` in `junit`, a
+line flagged `"skipped": true` (with the `reason`, and no severity or
+fingerprint) in `jsonl`, and a `level: "note"` entry in
+`invocations[0].toolExecutionNotifications`, tied to its rule, in `sarif`. It
+never counts as a finding or trips the gate.
+
+What a [baseline](#baseline-file) entry for a skipped check does depends on
+why it was skipped. Under a modal dialog the entry is kept as it is, neither
+reported stale nor pruned by [`--update-baseline`](#update-baseline): the
+finding is still there once the dialog closes. On a page read at a root the
+check does not run again while the page is read that way, so the entry is
+stale and `--update-baseline` prunes it.
 
 The artifact's tree view leaves field values out: it gets committed, uploaded
 and posted into PR comments. [`--values`](#values) puts them in (a sensitive
@@ -710,13 +727,17 @@ named the document's own `<body>` is read whole and keyed on the route alone,
 and once it matches nothing the failed capture is keyed on the selector; `diff`
 still pairs the two when they are the only captures of that route.
 
-A check one side skipped (a capture taken with a modal dialog open) isn't
-compared: its finding is left out of both sides and the page lists
-`not compared: Missing <h1> — the check was skipped on the PR (a modal dialog
-was open), so it reads as neither fixed nor new`. So a base with a real
-`Missing <h1>` never reads as fixed by a PR captured with a dialog open, and
-the reverse never reads as new or fails the gate. `--format json` carries it as
-`notCompared` on the page.
+A check one side skipped (a capture taken with a modal dialog open, or at a
+root that holds no `<h1>` or `<main>`) isn't compared: its finding is left out
+of both sides and the page lists `not compared: Missing <h1> — the check was
+skipped on the PR (a modal dialog was open), so it reads as neither fixed nor
+new`, or `(the read was scoped to one element)`. So a base with a real
+`Missing <h1>` never reads as fixed by a PR captured with a dialog open or at a
+root, and the reverse never reads as new or fails the gate. `--format json`
+carries it as `notCompared` on the page, with the `reason` (left out when the
+two sides skipped the check for different reasons). A check both sides skipped
+because both read the page at a root is not listed: neither capture could hold
+the finding, so nothing was left out of the comparison.
 
 The structural diff shows field values only when the artifacts carry them — it
 follows whatever [`snapshot --values`](#values) captured. When just one side
@@ -1107,9 +1128,10 @@ from Chromium's accessibility tree, and then cut at the element:
   tree. That is the true answer, so the exit code is what it would be, and
   stderr carries `warning: --root "#app" has nothing in the accessibility tree
   (the element is empty, hidden, inert, or behind an open modal dialog), so
-  nothing was read.` An audit over an empty root has nothing to judge but
-  what is absent, so it reports a missing `<h1>` and `<main>` like any root
-  without them: treat the warning as the result.
+  nothing was read.` An audit over an empty root has nothing to judge, so it
+  finds no issue and [skips](#audit-url) the missing-`<h1>` and
+  missing-`<main>` checks like any root without them: treat the warning as
+  the result.
 - **The scope never widens.** An overlay mounted outside the root (a toast, a
   dialog portaled to `<body>`) is not in a scoped read. Behind an open modal
   dialog the scoped tree is empty, as Chromium's is: scope to the dialog to
@@ -1127,8 +1149,11 @@ from Chromium's accessibility tree, and then cut at the element:
   from the same finding in a whole-page run, so a
   [baseline](#baseline-file) of one never accepts the other. The closing
   `tip:` of a scoped `audit` suggests `inspect` with the same `--root`.
-- **`heading-order` and `landmark-structure` judge what they are given.** A
-  root with no `<h1>` or `<main>` inside it reports them missing.
+- **A scoped audit can't say the page has no `<h1>` or `<main>`.** A root that
+  holds neither prints two `Skipped: Not checked: …` lines instead of two
+  findings: the page may well have both, outside the root. Everything else
+  `heading-order` and `landmark-structure` check runs on what the root holds.
+  Read the whole page to check for the two.
 - **A rule that looks above an element finds nothing above the root.**
   `image-alt` leaves out an icon inside a named button, because the button's
   name is what a screen reader reads. Scope to the icon itself and the button

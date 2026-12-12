@@ -103,6 +103,10 @@ beforeAll(async () => {
     if ((req.url ?? "").startsWith("/shop")) {
       res.writeHead(200, { "content-type": "text/html" });
       res.end(PAGE_HTML);
+    } else if ((req.url ?? "").startsWith("/bare")) {
+      // A page with no <h1> and no <main> anywhere.
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end("<!doctype html><html lang='en'><title>Bare</title><p>Bare</p>");
     } else if ((req.url ?? "").startsWith("/app")) {
       res.writeHead(200, { "content-type": "text/html" });
       res.end(
@@ -422,10 +426,20 @@ describe("a --root with nothing in the accessibility tree (built bin)", () => {
     }
     // The hidden root's unlabeled button is not in Chromium's tree, so it is
     // not a finding: the exit code is the audit's own, and the reason is on
-    // stderr rather than a silent pass.
-    const audit = await runCli(["audit", EMPTY_PAGE, "--root", "#hid", "-q"]);
+    // stderr rather than a silent pass. Nor is the <h1> or <main> the empty
+    // root lacks: the warning is the whole result, at any --fail-on.
+    const audit = await runCli([
+      "audit",
+      EMPTY_PAGE,
+      "--root",
+      "#hid",
+      "--fail-on",
+      "warning",
+      "-q",
+    ]);
     expect(audit.code).toBe(0);
     expect(audit.stdout).not.toContain("no-unlabeled-interactive");
+    expect(audit.stdout).toContain("No accessibility issues found.");
     expect(audit.stderr.match(WARNING)?.[1]).toBe("#hid");
   });
 
@@ -447,6 +461,104 @@ describe("a --root with nothing in the accessibility tree (built bin)", () => {
     }
     const whole = await runCli(["tree", EMPTY_PAGE, "-q"]);
     expect(whole.stderr).not.toContain("real-a11y:");
+  });
+});
+
+describe("what a scoped read cannot say about the page (built bin)", () => {
+  // `#plain` holds no <h1> and no <main>. The page has both, outside it.
+  const why =
+    "the tree was read from one element, not the whole page, so it can't say whether the page has one. Read the whole page to check.";
+  const H1 = `Not checked: Missing <h1> — ${why}`;
+  const MAIN = `Not checked: Missing <main> — ${why}`;
+
+  it("audit skips the missing-h1 and missing-main checks, and passes at --fail-on warning", async () => {
+    const audit = await runCli([
+      "audit",
+      PAGE,
+      "--root",
+      "#plain",
+      "--fail-on",
+      "warning",
+      "-q",
+    ]);
+    expect(audit.code).toBe(0);
+    expect(audit.stdout).toBe(
+      `  Root: #plain\n  Skipped: ${H1}\n  Skipped: ${MAIN}\n\nNo accessibility issues found.\n`,
+    );
+  });
+
+  it("the report carries each skip with its reason, and counts no issue", async () => {
+    const report = JSON.parse(
+      (
+        await runCli([
+          "audit",
+          PAGE,
+          "--root",
+          "#plain",
+          "--format",
+          "json",
+          "-q",
+        ])
+      ).stdout,
+    ) as {
+      summary: { total: number };
+      pages: { findings: unknown[]; skipped: unknown[] }[];
+    };
+    expect(report.summary.total).toBe(0);
+    expect(report.pages[0].findings).toEqual([]);
+    expect(report.pages[0].skipped).toEqual([
+      { rule: "heading-order", message: H1, reason: "scoped" },
+      { rule: "landmark-structure", message: MAIN, reason: "scoped" },
+    ]);
+  });
+
+  it("a root that holds an h1 and is the main skips nothing, and keeps its real finding", async () => {
+    const audit = await runCli(["audit", PAGE, "--root", "main", "-q"]);
+    expect(audit.stdout).not.toContain("Skipped:");
+    expect(audit.stdout).toContain("Heading level skipped");
+  });
+
+  it("a finding inside the root is still reported, next to the skips", async () => {
+    const audit = await runCli(["audit", PAGE, "--root", "footer", "-q"]);
+    expect(audit.stdout).toContain("image-alt");
+    expect(audit.stdout).toContain(`  Skipped: ${H1}\n  Skipped: ${MAIN}\n`);
+    expect(audit.stdout.trimEnd().split("\n").at(-1)).toBe(
+      "1 issue — 0 error(s), 1 warning(s)",
+    );
+  });
+
+  it("the whole page is audited as it always was", async () => {
+    const audit = await runCli(["audit", dataUrl("<p>Bare</p>"), "-q"]);
+    expect(audit.stdout).toContain("Missing <h1>:");
+    expect(audit.stdout).toContain("Missing <main>:");
+    expect(audit.stdout).not.toContain("Skipped:");
+  });
+
+  it("diff says nothing about a check both captures skipped at the same root", async () => {
+    config({ urls: [{ name: "Plain", url: SHOP, rootSelector: "#plain" }] });
+    expect((await runCli(["snapshot", "-o", "base.json", "-q"])).code).toBe(0);
+    expect((await runCli(["snapshot", "-o", "pr.json", "-q"])).code).toBe(0);
+    const diff = await runCli(["diff", "base.json", "pr.json"]);
+    expect(diff.code).toBe(0);
+    expect(diff.stdout).not.toContain("not compared");
+    expect(diff.stdout).not.toContain("== Plain");
+  });
+
+  it("diff does not call the page's missing <h1> fixed when a root is put on it", async () => {
+    // An explicit id keeps the two captures one page across the root change.
+    const bare = `${SHOP.replace("/shop", "/bare")}`;
+    config({ urls: [{ id: "bare", name: "Bare", url: bare }] });
+    expect((await runCli(["snapshot", "-o", "base.json", "-q"])).code).toBe(0);
+    config({
+      urls: [{ id: "bare", name: "Bare", url: bare, rootSelector: "p" }],
+    });
+    expect((await runCli(["snapshot", "-o", "pr.json", "-q"])).code).toBe(0);
+    const diff = await runCli(["diff", "base.json", "pr.json"]);
+    expect(diff.stdout).toContain(
+      "not compared: Missing <h1> — the check was skipped on the PR (the read was scoped to one element), so it reads as neither fixed nor new",
+    );
+    expect(diff.stdout).not.toContain("- fixed [warning] heading-order");
+    expect(diff.stdout).not.toContain("- fixed [warning] landmark-structure");
   });
 });
 

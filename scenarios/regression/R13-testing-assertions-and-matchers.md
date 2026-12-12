@@ -66,6 +66,11 @@ once on markup that should fail:
     Call `collectFindings(root)`, `skippedChecks(root)`, `assertHeadingOrder(root)`,
     `assertLandmarkStructure(root)` and `expect(root).toHaveValidLandmarks()`.
     Then remove the dialog and call `assertLandmarkStructure(root)` again
+12. An element that is not the page: put `<h2>Card</h2><h3>Details</h3>` in a
+    `<div>` appended to `<body>`, and call `collectFindings(div)`,
+    `skippedChecks(div)`, `assertHeadingOrder(div)` and
+    `expect(div).toHaveValidLandmarks()`. Then the same four on
+    `document.body`
 
 ## Expected
 
@@ -121,6 +126,17 @@ once on markup that should fail:
   0.1.0-beta.27; on 0.1.0-beta.26 and earlier `skippedChecks` doesn't exist and
   the assertions throw `Missing <h1>` / `Missing <main>`, which is the old
   behaviour reproduced, not a fail of this row.
+
+- **12** — on the `<div>`, `collectFindings` is `[]` and `skippedChecks`
+  returns two entries with `reason: "scoped"`, each message starting
+  `Not checked:` and ending "Read the whole page to check." The assertion and
+  the matcher **throw** with the `Not checked:` line: one element can't say
+  the page has no `<h1>`, and a check that didn't run never passes. On
+  `document.body`, `skippedChecks` is `[]`, `collectFindings` reports
+  `Missing <h1>` and `Missing <main>`, and both throw with those. So run the
+  table's missing-`<h1>` and missing-`<main>` rows on `document.body` to read
+  the `Missing …` message. From testing ≥ 0.1.0-beta.27, as step 11; on
+  0.1.0-beta.26 and earlier the `<div>` reports both `Missing` findings.
 
 ## Why this exists
 

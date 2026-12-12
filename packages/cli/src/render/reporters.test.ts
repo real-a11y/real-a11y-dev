@@ -401,6 +401,21 @@ describe("snapshot formats with a skipped check", () => {
     });
   });
 
+  it("jsonl: says why, when the capture recorded it", () => {
+    const scoped = buildArtifact(
+      [
+        page("Card", [], {
+          skipped: [{ ...skip, reason: "scoped" as const }],
+        }),
+      ],
+      meta,
+    );
+    expect(JSON.parse(renderJsonl(scoped).trim())).toMatchObject({
+      skipped: true,
+      reason: "scoped",
+    });
+  });
+
   it("md: a Skipped line under the page", () => {
     expect(renderSnapshotMarkdown(withSkip())).toContain(
       "0 issue(s) — 0 error(s), 0 warning(s)\n\n- Skipped: Not checked: Missing \\<h1> — a modal dialog is open.\n",
