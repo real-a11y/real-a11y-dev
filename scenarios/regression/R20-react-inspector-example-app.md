@@ -50,6 +50,9 @@ pnpm --filter @real-a11y-dev/example-react-app dev
     and nothing as you type in a field that filters a list? Press **⎌**, change several
     things one after another: do they all stay marked until **⎌** is pressed again?
     Then pass `markChanges={false}`: does nothing mark until **⎌**?
+11. With `floating`, pass `theme="dark"`, then `theme="light"`, then leave `theme` at
+    `"auto"` and switch the OS (or DevTools' Rendering tab) between light and dark. Each
+    time, does the frame, its title bar and the title change with the tree?
 
 ## Expected
 
@@ -75,6 +78,9 @@ pnpm --filter @real-a11y-dev/example-react-app dev
   what a click brought is said once and typing is not read out, and **⎌** keeps
   everything since it was pressed marked. Earlier releases mark nothing until **⎌**,
   and then with a `+`/`~` column and a list under the tree
+- **11** — from react 0.1.0-beta.27, the frame is dark whenever the tree is, and light
+  whenever it is light, with a readable title and collapse glyph in both. Earlier releases
+  draw a white frame and title bar around a dark tree
 
 ## Why this exists
 
