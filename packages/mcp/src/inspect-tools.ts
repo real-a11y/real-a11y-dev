@@ -6,6 +6,10 @@
  * Moved out of `server.ts`: the schemas and handler bodies are as they were;
  * only the wiring changed, so the per-instance state they used to close over
  * arrives through {@link InspectToolContext}. `server.test.ts` covers the tools.
+ *
+ * Every tool here but `get_tab_order` reads Chromium's tree and takes
+ * `rootSelector` to cut it at one element (`native-root.ts`). A scoped
+ * result opens with a line saying so.
  */
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -15,11 +19,17 @@ import { numberTabStops } from "@real-a11y-dev/serialize";
 import { projectNativeTree } from "@real-a11y-dev/snapshot";
 import { z } from "zod";
 
+import {
+  nativeRootSelector,
+  type ReadTree,
+  withScopeLine,
+} from "./native-root.js";
 import { renderAudit, renderSnapshot } from "./render.js";
 import type { SessionRecord } from "./sessions.js";
 import {
   errText,
   READ_ONLY,
+  ROOT_HINT,
   rootSelector,
   RULES_HINT,
   SCOPE_HINT,
@@ -42,9 +52,7 @@ export interface InspectToolContext {
     name: string,
     fn: (rec: SessionRecord) => Promise<R>,
   ) => Promise<R | ReturnType<typeof errText>>;
-  readTree: (
-    rec: SessionRecord,
-  ) => ReturnType<SessionRecord["session"]["nativeTree"]>;
+  readTree: ReadTree;
 }
 
 function registerAudit(ctx: InspectToolContext): void {
@@ -55,20 +63,25 @@ function registerAudit(ctx: InspectToolContext): void {
       title: "Audit accessibility",
       annotations: READ_ONLY,
       description:
-        "Run accessibility audits against the current page and return every violation — unlabeled interactive controls (and unnamed tree items, tooltips, meters and progress bars), form controls labeled only by title or aria-describedby, skipped heading levels or missing/duplicate h1, unlabeled dialogs, broken landmark structure, and controls that share an accessible name. Empty-name findings are what assistive tech would announce as unnamed; label-title-only is the axe-core best-practice extra (title still is a name), and unique-interactive-names a best-practice warning (a screen-reader user hearing only the name can't tell two apart). This is the primary tool. Audits Chromium's own accessibility tree, so it reaches structure no in-page walk can (a `<video controls>`'s user-agent-shadow media controls); findings carry CSS locators. Whole-document. Chromium only.",
+        "Run accessibility audits against the current page and return every violation — unlabeled interactive controls (and unnamed tree items, tooltips, meters and progress bars), form controls labeled only by title or aria-describedby, skipped heading levels or missing/duplicate h1, unlabeled dialogs, broken landmark structure, and controls that share an accessible name. Empty-name findings are what assistive tech would announce as unnamed; label-title-only is the axe-core best-practice extra (title still is a name), and unique-interactive-names a best-practice warning (a screen-reader user hearing only the name can't tell two apart). This is the primary tool. Audits Chromium's own accessibility tree, so it reaches structure no in-page walk can (a `<video controls>`'s user-agent-shadow media controls); findings carry CSS locators. The whole page, or one element of it with `rootSelector`. Chromium only.",
       inputSchema: {
         rules: z
           .array(z.enum(RULES))
           .optional()
           .describe("Subset of rules to run. Omit to run all rules."),
+        rootSelector: nativeRootSelector,
         session: sessionParam,
       },
     },
-    async ({ rules, session }) =>
+    async ({ rules, rootSelector, session }) =>
       withSession(session, async (rec) => {
         // Findings are computed in Node over Chromium's own tree.
-        const snap = projectNativeTree(await readTree(rec), { rules });
-        return text(renderAudit(snap.findings, snap.skipped), RULES_HINT);
+        const tree = await readTree(rec, rootSelector);
+        const snap = projectNativeTree(tree, { rules });
+        return text(
+          withScopeLine(tree, renderAudit(snap.findings, snap.skipped)),
+          `${RULES_HINT} ${ROOT_HINT}`,
+        );
       }),
   );
 }
@@ -91,7 +104,7 @@ function registerInspect(ctx: InspectToolContext): void {
       description:
         "Return the audit findings AND the semantic tree and heading outline — all derived from ONE read of Chromium's accessibility tree, so they are guaranteed internally consistent. Each tree node's states and description follow its name in a `{…}` block (`checkbox \"Subscribe\" {checked=false}`). The element focused at capture time is marked `[focused]`." +
         valuesNote +
-        " Prefer this over separate audit_page + get_* calls on dynamic pages (SPAs, pages with consent dialogs) where separate calls could catch different states. That tree carries no tab order, so there is no tab-order section here — call get_tab_order for the keyboard sequence. Whole-document. Chromium only.",
+        " Prefer this over separate audit_page + get_* calls on dynamic pages (SPAs, pages with consent dialogs) where separate calls could catch different states. That tree carries no tab order, so there is no tab-order section here — call get_tab_order for the keyboard sequence. The whole page, or one element of it with `rootSelector`. Chromium only.",
       inputSchema: {
         rules: z
           .array(z.enum(RULES))
@@ -104,18 +117,23 @@ function registerInspect(ctx: InspectToolContext): void {
             "Include generic container nodes in the tree, among them a block of text, named from its own text.",
           ),
         states: statesParam,
+        rootSelector: nativeRootSelector,
         session: sessionParam,
       },
     },
-    async ({ rules, includeGeneric, states, session }) =>
+    async ({ rules, includeGeneric, states, rootSelector, session }) =>
       withSession(session, async (rec) => {
-        const snap = projectNativeTree(await readTree(rec), {
+        const tree = await readTree(rec, rootSelector);
+        const snap = projectNativeTree(tree, {
           rules,
           includeGeneric,
           values: liveValues,
           states,
         });
-        return text(renderSnapshot(snap), `${RULES_HINT} ${SLICE_HINT}`);
+        return text(
+          withScopeLine(tree, renderSnapshot(snap)),
+          `${RULES_HINT} ${SLICE_HINT}`,
+        );
       }),
   );
 
@@ -139,7 +157,7 @@ function registerSemanticTree(ctx: InspectToolContext): void {
       description:
         'Return the page\'s accessibility tree as a deterministic, indented role + accessible-name outline (what a screen reader would traverse) — read from Chromium\'s own accessibility tree over CDP, so it reaches user-agent-shadow media controls an in-page walk never sees. Each node\'s states, description and announced properties follow its name in a `{…}` block (`checkbox "Subscribe" {checked=false}`, `button "Menu" {expanded=false, haspopup=menu}`). The element focused at capture time is marked `[focused]`.' +
         valuesNote +
-        " Token-efficient and stable across runs. This is the vocabulary the act tools target in. Whole-document. Chromium only.",
+        " Token-efficient and stable across runs. This is the vocabulary the act tools target in. The whole page, or one element of it with `rootSelector` (the act tools still find their target on the whole page). Chromium only.",
       inputSchema: {
         includeGeneric: z
           .boolean()
@@ -148,17 +166,22 @@ function registerSemanticTree(ctx: InspectToolContext): void {
             "Include generic container nodes (role=generic), among them a block of text, named from its own text.",
           ),
         states: statesParam,
+        rootSelector: nativeRootSelector,
         session: sessionParam,
       },
     },
-    async ({ includeGeneric, states, session }) =>
+    async ({ includeGeneric, states, rootSelector, session }) =>
       withSession(session, async (rec) => {
-        const snap = projectNativeTree(await readTree(rec), {
+        const tree = await readTree(rec, rootSelector);
+        const snap = projectNativeTree(tree, {
           includeGeneric,
           values: liveValues,
           states,
         });
-        return text(snap.tree || "(empty tree)", SLICE_HINT);
+        return text(
+          withScopeLine(tree, snap.tree || "(empty tree)"),
+          SLICE_HINT,
+        );
       }),
   );
 }
@@ -171,13 +194,14 @@ function registerHeadingOutline(ctx: InspectToolContext): void {
       title: "Get heading outline",
       annotations: READ_ONLY,
       description:
-        "Return the page's heading outline (h1..h6 in document order) as an indented list, derived from Chromium's own accessibility tree. Whole-document. Chromium only.",
-      inputSchema: { session: sessionParam },
+        "Return the page's heading outline (h1..h6 in document order) as an indented list, derived from Chromium's own accessibility tree. The whole page, or one element of it with `rootSelector`. Chromium only.",
+      inputSchema: { rootSelector: nativeRootSelector, session: sessionParam },
     },
-    async ({ session }) =>
+    async ({ rootSelector, session }) =>
       withSession(session, async (rec) => {
-        const snap = projectNativeTree(await readTree(rec));
-        return text(snap.outline);
+        const tree = await readTree(rec, rootSelector);
+        const snap = projectNativeTree(tree);
+        return text(withScopeLine(tree, snap.outline), ROOT_HINT);
       }),
   );
 }
@@ -194,7 +218,7 @@ function registerTabOrder(ctx: InspectToolContext): void {
         (redactInput
           ? " In this server's strict mode no stop shows a field value, and a name that would carry one, or a rich-text editor's text, reads \"[redacted]\"."
           : ' A field shows what it holds (`textbox "Email" = "jane@x.com"`; a sensitive field "[redacted]").') +
-        " Built from the in-page DOM walk — Chromium's accessibility tree knows whether a node is focusable but not the SEQUENCE (tabindex never reaches it), so this is the only source for tab order, and the one tool `rootSelector` still scopes.",
+        " Built from the in-page DOM walk — Chromium's accessibility tree knows whether a node is focusable but not the SEQUENCE (tabindex never reaches it), so this is the only source for tab order. Its `rootSelector` is where that walk starts, and defaults to the whole page.",
       inputSchema: { rootSelector, states: statesParam, session: sessionParam },
     },
     async ({ rootSelector, states, session }) =>
@@ -230,25 +254,29 @@ function registerListElements(ctx: InspectToolContext): void {
         (redactInput
           ? ""
           : ', and for a form field what it holds (a sensitive one "[redacted]")') +
-        ". A token-efficient way to review one kind of element (e.g. 'images' pairs with the image-alt rule, 'form' with labeling). Listed from Chromium's own accessibility tree, so it agrees node for node with get_semantic_tree and audit_page. Whole-document. Chromium only.",
+        ". A token-efficient way to review one kind of element (e.g. 'images' pairs with the image-alt rule, 'form' with labeling). Listed from Chromium's own accessibility tree, so it agrees node for node with get_semantic_tree and audit_page. The whole page, or one element of it with `rootSelector`. Chromium only.",
       inputSchema: {
         filter: z
           .enum(["heading", "link", "button", "form", "landmark", "image"])
           .describe("Which category of element to list."),
+        rootSelector: nativeRootSelector,
         session: sessionParam,
       },
     },
-    async ({ filter, session }) =>
+    async ({ filter, rootSelector, session }) =>
       withSession(session, async (rec) => {
+        const tree = await readTree(rec, rootSelector);
         // Node-side listing over the native tree — the same category engine the
         // page bundle runs.
         // `listByRole` never returns "" — an empty category comes back as a line
         // saying why (0 of N nodes matched, and which roles it looked for), so
         // there is no sentinel for this caller to supply.
         return text(
-          listByRole(await readTree(rec), filter as RoleFilter, {
-            values: liveValues,
-          }),
+          withScopeLine(
+            tree,
+            listByRole(tree, filter as RoleFilter, { values: liveValues }),
+          ),
+          ROOT_HINT,
         );
       }),
   );

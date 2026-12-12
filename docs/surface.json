@@ -2006,10 +2006,14 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Run accessibility audits against the current page and return every violation — unlabeled interactive controls (and unnamed tree items, tooltips, meters and progress bars), form controls labeled only by title or aria-describedby, skipped heading levels or missing/duplicate h1, unlabeled dialogs, broken landmark structure, and controls that share an accessible name. Empty-name findings are what assistive tech would announce as unnamed; label-title-only is the axe-core best-practice extra (title still is a name), and unique-interactive-names a best-practice warning (a screen-reader user hearing only the name can't tell two apart). This is the primary tool. Audits Chromium's own accessibility tree, so it reaches structure no in-page walk can (a `<video controls>`'s user-agent-shadow media controls); findings carry CSS locators. Whole-document. Chromium only.",
+        "description": "Run accessibility audits against the current page and return every violation — unlabeled interactive controls (and unnamed tree items, tooltips, meters and progress bars), form controls labeled only by title or aria-describedby, skipped heading levels or missing/duplicate h1, unlabeled dialogs, broken landmark structure, and controls that share an accessible name. Empty-name findings are what assistive tech would announce as unnamed; label-title-only is the axe-core best-practice extra (title still is a name), and unique-interactive-names a best-practice warning (a screen-reader user hearing only the name can't tell two apart). This is the primary tool. Audits Chromium's own accessibility tree, so it reaches structure no in-page walk can (a `<video controls>`'s user-agent-shadow media controls); findings carry CSS locators. The whole page, or one element of it with `rootSelector`. Chromium only.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
+            "rootSelector": {
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty.",
+              "type": "string"
+            },
             "rules": {
               "description": "Subset of rules to run. Omit to run all rules.",
               "items": {
@@ -2044,7 +2048,7 @@
           "openWorldHint": false,
           "readOnlyHint": false
         },
-        "description": "Snapshot the CURRENT page's accessibility findings and store them under `name`. Later call diff_findings to see which findings are new / changed / fixed — the same identity semantics (fingerprints) the CI a11y-diff uses. Checkpoints survive navigation AND the session idle timeout (the browser may close and relaunch between saving and diffing; checkpoints remain), so you can checkpoint one deploy and diff another: save 'prod', open the preview URL, then diff_findings('prod'). They are held in memory and do NOT survive close_browser — call export_checkpoint first if you need one to outlive the session. The stored tree view leaves field values out unless you pass values: true, and carries each node's `{…}` states block unless you pass states: false; diff_findings re-reads the page the same way. Whole-document. Chromium only.",
+        "description": "Snapshot the CURRENT page's accessibility findings and store them under `name`. Later call diff_findings to see which findings are new / changed / fixed — the same identity semantics (fingerprints) the CI a11y-diff uses. Checkpoints survive navigation AND the session idle timeout (the browser may close and relaunch between saving and diffing; checkpoints remain), so you can checkpoint one deploy and diff another: save 'prod', open the preview URL, then diff_findings('prod'). They are held in memory and do NOT survive close_browser — call export_checkpoint first if you need one to outlive the session. The stored tree view leaves field values out unless you pass values: true, and carries each node's `{…}` states block unless you pass states: false; diff_findings re-reads the page the same way. The whole page, or one element of it with `rootSelector`: the checkpoint records that root, diff_findings re-reads the page at it, and a checkpoint of one region is a different page from one of the whole page. Chromium only.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
@@ -2052,6 +2056,10 @@
               "description": "Checkpoint label — the in-memory store key.",
               "maxLength": 64,
               "minLength": 1,
+              "type": "string"
+            },
+            "rootSelector": {
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty.",
               "type": "string"
             },
             "rules": {
@@ -2101,10 +2109,14 @@
           "openWorldHint": false,
           "readOnlyHint": false
         },
-        "description": "Capture the CURRENT accessibility tree as a comparison point. Then interact — click, type, open a dialog — and call diff_tree to see exactly which nodes were added, removed, or changed, and where focus moved. Reads the whole document with the same native producer the act tools target, so the diff speaks one vocabulary. If a step navigates, diff_tree says the document was replaced rather than reporting the entire page as changed.",
+        "description": "Capture the CURRENT accessibility tree as a comparison point. Then interact — click, type, open a dialog — and call diff_tree to see exactly which nodes were added, removed, or changed, and where focus moved. Reads the whole page, or one element of it with `rootSelector` (diff_tree then compares that same element), with the same native producer the act tools target, so the diff speaks one vocabulary. If a step navigates, diff_tree says the document was replaced rather than reporting the entire page as changed.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
+            "rootSelector": {
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty.",
+              "type": "string"
+            },
             "session": {
               "default": "default",
               "description": "Named browser session to use (1-32 characters from A-Z, a-z, 0-9, _ and -). Separate names are independent live pages with their own checkpoints; calls within one session run one at a time, different sessions run in parallel. Omit for the default session.",
@@ -2225,7 +2237,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Re-snapshot the CURRENT page and diff it against the stored checkpoint `name`: which accessibility findings are NEW (these gate CI), CHANGED, or FIXED, plus an advisory structural summary. Use after a change (deploy, feature toggle, DOM edit) or after navigating to a different deploy of the same page.",
+        "description": "Re-snapshot the CURRENT page and diff it against the stored checkpoint `name`: which accessibility findings are NEW (these gate CI), CHANGED, or FIXED, plus an advisory structural summary. Use after a change (deploy, feature toggle, DOM edit) or after navigating to a different deploy of the same page. A checkpoint captured with a `rootSelector` is compared with the same element of the current page, and the diff is refused when no element matches it.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
@@ -2351,10 +2363,14 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Return the page's heading outline (h1..h6 in document order) as an indented list, derived from Chromium's own accessibility tree. Whole-document. Chromium only.",
+        "description": "Return the page's heading outline (h1..h6 in document order) as an indented list, derived from Chromium's own accessibility tree. The whole page, or one element of it with `rootSelector`. Chromium only.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
+            "rootSelector": {
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty.",
+              "type": "string"
+            },
             "session": {
               "default": "default",
               "description": "Named browser session to use (1-32 characters from A-Z, a-z, 0-9, _ and -). Separate names are independent live pages with their own checkpoints; calls within one session run one at a time, different sessions run in parallel. Omit for the default session.",
@@ -2372,7 +2388,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Return the page's accessibility tree as a deterministic, indented role + accessible-name outline (what a screen reader would traverse) — read from Chromium's own accessibility tree over CDP, so it reaches user-agent-shadow media controls an in-page walk never sees. Each node's states, description and announced properties follow its name in a `{…}` block (`checkbox \"Subscribe\" {checked=false}`, `button \"Menu\" {expanded=false, haspopup=menu}`). The element focused at capture time is marked `[focused]`. Each field shows what it holds, the way a screen reader announces it — `textbox \"Email\" = \"jane@x.com\"`; a password, one-time-code or payment field reads \"[redacted]\". Token-efficient and stable across runs. This is the vocabulary the act tools target in. Whole-document. Chromium only.",
+        "description": "Return the page's accessibility tree as a deterministic, indented role + accessible-name outline (what a screen reader would traverse) — read from Chromium's own accessibility tree over CDP, so it reaches user-agent-shadow media controls an in-page walk never sees. Each node's states, description and announced properties follow its name in a `{…}` block (`checkbox \"Subscribe\" {checked=false}`, `button \"Menu\" {expanded=false, haspopup=menu}`). The element focused at capture time is marked `[focused]`. Each field shows what it holds, the way a screen reader announces it — `textbox \"Email\" = \"jane@x.com\"`; a password, one-time-code or payment field reads \"[redacted]\". Token-efficient and stable across runs. This is the vocabulary the act tools target in. The whole page, or one element of it with `rootSelector` (the act tools still find their target on the whole page). Chromium only.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
@@ -2380,6 +2396,10 @@
               "default": false,
               "description": "Include generic container nodes (role=generic), among them a block of text, named from its own text.",
               "type": "boolean"
+            },
+            "rootSelector": {
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty.",
+              "type": "string"
             },
             "session": {
               "default": "default",
@@ -2403,7 +2423,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Return the focusable elements in the order a keyboard user encounters them when pressing Tab, numbered, with role + accessible name, and each stop's states and description in a `{…}` block (`checkbox \"Subscribe\" {checked=false}`). The stop focused at capture time is marked `[focused]`. A field shows what it holds (`textbox \"Email\" = \"jane@x.com\"`; a sensitive field \"[redacted]\"). Built from the in-page DOM walk — Chromium's accessibility tree knows whether a node is focusable but not the SEQUENCE (tabindex never reaches it), so this is the only source for tab order, and the one tool `rootSelector` still scopes.",
+        "description": "Return the focusable elements in the order a keyboard user encounters them when pressing Tab, numbered, with role + accessible name, and each stop's states and description in a `{…}` block (`checkbox \"Subscribe\" {checked=false}`). The stop focused at capture time is marked `[focused]`. A field shows what it holds (`textbox \"Email\" = \"jane@x.com\"`; a sensitive field \"[redacted]\"). Built from the in-page DOM walk — Chromium's accessibility tree knows whether a node is focusable but not the SEQUENCE (tabindex never reaches it), so this is the only source for tab order. Its `rootSelector` is where that walk starts, and defaults to the whole page.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
@@ -2470,7 +2490,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Return the audit findings AND the semantic tree and heading outline — all derived from ONE read of Chromium's accessibility tree, so they are guaranteed internally consistent. Each tree node's states and description follow its name in a `{…}` block (`checkbox \"Subscribe\" {checked=false}`). The element focused at capture time is marked `[focused]`. Each field shows what it holds, the way a screen reader announces it — `textbox \"Email\" = \"jane@x.com\"`; a password, one-time-code or payment field reads \"[redacted]\". Prefer this over separate audit_page + get_* calls on dynamic pages (SPAs, pages with consent dialogs) where separate calls could catch different states. That tree carries no tab order, so there is no tab-order section here — call get_tab_order for the keyboard sequence. Whole-document. Chromium only.",
+        "description": "Return the audit findings AND the semantic tree and heading outline — all derived from ONE read of Chromium's accessibility tree, so they are guaranteed internally consistent. Each tree node's states and description follow its name in a `{…}` block (`checkbox \"Subscribe\" {checked=false}`). The element focused at capture time is marked `[focused]`. Each field shows what it holds, the way a screen reader announces it — `textbox \"Email\" = \"jane@x.com\"`; a password, one-time-code or payment field reads \"[redacted]\". Prefer this over separate audit_page + get_* calls on dynamic pages (SPAs, pages with consent dialogs) where separate calls could catch different states. That tree carries no tab order, so there is no tab-order section here — call get_tab_order for the keyboard sequence. The whole page, or one element of it with `rootSelector`. Chromium only.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
@@ -2478,6 +2498,10 @@
               "default": false,
               "description": "Include generic container nodes in the tree, among them a block of text, named from its own text.",
               "type": "boolean"
+            },
+            "rootSelector": {
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty.",
+              "type": "string"
             },
             "rules": {
               "description": "Subset of rules for the findings. Omit to run all.",
@@ -2538,7 +2562,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "List every element of one category — links, buttons, form controls, landmarks, images, or headings — as role + accessible name + a CSS locator, and for a form field what it holds (a sensitive one \"[redacted]\"). A token-efficient way to review one kind of element (e.g. 'images' pairs with the image-alt rule, 'form' with labeling). Listed from Chromium's own accessibility tree, so it agrees node for node with get_semantic_tree and audit_page. Whole-document. Chromium only.",
+        "description": "List every element of one category — links, buttons, form controls, landmarks, images, or headings — as role + accessible name + a CSS locator, and for a form field what it holds (a sensitive one \"[redacted]\"). A token-efficient way to review one kind of element (e.g. 'images' pairs with the image-alt rule, 'form' with labeling). Listed from Chromium's own accessibility tree, so it agrees node for node with get_semantic_tree and audit_page. The whole page, or one element of it with `rootSelector`. Chromium only.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
@@ -2552,6 +2576,10 @@
                 "landmark",
                 "image"
               ],
+              "type": "string"
+            },
+            "rootSelector": {
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty.",
               "type": "string"
             },
             "session": {

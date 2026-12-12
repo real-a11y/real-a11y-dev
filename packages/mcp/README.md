@@ -19,7 +19,8 @@ selecting an independent live page with its own checkpoints; calls within one
 session are serialized automatically, and different sessions run in parallel.
 Omit it everywhere for the single default page. Every tool reads **Chromium's
 own accessibility tree**
-over CDP — whole-document, and reaching structure no in-page walk can — except
+over CDP — the whole page, or one element of it with `rootSelector`, and
+reaching structure no in-page walk can — except
 `get_tab_order`, which is the one view that tree cannot produce (see
 [below](#one-producer-per-surface)). Full parameter reference:
 **[real-a11y.dev/packages/mcp/tools](https://real-a11y.dev/packages/mcp/tools)**.
@@ -36,7 +37,7 @@ over CDP — whole-document, and reaching structure no in-page walk can — exce
 
 | Tool | Purpose |
 | --- | --- |
-| `audit_page` | **Flagship.** Findings — empty-name controls, `label-title-only` (form `title`/`aria-describedby` only), missing alt, heading gaps, unlabeled dialogs, broken landmarks — grouped, each with a CSS locator + severity. While a modal dialog is open, the missing-`<h1>`/`<main>` checks are skipped and listed on `Skipped:` lines. |
+| `audit_page` | **Flagship.** Findings — empty-name controls, `label-title-only` (form `title`/`aria-describedby` only), missing alt, heading gaps, unlabeled dialogs, broken landmarks — grouped, each with a CSS locator + severity. While a modal dialog is open, or when the read is one element (`rootSelector`), the missing-`<h1>`/`<main>` checks are skipped and listed on `Skipped:` lines. |
 | `inspect_page` | Findings **plus** semantic tree and heading outline — all from **one** read, so they can't disagree. Prefer on dynamic pages. |
 
 **Views**
@@ -45,15 +46,15 @@ over CDP — whole-document, and reaching structure no in-page walk can — exce
 | --- | --- |
 | `get_semantic_tree` | Deterministic role + accessible-name outline of the page, each node's states in a `{…}` block (`checkbox "Subscribe" {checked=false}`). |
 | `get_heading_outline` | Heading structure (h1..h6) in document order. |
-| `get_tab_order` | Focusable elements in keyboard Tab order. The one in-page read, and the one tool `rootSelector` scopes. |
+| `get_tab_order` | Focusable elements in keyboard Tab order. The one in-page read: its `rootSelector` is where the walk starts. |
 | `list_elements` | Every element of one category (`link`/`button`/`form`/`landmark`/`image`/`heading`) as role + name + locator. |
 
 **Findings checkpoints** — capture the page's findings under a name, then diff what's **new / changed / fixed** with the same `v1:` fingerprints the CI a11y-diff uses. Survive navigation, so you can checkpoint one deploy and diff another.
 
 | Tool | Purpose |
 | --- | --- |
-| `checkpoint_findings` | Snapshot the current page's findings under a name. |
-| `diff_findings` | Re-snapshot the page and diff against a checkpoint. |
+| `checkpoint_findings` | Snapshot the current page's findings under a name: the whole page, or one element with `rootSelector`. |
+| `diff_findings` | Re-snapshot the page, at the checkpoint's root, and diff against it. |
 | `diff_checkpoints` | Diff two already-stored checkpoints (no re-snapshot). |
 | `list_checkpoints` | List stored checkpoint labels with finding counts. |
 | `export_checkpoint` | Export a checkpoint as a snapshot JSON artifact (CLI-compatible). |
@@ -69,8 +70,8 @@ regression. Findings still match by fingerprint.
 
 | Tool | Purpose |
 | --- | --- |
-| `checkpoint_tree` | Capture the current tree as an interaction-diff baseline. |
-| `diff_tree` | Diff the tree since `checkpoint_tree` — nodes added / removed / changed, plus focus move. |
+| `checkpoint_tree` | Capture the current tree as an interaction-diff baseline: the whole page, or one element with `rootSelector`. |
+| `diff_tree` | Diff the tree since `checkpoint_tree`, at the same root — nodes added / removed / changed, plus focus move. |
 
 **Act** — the write side of that same tree. Targets are described the way
 the tree prints them — **role + accessible name** (plus a 1-based `nth` when
@@ -100,7 +101,7 @@ comes after an action returns (a timer, a fetch).
 
 | Tool | Purpose |
 | --- | --- |
-| `start_timeline` | Start recording focus moves, live-region announcements and the clicks, keys and typing that caused them, in order. `rootSelector` scopes it. |
+| `start_timeline` | Start recording focus moves, live-region announcements and the clicks, keys and typing that caused them, in order. `rootSelector` is the element it records inside. |
 | `stop_timeline` | Stop and return the lines (`focus     button "New draft"`, `announce  status "Draft deleted."`); `events: true` adds them as JSON. |
 
 ```text
@@ -156,9 +157,31 @@ means no state is compared), and an exported artifact records it in
 `meta.states`. `diff_checkpoints` notes a pair where only one side carries
 blocks.
 
-That tree is **whole-document**, which is why no tool takes a `rootSelector`
-except the one exception below. There is no `producer` parameter: each surface
-has exactly one correct producer, so there was nothing left to choose.
+There is no `producer` parameter: each surface has exactly one correct
+producer, so there was nothing left to choose.
+
+**`rootSelector` reads one element instead of the page.** `audit_page`,
+`inspect_page`, `get_semantic_tree`, `get_heading_outline`, `list_elements`,
+`checkpoint_findings` and `checkpoint_tree` take a CSS selector: the first match
+in the page's own document, never inside an `<iframe>` or a shadow root. The
+page is still read whole and then cut at the element, so every line is the line
+the whole tree has, and a value the whole tree withholds stays withheld. The
+result opens with `Scoped to rootSelector "main": that element and what it
+holds, not the whole page.`, so one region's findings never read as the page's.
+
+- Leave it out for the whole page; there is no default. `body` or `html` is the
+  whole page too.
+- A selector that matches nothing, or is not valid CSS, is a tool error naming
+  it. It is never read as the whole page.
+- A root with nothing in the tree (hidden, inert, behind an open modal dialog, or
+  empty) reads empty, and the result says so.
+- The scope never widens: a toast or a dialog portaled outside the root is not
+  in a scoped read.
+- An audit of one element skips the missing-`<h1>` and missing-`<main>` checks
+  (`Skipped: Not checked: …`): the page may have both outside it.
+- A checkpoint remembers its root. `diff_findings` and `diff_tree` take no
+  selector of their own and read the page again at the checkpoint's.
+- The act tools still find their target on the whole page.
 
 It includes the page's `<iframe>`s: each frame's document sits under its
 `html-iframe` row, the audit checks the controls inside it, and a finding there is
@@ -173,7 +196,8 @@ inside one the same way.
 whether a node is *focusable*, but not the *sequence*: `tabindex` never reaches a
 native node, and ordering by it is DOM/layout work the AX tree doesn't expose.
 So tab order is built from the in-page walk — the only source there is — and
-`get_tab_order` is the one tool `rootSelector` still scopes.
+its `rootSelector` (default `body`) is where that walk starts: the same name as
+the native reads' parameter, a different mechanism.
 
 Because a native tree carries no tab order, `inspect_page` has no tab-order
 section at all. It doesn't print an empty one: an empty block reads as *nothing
@@ -237,13 +261,11 @@ working directory):
 To pin the version instead, add it to your project (`pnpm add -D
 @real-a11y-dev/mcp playwright`) and point `command`/`args` at the local install.
 
-> **Scoping.** Reads are whole-document: they come from Chromium's own
-> accessibility tree, which has no notion of a subtree to narrow to. Only
-> `get_tab_order` and the tree checkpoints take a `rootSelector` — they run in
-> the page, where a selector means something. Output is capped at 40,000
+> **Scoping.** A read is the whole page unless the call passes `rootSelector`
+> (see [above](#one-producer-per-surface)). Output is capped at 40,000
 > characters so a large page can't blow the agent's context budget; the
 > truncation note names the lever that tool actually has — a `rules` subset, a
-> narrower `rootSelector` where one applies, or a smaller sibling read.
+> `rootSelector` to read one region, or a smaller sibling read.
 
 ### Environment
 

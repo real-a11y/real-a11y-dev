@@ -14,6 +14,7 @@ import {
   diffArtifacts,
   fingerprintFindings,
   pageIdOf,
+  sanitizeText,
   viewsOfPage,
   type DiffClass,
   type DiffEntry,
@@ -118,12 +119,15 @@ function asArtifact(page: SnapshotPage): SnapshotArtifact {
 /**
  * Warn when the two sides were captured at different scopes.
  *
- * A checkpoint records the root it was taken at. Reads are whole-document now,
- * so a live re-snapshot is always `body` — but `import_checkpoint` accepts
- * externally-held artifacts, and a DOM-era one may have been captured at
- * `[role=dialog]`. Diffing that against a whole-page head matches the old
- * findings by fingerprint (nothing reads as fixed) while every finding OUTSIDE
- * the old subtree arrives as NEW — the one class that gates CI.
+ * A checkpoint records the root it was taken at: `checkpoint_findings`'
+ * `rootSelector`, or the root of an artifact `import_checkpoint` was given.
+ * `diff_findings` re-reads the page at its checkpoint's root, so its two
+ * sides differ only when the selector has come to name the document itself;
+ * `diff_checkpoints` compares whatever two checkpoints it is handed. Where
+ * the two pages still join (a shared explicit id, or two labels with no
+ * route), the old findings match by fingerprint (nothing reads as fixed)
+ * while every finding OUTSIDE the smaller root arrives as NEW — the one class
+ * that gates CI.
  *
  * The comparison is still worth showing; it just isn't like-for-like, and an
  * agent has no way to notice on its own. The CLI's `diff` says the same of two
@@ -136,9 +140,13 @@ export function scopeMismatch(
   const from = base.root || "body";
   const to = head.root || "body";
   if (from === to) return undefined;
+  // One printable line each: a root is a caller's selector, or whatever an
+  // imported artifact holds in that field.
+  const shown = (root: unknown) =>
+    sanitizeText(String(root), { singleLine: true });
   return (
-    `NOTE: scope changed — the base was captured at \`${from}\`, this side at \`${to}\`. ` +
-    `Findings from outside \`${from}\` will appear as NEW even though nothing changed. ` +
+    `NOTE: scope changed — the base was captured at \`${shown(from)}\`, this side at \`${shown(to)}\`. ` +
+    `Findings from outside \`${shown(from)}\` will appear as NEW even though nothing changed. ` +
     `Re-capture the base at the same scope for a like-for-like diff.`
   );
 }
