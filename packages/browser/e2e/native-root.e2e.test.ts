@@ -276,6 +276,79 @@ describe("a native tree scoped to a root selector", () => {
     expect(error).toMatchObject({ reason, selector: rootSelector });
   });
 
+  describe("on a page that replaces the root while it is read", () => {
+    // The accessibility tree and the selector are read at different moments.
+    // Each read here swaps <main> for a copy just before the tree is read,
+    // `times` times over: the element the selector names by the end has no
+    // node in the tree that was read.
+    async function replacingMain(times: number): Promise<() => void> {
+      await load(`<main><h1>Orders</h1><button>New order</button></main>`);
+      const context = page.context();
+      const open = context.newCDPSession.bind(context);
+      let left = times;
+      context.newCDPSession = (async (target: Page) => {
+        const session = await open(target);
+        const send = session.send.bind(session) as (
+          method: string,
+          params?: unknown,
+        ) => Promise<unknown>;
+        (session as { send: unknown }).send = async (
+          method: string,
+          params?: unknown,
+        ) => {
+          if (method === "Accessibility.getFullAXTree" && left-- > 0) {
+            await page.evaluate(() => {
+              const main = document.querySelector("main")!;
+              main.replaceWith(main.cloneNode(true));
+            });
+          }
+          return send(method, params);
+        };
+        return session;
+      }) as typeof context.newCDPSession;
+      return () => {
+        context.newCDPSession = open;
+      };
+    }
+
+    it("reads again, and returns the tree of the element that stayed", async () => {
+      const restore = await replacingMain(2);
+      try {
+        expect(await scoped("main")).toBe(
+          ["main", '  heading "Orders" (level 1)', '  button "New order"'].join(
+            "\n",
+          ),
+        );
+      } finally {
+        restore();
+      }
+    });
+
+    it("rejects when the root never holds still, and never returns an empty tree", async () => {
+      const restore = await replacingMain(Infinity);
+      try {
+        const error = await nativeTree(page, { rootSelector: "main" }).catch(
+          (e: unknown) => e,
+        );
+        expect(error).toBeInstanceOf(NativeRootError);
+        expect(error).toMatchObject({ reason: "changed", selector: "main" });
+      } finally {
+        restore();
+      }
+    });
+
+    it("leaves a whole-document read alone", async () => {
+      const restore = await replacingMain(Infinity);
+      try {
+        expect(serializeTree(await nativeTree(page))).toContain(
+          'heading "Orders" (level 1)',
+        );
+      } finally {
+        restore();
+      }
+    });
+  });
+
   it("is not fooled by a page that shadows document.querySelector", async () => {
     // `Document` has [LegacyOverrideBuiltIns]: this <img> IS
     // `document.querySelector` to page script. The selector is resolved by

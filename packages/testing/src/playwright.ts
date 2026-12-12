@@ -493,6 +493,15 @@ export async function attach(
   };
 }
 
+/** How the native handle words each way a `rootSelector` names no element
+ *  to read. A selector that matches nothing reads as the DOM handle's does. */
+const NATIVE_ROOT_REFUSALS: Record<NativeRootError["reason"], string> = {
+  "no-match": "matched no element.",
+  invalid: "is not a valid CSS selector.",
+  changed:
+    "named a different element by the end of each read: the page is still changing. Wait for it to settle, then read again.",
+};
+
 /**
  * Native-producer variant of {@link attach}: reads Chromium's own accessibility
  * tree over CDP (`nativeTree`) and runs the same serialize/audit helpers in
@@ -529,9 +538,7 @@ async function attachNative(
     } catch (error) {
       if (!(error instanceof NativeRootError)) throw error;
       throw new Error(
-        error.reason === "no-match"
-          ? `@real-a11y-dev/testing/playwright: rootSelector "${error.selector}" matched no element.`
-          : `@real-a11y-dev/testing/playwright: rootSelector "${error.selector}" is not a valid CSS selector.`,
+        `@real-a11y-dev/testing/playwright: rootSelector "${error.selector}" ${NATIVE_ROOT_REFUSALS[error.reason]}`,
         { cause: error },
       );
     }

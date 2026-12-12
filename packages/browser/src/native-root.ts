@@ -15,55 +15,67 @@
 import type { CDPSession } from "playwright";
 
 import type { DomNode } from "./dom-document.js";
-import type { NativeRoot } from "./native-scope.js";
 
 /** Chromium's answer to `DOM.querySelector` for a selector it can't parse. */
 const SELECTOR_ERROR = "DOM Error while querying";
 
+/** Why a root selector names no element to scope a native read to. */
+export type NativeRootRefusal = "invalid" | "no-match" | "changed";
+
+const REFUSALS: Record<NativeRootRefusal, (selector: string) => string> = {
+  invalid: (selector) => `Invalid rootSelector: "${selector}".`,
+  "no-match": (selector) =>
+    `rootSelector "${selector}" matched no element on the page.`,
+  changed: (selector) =>
+    `rootSelector "${selector}" named a different element by the end of the read: the page is still changing.`,
+};
+
 /**
  * A root selector that names no element to scope a native read to: it is
- * not a CSS selector, or nothing on the page matches it. Worded as
- * `BrowserSession`'s in-page reads word the same two refusals; a surface
- * with wording of its own reads `reason` and `selector`.
+ * not a CSS selector, nothing on the page matches it, or what it matches kept
+ * changing while the page was read. The first two are worded as
+ * `BrowserSession`'s in-page reads word them; a surface with wording of its
+ * own reads `reason` and `selector`.
  */
 export class NativeRootError extends Error {
-  readonly reason: "invalid" | "no-match";
+  readonly reason: NativeRootRefusal;
   readonly selector: string;
 
-  constructor(reason: "invalid" | "no-match", selector: string) {
-    super(
-      reason === "invalid"
-        ? `Invalid rootSelector: "${selector}".`
-        : `rootSelector "${selector}" matched no element on the page.`,
-    );
+  constructor(reason: NativeRootRefusal, selector: string) {
+    super(REFUSALS[reason](selector));
     this.name = "NativeRootError";
     this.reason = reason;
     this.selector = selector;
   }
 }
 
+/** The element a root selector matched. */
+export interface NativeRootMatch {
+  backendNodeId: number;
+  /** `<body>` or `<html>`: the whole document, which is read as it always
+   *  was, with no cut and no `source.root`. */
+  wholeDocument: boolean;
+}
+
 /**
- * The element `selector` names, or `undefined` when that is the page's
- * `<body>` or `<html>`: the whole document, which is read as it always was,
- * with no cut and no `source.root`.
+ * The element `selector` names in the page's own document.
  *
- * `document` is the document as the DOM walk of this read recorded it
- * (`enrichFromDom`), which is what makes its node ids known to the session;
- * one with no node id (a recorded walk) is asked for here. The element's
- * `within` comes from the same walk.
+ * `documentNodeId` is the node id of a document this session already knows
+ * (the DOM walk's, which is what makes its node ids known to the session);
+ * without one the document is asked for here.
  *
  * Throws {@link NativeRootError} for a selector Chromium can't parse or one
  * that matches nothing. A selector that matches nothing never falls back to
  * the whole page: a typo would then pass every assertion while looking as if
  * it had checked one region.
  */
-export async function resolveNativeRoot(
+export async function matchNativeRoot(
   client: Pick<CDPSession, "send">,
-  document: DomNode,
   selector: string,
-): Promise<NativeRoot | undefined> {
+  documentNodeId?: number,
+): Promise<NativeRootMatch> {
   const nodeId =
-    document.nodeId ??
+    documentNodeId ??
     (
       (await client.send("DOM.getDocument", { depth: 0 })) as {
         root: { nodeId: number };
@@ -89,22 +101,23 @@ export async function resolveNativeRoot(
     node: { backendNodeId: number; localName?: string; nodeName?: string };
   };
   const tag = (node.localName || node.nodeName || "").toLowerCase();
-  if (tag === "body" || tag === "html") return undefined;
   return {
     backendNodeId: node.backendNodeId,
-    selector,
-    within: domNodesWithin(document, node.backendNodeId),
+    wholeDocument: tag === "body" || tag === "html",
   };
 }
 
 /**
  * The backend ids of every DOM node inside element `backendNodeId` of
- * `document`: its children, its shadow roots' and its pseudo-elements, all
- * the way down. Not a frame's document, which is a document of its own, read
- * and placed under its `<iframe>`'s row. Empty for an element the walk
- * didn't record (one added since).
+ * `document`, the document as the DOM walk recorded it: its children, its
+ * shadow roots' and its pseudo-elements, all the way down. Not a frame's
+ * document, which is a document of its own, read and placed under its
+ * `<iframe>`'s row. Empty for an element the walk didn't record.
+ *
+ * What a scoped read falls back on for an element Chromium's tree has no
+ * node for (`NativeRoot.within`).
  */
-function domNodesWithin(
+export function domNodesWithin(
   document: DomNode,
   backendNodeId: number,
 ): ReadonlySet<number> {

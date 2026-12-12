@@ -102,10 +102,10 @@ What is inside the root follows Chromium's tree, not the markup:
 - **`aria-owns` moves a node.** What an element inside the root owns is in, wherever its markup sits. What an element outside the root owns is out.
 - **It never widens.** The DOM producer widens a root to the page when an overlay is mounted outside it (a portalled dialog or menu). The native scope stays the element, so a toast, a chat widget or a framework's development overlay outside the root stays out of the snapshot.
 - **Behind an open modal dialog it is empty.** Chromium takes the page behind a `showModal()` dialog out of its tree, and the scope doesn't move to the dialog. Scope to the dialog to read it.
-- **A root hidden from assistive technology is empty**: `display: none`, `aria-hidden`, `inert`. A `role="presentation"` wrapper has no node of its own, but its content does, and that content is the tree.
+- **A root hidden from assistive technology is empty**: `display: none`, `aria-hidden`, `inert`. With `includeGeneric: true` its own `generic` line still prints. A `role="presentation"` wrapper has no node of its own, but its content does, and that content is the tree. With no node to cut at, it is read by where its markup is, `aria-owns` aside.
 - **A root inside something named from its text holds no rows.** Chromium folds a button's text into the button's name, and the button is outside a root such as `button > span`.
 
-`"body"`, the default, and `"html"` are the whole document. The selector is resolved again on each read. One that matches nothing rejects as above, and one that is not a selector rejects with `rootSelector "!!bad" is not a valid CSS selector.`.
+`"body"`, the default, and `"html"` are the whole document. The selector is resolved again on each read. One that matches nothing rejects as above, and one that is not a selector rejects with `rootSelector "!!bad" is not a valid CSS selector.`. A read is made again when the page replaced the root element while it was being read, and rejects if the element still hasn't held still after three reads: wait for the page to settle first.
 
 `assertHeadingOrder()` and `assertLandmarkStructure()` judge the scope as if it were the page, as they do with the DOM tree: a scope with no `<h1>` or no `<main>` in it reports one missing. Run those two on a whole-page handle.
 

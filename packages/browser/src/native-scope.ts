@@ -32,14 +32,14 @@ import type { NativeDomInfo } from "./native-sensitivity.js";
 
 /** The element a native tree is scoped to. */
 export interface NativeRoot {
-  /** The element, as `resolveNativeRoot` found it for the selector. */
+  /** The element, as `matchNativeRoot` found it for the selector. */
   backendNodeId: number;
   /** The selector as the caller gave it, stamped on `source.root`. */
   selector: string;
   /**
-   * The backend ids of the DOM nodes inside the element. Read only when
-   * Chromium's tree has no node for the element itself. Absent: such an
-   * element holds nothing.
+   * The backend ids of the DOM nodes inside the element, for an element
+   * Chromium's tree has no node for: the only case it is read in. Absent:
+   * such an element holds nothing.
    */
   within?: ReadonlySet<number>;
 }

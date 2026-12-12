@@ -1,13 +1,17 @@
-// `resolveNativeRoot` against a scripted CDP session: the answers are the
+// `matchNativeRoot` against a scripted CDP session: the answers are the
 // ones Chromium 159 gives (node id 0 for no match, "DOM Error while querying"
 // for a selector it can't parse).
 
 import { describe, expect, it } from "vitest";
 
 import type { DomNode } from "./dom-document.js";
-import { NativeRootError, resolveNativeRoot } from "./native-root.js";
+import {
+  domNodesWithin,
+  matchNativeRoot,
+  NativeRootError,
+} from "./native-root.js";
 
-type Client = Parameters<typeof resolveNativeRoot>[0];
+type Client = Parameters<typeof matchNativeRoot>[0];
 
 /** A session that answers each CDP method from `answers`, and records what
  *  it was sent. An answer that is an `Error` rejects. */
@@ -90,57 +94,32 @@ const DOCUMENT: DomNode = {
   ],
 };
 
-describe("resolveNativeRoot", () => {
-  it("resolves a selector to the element's backend node id, from the walked document", async () => {
+describe("matchNativeRoot", () => {
+  it("resolves a selector to the element's backend node id, from a document the session knows", async () => {
     const { client, sent } = session({
       "DOM.querySelector": { nodeId: 12 },
       "DOM.describeNode": element(7, "div"),
     });
-    await expect(
-      resolveNativeRoot(client, DOCUMENT, "#wrap"),
-    ).resolves.toMatchObject({ backendNodeId: 7, selector: "#wrap" });
+    await expect(matchNativeRoot(client, "#wrap", 1)).resolves.toEqual({
+      backendNodeId: 7,
+      wholeDocument: false,
+    });
     expect(sent).toEqual([
       ["DOM.querySelector", { nodeId: 1, selector: "#wrap" }],
       ["DOM.describeNode", { nodeId: 12 }],
     ]);
   });
 
-  it("records what the element holds in the DOM: its shadow roots and pseudo-elements, not a frame's document", async () => {
-    const { client } = session({
-      "DOM.querySelector": { nodeId: 12 },
-      "DOM.describeNode": element(7, "div"),
-    });
-    const root = await resolveNativeRoot(client, DOCUMENT, "#wrap");
-    expect([...(root?.within ?? [])].sort((a, b) => a - b)).toEqual([
-      8, 9, 10, 11, 12, 13,
-    ]);
-  });
-
-  it("an element with nothing inside, or one the walk never recorded, holds nothing", async () => {
-    for (const backendNodeId of [3, 404]) {
-      const { client } = session({
-        "DOM.querySelector": { nodeId: 12 },
-        "DOM.describeNode": element(backendNodeId, "main"),
-      });
-      const root = await resolveNativeRoot(client, DOCUMENT, "main");
-      expect(root).toEqual({
-        backendNodeId,
-        selector: "main",
-        within: new Set(),
-      });
-    }
-  });
-
-  it("asks for the document when the walk gave no node id", async () => {
+  it("asks for the document when it is given none", async () => {
     const { client, sent } = session({
       "DOM.getDocument": { root: { nodeId: 5 } },
       "DOM.querySelector": { nodeId: 9 },
       "DOM.describeNode": element(3, "main"),
     });
-    const { nodeId: _nodeId, ...recorded } = DOCUMENT;
-    await expect(
-      resolveNativeRoot(client, recorded, "main"),
-    ).resolves.toMatchObject({ backendNodeId: 3, selector: "main" });
+    await expect(matchNativeRoot(client, "main")).resolves.toEqual({
+      backendNodeId: 3,
+      wholeDocument: false,
+    });
     expect(sent[0]).toEqual(["DOM.getDocument", { depth: 0 }]);
     expect(sent[1]).toEqual([
       "DOM.querySelector",
@@ -149,21 +128,22 @@ describe("resolveNativeRoot", () => {
   });
 
   it.each(["body", "html"])(
-    "treats <%s> as the whole document: nothing to cut at",
+    "marks <%s> as the whole document: nothing to cut at",
     async (tag) => {
       const { client } = session({
         "DOM.querySelector": { nodeId: 4 },
         "DOM.describeNode": element(21, tag),
       });
-      await expect(
-        resolveNativeRoot(client, DOCUMENT, tag),
-      ).resolves.toBeUndefined();
+      await expect(matchNativeRoot(client, tag, 1)).resolves.toEqual({
+        backendNodeId: 21,
+        wholeDocument: true,
+      });
     },
   );
 
   it("refuses a selector that matches nothing, naming it", async () => {
     const { client, sent } = session({ "DOM.querySelector": { nodeId: 0 } });
-    const error = await resolveNativeRoot(client, DOCUMENT, "#nope").catch(
+    const error = await matchNativeRoot(client, "#nope", 1).catch(
       (e: unknown) => e,
     );
     expect(error).toBeInstanceOf(NativeRootError);
@@ -182,7 +162,7 @@ describe("resolveNativeRoot", () => {
         "cdpSession.send: Protocol error (DOM.querySelector): DOM Error while querying",
       ),
     });
-    const error = await resolveNativeRoot(client, DOCUMENT, "!!bad").catch(
+    const error = await matchNativeRoot(client, "!!bad", 1).catch(
       (e: unknown) => e,
     );
     expect(error).toBeInstanceOf(NativeRootError);
@@ -199,8 +179,35 @@ describe("resolveNativeRoot", () => {
       "Protocol error (DOM.querySelector): Could not find node with given id",
     );
     const { client } = session({ "DOM.querySelector": gone });
-    await expect(resolveNativeRoot(client, DOCUMENT, "main")).rejects.toBe(
-      gone,
-    );
+    await expect(matchNativeRoot(client, "main", 1)).rejects.toBe(gone);
+  });
+});
+
+describe("NativeRootError", () => {
+  it("says the page is still changing when the element was replaced mid-read", () => {
+    expect(new NativeRootError("changed", "main")).toMatchObject({
+      name: "NativeRootError",
+      reason: "changed",
+      selector: "main",
+      message:
+        'rootSelector "main" named a different element by the end of the read: the page is still changing.',
+    });
+  });
+});
+
+describe("domNodesWithin", () => {
+  const sorted = (ids: ReadonlySet<number>) => [...ids].sort((a, b) => a - b);
+
+  it("holds the element's children, its shadow roots' and its pseudo-elements, not a frame's document", () => {
+    expect(sorted(domNodesWithin(DOCUMENT, 7))).toEqual([8, 9, 10, 11, 12, 13]);
+  });
+
+  it("is empty for an element with nothing inside, and for one the walk never recorded", () => {
+    expect(sorted(domNodesWithin(DOCUMENT, 3))).toEqual([]);
+    expect(sorted(domNodesWithin(DOCUMENT, 404))).toEqual([]);
+  });
+
+  it("never names the element itself", () => {
+    expect(domNodesWithin(DOCUMENT, 10).has(10)).toBe(false);
   });
 });

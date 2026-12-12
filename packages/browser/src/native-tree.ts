@@ -81,7 +81,7 @@ import {
 import type { Page } from "playwright";
 
 import { sessionFrame, type NativeFramePayload } from "./native-frames.js";
-import { readNative } from "./native-read.js";
+import { readNative, readNativeSettled } from "./native-read.js";
 import { scopeNativeNodes, type NativeRoot } from "./native-scope.js";
 import {
   prepareRawNodes,
@@ -151,8 +151,8 @@ export interface NativeReadOptions extends NativeTreeOptions {
    * own document, never inside a shadow root or a frame. The tree is then
    * that element's row and what it holds in Chromium's tree. One that
    * resolves to `<body>` or `<html>` is the whole document, as is leaving
-   * it out. Throws a `NativeRootError` when it is not a selector or matches
-   * nothing.
+   * it out. Throws a `NativeRootError` when it is not a selector, matches
+   * nothing, or names an element the page keeps replacing while it is read.
    */
   rootSelector?: string;
 }
@@ -327,7 +327,7 @@ export async function nativeTree(
   const client = await page.context().newCDPSession(page);
   try {
     const before = await documentOf(client);
-    const { rawNodes, frames, enrichment, root } = await readNative(
+    const { rawNodes, frames, enrichment, root } = await readNativeSettled(
       page,
       client,
       treeOptions,

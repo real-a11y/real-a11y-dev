@@ -23,6 +23,7 @@ export type {
   NativeRoot,
   NativeTreeOptions,
 } from "./native-tree.js";
+export type { NativeRootRefusal } from "./native-root.js";
 export { CdpActionBackend, backendNodeIdFrom } from "./cdp-action-backend.js";
 export {
   captureNativeCheckpoint,

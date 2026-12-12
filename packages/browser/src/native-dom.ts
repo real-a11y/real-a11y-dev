@@ -98,7 +98,7 @@ export interface NativeDom {
   inEditable: ReadonlySet<number>;
   /** The document as walked. Its node ids are known to this session from
    *  the walk, which is what lets `DOM.querySelector` resolve a root
-   *  selector against it (`resolveNativeRoot`). */
+   *  selector against it (`matchNativeRoot`). */
   document: DomNode;
 }
 

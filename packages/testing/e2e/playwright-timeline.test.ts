@@ -195,6 +195,35 @@ test.describe("recordTimeline on the Playwright handle", () => {
     expect((await next.stop()).text).toBe("(nothing recorded)");
   });
 
+  test("a native handle scoped to a root records inside that root by default", async ({
+    page,
+  }) => {
+    // The recorder's root defaults to the handle's rootSelector, which a
+    // native handle can now set: the announcement outside <main> is not its.
+    await serve(page, {
+      "/": `<main><button id="save">Save</button>
+          <p role="status" id="in"></p></main>
+        <p role="status" id="out"></p>
+        <script>
+          document.getElementById("save").addEventListener("click", () => {
+            document.getElementById("out").textContent = "Outside.";
+            document.getElementById("in").textContent = "Saved.";
+          });
+        </script>`,
+    });
+    const a11y = await attach(page, { tree: "native", rootSelector: "main" });
+    const timeline = await a11y.recordTimeline();
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Saved.")).toBeVisible();
+    expect((await timeline.stop()).text).toBe(
+      [
+        `focus     button "Save"`,
+        `click     button "Save"`,
+        `announce  status "Saved."`,
+      ].join("\n"),
+    );
+  });
+
   test("rejects a root that matches nothing, options that record nothing, a second recording, and a Frame", async ({
     page,
   }) => {
