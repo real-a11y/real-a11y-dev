@@ -19,6 +19,16 @@ import {
 import { createPortal } from "react-dom";
 
 import {
+  COLLAPSED_H,
+  FRAME_BORDER,
+  MIN_W,
+  TITLE_H,
+  fitPanel,
+  maxPanelSize,
+  readViewport,
+  type PanelState,
+} from "./panel-geometry.js";
+import {
   useTargetElement,
   type SemanticTreeTarget,
 } from "./useSemanticTree.js";
@@ -26,7 +36,6 @@ import {
 // ─── Panel constants ──────────────────────────────────────────────────────────
 
 const PANEL_GAP = 16; // px gap from viewport edges
-const TITLE_H = 40; // px — title bar height
 const HANDLE_SIZE = 6; // px — resize grip thickness
 
 // Marks the whole floating panel as this project's own chrome, which the walk
@@ -163,24 +172,29 @@ export interface SemanticNavigatorProps {
 
   /** Panel title shown in the title bar. Default "Semantic Navigator". */
   panelTitle?: string;
-  /** Initial panel width in px. Default 380. */
+  /**
+   * Initial panel width in px, its border included. Default 380. The panel is
+   * drawn no wider than the viewport less `panelGap` on each side, and no
+   * narrower than 260 unless the viewport is.
+   */
   panelWidth?: number;
-  /** Initial panel height in px. Default 420. */
+  /**
+   * Initial panel height in px, its border included. Default 420. The panel
+   * is drawn no taller than the viewport less `panelGap` above and below.
+   */
   panelHeight?: number;
-  /** Gap between the panel and the viewport edges in px. Default 16. */
+  /**
+   * Gap between the panel and the viewport edges in px. Default 16. The
+   * panel starts this far from the bottom-right corner, and its size is
+   * capped so the gap fits on both sides. Moving it can close the gap, never
+   * take it off screen. When the window shrinks the panel shrinks or slides
+   * to stay inside it, and returns to its size and place when the window
+   * grows again.
+   */
   panelGap?: number;
 }
 
 // ─── Floating panel shell ─────────────────────────────────────────────────────
-
-interface PanelState {
-  w: number;
-  h: number;
-  bottom: number;
-  right: number;
-  collapsed: boolean;
-  savedH: number;
-}
 
 // The frame's colours: the tree's own tokens from
 // packages/ui/src/styles/themes.css, so the frame and the tree read as one
@@ -269,6 +283,25 @@ function FloatingPanel({
   // each frame paints immediately without lag.
   const [dragging, setDragging] = useState(false);
 
+  // The panel is drawn fitted to the viewport, and refitted as it changes.
+  const [viewport, setViewport] = useState(readViewport);
+  useEffect(() => {
+    const onResize = () => setViewport(readViewport());
+    window.addEventListener("resize", onResize);
+    // A scroll bar that appears as the page grows narrows the viewport with
+    // no window resize, but it does resize the root element.
+    const observer =
+      typeof ResizeObserver === "function"
+        ? new ResizeObserver(onResize)
+        : null;
+    observer?.observe(document.documentElement);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      observer?.disconnect();
+    };
+  }, []);
+  const shown = fitPanel(panel, viewport, gap);
+
   // ── Resize drag ────────────────────────────────────────────────────────────
   // The panel is anchored at the bottom-right corner, so:
   //   drag top edge UP   → increase height
@@ -279,38 +312,48 @@ function FloatingPanel({
       e.preventDefault();
       e.stopPropagation();
       setDragging(true);
+      // Resizing moves the edge being dragged, so start from where the panel
+      // is drawn: a window that shrank may have slid it from where it was put.
+      setPanel((prev) => ({
+        ...prev,
+        right: shown.right,
+        bottom: shown.bottom,
+      }));
 
       const startX = e.clientX;
       const startY = e.clientY;
-      // Capture current dimensions at drag start (avoid stale closure).
-      const startW = wrapperRef.current
-        ? wrapperRef.current.getBoundingClientRect().width
-        : panel.w;
-      const startH = wrapperRef.current
-        ? wrapperRef.current.getBoundingClientRect().height
-        : panel.h;
+      // Capture the drawn box at drag start (avoid stale closure). The panel
+      // grows up and to the left from its bottom-right corner, so it may grow
+      // as far as the viewport edge, and no further than the fitted maximum.
+      const rect = wrapperRef.current?.getBoundingClientRect();
+      const startW = rect ? rect.width : shown.w;
+      const startH = rect ? rect.height : shown.h;
+      const start = readViewport();
+      const edgeW = rect ? rect.right : start.vw - shown.right;
+      const edgeH = rect ? rect.bottom : start.vh - shown.bottom;
 
       const onMove = (ev: MouseEvent) => {
         setPanel((prev) => {
-          const maxW = window.innerWidth * 0.92;
-          const maxH = window.innerHeight * 0.92;
+          const max = maxPanelSize(readViewport(), gap);
+          const maxW = Math.min(max.maxW, edgeW);
+          const maxH = Math.min(max.maxH, edgeH);
           const next = { ...prev };
 
           if (axis === "y" || axis === "both") {
-            next.h = Math.max(
-              TITLE_H,
-              Math.min(maxH, startH - (ev.clientY - startY)),
+            next.h = Math.min(
+              maxH,
+              Math.max(COLLAPSED_H, startH - (ev.clientY - startY)),
             );
             // Dragging the top edge downward past the title bar auto-expands.
-            if (next.h > TITLE_H && prev.collapsed) {
+            if (next.h > COLLAPSED_H && prev.collapsed) {
               next.collapsed = false;
               next.savedH = next.h;
             }
           }
           if (axis === "x" || axis === "both") {
-            next.w = Math.max(
-              260,
-              Math.min(maxW, startW - (ev.clientX - startX)),
+            next.w = Math.min(
+              maxW,
+              Math.max(MIN_W, startW - (ev.clientX - startX)),
             );
           }
           return next;
@@ -326,8 +369,8 @@ function FloatingPanel({
       document.addEventListener("mousemove", onMove);
       document.addEventListener("mouseup", onUp);
     },
-    // panel.w / panel.h are used only as fallbacks if the ref isn't ready yet.
-    [panel.w, panel.h],
+    // shown.* are used only as fallbacks if the ref isn't ready yet.
+    [shown.w, shown.h, shown.right, shown.bottom, gap],
   );
 
   // ── Drag to move ───────────────────────────────────────────────────────────
@@ -340,15 +383,20 @@ function FloatingPanel({
     const rect = wrapperRef.current!.getBoundingClientRect();
     const startX = e.clientX;
     const startY = e.clientY;
-    // Track how far the panel is from the viewport edges.
-    const startRight = window.innerWidth - rect.right;
-    const startBottom = window.innerHeight - rect.bottom;
+    // Track how far the panel is from the viewport edges, and keep all of it
+    // on screen: off the left or top edge, its title bar is out of reach.
+    const start = readViewport();
+    const startRight = start.vw - rect.right;
+    const startBottom = start.vh - rect.bottom;
 
     const onMove = (ev: MouseEvent) => {
+      const { vw, vh } = readViewport();
+      const clamp = (value: number, max: number) =>
+        Math.min(Math.max(0, value), Math.max(0, max));
       setPanel((prev) => ({
         ...prev,
-        right: Math.max(0, startRight - (ev.clientX - startX)),
-        bottom: Math.max(0, startBottom - (ev.clientY - startY)),
+        right: clamp(startRight - (ev.clientX - startX), vw - rect.width),
+        bottom: clamp(startBottom - (ev.clientY - startY), vh - rect.height),
       }));
     };
 
@@ -368,7 +416,7 @@ function FloatingPanel({
     setPanel((prev) =>
       prev.collapsed
         ? { ...prev, collapsed: false, h: prev.savedH }
-        : { ...prev, collapsed: true, savedH: prev.h, h: TITLE_H },
+        : { ...prev, collapsed: true, savedH: prev.h, h: COLLAPSED_H },
     );
   };
 
@@ -384,18 +432,18 @@ function FloatingPanel({
       aria-label="Semantic Navigator panel"
       style={{
         position: "fixed",
-        bottom: panel.bottom,
-        right: panel.right,
-        width: panel.w,
-        height: panel.h,
-        minWidth: 260,
-        minHeight: TITLE_H,
+        bottom: shown.bottom,
+        right: shown.right,
+        width: shown.w,
+        height: shown.h,
+        // The border counts in the size, so a fitted size is the drawn one.
+        boxSizing: "border-box",
         zIndex: 9999,
         display: "flex",
         flexDirection: "column",
         borderRadius: 10,
         boxShadow: "0 8px 32px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.10)",
-        border: `1px solid ${colors.border}`,
+        border: `${FRAME_BORDER}px solid ${colors.border}`,
         background: colors.background,
         overflow: "hidden",
         fontFamily: "system-ui, -apple-system, sans-serif",
