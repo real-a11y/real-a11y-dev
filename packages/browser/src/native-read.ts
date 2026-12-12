@@ -169,8 +169,9 @@ export async function readNative(
  * The root of a scoped read, once the tree and the DOM are both read: the
  * element the selector names now, which must be the one it named before the
  * read (`first`), or `undefined` for the document's own `<body>` and
- * `<html>`, the whole document. What the element holds in the DOM is recorded only for one with
- * no node in Chromium's tree, the one case the cut reads it for.
+ * `<html>`, the whole document. What the element holds in the DOM is
+ * recorded only for one with no node in Chromium's tree, the one case the
+ * cut reads it for.
  */
 async function settledRoot(
   client: CDPSession,
