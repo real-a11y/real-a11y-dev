@@ -148,7 +148,7 @@ main
           code "boolean"
         cell "false"
           code "false"
-        cell "Surface a DevTools-style element picker (⦿ button + Ctrl/Cmd+Shift+C)."
+        cell "Surface a DevTools-style element picker (⦿ button + Ctrl/Cmd+Shift+C). A pick selects the picked element's row in the view that is showing. In the TAB view a pick inside a tab stop (an icon in a link) selects that tab stop, and a pick that is no tab stop leaves the selection alone; the panel says which in a status line. With a role filter on, a pick works the same way on its rows, and a pick with no row there clears the filter and selects the row in the tree."
       row
         cell "markChanges"
           code "markChanges"

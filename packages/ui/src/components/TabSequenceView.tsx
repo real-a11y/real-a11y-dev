@@ -20,6 +20,11 @@ import {
   isTypeAheadKey,
 } from "../hooks/typeAhead.js";
 import { listOptionDomId, useInstanceId } from "../hooks/useInstanceId.js";
+import {
+  type ListReveal,
+  scrollRowIntoList,
+  useListReveal,
+} from "../hooks/useListReveal.js";
 
 interface TabSequenceViewProps {
   nodes: Map<string, SemanticNode>;
@@ -31,6 +36,32 @@ interface TabSequenceViewProps {
   onHover: (nodeId: string | null) => void;
   /** Focus the panel search input when `/` is pressed. */
   onFocusSearch?: () => void;
+  /** A picked tab stop to select and scroll to. */
+  reveal?: ListReveal | null;
+}
+
+/**
+ * The tab stops a search query leaves in the TAB view. Exported so the panel
+ * can tell whether the search hides a picked tab stop.
+ */
+export function filterTabStops(
+  sequence: readonly DomSemanticNode[],
+  query: string,
+): DomSemanticNode[] {
+  if (!query.trim()) return [...sequence];
+  const lq = query.toLowerCase();
+  return sequence.filter((node) => {
+    const name = (node.a11y.name || "").toLowerCase();
+    const text = (node.dom.textContent || "").toLowerCase();
+    const tag = (node.dom.tagName || "").toLowerCase();
+    const role = (node.a11y.role || "").toLowerCase();
+    return (
+      name.includes(lq) ||
+      text.includes(lq) ||
+      tag.includes(lq) ||
+      role.includes(lq)
+    );
+  });
 }
 
 function tabindexOf(node: DomSemanticNode): number | null {
@@ -48,6 +79,7 @@ export function TabSequenceView({
   onActivate,
   onHover,
   onFocusSearch,
+  reveal,
 }: TabSequenceViewProps) {
   const instanceId = useInstanceId("ts");
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -64,28 +96,21 @@ export function TabSequenceView({
   // …then optionally filtered by the search query. Kept in its own memo so a
   // keystroke only re-runs the filter — the tree walk behind `getTabSequence`
   // depends on the nodes, which don't change while the user types.
-  const items = useMemo(() => {
-    if (!query.trim()) return sequence;
-    const lq = query.toLowerCase();
-    return sequence.filter((node) => {
-      const name = (node.a11y.name || "").toLowerCase();
-      const text = (node.dom.textContent || "").toLowerCase();
-      const tag = (node.dom.tagName || "").toLowerCase();
-      const role = (node.a11y.role || "").toLowerCase();
-      return (
-        name.includes(lq) ||
-        text.includes(lq) ||
-        tag.includes(lq) ||
-        role.includes(lq)
-      );
-    });
-  }, [sequence, query]);
+  const items = useMemo(
+    () => filterTabStops(sequence, query),
+    [sequence, query],
+  );
 
   // Reset selection and type-ahead when query changes
   useEffect(() => {
     setSelectedIndex(0);
     typeAhead.current.clear();
   }, [query]);
+
+  useListReveal(reveal, items, setSelectedIndex, {
+    ref: listRef,
+    indexAttribute: "data-tab-index",
+  });
 
   const selectedNode = items[selectedIndex] ?? null;
 
@@ -95,7 +120,7 @@ export function TabSequenceView({
     const el = listRef.current.querySelector(
       `[data-tab-index="${selectedIndex}"]`,
     );
-    el?.scrollIntoView({ block: "nearest" });
+    if (el) scrollRowIntoList(listRef.current, el);
   }, [selectedIndex]);
 
   const handleKeyDown = useCallback(

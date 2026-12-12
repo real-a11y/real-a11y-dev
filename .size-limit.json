@@ -9,14 +9,14 @@
     "name": "@real-a11y-dev/semantic-navigator-ui (esm)",
     "path": "packages/ui/dist/index.js",
     "import": "{ TreeView }",
-    "limit": "16.3 KB",
+    "limit": "17.5 KB",
     "gzip": true,
     "ignore": ["preact", "preact/hooks", "@real-a11y-dev/core"]
   },
   {
     "name": "@real-a11y-dev/inspector (esm)",
     "path": "packages/inspector/dist/index.js",
-    "limit": "57.7 KB",
+    "limit": "59.1 KB",
     "gzip": true
   },
   {
@@ -48,7 +48,7 @@
   {
     "name": "@real-a11y-dev/storybook-addon (manager)",
     "path": "packages/storybook-addon/dist/manager.js",
-    "limit": "36.3 KB",
+    "limit": "37.6 KB",
     "gzip": true,
     "ignore": [
       "react",

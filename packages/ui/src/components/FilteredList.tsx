@@ -21,6 +21,11 @@ import {
   isTypeAheadKey,
 } from "../hooks/typeAhead.js";
 import { listOptionDomId, useInstanceId } from "../hooks/useInstanceId.js";
+import {
+  type ListReveal,
+  scrollRowIntoList,
+  useListReveal,
+} from "../hooks/useListReveal.js";
 
 // Filters whose items have meaningful activate actions
 const INTERACTIVE_FILTERS = new Set(["link", "button", "form"]);
@@ -34,6 +39,38 @@ interface FilteredListProps {
   onActivate: (nodeId: string, action?: ActionType) => void;
   /** Focus the panel search input when `/` is pressed. */
   onFocusSearch?: () => void;
+  /** A picked row to select and scroll to. */
+  reveal?: ListReveal | null;
+}
+
+/**
+ * The rows the role-filter list shows. Exported so the panel can tell whether
+ * a picked node is one of them, and whether the search hides it.
+ */
+export function filteredListMatches(
+  nodes: Map<string, SemanticNode>,
+  roleFilter: Exclude<RoleFilter, null>,
+  query: string,
+): DomSemanticNode[] {
+  const roles = ROLE_FILTER_GROUPS[roleFilter];
+  if (!roles) return [];
+
+  const result: DomSemanticNode[] = [];
+  const lowerQuery = query.toLowerCase();
+
+  // The panel only renders DOM-produced trees, so every node carries all
+  // facets. Direct matches only — no ancestor walking.
+  for (const node of (nodes as Map<string, DomSemanticNode>).values()) {
+    if (!roles.includes(node.a11y.role)) continue;
+    if (lowerQuery) {
+      const name = (node.a11y.name || "").toLowerCase();
+      const text = (node.dom.textContent || "").toLowerCase();
+      if (!name.includes(lowerQuery) && !text.includes(lowerQuery)) continue;
+    }
+    result.push(node);
+  }
+
+  return result;
 }
 
 export function FilteredList({
@@ -43,38 +80,19 @@ export function FilteredList({
   onSelect,
   onActivate,
   onFocusSearch,
+  reveal,
 }: FilteredListProps) {
   const instanceId = useInstanceId("fl");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const typeAhead = useRef(createTypeAheadBuffer());
 
-  // The panel only renders DOM-produced trees, so every node carries all
-  // facets. Narrow once here so the list logic reads dom/interaction freely.
-  const domNodes = nodes as Map<string, DomSemanticNode>;
-
   const isHeading = roleFilter === "heading";
 
-  // Direct matches only — no ancestor walking
-  const matches = useMemo(() => {
-    const roles = ROLE_FILTER_GROUPS[roleFilter];
-    if (!roles) return [];
-
-    const result: DomSemanticNode[] = [];
-    const lowerQuery = query.toLowerCase();
-
-    for (const node of domNodes.values()) {
-      if (!roles.includes(node.a11y.role)) continue;
-      if (lowerQuery) {
-        const name = (node.a11y.name || "").toLowerCase();
-        const text = (node.dom.textContent || "").toLowerCase();
-        if (!name.includes(lowerQuery) && !text.includes(lowerQuery)) continue;
-      }
-      result.push(node);
-    }
-
-    return result;
-  }, [nodes, roleFilter, query]);
+  const matches = useMemo(
+    () => filteredListMatches(nodes, roleFilter, query),
+    [nodes, roleFilter, query],
+  );
 
   // Reset selection and type-ahead when filter criteria change
   useEffect(() => {
@@ -82,13 +100,18 @@ export function FilteredList({
     typeAhead.current.clear();
   }, [roleFilter, query]);
 
+  useListReveal(reveal, matches, setSelectedIndex, {
+    ref: listRef,
+    indexAttribute: "data-index",
+  });
+
   const selectedNode = matches[selectedIndex] ?? null;
 
   // Scroll selected item into view
   useEffect(() => {
     if (!listRef.current || selectedIndex < 0) return;
     const el = listRef.current.querySelector(`[data-index="${selectedIndex}"]`);
-    el?.scrollIntoView({ block: "nearest" });
+    if (el) scrollRowIntoList(listRef.current, el);
   }, [selectedIndex]);
 
   const handleKeyDown = useCallback(
