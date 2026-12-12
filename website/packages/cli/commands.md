@@ -16,6 +16,19 @@ ship — [`install`](#install), [`audit`](#audit-url), [`inspect`](#inspect-url)
 own flags.
 
 <!-- surface:begin cli-unreleased -->
+
+::: info Not in the published release yet
+Some of what this page documents is on `main` but not in `@real-a11y-dev/cli` 0.1.0-beta.16, so
+installing from npm today will not have it:
+
+- `audit --root`
+- `inspect --root`
+- `list --root`
+- `outline --root`
+- `tree --root`
+
+:::
+
 <!-- surface:end cli-unreleased -->
 
 Findings and reports go to **stdout**; progress, warnings, and errors go to
@@ -65,8 +78,7 @@ additive-only. Never rely on the wording of a `pretty` line; key on the JSON.
 
 Every browser-driving command reads **Chromium's own accessibility tree** over
 CDP, except [`tabs`](#tabs-url) and [`timeline`](#timeline-subcommand) — the two
-views that tree cannot produce (see [`--root`](#root-selector)). Click a command
-for its flags.
+views that tree cannot produce. Click a command for its flags.
 
 **Setup**
 
@@ -185,6 +197,13 @@ also emits grouped `::error` annotations and a job summary.
 
 With no URL, it audits every entry in `A11Y_PAGES` or the config's `urls`.
 
+[`--root`](#root-selector) audits one element and what it holds instead of the
+whole page, and the report says so: a `Root: main` line above the page's
+findings, `root` on the page in `--format json`. A config route is audited at
+its own [`rootSelector`](/packages/cli/configuration#urls), else at
+[`defaults.root`](/packages/cli/configuration#root); a typed `--root`
+overrides both for the run. A root that matches nothing fails that page.
+
 `image-alt` skips an unnamed image inside a named element whose children are
 presentational in WAI-ARIA (`button`, `checkbox`, `radio`, `switch`, `tab`,
 `option` and the like): a screen reader meets `<button aria-label="Open
@@ -201,6 +220,7 @@ same, and every other check still runs on what the tree shows.
 
 ```sh
 real-a11y audit http://localhost:3000
+real-a11y audit http://localhost:3000 --root main
 real-a11y audit https://stage.example.com --device "iPhone 13" --fail-on warning
 real-a11y audit ./dist/index.html --format json -o report.json
 ```
@@ -208,7 +228,7 @@ real-a11y audit ./dist/index.html --format json -o report.json
 **Flags:** [Browser & page](#browser-page) · [Output](#output) ·
 [Config](#config) · [`--rules`](#rules-ids) · [`--fail-on`](#fail-on-level)
 (default `error`) · [`--no-annotate`](#no-annotate) ·
-no `--root`.
+[`--root`](#root-selector).
 
 ### `inspect <url>`
 
@@ -228,7 +248,8 @@ real-a11y inspect http://localhost:3000
 **Flags:** [Browser & page](#browser-page) · [Output](#output) ·
 [Config](#config) · [`--rules`](#rules-ids) · [`--fail-on`](#fail-on-level)
 (default `error`) · [`--no-annotate`](#no-annotate) ·
-[`--include-generic`](#include-generic) · [`--no-states`](#no-states).
+[`--include-generic`](#include-generic) · [`--no-states`](#no-states) ·
+[`--root`](#root-selector).
 
 ### `tree <url>`
 
@@ -238,6 +259,7 @@ URL; always exits `0`.
 ```sh
 real-a11y tree https://example.com
 real-a11y tree https://example.com/player   # reaches user-agent-shadow media controls
+real-a11y tree https://example.com --root main   # one element and what it holds
 ```
 
 A node's states, description and announced properties print in a `{…}` block
@@ -315,7 +337,7 @@ mention chip is, and keeps its name.
 **Flags:** [Browser & page](#browser-page) (including
 [`--redact-input`](#redact-input)) · [Output](#output) (`pretty | json`)
 · [Config](#config) · [`--include-generic`](#include-generic) ·
-[`--no-states`](#no-states) · no `--root`.
+[`--no-states`](#no-states) · [`--root`](#root-selector).
 
 ### `outline <url>`
 
@@ -327,17 +349,18 @@ real-a11y outline https://example.com
 ```
 
 **Flags:** [Browser & page](#browser-page) · [Output](#output) (`pretty | json`)
-· [Config](#config) · no `--root`.
+· [Config](#config) · [`--root`](#root-selector).
 
 ### `tabs <url>`
 
 Print every focusable element in keyboard **Tab** order. Single URL; always
 exits `0`.
 
-Built from the **in-page DOM walk**, as [`timeline`](#timeline-subcommand) is,
-which is why it takes [`--root`](#root-selector). Chromium's accessibility tree
+Built from the **in-page DOM walk**, as [`timeline`](#timeline-subcommand) is.
+Chromium's accessibility tree
 knows whether a node is focusable, but not the *sequence* — `tabindex` never
 reaches a native node — so tab order is DOM work by nature, not a fallback.
+[`--root`](#root-selector) starts that walk at one element.
 
 The stops are the ones Chromium tabs to. A frame (an `<iframe>`, or an `<object>` showing a document) is one stop where Tab enters it, whatever it holds. A scroll container whose content overflows and that holds no stop is one stop too, as in Chromium. An `<a>` without an `href` is not one,
 not even with `role="button"`, which is the keyboard bug worth catching. Nor is
@@ -402,7 +425,7 @@ so a page whose graphics are `figure`s lists none, and `landmark` includes the
 `form` role while `form` does not — that one lists the fields.
 
 **Flags:** [Browser & page](#browser-page) · [Output](#output) (`pretty | json`)
-· [Config](#config).
+· [Config](#config) · [`--root`](#root-selector).
 
 ### `interact <url> --step '<step>'`
 
@@ -458,8 +481,9 @@ landed.
 
 Targeting, acting, and the diff all read the **same** tree — Chromium's own,
 over CDP. A node you aim at by one name therefore can't come back in the report
-under another. That tree is whole-document, which is why these commands take
-no [`--root`](#root-selector). It includes the content of the page's
+under another. They act on the whole page, so these commands take
+no [`--root`](#root-selector): `nth=<n>` in a step (`--nth` on the single-step
+commands) picks between matches. The tree includes the content of the page's
 `<iframe>`s, each under its `html-iframe` row, and a step acts inside a frame the
 same way, including one Chromium runs in a process of its own (under site
 isolation, a cross-site or `sandbox`ed one).
@@ -560,7 +584,7 @@ Audit a page set and write **one** JSON artifact — fingerprinted findings plus
 the tree and outline views per page, with `meta.views` recording which views the
 run measured. That artifact is the input to [`diff`](#diff-base-json-pr-json).
 
-There is no tabs view: this reads Chromium's whole-document accessibility tree,
+There is no tabs view: this reads Chromium's accessibility tree,
 which carries no tab order. The artifact omits the view rather than storing an
 empty one, so a diff reads it as *not measured* instead of *every tab stop was
 removed*. `real-a11y tabs` is the keyboard sequence.
@@ -570,6 +594,17 @@ Pages, in precedence order: positional URLs, else `A11Y_PAGES`, else the config'
 [`-o`](#o-output-file), else `A11Y_SNAPSHOT_OUT`, else stdout. Unlike the other
 gates, [`--fail-on`](#fail-on-level) defaults to `never` here — snapshot just
 writes the artifact unless you ask it to gate.
+
+Each page is read at its own
+[`rootSelector`](/packages/cli/configuration#urls) from the config's `urls`,
+else at [`defaults.root`](/packages/cli/configuration#root), else whole. The
+artifact records the root on each page (`"root": "main"`; `"body"` for the whole
+document), `--format md` prints it under the page's heading, and it is part of
+the page's `id`: a page read at `main` is a different page to
+[`diff`](#diff-base-json-pr-json) and to a [baseline](#baseline-file) than the
+whole document at the same URL. That is why `snapshot` takes no
+[`--root`](#root-selector): one selector across the set would re-key every
+page. A root that matches nothing makes that page an `error` entry.
 
 In `--format junit`, a `<failure>` is a finding that fails the run, so the
 test report agrees with the exit code. A finding under the gate is a
@@ -913,7 +948,7 @@ Throughout this table, **browser commands** is the eleven that drive a page:
 
 | Flag | Type / values | Default | Commands |
 | --- | --- | --- | --- |
-| [`--root`](#root-selector) | CSS selector | `body` | [`tabs`](#tabs-url) only <sup>†</sup> |
+| [`--root`](#root-selector) | CSS selector | `body` | `audit`, `inspect`, `tree`, `outline`, `list`, `tabs`, `timeline start` <sup>†</sup> |
 | [`--device`](#device-name) | Playwright device name | none | browser commands |
 | [`--viewport`](#viewport-wxh) | `WIDTHxHEIGHT` | none | browser commands |
 | [`--wait-until`](#wait-until-state) | `load \| domcontentloaded \| networkidle \| commit` | `load` | browser commands · `login` |
@@ -931,10 +966,10 @@ Throughout this table, **browser commands** is the eleven that drive a page:
 | [`--redact-input`](#redact-input) | boolean | `false` | browser commands |
 | [`--include-generic`](#include-generic) | boolean | `false` | `inspect`, `tree`, `outline`, `tabs`, `list`, `snapshot` |
 
-<sup>†</sup> Every other browser command reads Chromium's whole-document
-accessibility tree, so there is nothing for a selector to scope — they reject
-`--root` with that explanation rather than accepting and ignoring it. There is
-no producer flag either: each command has exactly one correct producer, so
+<sup>†</sup> The other browser commands reject `--root`, saying why, rather
+than accepting and ignoring it: `snapshot` reads each page at its own
+`rootSelector` from the config, and the act commands act on the whole page.
+There is no producer flag: each command has exactly one correct producer, so
 there is nothing to choose.
 
 **[Output](#output)**
@@ -1003,32 +1038,70 @@ browser-driving command — [`audit`](#audit-url), [`inspect`](#inspect-url),
 ### `--root <selector>`
 
 - **Type:** CSS selector · **Default:** `body` · **Commands:**
+  [`audit`](#audit-url), [`inspect`](#inspect-url), [`tree`](#tree-url),
+  [`outline`](#outline-url), [`list`](#list-category-url),
   [`tabs`](#tabs-url), [`timeline start`](#timeline-subcommand)
 
-Scope the tab-order walk, or what a timeline records, to a region or component
-instead of the whole page.
-
-`tabs` and `timeline` run **in the page**, and a selector only means something
-to an in-page walk. Every other browser command reads Chromium's own
-accessibility tree, which is whole-document: there is no subtree to narrow to,
-so they reject `--root` with that explanation rather than accepting it and
-silently doing nothing.
+Read one element and what it holds instead of the whole page.
 
 ```sh
-real-a11y tabs http://localhost:3000 --root "#app main"
+real-a11y tree  http://localhost:3000 --root main
+real-a11y audit http://localhost:3000 --root "#checkout"
+real-a11y tabs  http://localhost:3000 --root "#app main"
 real-a11y timeline start http://localhost:3000 --session s --root main
 ```
 
-A project-wide [`defaults.root`](/packages/cli/configuration#defaults) now
-reaches only `tabs` and `timeline`. On any other command it is **warned about on stderr, not
-an error** — the config loader is otherwise strict and fail-closed, and
-hard-erroring would red every CI that set the key, over config that was correct
-when it was written.
+The selector is `document.querySelector`'s: the **first match in the page's own
+document**, not inside an `<iframe>` or a shadow root. `body` (the default) is
+the whole page. A selector that matches nothing, or is not valid CSS, is an
+error (exit `2`, or a failed page in a multi-page `audit`), never an empty
+result.
 
-A route's [`urls[].rootSelector`](/packages/cli/configuration#urls) is likewise
-no longer a scope for [`audit`](#audit-url) or [`snapshot`](#snapshot-url).
-Those warn once, naming the routes, and keep running: the entry is still how a
-route is identified, and findings from outside the old subtree are now included.
+**On `audit`, `inspect`, `tree`, `outline` and `list`** the page is read whole,
+from Chromium's accessibility tree, and then cut at the element:
+
+- **Every line is the whole tree's line.** A node inside the root has the role,
+  name and states it has in an unscoped read, and a value the whole tree
+  withholds stays withheld. The first line is the element's own row.
+- **What is inside follows Chromium's tree, not the markup.** The controls
+  Chromium draws for a `<video controls>`, each `<iframe>`'s document and a
+  shadow host's content come with the root. What an element inside the root
+  owns through `aria-owns` is in; what one outside it owns is out.
+- **An element with no row of its own**, such as a bare `<div>`, prints what it
+  holds from the left margin. One hidden from assistive technology
+  (`aria-hidden`, `display: none`) prints nothing.
+- **The scope never widens.** An overlay mounted outside the root (a toast, a
+  dialog portaled to `<body>`) is not in a scoped read. Behind an open modal
+  dialog the scoped tree is empty, as Chromium's is: scope to the dialog to
+  read it.
+- **A page still changing can fail the read.** If the page replaces the element
+  while it is being read, the read is made again, and after three tries it
+  fails, saying so. Let the page settle first ([`--settle`](#settle-ms),
+  [`--wait-until`](#wait-until-state)).
+- **A scoped report says so.** `audit` prints `Root: main` above the page's
+  findings, and `--format json` carries `root` on the page (absent for a read
+  of the whole document). A finding inside a root has a different fingerprint
+  from the same finding in a whole-page run, so a
+  [baseline](#baseline-file) of one never accepts the other.
+- **`heading-order` and `landmark-structure` judge what they are given.** A
+  root with no `<h1>` or `<main>` inside it reports them missing.
+
+**On `tabs` and `timeline start`**, which run in the page, the selector starts
+the in-page walk at the element: the tab order inside it, or what a timeline
+records.
+
+A project-wide [`defaults.root`](/packages/cli/configuration#root) is the
+default for every command above. With pages from the config, `audit` reads
+each at its own [`urls[].rootSelector`](/packages/cli/configuration#urls)
+first, then `defaults.root`; a typed `--root` overrides both for the run.
+
+**Two kinds of command take no `--root`**, and reject a typed one (exit `2`)
+with the reason. [`snapshot`](#snapshot-url) reads each page at its own
+`rootSelector` instead: its artifact is keyed on each page's root, and one
+selector across the set would re-key every page. The act commands
+([`interact`](#interact-url-step-step), [`click`](#click-url-role-role),
+[`type`](#type-url-role-role-text-value), [`focus`](#focus-url-role-role)) act
+on the whole page.
 
 ### `--device <name>`
 

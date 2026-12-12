@@ -43,6 +43,8 @@ import {
   ensurePageOpen,
   outputOf,
   pageIdentityOf,
+  rootField,
+  rootOf,
   sessionFlags,
   singleTarget,
   type Target,
@@ -68,12 +70,14 @@ export async function runInspectOnSession(
   const { url: finalUrl } = await ensurePageOpen(session, target, flags);
   // A live report, so its tree shows what each field holds (ADR-0001).
   const { redactInput, liveValues } = inputPolicy(flags);
+  const root = rootOf(flags);
   const snapshot = await nativeSnapshot(session, {
     ...(rules ? { rules } : {}),
     includeGeneric: flags["include-generic"] === true,
     values: liveValues,
     states: printsStates(flags),
     redactInput,
+    root,
   });
   const page: PageReport = {
     name: target.name,
@@ -81,10 +85,14 @@ export async function runInspectOnSession(
     // through the shared derivation, matching `audit` and `snapshot` — one
     // finding must not carry a different "stable" id per command. No config
     // entry to consult: `inspect` takes a positional URL only, so there is
-    // never an explicit id to honour here. Unscoped by `rootSelector` for the
-    // same reason as `audit`: whole-document.
+    // never an explicit id to honour here. Scoped by the root, as `audit`'s
+    // is.
     url: redactUrl(finalUrl),
-    findings: fingerprintFindings(pageIdentityOf(target), snapshot.findings),
+    ...rootField(root),
+    findings: fingerprintFindings(
+      pageIdentityOf(target, undefined, root),
+      snapshot.findings,
+    ),
     ...withSkipped(snapshot.skipped),
     tree: snapshot.tree,
     outline: snapshot.outline,

@@ -126,8 +126,8 @@ function asArtifact(page: SnapshotPage): SnapshotArtifact {
  * the old subtree arrives as NEW — the one class that gates CI.
  *
  * The comparison is still worth showing; it just isn't like-for-like, and an
- * agent has no way to notice on its own. The CLI says the same thing about the
- * same widening (`warnUnscopable`); this is the MCP half of it.
+ * agent has no way to notice on its own. The CLI's `diff` says the same of two
+ * artifacts (`rootMismatchNote`); this is the MCP half of it.
  */
 export function scopeMismatch(
   base: SnapshotPage,

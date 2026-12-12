@@ -59,7 +59,7 @@ Entry fields:
 - **`url`** — the target. Any URL the browser can reach: a public site, a local dev server, staging, or a built file path.
 - **`id`** — the page's **identity**: the join key for diffs, baselines and fingerprints. Defaults to the URL's path, query **and fragment** (`http://localhost:3000/pricing` → `/pricing`), so it is stable across hosts, ports and schemes — base and PR on different servers pair automatically, and renaming a page for readability changes nothing. Set it explicitly only to collapse routes the path separates, or to separate two sites that share one (two homepages both at `/` collide, and that is a hard error naming the fix rather than a silent merge).
 - **`name`** — the **display label**, and nothing more. Free to change without changing what page this is. Defaults to `url`, canonicalized (`http://localhost:3000` is recorded as `http://localhost:3000/`) and stripped of userinfo and secret-looking parameters — in the query **and in the fragment**, which is where OAuth's implicit flow puts its tokens — so a credential in a URL never lands in an artifact. A fragment the redactor cannot read as parameters is truncated from the last separator before the suspect key, which keeps a hash route identifiable while printing none of what follows it.
-- **`rootSelector`** — a region for this route (per-page [`root`](#root)). **No longer scopes `audit` or `snapshot`**: both read Chromium's whole-document accessibility tree, which has no subtree to narrow to. They warn once on stderr, naming the routes that set it, and keep running — findings from outside that subtree are now included. The key is still accepted (it identifies a route, and `real-a11y tabs --root <selector>` still scopes the in-page tab-order walk), so a committed config keeps loading. **But two entries that differ only by `rootSelector` are now an error**, not a warning: they name one URL, they measure the same whole document, and so they are one page with one `id`. That pairing used to produce two identically-audited pages; delete the redundant entry, or give one an explicit `id` if you really do want the route listed twice.
+- **`rootSelector`** — the element `audit` and `snapshot` read this route at, instead of the whole page (per-page [`root`](#root); a route with none takes `defaults.root`). The first match of the selector in the page's own document; one that matches nothing fails that page. The root is recorded on the page in a snapshot artifact and is **part of the route's identity**: a derived `id` carries it (`/checkout#⟨form⟩`), so a route read at a root never joins the whole page at the same URL in a diff or a baseline, and one URL listed at two roots is two pages. An explicit `id` is kept as written. See [`--root`](/packages/cli/commands#root-selector) for what a scoped read holds.
 - **`sourcePath`** — repo-relative file the route's findings anchor to in [SARIF](/packages/cli/commands#f-format-fmt). GitHub code scanning only displays results tied to a file path; without it, results anchor to the config file.
 
 ```json
@@ -106,22 +106,21 @@ Two path-valued keys — [`storageState`](#storagestate) and [`baseline`](#basel
 
 ### `root`
 
-**`root: string`** — flag `--root` · default `body` · applies to `tabs` and `timeline start`
+**`root: string`** — flag `--root` · default `body` · applies to `audit`, `inspect`, `tree`, `outline`, `list`, `tabs`, `timeline start` and `snapshot`
 
-Scope the in-page walks to a CSS selector: the tab order, and what a timeline
-records.
+Read one element and what it holds instead of the whole page: a CSS selector,
+the first match in the page's own document. See
+[`--root`](/packages/cli/commands#root-selector) for what a scoped read holds.
 
-Every other command reads Chromium's own accessibility tree, which is
-whole-document — so this key no longer applies to them. When a config sets it
-and the running command isn't `tabs` or `timeline`, the CLI **warns on stderr and keeps
-going**. That is deliberate: this loader is otherwise strict and fail-closed,
-and hard-erroring here would red every CI that set the key, mid-beta, over
-config that was correct when it was written and that the user didn't change.
+For the commands that take a page list, it is each page's fallback rather than
+a flag: `audit` and `snapshot` read a route at its own
+[`rootSelector`](#urls) first, then at this key, then whole. That holds for a
+URL typed on the command line and for `A11Y_PAGES` too, so the two commands
+always read one route at one root. A typed `audit --root` overrides both for
+the run; `snapshot` takes no `--root`.
 
-Typing `--root` at one of those commands *is* an error (exit 2) — a flag you
-typed for this run is an instruction, and silently dropping it would leave the
-output looking like it came from a scope that was never applied. The message
-names the reason and points at `tabs`.
+The act commands (`interact`, `click`, `type`, `focus`) act on the whole page
+and don't read this key.
 
 ### `device`
 

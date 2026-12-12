@@ -22,9 +22,11 @@ import {
   buildBaseline,
   buildSnapshotPage,
   DEFAULT_BASELINE_PATH,
+  DEFAULT_ROOT,
   loadBaseline,
   pageIdOf,
   redactUrl,
+  scopeId,
   serializeArtifact,
   serializeBaseline,
   SnapshotFormatError,
@@ -62,7 +64,6 @@ import {
   outputOf,
   resolvePageList,
   sessionFlags,
-  warnUnscopable,
   type Target,
 } from "./common.js";
 
@@ -179,10 +180,6 @@ export async function runSnapshotOnSession(
   if (targets.some((t) => t.fileApproved)) {
     process.env.REAL_A11Y_MCP_ALLOW_FILE = "1";
   }
-  warnUnscopable(
-    "snapshot",
-    targets.map((t) => t.page),
-  );
   const openOptions = parseOpenOptions(flags);
   // The whole invocation may redirect between explicit targets, so the
   // per-run origin allowlist must include every target origin plus
@@ -220,9 +217,11 @@ export async function runSnapshotOnSession(
   let isFirstSnapshotTarget = true;
   for (const target of targets) {
     progress(`snapshotting ${target.name} …`, { quiet });
-    // Whole-document now — recorded as "body" so the field keeps meaning what
-    // it says, rather than claiming a scope the run didn't apply.
-    const root = "body";
+    // The page's own `rootSelector` (which `resolvePageList` defaulted to
+    // the config's `defaults.root`), else `body`: the root the read is cut
+    // at, the root the artifact records, and part of the page's derived id.
+    // `snapshot` takes no `--root`, so nothing overrides it.
+    const root = target.page.rootSelector ?? DEFAULT_ROOT;
     // Redacted once, out here, because BOTH branches need it. The error branch
     // builds its page by hand and has to derive its id from the same safe url
     // `buildSnapshotPage` uses internally: an id built from the raw url carries
@@ -254,6 +253,7 @@ export async function runSnapshotOnSession(
         values,
         states: printsStates(flags),
         redactInput,
+        root,
       });
       if (snap.states === true) treesCarryStates = true;
       snapshotPages.push(
@@ -272,8 +272,9 @@ export async function runSnapshotOnSession(
         // A page that failed to open still needs an identity, or it can't be
         // joined against its healthy self in the base artifact — which is
         // exactly when you want the diff to say "this one broke". Derived from
-        // `safeUrl` for that join to actually land (see above).
-        id: target.page.id ?? pageIdOf(safeUrl) ?? target.name,
+        // `safeUrl`, and scoped by the root as `buildSnapshotPage` scopes it,
+        // for that join to actually land (see above).
+        id: target.page.id ?? scopeId(pageIdOf(safeUrl) ?? target.name, root),
         name: target.name,
         url: safeUrl,
         root,

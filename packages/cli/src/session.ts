@@ -11,12 +11,14 @@
 
 import type {
   BrowserSession,
+  NativeRootRefusal,
   NativeTreeOptions,
   OpenOptions,
   SnapshotOptions,
 } from "@real-a11y-dev/browser";
 
 import {
+  DEFAULT_ROOT,
   projectNativeTree,
   projectSnapshot,
   redactUrl,
@@ -309,20 +311,45 @@ export async function openPage(
 }
 
 /**
+ * What a native read takes from a command: the browser's options, and the
+ * root to cut the tree at. `root` is a CSS selector, `--root` or a route's
+ * `rootSelector`; `body`, the default, is the whole document.
+ */
+export type NativeReadFlags = NativeTreeOptions & { root?: string };
+
+/** `options` as `BrowserSession.nativeTree` takes them: `root` becomes its
+ *  `rootSelector`, and the whole-document default is left out, so that read
+ *  is the one it always was. */
+function nativeReadOptions(
+  options: NativeReadFlags,
+): NativeTreeOptions & { rootSelector?: string } {
+  const { root, ...rest } = options;
+  return root === undefined || root === DEFAULT_ROOT
+    ? rest
+    : { ...rest, rootSelector: root };
+}
+
+/**
  * Read Chromium's own accessibility tree over CDP, serialize + audit it in
- * Node, and project to clean data. Whole-document by nature — there is no root
- * to pass — and it carries no tab order: `snapshot.tabOrder` is always `""`,
- * which callers must record as *unmeasured*, never as an empty view.
+ * Node, and project to clean data. `options.root` cuts the tree at one
+ * element; without it the read is the whole document. It carries no tab
+ * order: `snapshot.tabOrder` is always `""`, which callers must record as
+ * *unmeasured*, never as an empty view.
  *
  * This is the producer for every read except `tabs`.
  */
 export async function nativeSnapshot(
   session: BrowserSession,
-  options: SnapshotOptions & NativeTreeOptions = {},
+  options: SnapshotOptions & NativeReadFlags = {},
 ): Promise<CleanSnapshot> {
   try {
     return projectNativeTree(
-      await session.nativeTree({ redactInput: options.redactInput === true }),
+      await session.nativeTree(
+        nativeReadOptions({
+          redactInput: options.redactInput === true,
+          root: options.root,
+        }),
+      ),
       {
         // `parseRules` already validated these against the rule set; the
         // engine types them loosely as `string[]` across the browser boundary.
@@ -333,20 +360,21 @@ export async function nativeSnapshot(
       },
     );
   } catch (err) {
-    throw mapPageError(err, "body");
+    throw mapPageError(err, options.root ?? DEFAULT_ROOT);
   }
 }
 
 /** The raw native extraction, for the Node-side consumers (`list`) that want
- *  the tree itself rather than a projected snapshot. Same error mapping. */
+ *  the tree itself rather than a projected snapshot. Same root, same error
+ *  mapping. */
 export async function nativeTree(
   session: BrowserSession,
-  options: NativeTreeOptions = {},
+  options: NativeReadFlags = {},
 ): Promise<Awaited<ReturnType<BrowserSession["nativeTree"]>>> {
   try {
-    return await session.nativeTree(options);
+    return await session.nativeTree(nativeReadOptions(options));
   } catch (err) {
-    throw mapPageError(err, "body");
+    throw mapPageError(err, options.root ?? DEFAULT_ROOT);
   }
 }
 
@@ -413,15 +441,56 @@ export function noteCrossOrigin(
   }
 }
 
+/**
+ * Why a read refused its root, from either producer. The native read throws
+ * `browser`'s `NativeRootError`, read here by its name and `reason` so this
+ * module keeps importing `browser` for its types only. The in-page walk
+ * (`tabs`) throws inside the page, so only its message arrives, worded the
+ * same way.
+ */
+function rootRefusalOf(
+  err: unknown,
+  raw: string,
+): NativeRootRefusal | undefined {
+  if (err instanceof Error && err.name === "NativeRootError") {
+    const { reason } = err as Error & { reason?: unknown };
+    if (reason === "invalid" || reason === "no-match" || reason === "changed") {
+      return reason;
+    }
+  }
+  if (/matched no element/.test(raw)) return "no-match";
+  if (/Invalid rootSelector: /.test(raw)) return "invalid";
+  return undefined;
+}
+
+/** A root refusal in the CLI's words: what `--root` named, and what to do. */
+const ROOT_REFUSALS: Record<
+  NativeRootRefusal,
+  (root: string) => [message: string, hint: string]
+> = {
+  "no-match": (root) => [
+    `no element matches --root "${root}" on the page`,
+    "verify with: real-a11y tree <url>",
+  ],
+  invalid: (root) => [
+    `--root "${root}" is not a valid CSS selector`,
+    'pass one document.querySelector accepts, such as main or "#app"',
+  ],
+  changed: (root) => [
+    `the page kept replacing the element --root "${root}" matches while it was read`,
+    "let the page settle first: --settle <ms>, or --wait-until networkidle",
+  ],
+};
+
 function mapPageError(err: unknown, root: string): CliError {
   if (err instanceof CliError) return err;
   const raw = err instanceof Error ? err.message : String(err);
-  const message = sanitizeText(redactUrlsIn(raw), { singleLine: true });
-  if (/matched no element/.test(raw)) {
-    return new CliError(
-      `no element matches --root "${root}" on the page`,
-      "verify with: real-a11y tree <url>",
-    );
+  const refusal = rootRefusalOf(err, raw);
+  if (refusal) {
+    // The selector is the operator's own text, but it is printed to a
+    // terminal: keep it to one line of printable characters.
+    const shown = sanitizeText(root, { singleLine: true });
+    return new CliError(...ROOT_REFUSALS[refusal](shown));
   }
-  return new CliError(message);
+  return new CliError(sanitizeText(redactUrlsIn(raw), { singleLine: true }));
 }

@@ -1,5 +1,5 @@
 import { fingerprintFindings } from "./fingerprint.js";
-import { DEFAULT_ROOT, pageIdOf } from "./page-id.js";
+import { DEFAULT_ROOT, pageIdOf, scopeId } from "./page-id.js";
 import { redactUrl, type CleanSnapshot } from "./sanitize.js";
 import type { SnapshotPage } from "./snapshot-artifact.js";
 
@@ -7,7 +7,8 @@ export interface BuildSnapshotPageOptions {
   /**
    * The page's identity — the diff/baseline/fingerprint join key.
    *
-   * Defaults to `pageIdOf(url)`, which is what every caller wants; pass one
+   * Defaults to `pageIdOf(url)`, qualified by `root` when the page was
+   * scoped to one, which is what every caller wants; pass one
    * explicitly only to collapse or separate routes the path can't distinguish
    * (a query-parameterised page, say). Falls back to `name` when the url won't
    * parse, because a page still needs *an* identity and the label is the only
@@ -15,7 +16,12 @@ export interface BuildSnapshotPageOptions {
    * inputs that used to rely on it.
    */
   id?: string;
-  /** Audit root selector recorded on the page. Defaults to `"body"`. */
+  /**
+   * The selector the page was scoped to, recorded on the page. Defaults to
+   * `"body"`, the whole document. Any other root is part of the page's
+   * derived identity: a scoped capture and a whole-page one of the same URL
+   * are two pages, so a diff or a baseline never joins them.
+   */
   root?: string;
   /** Repo-relative source file for this page (the SARIF anchor). */
   sourcePath?: string;
@@ -60,17 +66,17 @@ export function buildSnapshotPage(
   // `page.url` and `differentUrl`, which both read the redacted address — one
   // input, one definition of "same page".
   const safeUrl = redactUrl(url);
-  // Not qualified by `root`: every producer captures whole-document and records
-  // `"body"` verbatim, so there is no subtree variation left to encode. (The
-  // parse path still qualifies, because an artifact written back when
-  // `rootSelector` DID narrow a run carries a real root and two genuinely
-  // different pages at one URL.)
-  const id = options.id ?? pageIdOf(safeUrl) ?? name;
+  // Qualified by the root a scoped capture was cut at, exactly as the parse
+  // path back-fills an id-less page (`backFillPageId`), so the two land on the
+  // same string. The whole-document root adds nothing, and an explicit id is
+  // the caller's to keep unique.
+  const root = options.root ?? DEFAULT_ROOT;
+  const id = options.id ?? scopeId(pageIdOf(safeUrl) ?? name, root);
   return {
     id,
     name,
     url: safeUrl,
-    root: options.root ?? DEFAULT_ROOT,
+    root,
     ...(options.sourcePath ? { sourcePath: options.sourcePath } : {}),
     status: "ok",
     findings: fingerprintFindings(id, snapshot.findings),

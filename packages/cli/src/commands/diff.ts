@@ -19,7 +19,9 @@ import {
   assertFullArtifact,
   carriesStates,
   carriesValues,
+  DEFAULT_ROOT,
   parseSnapshotArtifact,
+  sanitizeText,
   type SnapshotArtifact,
 } from "@real-a11y-dev/snapshot";
 
@@ -126,6 +128,43 @@ function mixedPairNotes(
   return notes;
 }
 
+/** How many mismatched pages {@link rootMismatchNote} names before it counts. */
+const ROOT_MISMATCH_NAMED = 3;
+
+/**
+ * A note when a page was captured at one root in the base and another in the
+ * PR. A derived page id carries its root, so such a pair normally doesn't
+ * join at all (one page removed, one added). It joins when both sides share
+ * an explicit `id`: then everything outside the smaller root reads as added
+ * or removed, findings included, while the page didn't change.
+ */
+export function rootMismatchNote(
+  base: SnapshotArtifact,
+  pr: SnapshotArtifact,
+): string | undefined {
+  const clean = (text: string) => sanitizeText(text, { singleLine: true });
+  const baseById = new Map(base.pages.map((page) => [page.id, page]));
+  const moved: string[] = [];
+  for (const page of pr.pages) {
+    const before = baseById.get(page.id);
+    if (!before) continue;
+    const from = before.root || DEFAULT_ROOT;
+    const to = page.root || DEFAULT_ROOT;
+    if (from !== to) {
+      moved.push(`${clean(page.name)} (${clean(from)} → ${clean(to)})`);
+    }
+  }
+  if (moved.length === 0) return undefined;
+  const named = moved.slice(0, ROOT_MISMATCH_NAMED).join(", ");
+  const rest = moved.length - ROOT_MISMATCH_NAMED;
+  return (
+    `${moved.length === 1 ? "A page was" : `${moved.length} pages were`} captured at a different root on each side: ` +
+    `${named}${rest > 0 ? `, and ${rest} more` : ""}. ` +
+    "What is outside the smaller root reads as added or removed, findings " +
+    "included; capture both sides at the same root for a like-for-like diff."
+  );
+}
+
 export const diffCommand: CommandFn = async (positionals, flags) => {
   if (positionals.length !== 2) {
     throw new CliError(
@@ -201,6 +240,10 @@ export const diffCommand: CommandFn = async (positionals, flags) => {
     only !== "findings" && result.pages.some((p) => p.status === "ok")
       ? mixedPairNotes(base, pr)
       : [];
+  // A root mismatch moves findings as well as tree lines, so it is said under
+  // every `--only`.
+  const rootNote = rootMismatchNote(base, pr);
+  if (rootNote) notes.push(rootNote);
   for (const note of notes) {
     process.stderr.write(
       `real-a11y: warning: ${note.charAt(0).toLowerCase()}${note.slice(1)}\n`,

@@ -316,6 +316,10 @@
             "type": "boolean"
           },
           {
+            "name": "root",
+            "type": "string"
+          },
+          {
             "name": "rules",
             "type": "string"
           },
@@ -746,6 +750,10 @@
             "type": "boolean"
           },
           {
+            "name": "root",
+            "type": "string"
+          },
+          {
             "name": "rules",
             "type": "string"
           },
@@ -1006,6 +1014,10 @@
             "type": "boolean"
           },
           {
+            "name": "root",
+            "type": "string"
+          },
+          {
             "name": "session",
             "type": "string"
           },
@@ -1150,6 +1162,10 @@
           {
             "name": "redact-input",
             "type": "boolean"
+          },
+          {
+            "name": "root",
+            "type": "string"
           },
           {
             "name": "session",
@@ -1694,6 +1710,10 @@
           {
             "name": "redact-input",
             "type": "boolean"
+          },
+          {
+            "name": "root",
+            "type": "string"
           },
           {
             "name": "session",

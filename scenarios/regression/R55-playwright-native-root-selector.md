@@ -109,5 +109,5 @@ caller named and nothing else.
 `packages/browser/e2e/native-root.e2e.test.ts` pins the same answers
 in-repo against real Chromium, with `aria-owns`, a shadow host, `inert`,
 `visibility: hidden` and a page that shadows `document.querySelector`.
-The CLI and the MCP server still read the whole document: no command or
-tool takes a root for a native read.
+The CLI's read commands take the same root as `--root` (R56). The MCP server
+still reads the whole document: no tool takes a root for a native read.

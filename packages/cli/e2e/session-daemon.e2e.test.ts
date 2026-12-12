@@ -286,6 +286,36 @@ describe("session daemon CLI routing", () => {
       ]);
       expect(tree2.code).toBe(0);
       expect(tree2.stdout).toContain('paragraph "on"');
+
+      // A root is a flag like any other to the daemon: the session's page,
+      // as the click left it, read at one element.
+      const scoped = await runCli([
+        "tree",
+        "--session",
+        name,
+        "--allow-file",
+        url,
+        "--quiet",
+        "--root",
+        "#status",
+      ]);
+      expect(scoped.code).toBe(0);
+      expect(scoped.stdout).toContain('paragraph "on"');
+      expect(scoped.stdout).not.toContain("heading");
+
+      // …and one that names nothing fails by name, from the daemon too.
+      const missing = await runCli([
+        "tree",
+        "--session",
+        name,
+        "--allow-file",
+        url,
+        "--quiet",
+        "--root",
+        "#nope",
+      ]);
+      expect(missing.code).toBe(2);
+      expect(missing.stderr).toContain('no element matches --root "#nope"');
     } finally {
       await client.stopAll();
       await stop();

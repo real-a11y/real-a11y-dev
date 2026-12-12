@@ -24,6 +24,11 @@ export interface PageReport {
   name: string;
   /** Final (redacted) URL after navigation. */
   url: string;
+  /**
+   * The selector the read was scoped to (`--root`, or a route's
+   * `rootSelector`). Absent for a read of the whole document.
+   */
+  root?: string;
   findings: FingerprintedFinding[];
   /**
    * The checks the audit couldn't run, such as the missing-`<h1>` check while
@@ -89,6 +94,8 @@ export function renderJson(
     pages: pages.map((page) => ({
       name: page.name,
       url: page.url,
+      // `undefined` for a read of the whole document, and JSON drops the key.
+      root: page.root,
       summary: summarize(page.findings),
       findings: page.findings,
       ...(page.skipped?.length ? { skipped: page.skipped } : {}),

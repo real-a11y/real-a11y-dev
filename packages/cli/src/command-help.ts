@@ -8,6 +8,7 @@ import { ALL_RULES } from "@real-a11y-dev/audit";
 import {
   LIST_CATEGORIES,
   SHARED_FLAG_HELP_NO_ROOT,
+  SHARED_FLAG_HELP_READ_ROOT,
   SHARED_FLAG_HELP_ROOT,
 } from "./flag-tables.js";
 
@@ -50,11 +51,16 @@ Audit pages against the semantic-tree rules; print violations grouped by
 rule. Exits 1 on errors by default — a CI gate with no extra flags.
 
 Audits Chromium's own accessibility tree, which reaches structure no in-page
-walk can (a <video controls>'s user-agent-shadow media controls). That tree is
-whole-document, so this command takes no --root.
+walk can (a <video controls>'s user-agent-shadow media controls).
+
+--root <selector> audits one element and what it holds instead of the whole
+page. With pages from a11y.config.json, each is audited at its own
+"rootSelector", else at the config's defaults.root; a typed --root overrides
+both for this run. A selector that matches nothing fails that page.
 
 Examples:
   real-a11y audit http://localhost:3000
+  real-a11y audit http://localhost:3000 --root main
   real-a11y audit https://stage.example.com --device "iPhone 13" --fail-on warning
   real-a11y audit ./dist/index.html --format json -o report.json
 
@@ -62,7 +68,7 @@ Flags:
   --rules <ids>          Comma-separated subset of: ${ALL_RULES.join(", ")}
   --fail-on <level>      error | warning | never          (default: error)
   --no-annotate          Skip GitHub Actions annotations
-${SHARED_FLAG_HELP_NO_ROOT}
+${SHARED_FLAG_HELP_READ_ROOT}
 
 Findings go to stdout; progress and errors go to stderr.
 `;
@@ -73,22 +79,28 @@ Findings plus semantic tree and heading outline — all derived from one read of
 Chromium's own accessibility tree, so the views can never disagree, and the
 findings always agree with 'real-a11y audit'.
 
-That tree carries no tab order, so this command no longer prints one and takes
-no --root. For the tab sequence run 'real-a11y tabs <url>'.
+That tree carries no tab order, so this command no longer prints one. For the
+tab sequence run 'real-a11y tabs <url>'. --root <selector> inspects one
+element and what it holds instead of the whole page.
 
 Flags:
   --rules <ids>          Comma-separated subset of: ${ALL_RULES.join(", ")}
   --fail-on <level>      error | warning | never          (default: error)
   --include-generic      Include generic container nodes in the tree
   --no-states            Leave out each node's {…} states block
-${SHARED_FLAG_HELP_NO_ROOT}
+${SHARED_FLAG_HELP_READ_ROOT}
 `;
 
 export const HELP_TREE = `Usage: real-a11y tree <url> [flags]
 
 Print the semantic tree — what a screen reader perceives, role by role. Read
-from Chromium's own accessibility tree (whole document, so no --root; reaches
-user-agent-shadow media controls an in-page walk never sees).
+from Chromium's own accessibility tree (reaches user-agent-shadow media
+controls an in-page walk never sees).
+
+--root <selector> prints one element's row and what it holds: every line is
+the line the whole tree prints for that node. An element Chromium keeps no
+row for (a bare <div>) prints what it holds from the left margin; one hidden
+from assistive technology prints nothing.
 
 A field prints what it holds, the way a screen reader announces it:
 textbox "Email" = "jane@x.com". A password, one-time code or payment field
@@ -102,26 +114,26 @@ out, for text like a tree printed before they existed.
 Flags:
   --include-generic      Include generic container nodes
   --no-states            Leave out each node's {…} states block
-${SHARED_FLAG_HELP_NO_ROOT}
+${SHARED_FLAG_HELP_READ_ROOT}
 `;
 
 export const HELP_OUTLINE = `Usage: real-a11y outline <url> [flags]
 
-Print the heading outline, derived from Chromium's own accessibility tree
-(whole document, so no --root).
+Print the heading outline, derived from Chromium's own accessibility tree.
+--root <selector> keeps the headings inside one element.
 
 Flags:
-${SHARED_FLAG_HELP_NO_ROOT}
+${SHARED_FLAG_HELP_READ_ROOT}
 `;
 
 export const HELP_TABS = `Usage: real-a11y tabs <url> [flags]
 
 Print every focusable element in Tab order.
 
-Built from the in-page DOM walk, as timeline is, which is why it takes
---root. Chromium's accessibility tree knows whether a node is focusable, but
-not the SEQUENCE — tabindex never reaches it — so tab order is DOM work by
-nature, not a fallback.
+Built from the in-page DOM walk, as timeline is. Chromium's accessibility
+tree knows whether a node is focusable, but not the SEQUENCE — tabindex never
+reaches it — so tab order is DOM work by nature, not a fallback. --root
+<selector> starts that walk at one element.
 
 Each stop shows its field value; a password, one-time code or payment field
 reads "[redacted]". --redact-input drops the values, and a stop whose name
@@ -203,11 +215,12 @@ ${SHARED_FLAG_HELP_NO_ROOT}
 export const HELP_LIST = `Usage: real-a11y list <category> <url> [flags]
 
 List every element in one category with role, accessible name, and locator,
-from Chromium's own accessibility tree (whole document, so no --root).
+from Chromium's own accessibility tree. --root <selector> lists what is
+inside one element.
 Categories: ${LIST_CATEGORIES.join(", ")}
 
 Flags:
-${SHARED_FLAG_HELP_NO_ROOT}
+${SHARED_FLAG_HELP_READ_ROOT}
 `;
 
 export const HELP_INTERACT = `Usage: real-a11y interact <url> --step '<step>' [--step '<step>' …]
@@ -250,8 +263,9 @@ that no longer exists, so no diff is possible — the run still succeeds and say
 where it landed.
 
 Targeting, acting, and the diff all read the same native tree, so a node you
-aim at by one name can't come back in the report under another. That tree is
-whole-document, which is why these commands take no --root.
+aim at by one name can't come back in the report under another. They read the
+whole page: these commands take no --root (pick between matches with --nth,
+or nth=<n> in a step).
 
 The text a step types is never echoed: the step prints as '= ‹hidden›', in
 progress output and in --format json alike. The diff then shows what the field
@@ -401,6 +415,12 @@ of "every tab stop was removed".
 Pages, in precedence order: positional URLs, else A11Y_PAGES (JSON
 [{name,url}]), else a11y.config.json (--config <file>, or auto-discovered).
 Output goes to --output, else A11Y_SNAPSHOT_OUT, else stdout.
+
+Each page is read at its own "rootSelector" from the config's urls, else at
+defaults.root, else whole. The artifact records the root per page, and a
+page read at a root is a different page to 'diff' and to a baseline than the
+whole document at the same URL. There is no --root here: one selector across
+the set would re-key every page.
 
 Adopt the gate on an existing codebase: --update-baseline records today's
 findings, then --baseline suppresses them so only NEW findings fail --fail-on.

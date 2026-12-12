@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { buildSnapshotPage } from "@real-a11y-dev/snapshot";
+import { buildSnapshotPage, scopeId } from "@real-a11y-dev/snapshot";
 import { describe, expect, it } from "vitest";
 
 import { mergeDefaults, resolveConfig } from "../config.js";
@@ -11,8 +11,10 @@ import { CliError } from "../exit.js";
 import {
   isAuthenticated,
   pageIdentityOf,
+  pageRootOf,
+  rootField,
+  rootOf,
   sessionFlags,
-  warnUnscopable,
   resolveAuditTargets,
   resolvePageList,
   type Target,
@@ -104,53 +106,24 @@ describe("isAuthenticated", () => {
   });
 });
 
-describe("warnUnscopable", () => {
-  function captureStderr(fn: () => void): string {
-    let out = "";
-    const original = process.stderr.write.bind(process.stderr);
-    process.stderr.write = ((chunk: string) => {
-      out += chunk;
-      return true;
-    }) as typeof process.stderr.write;
-    try {
-      fn();
-    } finally {
-      process.stderr.write = original;
-    }
-    return out;
-  }
-
-  it("says nothing when no route is scoped", () => {
-    expect(
-      captureStderr(() =>
-        warnUnscopable("audit", [{ name: "Home" }, { name: "Docs" }]),
-      ),
-    ).toBe("");
+describe("the root a read is scoped to", () => {
+  it("rootOf: --root, else the whole document", () => {
+    expect(rootOf({})).toBe("body");
+    expect(rootOf({ root: "main" })).toBe("main");
   });
 
-  it("warns — never throws — when a route carries a rootSelector", () => {
-    // Hard-erroring would red every CI that scoped a route, mid-beta, over
-    // config that was correct when it was written.
-    const out = captureStderr(() =>
-      warnUnscopable("audit", [{ name: "Home", rootSelector: "#app" }]),
-    );
-    expect(out).toMatch(/warning/);
-    expect(out).toMatch(/Home/);
-    expect(out).toMatch(/whole document/);
-    // Points at what still scopes, so the advice is actionable.
-    expect(out).toMatch(/tabs --root/);
+  it("pageRootOf: a typed --root, then the page's own selector, then body", () => {
+    expect(pageRootOf({}, {})).toBe("body");
+    expect(pageRootOf({ rootSelector: "#app" }, {})).toBe("#app");
+    // A deliberate override for this run beats the route's own selector.
+    expect(pageRootOf({ rootSelector: "#app" }, { root: "main" })).toBe("main");
+    expect(pageRootOf({}, { root: "main" })).toBe("main");
   });
 
-  it("names every scoped route, with a count, in one line", () => {
-    const out = captureStderr(() =>
-      warnUnscopable("snapshot", [
-        { name: "Home", rootSelector: "#app" },
-        { name: "Docs" },
-        { name: "Blog", rootSelector: "main" },
-      ]),
-    );
-    expect(out).toMatch(/2 entries: Home, Blog/);
-    expect(out.trimEnd().split("\n")).toHaveLength(1);
+  it("rootField: present for a scoped read, absent for the whole document", () => {
+    expect(rootField("main")).toEqual({ root: "main" });
+    // A whole-page report stays byte for byte what it was.
+    expect(rootField("body")).toEqual({});
   });
 });
 
@@ -181,6 +154,35 @@ describe("resolveAuditTargets", () => {
     expect(targets).toHaveLength(2);
     expect(targets[0].page.rootSelector).toBeUndefined();
     expect(targets[1].page.rootSelector).toBe("main");
+  });
+
+  it("gives a page with no rootSelector the config's defaults.root", () => {
+    // `defaults.root` is every page's fallback, under its own selector. It is
+    // settled where the pages are, for `audit` and `snapshot` alike, and for
+    // a positional URL as for a config entry.
+    const config = configFile({
+      defaults: { root: "#app" },
+      urls: [
+        { name: "home", url: "https://example.com/" },
+        { name: "docs", url: "https://example.com/docs", rootSelector: "main" },
+      ],
+    });
+    const targets = resolveAuditTargets([], { config });
+    expect(targets.map((t) => t.page.rootSelector)).toEqual(["#app", "main"]);
+    expect(pageRootOf(targets[0].page, {})).toBe("#app");
+    expect(pageRootOf(targets[1].page, {})).toBe("main");
+    // A typed --root overrides both.
+    expect(pageRootOf(targets[1].page, { root: "nav" })).toBe("nav");
+
+    const positional = resolvePageList(["https://example.com/pricing"], {
+      config,
+    });
+    expect(positional.pages[0].rootSelector).toBe("#app");
+    // `--no-config` leaves the page whole.
+    const bare = resolvePageList(["https://example.com/pricing"], {
+      "no-config": true,
+    });
+    expect(bare.pages[0].rootSelector).toBeUndefined();
   });
 
   it("keeps the config name so audit and snapshot fingerprint alike", () => {
@@ -287,6 +289,30 @@ describe("resolveAuditTargets", () => {
       ).toBe("marketing");
     });
 
+    it("scopes the identity by the root, as buildSnapshotPage does", () => {
+      // `audit --root main` and a `snapshot` of a route whose rootSelector is
+      // `main` read the same element, so a finding in it carries one id.
+      for (const url of [
+        "https://example.com/pricing",
+        "data:text/html,<button></button>",
+      ]) {
+        const t = target(url);
+        expect(pageIdentityOf(t, undefined, "main")).toBe(
+          buildSnapshotPage(t.name, t.url, EMPTY_SNAPSHOT, { root: "main" }).id,
+        );
+      }
+      const t = target("https://example.com/pricing");
+      expect(pageIdentityOf(t, undefined, "main")).toBe(
+        scopeId("/pricing", "main"),
+      );
+      expect(pageIdentityOf(t, undefined, "main")).not.toBe(pageIdentityOf(t));
+      // The whole document adds nothing, and an explicit id stays as given.
+      expect(pageIdentityOf(t, undefined, "body")).toBe(pageIdentityOf(t));
+      expect(
+        pageIdentityOf(t, { id: "marketing", name: "H", url: t.url }, "main"),
+      ).toBe("marketing");
+    });
+
     it("keeps a secret out of the identity", () => {
       expect(
         pageIdentityOf(target("https://example.com/cb?token=abc123")),
@@ -350,11 +376,10 @@ describe("mergeDefaults seeded-flag reporting", () => {
   }
 
   it("reports which flags came from config defaults, not the command line", () => {
-    // Regression: `audit` treats a typed `--root` as "override this route's
-    // rootSelector for this run". A config `defaults.root` also lands in
-    // `flags.root`, so without this signal a project-wide default silently beat
-    // every per-URL `rootSelector` — and skipped the native guard, which keys
-    // on the same test.
+    // A seeded value is indistinguishable from a typed one once it lands in
+    // `values`, so the caller is told which flags it filled in. (`audit` and
+    // `snapshot` go further for `root` and never seed it: see
+    // `excludeDefaults` in the command table.)
     const { file } = configAt({
       defaults: { root: "#app" },
       urls: ["https://example.com/"],

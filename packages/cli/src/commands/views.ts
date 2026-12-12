@@ -35,6 +35,7 @@ import {
 import {
   ensurePageOpen,
   outputOf,
+  rootField,
   rootOf,
   sessionFlags,
   singleTarget,
@@ -51,7 +52,12 @@ function writeView(
 ): number {
   const format = parseFormat(flags.format, ["pretty", "json"] as const);
   if (format === "json") {
-    const page: PageReport = { name: target.name, url: finalUrl, findings: [] };
+    const page: PageReport = {
+      name: target.name,
+      url: finalUrl,
+      ...rootField(rootOf(flags)),
+      findings: [],
+    };
     if (command === "tree") page.tree = text;
     else if (command === "outline") page.outline = text;
     else page.tabs = text;
@@ -86,6 +92,7 @@ export async function runTreeOnSession(
     values: liveValues,
     states: printsStates(flags),
     redactInput,
+    root: rootOf(flags),
   });
   return writeView("tree", target, flags, redactUrl(finalUrl), snapshot.tree);
 }
@@ -104,6 +111,7 @@ export async function runOutlineOnSession(
   const snapshot = await nativeSnapshot(session, {
     includeGeneric: flags["include-generic"] === true,
     redactInput: inputPolicy(flags).redactInput,
+    root: rootOf(flags),
   });
   return writeView(
     "outline",
@@ -146,7 +154,8 @@ export async function runListOnSession(
   progress(`opening ${target.name} …`, { quiet: flags.quiet === true });
   const { url: finalUrl } = await ensurePageOpen(session, target, flags);
   const { redactInput, liveValues } = inputPolicy(flags);
-  const raw = await nativeTree(session, { redactInput }).then((tree) =>
+  const root = rootOf(flags);
+  const raw = await nativeTree(session, { redactInput, root }).then((tree) =>
     listByRole(tree, category as RoleFilter, { values: liveValues }),
   );
   const text = sanitizeText(raw);
@@ -154,6 +163,7 @@ export async function runListOnSession(
     const page: PageReport = {
       name: target.name,
       url: redactUrl(finalUrl),
+      ...rootField(root),
       findings: [],
       items: text === "" ? [] : text.split("\n"),
     };
