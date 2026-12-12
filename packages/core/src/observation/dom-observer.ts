@@ -382,6 +382,13 @@ export class DomObserver {
         )
       )
         return;
+      // A field of our own: a panel inside `root` (its search box reaches
+      // here retargeted to the panel's host), or a sentinel's subtree.
+      if (
+        e.target instanceof Node &&
+        hasInternalAncestor(e.target, this.internalIds)
+      )
+        return;
       if (e.target instanceof Element) {
         this.pendingDirtyRoots.push(e.target);
       }

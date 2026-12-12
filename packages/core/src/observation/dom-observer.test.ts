@@ -583,6 +583,31 @@ describe("DomObserver", () => {
       expect(onTreeChange).toHaveBeenCalledTimes(1);
     });
 
+    it("ignores typing in a panel's own field inside the root", async () => {
+      // The panel's search field lives in its host's shadow root, so its
+      // composed `input` reaches `root` retargeted to the host.
+      const panel = document.createElement("div");
+      panel.setAttribute("data-real-a11y-panel", "");
+      const host = document.createElement("div");
+      panel.appendChild(host);
+      const search = document.createElement("input");
+      host.attachShadow({ mode: "open" }).appendChild(search);
+      document.body.appendChild(panel);
+
+      observer = new DomObserver(document.body, onTreeChange, 100);
+      observer.start();
+
+      search.dispatchEvent(
+        new Event("input", { bubbles: true, composed: true }),
+      );
+      search.dispatchEvent(
+        new Event("change", { bubbles: true, composed: true }),
+      );
+      vi.advanceTimersByTime(110);
+
+      expect(onTreeChange).not.toHaveBeenCalled();
+    });
+
     it("fires onTreeChange when a textarea fires the input event", async () => {
       const ta = document.createElement("textarea");
       document.body.appendChild(ta);

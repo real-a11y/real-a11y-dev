@@ -104,10 +104,11 @@ function OrdersPage() {
 
 For a library's dialog, pass the element that carries `role="dialog"` and the focus trap (the dialog's content), not the portal around it: a panel beside the content is still outside the trap, and a click on it counts as a click outside the dialog. That element mounts in the library's own portal, so pass it from a callback ref kept in state, as above. A ref object is read only when the navigator re-renders, and would miss it.
 
-Moving the panel remounts it, so its position, size, selection and expansion start over. The panel's own chrome stays out of the tree when the dialog is inside `root`, and its drags and clicks don't re-read the page. Two things can still get in the way:
+Moving the panel remounts it, so its position, size, selection and expansion start over. The panel's own chrome stays out of the tree when the dialog is inside `root`, and its drags and clicks don't re-read the page. Three things can still get in the way:
 
 - **A containing block.** A `transform`, `filter`, `perspective`, `backdrop-filter`, `contain` or `will-change` on the dialog or an ancestor (a dialog's enter animation, say) makes that element the panel's containing block: the panel is placed, and clipped, within its box rather than the viewport.
 - **Light dismiss by geometry.** The panel is a child of the dialog but drawn outside its box, so a handler that closes the dialog on a click outside `dialog.getBoundingClientRect()` closes it on every click in the panel. Have it skip events from inside the panel: `if (event.target.closest("[data-real-a11y-panel]")) return;`.
+- **Escape.** The panel is inside the dialog now, so an Escape pressed in it (closing the panel's Settings menu, or clearing its search field) is also a request to close the dialog, and a modal `<dialog>` closes. The panel doesn't cancel the key, so close its menus by clicking while a dialog holds it.
 
 ::: tip Why `highlightOnHover` / `scrollHostOnSelect` / `focusHostOnActivate` default to false
 `<SemanticNavigator />` renders into the same document as your app, so activating a tree row could steal focus from the panel or scroll the page underneath you. The panel itself stays fully interactive either way — row selection, cross-link chip navigation, keyboard movement — what's gated is the side effect on the *real* DOM element. `highlightOnHover` is the safe one to turn on: it only paints an outline over the page. Turn on the other two when the panel is your own inspection tool, and leave them off where end users see it.
