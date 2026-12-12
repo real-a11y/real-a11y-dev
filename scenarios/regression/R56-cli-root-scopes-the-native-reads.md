@@ -8,7 +8,7 @@ priority: P1
 status: Active
 validFrom: "cli ≥ 0.1.0-beta.17. On 0.1.0-beta.3 to 0.1.0-beta.16 steps 1 to 6 are refused (`reads Chromium's whole-document accessibility tree, so there is nothing for --root to scope`) and steps 8 to 10 warn that `rootSelector` / `defaults.root` no longer scope and read the whole page: the old behaviour, not a fail. The read and the cut are `browser`'s, which is PRIVATE and bundled into the CLI, so assert against the built bin."
 validUntil: ""
-expected: "`--root` on audit / inspect / tree / outline / list prints the element's own row and what it holds, each line the whole tree's line; a bare <div> prints what it holds from the margin; findings outside the root leave the report and a scoped report names its root; a selector that matches nothing, or is not CSS, exits 2 naming it and never prints an empty tree; a config route is read at its rootSelector, else defaults.root, by audit and snapshot alike, and the root is part of the page's id; a root with nothing in the tree reads as empty with a warning on stderr, and `html` reads the whole page under the whole page's identity; JUnit and JSON Lines say which root a page was read at; `diff` says when a root change split a page in two; `--update-baseline` writes nothing from a run with a failed page, and `diff` lists a failed capture as not compared, never as a page removed; `snapshot --root` and `click --root` exit 2 with the reason"
+expected: "`--root` on audit / inspect / tree / outline / list prints the element's own row and what it holds, each line the whole tree's line; a bare <div> prints what it holds from the margin; findings outside the root leave the report and a scoped report names its root; a selector that matches nothing, or is not CSS, exits 2 naming it and never prints an empty tree; a config route is read at its rootSelector, else defaults.root, by audit and snapshot alike, and the root is part of the page's id; a root with nothing in the tree reads as empty with a warning on stderr, and `html` reads the whole page under the whole page's identity; JUnit and JSON Lines say which root a page was read at; `diff` says when a root change split a page in two; `--update-baseline` writes nothing from a run with a failed page, and `diff` lists a failed capture as not compared, never as a page removed; a root with no <h1> or <main> skips those two checks instead of reporting them, and passes `--fail-on warning`; `snapshot --root` and `click --root` exit 2 with the reason"
 twin: D2
 covers:
   - cli.commands.audit.flags.--root
@@ -99,6 +99,11 @@ Then write this `a11y.config.json`:
     `{ "name": "App", "url": "<url>", "rootSelector": "body.app" }`, snapshot
     to `base.json`. Take the class off `<body>`, snapshot to `pr.json`, and
     run `real-a11y diff base.json pr.json`
+19. `real-a11y audit <url> --root "#plain" --fail-on warning --no-config`,
+    then the same with `--format json`. With one entry
+    `{ "name": "Plain", "url": "<url>", "rootSelector": "#plain" }`, snapshot
+    twice, to `base.json` and `pr.json`, and run
+    `real-a11y diff base.json pr.json`
 
 ## Expected
 
@@ -117,10 +122,11 @@ Then write this `a11y.config.json`:
   carries `"root": "main"` on the page (the whole-page JSON has no `root`
   key), and the `heading-order` finding's `fingerprint` differs from the
   whole-page run's: a baseline of one never accepts the other
-- **5** — the tree section is `contentinfo` > `img`. The findings, under a
-  `Root: footer` line, are `image-alt` and the two the footer cannot satisfy,
-  a missing `<h1>` and a missing `<main>`; the header's unlabeled button is not
-  among them
+- **5** — the tree section is `contentinfo` > `img`. Under a `Root: footer`
+  line the one finding is `image-alt`; the header's unlabeled button is not
+  there. Two `Skipped: Not checked: Missing <h1>` / `<main>` lines follow it,
+  each ending `Read the whole page to check.`, and the total is `1 issue`:
+  the footer can't say the page lacks an `<h1>` or a `<main>` (19)
 - **6** — each exits `2` and prints no tree. The first says
   `no element matches --root "#nope" on the page`, the second
   `--root "(((" is not a valid CSS selector`. The audit reports the page as
@@ -157,9 +163,9 @@ Then write this `a11y.config.json`:
   tree is empty, exit `0`, and stderr says
   `warning: --root "head" has nothing in the accessibility tree (the element
   is empty, hidden, inert, or behind an open modal dialog), so nothing was
-  read.` The audit prints the same warning and exits `0`. Its only findings
-  are the two an empty tree cannot satisfy, a missing `<h1>` and a missing
-  `<main>`, both warnings
+  read.` The audit prints the same warning, `No accessibility issues found.`
+  and the two `Skipped:` lines of step 19, and exits `0` at any `--fail-on`:
+  the warning is the result
 - **14** — the whole page's report: no `root` key, the same findings, and
   every `fingerprint` equal to step 4's whole-page run. `html` names the
   document, so it is not a second identity for the same tree
@@ -178,6 +184,15 @@ Then write this `a11y.config.json`:
   is an `error` page with the id `/shop#⟨body.app⟩`. The diff lists one page,
   not compared, with the failure as its reason: no page removed, none added,
   `0 fixed`, and no note about a root or about different routes
+- **19** — exit `0`, under `--fail-on warning` too. The report is
+  `  Root: #plain`, then
+  `  Skipped: Not checked: Missing <h1> — the tree was read from one element, not the whole page, so it can't say whether the page has one. Read the whole page to check.`,
+  the same line for `<main>`, and `No accessibility issues found.` The page
+  has both, in `<main>`, outside the root. The JSON has `summary.total` `0`,
+  no finding, and a `skipped` array of two entries, each with
+  `"reason": "scoped"`. The diff of the two captures exits `0` and says
+  nothing about either check: no `not compared` line, since neither capture
+  could hold the finding
 
 ## Why this exists
 
@@ -223,6 +238,15 @@ to name `<body>` keys its failed capture on the selector and its good one on
 the route, so the pair never met in a diff: the good capture read as a page
 removed with every finding fixed, in the PR that broke the read (18).
 
+(19) is what a scoped audit said about the page it had not read. Two rules
+report an absence, a missing `<h1>` and a missing `<main>`, and a tree cut at
+`#plain` holds neither while the page has both. The first cut reported them
+missing, so every root that was not the page's `<main>` carried two false
+findings and failed `--fail-on warning`, an empty root among them (13). They
+are skipped now, as they are behind a modal dialog (R5), with the reason on
+each skip so a diff can tell the two apart: under a dialog the note is worth
+printing every time, and at a root both captures chose it is the steady state.
+
 ## Notes
 
 `packages/cli/e2e/root.e2e.test.ts` and the `--root` block of
@@ -231,6 +255,5 @@ removed with every finding fixed, in the PR that broke the read (18).
 and on a served `/shop` for the ids a route gets.
 What a scoped native tree holds (Chromium's own controls, frames, `aria-owns`,
 a root behind an open modal) is R55's subject, through the Playwright adapter:
-the CLI runs the same read. `heading-order` and `landmark-structure` judge the
-tree they are given, so a root with no `<h1>` or `<main>` inside it reports
-them missing.
+the CLI runs the same read. The testing package's twin of step 19 is R13's
+step 12.

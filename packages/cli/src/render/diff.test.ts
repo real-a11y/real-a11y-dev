@@ -5,6 +5,7 @@ import {
   diffArtifacts,
   fingerprintFindings,
   pageIdOf,
+  type SnapshotArtifact,
   type SnapshotPage,
 } from "@real-a11y-dev/snapshot";
 import { describe, expect, it } from "vitest";
@@ -710,7 +711,64 @@ describe("a check one side skipped", () => {
       `- ${line.replace("Missing <h1>", "`Missing <h1>`")}`,
     );
     expect(JSON.parse(renderDiffJson(skipped)).pages[0].notCompared).toEqual([
-      { rule: "heading-order", check: "Missing <h1>", side: "pr" },
+      {
+        rule: "heading-order",
+        check: "Missing <h1>",
+        side: "pr",
+        reason: "modal",
+      },
     ]);
+  });
+
+  const withSkip = (
+    reason: "modal" | "scoped",
+    findings: Finding[] = [],
+  ): SnapshotArtifact =>
+    buildArtifact(
+      [
+        {
+          ...page("Card", findings),
+          skipped: [
+            {
+              rule: "heading-order",
+              message: "Not checked: Missing <h1>",
+              reason,
+            },
+          ],
+        },
+      ],
+      { toolName: "t", toolVersion: "1" },
+    );
+  const reported = buildArtifact([page("Card", [missingH1])], {
+    toolName: "t",
+    toolVersion: "1",
+  });
+
+  it("says a read scoped to one element is why, when that is why", () => {
+    const out = renderDiffPretty(diffArtifacts(reported, withSkip("scoped")), {
+      color: false,
+    });
+    expect(out).toContain(
+      "not compared: Missing <h1> — the check was skipped on the PR (the read was scoped to one element), so it reads as neither fixed nor new",
+    );
+    expect(out).toContain("findings: 0 new · 0 changed · 0 fixed");
+  });
+
+  it("lists nothing for a page both sides read at a root", () => {
+    const result = diffArtifacts(withSkip("scoped"), withSkip("scoped"));
+    expect(renderDiffPretty(result, { color: false })).not.toContain(
+      "not compared",
+    );
+    expect(renderDiffMarkdown(result)).not.toContain("not compared");
+  });
+
+  it("gives no reason when the two sides skipped it for different ones", () => {
+    const out = renderDiffPretty(
+      diffArtifacts(withSkip("modal"), withSkip("scoped")),
+      { color: false },
+    );
+    expect(out).toContain(
+      "not compared: Missing <h1> — the check was skipped on both sides, so it reads as neither fixed nor new",
+    );
   });
 });

@@ -4,7 +4,13 @@
  * classified result out, no browser.
  */
 
-import { skippedCheckName, withoutSkippedAbsences } from "@real-a11y-dev/audit";
+import {
+  skippedCheckName,
+  skipReasonNote,
+  withoutSkippedAbsences,
+  type SkippedCheck,
+  type SkipReason,
+} from "@real-a11y-dev/audit";
 import { splitStatesBlock } from "@real-a11y-dev/serialize";
 
 import {
@@ -56,7 +62,9 @@ export interface PageDiff {
    * Checks skipped on one side or both (such as `Missing <h1>` while a modal
    * dialog hid the page), whose finding was therefore left out of both
    * sides: it reads as neither fixed nor new, and never gates. Absent when
-   * neither side skipped a check.
+   * neither side skipped a check, and when both skipped it because the page
+   * is read at a root: that is how the page is always captured, so nothing
+   * was left out of either side.
    */
   notCompared?: NotCompared[];
 }
@@ -68,6 +76,53 @@ export interface NotCompared {
   check: string;
   /** Which capture skipped it. */
   side: "base" | "pr" | "both";
+  /** Why it was skipped. Absent when the two sides had different reasons. */
+  reason?: SkipReason;
+}
+
+/**
+ * Why the check was skipped, in a few words for the line that reports it
+ * (`a modal dialog was open`), or `undefined` when the two sides skipped it
+ * for different reasons and no one phrase is true of both. One place for the
+ * CLI's and the MCP server's diffs to read it from.
+ */
+export function notComparedWhy(n: NotCompared): string | undefined {
+  if (n.side === "both" && n.reason === undefined) return undefined;
+  return skipReasonNote(n.reason);
+}
+
+/** Why `side` skipped `rule`'s check, or `undefined` when it ran there. A
+ *  skip recorded before skips carried a reason was a modal. */
+function skipReasonOn(
+  side: readonly SkippedCheck[],
+  rule: string,
+): SkipReason | undefined {
+  const skip = side.find((s) => s.rule === rule);
+  return skip ? (skip.reason ?? "modal") : undefined;
+}
+
+/**
+ * `rule`'s check as one the two captures couldn't compare, or `undefined`
+ * when there is nothing to say about it: both read the page at a root, so
+ * neither could hold the finding and nothing was left out of either side.
+ */
+function notComparedFor(
+  rule: string,
+  base: readonly SkippedCheck[],
+  pr: readonly SkippedCheck[],
+): NotCompared | undefined {
+  const onBase = skipReasonOn(base, rule);
+  const onPr = skipReasonOn(pr, rule);
+  if (onBase === "scoped" && onPr === "scoped") return undefined;
+  const side = onBase && onPr ? "both" : onBase ? "base" : "pr";
+  const reason =
+    side === "both" && onBase !== onPr ? undefined : (onBase ?? onPr);
+  return {
+    rule,
+    check: skippedCheckName(rule) ?? rule,
+    side,
+    ...(reason ? { reason } : {}),
+  };
 }
 
 /**
@@ -90,16 +145,9 @@ function acrossSkips(
     return { base: base.findings, pr: pr.findings, notCompared: [] };
   }
   const both = [...b, ...p];
-  const rules = [...new Set(both.map((s) => s.rule))];
-  const notCompared = rules.map((rule): NotCompared => {
-    const onBase = b.some((s) => s.rule === rule);
-    const onPr = p.some((s) => s.rule === rule);
-    return {
-      rule,
-      check: skippedCheckName(rule) ?? rule,
-      side: onBase && onPr ? "both" : onBase ? "base" : "pr",
-    };
-  });
+  const notCompared = [...new Set(both.map((s) => s.rule))]
+    .map((rule) => notComparedFor(rule, b, p))
+    .filter((n) => n !== undefined);
   return {
     base: withoutSkippedAbsences(base.findings, both),
     pr: withoutSkippedAbsences(pr.findings, both),

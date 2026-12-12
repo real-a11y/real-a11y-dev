@@ -82,20 +82,30 @@ export interface BaselinePage {
   name: string;
   findings: FingerprintedFinding[];
   /**
-   * The checks this capture skipped (a modal dialog hid the page). A
-   * baseline entry for one of them can't be checked against this capture:
-   * it is neither stale nor pruned, but carried as it is.
+   * The checks this capture skipped. A baseline entry for one a modal
+   * dialog hid can't be checked against this capture: it is neither stale
+   * nor pruned, but carried as it is. One skipped because the page is read
+   * at a root is different: see {@link unverified}.
    */
   skipped?: readonly SkippedCheck[];
 }
 
-/** The entries for a check `skipped` says this capture didn't run. */
+/**
+ * The entries for a check `skipped` says this capture didn't run, and may
+ * run again: one a modal dialog hid, which the next capture can answer.
+ *
+ * A check skipped because the page is read at a root (`reason: "scoped"`)
+ * is not coming back while the page is captured that way, so an entry for it
+ * (accepted before a scoped read skipped the check) is stale like any other
+ * entry that matches nothing, and `--update-baseline` prunes it.
+ */
 function unverified(
   entries: readonly BaselineEntry[],
   skipped: readonly SkippedCheck[] | undefined,
 ): Set<BaselineEntry> {
-  if (!skipped?.length) return new Set();
-  const checked = new Set(withoutSkippedAbsences(entries, skipped));
+  const hidden = (skipped ?? []).filter((s) => s.reason !== "scoped");
+  if (hidden.length === 0) return new Set();
+  const checked = new Set(withoutSkippedAbsences(entries, hidden));
   return new Set(entries.filter((e) => !checked.has(e)));
 }
 

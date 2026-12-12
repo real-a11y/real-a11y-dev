@@ -33,6 +33,7 @@ table
 link "assertUniqueInteractiveNames"
 button "Copy Code"
 generic
+link "skippedChecks"
 button "Copy Code"
 generic
 button "Copy Code"
