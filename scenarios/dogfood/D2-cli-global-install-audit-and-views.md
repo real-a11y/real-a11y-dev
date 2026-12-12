@@ -6,12 +6,13 @@ area: CLI
 type: Automated
 priority: P0
 status: Active
-validFrom: "cli ≥ 0.1.0-beta.1 (installed from the registry on the `beta` tag). Post-#258: --producer is gone and --root survives on `tabs` alone. `tabs` itself was predicted to go and did NOT — it is permanent. Install path restated at beta.5: the published docs are `npm i -D @real-a11y-dev/cli@beta playwright`; the `npm i -g` one-liner is D12. Step 3's `--no-states` from cli ≥ 0.1.0-beta.14."
+validFrom: "cli ≥ 0.1.0-beta.1 (installed from the registry on the `beta` tag). Post-#258: --producer is gone. --root: on `tabs` alone from 0.1.0-beta.3 to 0.1.0-beta.16, on every read command from cli ≥ 0.1.0-beta.17 (step 9). `tabs` itself was predicted to go and did NOT — it is permanent. Install path restated at beta.5: the published docs are `npm i -D @real-a11y-dev/cli@beta playwright`; the `npm i -g` one-liner is D12. Step 3's `--no-states` from cli ≥ 0.1.0-beta.14. Step 9 (`--root` on a native read) from cli ≥ 0.1.0-beta.17; 0.1.0-beta.16 or earlier refuse the flag there, which is the old behaviour, not a fail."
 validUntil: ""
 expected: "audits a real site over the network; exit codes correct; every view command `real-a11y --help` lists (tree/outline/tabs/list, not inspect) returns real content — enumerate from that output rather than a hardcoded set"
 twin:
   - R3
   - R4
+  - R56
 covers:
   - cli.commands.audit
   - cli.commands.tree
@@ -63,6 +64,9 @@ findings), not a view.
    `--producer` flag since #258 — an earlier version of this row passed
    `--producer native` here, which is now a bare parser error
 8. Re-run `npx real-a11y install` — should be an instant no-op
+9. `npx real-a11y tree https://real-a11y.dev --root main`, then
+   `npx real-a11y audit https://real-a11y.dev --root main --format json`, then
+   `npx real-a11y tree https://real-a11y.dev --root "#no-such-element"`
 
 ## Expected
 
@@ -84,6 +88,12 @@ findings), not a view.
   controls on any page that has a `<video>`). Element findings carry a locator;
   page-level landmark findings may not
 - **8** — instant, zero network, exit `0`
+- **9** — the tree's first line is `main` and every line under it is a line
+  step 3's `tree` printed, less its indentation: no `banner`, no site
+  navigation, no `contentinfo`. The JSON carries `"root": "main"` on its page
+  and only findings inside `<main>`. The third exits `2` naming the selector
+  (`no element matches --root "#no-such-element" on the page`), never an empty
+  tree
 
 ## Why this exists
 
@@ -97,7 +107,8 @@ because it makes a broken CI job look green. A 404 document that the browser did
 a different question — it is a page, and it is audited.
 
 **Resolved, and one half went the other way.** The native-only migration (#258) landed:
-`--producer` is gone entirely, and `--root` survives on `tabs` alone. But `tabs` itself
+`--producer` is gone entirely, and `--root` survived on `tabs` alone until the
+native reads could be cut at an element (step 9). But `tabs` itself
 was predicted to go and **did not** — native knows whether a node is focusable and
 cannot produce the _sequence_, so it is the only command that can answer the question
 at all (see R4). It ships, permanently, and must return real content here.

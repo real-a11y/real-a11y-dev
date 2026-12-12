@@ -1,6 +1,7 @@
 import type { Finding } from "@real-a11y-dev/audit";
 import { describe, expect, it } from "vitest";
 
+import { scopeId } from "./page-id.js";
 import { redactUrl } from "./sanitize.js";
 import { buildSnapshotPage } from "./snapshot-page.js";
 
@@ -46,6 +47,49 @@ describe("buildSnapshotPage", () => {
       findings: [finding],
     });
     expect(other.findings[0].fingerprint).not.toBe(a.findings[0].fingerprint);
+  });
+
+  it("qualifies a derived id by the root a page was scoped to", () => {
+    const url = "https://example.com/pricing";
+    const whole = buildSnapshotPage("pricing", url, clean);
+    const scoped = buildSnapshotPage("pricing", url, clean, { root: "main" });
+    expect(whole.id).toBe("/pricing");
+    expect(scoped.root).toBe("main");
+    expect(scoped.id).toBe(scopeId("/pricing", "main"));
+    expect(scoped.id).not.toBe(whole.id);
+    // The whole-document root adds nothing, typed or defaulted.
+    expect(buildSnapshotPage("pricing", url, clean, { root: "body" }).id).toBe(
+      "/pricing",
+    );
+    // A url with no route falls back to the label, scoped the same way.
+    expect(buildSnapshotPage("home", "u", clean, { root: "main" }).id).toBe(
+      scopeId("home", "main"),
+    );
+  });
+
+  it("keeps an explicit id as given, whatever the root", () => {
+    const page = buildSnapshotPage(
+      "pricing",
+      "https://example.com/pricing",
+      clean,
+      {
+        id: "pricing-table",
+        root: "main",
+      },
+    );
+    expect(page.id).toBe("pricing-table");
+  });
+
+  it("fingerprints a scoped page's findings under its scoped id", () => {
+    const url = "https://example.com/";
+    const withFinding = { ...clean, findings: [finding] };
+    const whole = buildSnapshotPage("home", url, withFinding);
+    const scoped = buildSnapshotPage("home", url, withFinding, {
+      root: "main",
+    });
+    expect(scoped.findings[0].fingerprint).not.toBe(
+      whole.findings[0].fingerprint,
+    );
   });
 
   it("passes sourcePath through only when provided", () => {

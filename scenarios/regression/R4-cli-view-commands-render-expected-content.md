@@ -46,8 +46,8 @@ real-a11y --help          # enumerate the view commands from here
 6. `real-a11y tree <url> --format json`
 7. Every view command against the violating fixture
 8. `real-a11y tabs <url>` in a terminal, then `--format json`. Also
-   `real-a11y tabs <url> --root <selector>` — the only command that still accepts
-   `--root`
+   `real-a11y tabs <url> --root <selector>` — the in-page walk, started at one
+   element
    - **(8b)** `real-a11y tabs <url>` and `real-a11y tree <url>` on
      `<input role="combobox" aria-label="Month" aria-expanded="true"
      aria-controls="lb" autocomplete="cc-exp-month"><ul role="listbox" id="lb"
@@ -88,8 +88,9 @@ real-a11y --help          # enumerate the view commands from here
 - **8** — tab order **numbered** in the terminal, **unnumbered** under
   `--format json`. The numbers are a reading aid; baking them into machine output
   makes every insertion renumber everything after it and turns one change into a
-  cascade. `--root` scopes the walk; every other command rejects the flag with an
-  explanation rather than the parser's "Unknown option"
+  cascade. `--root` scopes the walk. (From cli ≥ 0.1.0-beta.17 `tree`, `outline` and
+  `list` take `--root` too, cutting Chromium's tree at the element: R56. On
+  0.1.0-beta.3 to 0.1.0-beta.16 they reject it with an explanation.)
 
 - **8b** — `tabs` prints `option "[redacted]"` and `button "[redacted]"` for the
   two sensitive popups' stops, `button "Cancel"` by name, and
@@ -122,7 +123,8 @@ cleanly because the differ strips `NN.` before comparing.
 only source of tab-order _sequence_, not a fallback: native knows per-node
 `focusable`, but `tabindex` never reaches a native node, so ordering is DOM/layout
 work Chromium's AX tree doesn't expose. Step 8 is permanent, not transitional.
-Two consequences: `tabs` is the only command that still takes `--root`, and the
+Two consequences: `tabs`' `--root` starts an in-page walk at the element, where
+the native reads cut Chromium's tree at it (R56), and the
 snapshot artifact no longer carries a tabs view at all — so (8)'s
 numbered/unnumbered split now matters for `tabs --format json`, not for
 snapshot→diff.

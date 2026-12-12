@@ -8,13 +8,12 @@ import type { ParseArgsConfig } from "node:util";
 
 type Options = NonNullable<ParseArgsConfig["options"]>;
 
-// Everything about reaching and framing the page — no root. Almost every
-// command takes exactly this set: they read (or act on) Chromium's native
-// accessibility tree, which is whole-document, so a scoping selector has
-// nothing to mean. A flag that silently did nothing would be worse than not
-// offering it. Leaving `root` out also stops a config `defaults.root` from
-// reaching them, since `mergeDefaults` is keyed on each command's declared
-// flags.
+// Everything about reaching and framing the page — no root. `--root` is
+// `ROOT_FLAGS`, which the commands that read a tree add: the act commands
+// work on the whole page, and a flag that silently did nothing there would be
+// worse than not offering it. Leaving `root` out also stops a config
+// `defaults.root` from reaching them, since `mergeDefaults` is keyed on each
+// command's declared flags.
 export const PAGE_FLAGS: Options = {
   device: { type: "string" },
   viewport: { type: "string" },
@@ -52,10 +51,19 @@ export const CONFIG_FLAGS: Options = {
   "no-config": { type: "boolean" },
 };
 
+// `--root <selector>`: read one element and what it holds instead of the whole
+// page. Every command that reads a tree takes it. The native reads cut
+// Chromium's accessibility tree at the element (`browser`'s `rootSelector`);
+// `tabs` and `timeline`, the two in-page walks, start their walk there.
+export const ROOT_FLAGS: Options = {
+  root: { type: "string" },
+};
+
 export const AUDIT_FLAGS: Options = {
   ...PAGE_FLAGS,
   ...OUTPUT_FLAGS,
   ...CONFIG_FLAGS,
+  ...ROOT_FLAGS,
   rules: { type: "string" },
   "fail-on": { type: "string" },
   "no-annotate": { type: "boolean" },
@@ -74,6 +82,7 @@ export const VIEW_FLAGS: Options = {
   ...PAGE_FLAGS,
   ...OUTPUT_FLAGS,
   ...CONFIG_FLAGS,
+  ...ROOT_FLAGS,
   "include-generic": { type: "boolean" },
 };
 
@@ -86,18 +95,17 @@ export const TREE_FLAGS: Options = {
   "no-states": { type: "boolean" },
 };
 
-// `tabs` is the DOM holdout, so it — alone — still takes `--root`. Tab order is
-// the one view the native tree cannot produce (it knows per-node `focusable`,
-// but not the SEQUENCE — `tabindex` never reaches a native node), so `tabs`
-// still runs the in-page walk, and a walk is the only thing a selector scopes.
+// `tabs` is the DOM holdout. Tab order is the one view the native tree cannot
+// produce (it knows per-node `focusable`, but not the SEQUENCE — `tabindex`
+// never reaches a native node), so `tabs` still runs the in-page walk, and
+// its `--root` is where that walk starts.
 //
-// Otherwise identical to TREE_FLAGS. `--include-generic` is inert here (a
-// generic container is never a tab stop) but `outline`, `list`, and `snapshot`
+// Identical to TREE_FLAGS. `--include-generic` is inert here (a generic
+// container is never a tab stop) but `outline`, `list`, and `snapshot`
 // accept-and-ignore it too — dropping it from this one command would make the
 // surface arbitrary, and is not a change this PR set out to make.
 export const TABS_FLAGS: Options = {
   ...TREE_FLAGS,
-  root: { type: "string" },
 };
 
 // `timeline start <url>` records from a root, as `tabs` reads from one: the
@@ -108,7 +116,7 @@ export const TIMELINE_FLAGS: Options = {
   ...PAGE_FLAGS,
   ...OUTPUT_FLAGS,
   ...CONFIG_FLAGS,
-  root: { type: "string" },
+  ...ROOT_FLAGS,
 };
 
 // The act commands. `interact` takes an ordered, repeatable --step; the sugar
@@ -184,6 +192,9 @@ export const SESSION_FLAGS: Options = {
 export const SNAPSHOT_FLAGS: Options = {
   ...PAGE_FLAGS,
   ...CONFIG_FLAGS,
+  // No `root`: a snapshot reads each page at its own `urls[].rootSelector`
+  // (else `defaults.root`). A typed `--root` is refused by name before the
+  // parser sees it (`assertRootApplies`).
   "include-generic": { type: "boolean" },
   // Field values in the artifact's views. Opt-in: an artifact is committed and
   // posted, so what users typed stays out unless a run asks for it.
@@ -232,11 +243,9 @@ export const LIST_CATEGORIES = [
 ] as const;
 export type ListCategory = (typeof LIST_CATEGORIES)[number];
 
-// Everything except `--root` — which is now every command but the two DOM
-// holdouts, `tabs` and `timeline`. They all
-// read Chromium's whole-document native tree, so there is nothing for a
-// selector to scope, and listing a flag they reject would promise scoping that
-// never applies.
+// Everything except `--root`: the act commands and `snapshot` list exactly
+// this, since they refuse the flag, and listing one a command rejects would
+// promise scoping that never applies.
 export const SHARED_FLAG_HELP_NO_ROOT = `  --device <name>        Emulate a device, e.g. "iPhone 13"
   --viewport <WxH>       e.g. 1280x800
   --wait-until <state>   load|domcontentloaded|networkidle|commit (default: load)
@@ -263,4 +272,10 @@ export const SHARED_FLAG_HELP_NO_ROOT = `  --device <name>        Emulate a devi
 
 /** `tabs` only. `timeline`, the other in-page walk, words its own `--root`. */
 export const SHARED_FLAG_HELP_ROOT = `  --root <selector>      Scope the tab-order walk         (default: body)
+${SHARED_FLAG_HELP_NO_ROOT}`;
+
+/** The commands that read Chromium's accessibility tree and can cut it at an
+ *  element: `audit`, `inspect`, `tree`, `outline` and `list`. */
+export const SHARED_FLAG_HELP_READ_ROOT = `  --root <selector>      Read one element and what it holds, not the whole
+                         page (first match in the page's own document)
 ${SHARED_FLAG_HELP_NO_ROOT}`;

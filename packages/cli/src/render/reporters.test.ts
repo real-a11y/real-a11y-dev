@@ -267,6 +267,65 @@ describe("renderJsonl", () => {
   });
 });
 
+describe("the root a scoped page was read at, in the CI formats", () => {
+  // None of these formats prints a page's id, and each names a page on one
+  // line. Without the root, a route's `rootSelector: "main"` result reads as
+  // the whole page's, and one URL at two roots as one page reported twice.
+  const scoped = () =>
+    buildArtifact(
+      [
+        page("Shop", [finding()], { id: "/Shop#⟨main⟩", root: "main" }),
+        page("Shop", [finding()]),
+      ],
+      meta,
+    );
+
+  it("JUnit: the suite and its cases carry it, a whole page's don't", () => {
+    const xml = renderJUnit(scoped());
+    expect(xml).toContain('<testsuite name="Shop (root: main)"');
+    expect(xml).toContain('classname="Shop (root: main)"');
+    expect(xml).toContain('<testsuite name="Shop"');
+    expect(xml).toContain('classname="Shop"');
+  });
+
+  it("JUnit: escapes a root for XML", () => {
+    const xml = renderJUnit(
+      buildArtifact(
+        [page("Shop", [], { root: '[data-x="<a>"]', id: "shop-x" })],
+        meta,
+      ),
+    );
+    expect(xml).toContain("Shop (root: [data-x=&quot;&lt;a&gt;&quot;])");
+    expect(xml).not.toContain('"<a>"');
+  });
+
+  it("SARIF: each result's message names it", () => {
+    const rootDir = resolve("repo-fixture");
+    const sarif = JSON.parse(
+      renderSarif(scoped(), {
+        configPath: resolve(rootDir, "a11y.config.json"),
+        rootDir,
+      }),
+    );
+    const messages = sarif.runs[0].results.map(
+      (r: { message: { text: string } }) => r.message.text,
+    );
+    expect(messages).toHaveLength(2);
+    expect(messages[0]).toContain("[page: Shop (root: main), ");
+    expect(messages[1]).toContain("[page: Shop, ");
+  });
+
+  it("JSON Lines: a `root` key on a scoped page's lines only", () => {
+    const [first, second] = renderJsonl(scoped())
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(first.root).toBe("main");
+    expect(first.page).toBe("Shop");
+    expect(second).not.toHaveProperty("root");
+  });
+});
+
 describe("snapshot formats with a skipped check", () => {
   const skip = {
     rule: "heading-order" as const,

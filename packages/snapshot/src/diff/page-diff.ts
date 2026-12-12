@@ -21,6 +21,7 @@ import {
   type DiffEntry,
   type DiffSummary,
 } from "./findings-diff.js";
+import { joinPages } from "./page-join.js";
 import { unifiedDiff, type ViewHunks } from "./unified-diff.js";
 import {
   diffViews,
@@ -230,8 +231,9 @@ function pageHunks(
 }
 
 /**
- * True when both sides have pages but share no `id` at all — so every page
- * classifies as added/removed and no pair is ever structurally compared.
+ * True when both sides have pages but no page of one joins a page of the
+ * other (`joinPages`) — so every page classifies as added/removed and no
+ * pair is ever structurally compared.
  *
  * Since ids derive from the URL's path, host/port differences no longer trip
  * this: prod-vs-preview joins by construction, which is what it used to warn
@@ -243,8 +245,7 @@ export function noPagesMatched(
   pr: SnapshotArtifact,
 ): boolean {
   if (base.pages.length === 0 || pr.pages.length === 0) return false;
-  const baseIds = new Set(base.pages.map((p) => p.id));
-  return !pr.pages.some((p) => baseIds.has(p.id));
+  return joinPages(base, pr).size === 0;
 }
 
 /** An outline line (`h2 Name`): heading text unquoted, never a block. */
@@ -317,14 +318,15 @@ export function diffArtifacts(
     base: SNAPSHOT_VIEWS.filter((v) => !baseViews.has(v)),
     pr: SNAPSHOT_VIEWS.filter((v) => !prViews.has(v)),
   };
-  const baseById = new Map(base.pages.map((p) => [p.id, p]));
+  const partners = joinPages(base, pr);
   const seen = new Set<string>();
   const pages: PageDiff[] = [];
 
   // PR order drives the output; base-only pages are appended after.
   for (const prPage of pr.pages) {
     seen.add(prPage.id);
-    const basePage = baseById.get(prPage.id);
+    const basePage = partners.get(prPage);
+    if (basePage) seen.add(basePage.id);
     if (!basePage) {
       pages.push({
         name: prPage.name,

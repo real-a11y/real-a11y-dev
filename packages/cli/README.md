@@ -180,16 +180,71 @@ and is read over a session of its own. `interact` and the action commands act
 inside such a frame the same way.
 
 There is **no `--producer` flag**: each command has exactly one correct producer,
-so there is nothing to choose. That tree is whole-document, so those commands
-take **no `--root`** either.
+so there is nothing to choose.
 
 **`tabs` is the exception, and not a fallback.** Chromium's tree knows whether a
 node is *focusable*, but not the *sequence*: `tabindex` never reaches a native
 node, and ordering by it is DOM/layout work the AX tree doesn't expose. So
-`real-a11y tabs` still runs the in-page walk — the only source there is — and
-takes `--root`. **`timeline` is the second, for the same reason**: the order of
-focus moves and live-region announcements exists only in the page (ADR-0002),
-so `timeline start --root <selector>` scopes what it records.
+`real-a11y tabs` still runs the in-page walk — the only source there is.
+**`timeline` is the second, for the same reason**: the order of
+focus moves and live-region announcements exists only in the page (ADR-0002).
+
+### One element instead of the page
+
+`audit`, `inspect`, `tree`, `outline` and `list` take `--root <selector>` and
+read that element and what it holds, not the whole page:
+
+```sh
+real-a11y tree  http://localhost:3000 --root main
+real-a11y audit http://localhost:3000 --root "#checkout"
+```
+
+The page is read whole and then cut at the element, so every line of a scoped
+tree is the line the whole tree prints for that node, and a value the whole
+tree withholds stays withheld. Worth knowing:
+
+- **The selector is `document.querySelector`'s**: the first match in the page's
+  own document, not inside an `<iframe>` or a shadow root. `body` is the whole
+  page, and so is any selector that names the document's own `<body>` or
+  `<html>` (`html`, `:root`): the report is the whole page's, with no root on
+  it. A selector that matches nothing is an error (exit `2`), never an empty
+  tree.
+- **What is inside follows Chromium's tree, not the markup.** The controls
+  Chromium draws for a `<video controls>`, an `<iframe>`'s document and a
+  shadow host's content come with the root. So does what an element inside it
+  owns through `aria-owns`; what one outside it owns does not.
+- **An element with no row of its own** (a bare `<div>`) prints what it holds
+  from the left margin. One with nothing in the tree prints nothing, and the
+  run says why on stderr (`warning: --root "#app" has nothing in the
+  accessibility tree …`): the element is hidden from assistive technology,
+  inert, behind an open modal dialog, or empty, such as a mount point read
+  before the app rendered. The exit code is unchanged.
+- **The scope never widens.** An overlay mounted outside the root (a toast, a
+  dialog portaled to `<body>`) is not in a scoped read. Behind an open modal
+  dialog the scoped tree is empty, as Chromium's is: scope to the dialog to
+  read it.
+- **A scoped report says so**: `Root: main` above the page's findings, and
+  `root` on the page in `--format json`. The CI outputs name it beside the
+  page: `Checkout (root: main)` in workflow annotations, the step summary,
+  `snapshot`'s JUnit suite and SARIF messages, and a `root` key on each
+  `--format jsonl` line. A finding inside a root carries a
+  different fingerprint from the same finding in a whole-page run, so a
+  baseline of one never accepts the other.
+- **`heading-order` and `landmark-structure` judge what they are given.** A
+  root with no `<h1>` or `<main>` inside it reports them missing.
+- **A rule that looks above an element finds nothing above the root.**
+  `image-alt` leaves out an icon inside a named button; scope to the icon
+  itself and it is reported, because the button is not in the read. Scope to
+  the control, not to what is inside it.
+
+`tabs` and `timeline start` take `--root` too. They run in the page, so there
+it starts the in-page walk at the element (and what a timeline records).
+
+Two kinds of command take none, and say so (exit `2`) rather than ignoring it.
+`snapshot` reads each page at its own `rootSelector` from `a11y.config.json`
+(see [Configure once](#configure-once)): one selector across a page set would
+re-key every page in the artifact. The act commands (`interact`, `click`,
+`type`, `focus`) act on the whole page.
 
 Two consequences worth knowing before you upgrade:
 
@@ -240,8 +295,9 @@ than a targeting inconvenience. Ambiguous matches list their `nth=` candidates;
 a disabled target is refused rather than clicked into an empty diff.
 
 Targeting, acting, and the diff all read that same tree, so a node you aim at by
-one name can't come back in the report under another. It is whole-document,
-which is why these commands take no `--root`.
+one name can't come back in the report under another. They act on the whole
+page, so these commands take no `--root`: `--nth` (`nth=<n>` in an `interact`
+step) picks between matches.
 
 Each step gets a moment to land before the next one targets and before the diff
 is taken — `--step-settle` (default 200ms), because a React state update flushes
@@ -313,14 +369,20 @@ Add a **`urls`** list — bare URL strings, or `{ url, name?, rootSelector? }`
 objects — to name your project's routes once; then a bare `real-a11y audit` (or
 `snapshot`) audits them all, no URL to re-type. Each route's `id` is the diff join key — it
 defaults to the URL's path, so base and PR pair across hosts and ports without
-naming discipline, and `name` is a display label you can change freely. Its `rootSelector` no longer scopes `audit` or `snapshot` — those read
-the whole document — so both warn (they do not fail) when a route sets one, and
-it still scopes `real-a11y tabs --root <selector>`:
+naming discipline, and `name` is a display label you can change freely. A route's `rootSelector` is the element `audit` and `snapshot` read it at
+(see [`--root`](#one-element-instead-of-the-page)); a route with none
+takes `defaults.root`, else the whole page. An `A11Y_PAGES` entry takes
+`rootSelector` the same way. The root is part of the route's
+identity, so one URL listed at two roots is two pages, and `diff` says so when
+a root change is why a page stopped matching its baseline:
 
 ```json
 {
   "defaults": { "failOn": "error" },
-  "urls": ["http://localhost:3000/", "http://localhost:3000/about"]
+  "urls": [
+    "http://localhost:3000/",
+    { "name": "Checkout form", "url": "http://localhost:3000/checkout", "rootSelector": "form" }
+  ]
 }
 ```
 
@@ -378,7 +440,7 @@ pages all failed to open). A findings-only artifact keeps no tree, so it
 records neither `meta.states` nor `meta.values`.
 
 **Which views an artifact measured.** An artifact records its measured views in
-`meta.views`. Snapshots read the whole-document accessibility tree, which
+`meta.views`. Snapshots read Chromium's accessibility tree, which
 carries no tab order, so they measure `tree` and `outline` and omit the `tabs`
 view from every page — *absent*, not empty. The two are not the same claim: an
 empty tabs view means "measured, nothing focusable", and diffing that against a
@@ -501,7 +563,9 @@ the baseline changes what *gates*, never what's *reported*. Matching uses the
 same identity matcher as `diff`, so locator churn doesn't un-suppress an
 accepted finding. When a baselined finding gets fixed, you get a stale-entry
 warning (never a failure); re-run `--update-baseline` to prune, and `note`
-fields you've added to entries survive the rewrite.
+fields you've added to entries survive the rewrite. A run in which a page
+could not be read updates nothing (exit `2`, naming the page): rebuilding the
+baseline without it would drop what was accepted there.
 
 `diff` takes `--baseline` too: a NEW finding the baseline accepts is reported
 as `new (baselined)` but never gates.

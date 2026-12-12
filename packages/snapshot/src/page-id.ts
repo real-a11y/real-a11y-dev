@@ -73,14 +73,13 @@ export function pageIdOf(url: string): string | undefined {
 /**
  * Qualify a page id with the subtree that was audited.
  *
- * **Only the artifact read path needs this.** Every producer captures
- * whole-document today and records `root: "body"` as a literal, so a fresh
- * capture has no subtree variation to encode. But an artifact written back when
- * `rootSelector` still narrowed a run can hold two pages at one URL with
- * different roots and genuinely different findings — and those carry no `id`,
- * so the back-fill would collapse them into one and the read would hard-error
- * on a file that is perfectly coherent. Qualifying by the recorded root keeps
- * it readable.
+ * A capture scoped to an element (`--root`, a route's `rootSelector`) is not
+ * the page a whole-document capture of the same URL is: it holds different
+ * findings and a different tree. Their ids differ so a diff or a baseline
+ * never joins one to the other, and so a config can hold two entries at one
+ * URL with different roots. `buildSnapshotPage` applies this to a fresh
+ * capture, and the artifact read path applies it when it back-fills a page
+ * that arrived without an `id`, so both land on the same string.
  *
  * The default root contributes nothing, so an ordinary page's id stays the bare
  * path and every id derived before this existed still matches.

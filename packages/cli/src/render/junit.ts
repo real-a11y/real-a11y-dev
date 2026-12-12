@@ -17,6 +17,8 @@ import type { SnapshotArtifact, SnapshotPage } from "@real-a11y-dev/snapshot";
 
 import { exceedsThreshold, type FailOn } from "../exit.js";
 
+import { pageLabel } from "./page-label.js";
+
 export interface JUnitOptions {
   /** The run's `--fail-on`. Default `never`: no gate, every finding fails. */
   failOn?: FailOn;
@@ -54,7 +56,7 @@ function pageCases(page: SnapshotPage, failOn: FailOn): PageCases {
     out.cases.push(
       testcase(
         "page audited",
-        page.name,
+        pageLabel(page),
         `<error message="${esc(page.error ?? "page failed to audit")}"/>`,
       ),
     );
@@ -62,7 +64,7 @@ function pageCases(page: SnapshotPage, failOn: FailOn): PageCases {
   }
   // Every rule that ran passed: a skipped check leaves the rest audited.
   if (page.findings.length === 0) {
-    out.cases.push(testcase("page audited", page.name));
+    out.cases.push(testcase("page audited", pageLabel(page)));
   }
   for (const f of page.findings) {
     const name = esc(`${f.rule}${f.locator ? ` at ${f.locator}` : ""}`);
@@ -72,14 +74,18 @@ function pageCases(page: SnapshotPage, failOn: FailOn): PageCases {
     if (f.suppressed) {
       out.skipped += 1;
       out.cases.push(
-        testcase(name, page.name, `<skipped message="baselined: ${body}"/>`),
+        testcase(
+          name,
+          pageLabel(page),
+          `<skipped message="baselined: ${body}"/>`,
+        ),
       );
     } else if (failOn !== "never" && !exceedsThreshold([f], failOn)) {
       out.skipped += 1;
       out.cases.push(
         testcase(
           name,
-          page.name,
+          pageLabel(page),
           `<skipped message="below --fail-on ${failOn} (${esc(f.severity)}): ${body}"/>`,
         ),
       );
@@ -88,7 +94,7 @@ function pageCases(page: SnapshotPage, failOn: FailOn): PageCases {
       out.cases.push(
         testcase(
           name,
-          page.name,
+          pageLabel(page),
           `<failure message="${body}" type="${esc(f.severity)}"/>`,
         ),
       );
@@ -103,7 +109,7 @@ function pageCases(page: SnapshotPage, failOn: FailOn): PageCases {
     out.cases.push(
       testcase(
         esc(`${s.rule} (not checked)`),
-        page.name,
+        pageLabel(page),
         `<skipped message="${esc(s.message)}"/>`,
       ),
     );
@@ -129,7 +135,7 @@ export function renderJUnit(
     totalErrors += errors;
     totalSkipped += skipped;
     suites.push(
-      `  <testsuite name="${esc(page.name)}" tests="${tests}" failures="${failures}" errors="${errors}" skipped="${skipped}">\n` +
+      `  <testsuite name="${esc(pageLabel(page))}" tests="${tests}" failures="${failures}" errors="${errors}" skipped="${skipped}">\n` +
         `${cases.join("\n")}\n` +
         `  </testsuite>`,
     );

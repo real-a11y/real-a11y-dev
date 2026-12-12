@@ -27,6 +27,7 @@
  */
 
 import type {
+  ExtractionResult,
   RawAXNameNode as RawAXNode,
   SemanticNode,
 } from "@real-a11y-dev/core";
@@ -127,6 +128,30 @@ export function scopeNativeNodes(
     takeRows(nodes, top, out);
   }
   return { nodes: out, rootId };
+}
+
+/**
+ * Whether a scoped read came back with nothing in it: `tree` was cut at a
+ * root (`source.root`), and that root is an unnamed `generic` row holding no
+ * row. That is the row {@link scopeNativeNodes} makes for an element the
+ * tree keeps none for, with nothing under it: an element hidden from
+ * assistive technology, inert or behind an open modal dialog, and equally an
+ * empty one, such as an app's mount point read before the app rendered.
+ *
+ * The empty tree is the true answer, and an audit over it has nothing to
+ * find, so a surface that reports on a scoped read asks this to say why
+ * rather than pass quietly. A root that is one row of its own (a `<button>`)
+ * is not empty, and neither is a whole-document tree, whatever it holds.
+ */
+export function scopedTreeIsEmpty(tree: ExtractionResult): boolean {
+  if (tree.source?.root === undefined) return false;
+  const row = tree.nodes.get(tree.rootId);
+  return (
+    row !== undefined &&
+    row.childIds.length === 0 &&
+    row.a11y.role === "generic" &&
+    row.a11y.name === ""
+  );
 }
 
 /**

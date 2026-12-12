@@ -34,6 +34,7 @@ import { actOnNativeNode } from "./native-act.js";
 import {
   nativeAXViewOf,
   nativeTree as computeNativeTree,
+  type NativeReadOptions,
   type NativeTreeOptions,
 } from "./native-tree.js";
 import { withLoopbackBypass } from "./proxy-bypass.js";
@@ -318,10 +319,12 @@ export interface A11ySession {
    * "native"`). Read-only — nodes carry `a11y` and, where a DOM node backs
    * them, `dom`; never `interaction`. Field values follow ADR-0001 (shown,
    * sensitive ones `[redacted]`) unless `options.redactInput` withholds them
-   * all. Per call, not per session, so one session can serve both. Chromium
-   * only.
+   * all. Per call, not per session, so one session can serve both.
+   * `options.rootSelector` scopes the tree to one element and what it holds;
+   * it rejects with a `NativeRootError` when the selector names none.
+   * Chromium only.
    */
-  nativeTree(options?: NativeTreeOptions): Promise<ExtractionResult>;
+  nativeTree(options?: NativeReadOptions): Promise<ExtractionResult>;
   /**
    * Dispatch an action (click / type / focus) against a node from the native
    * tree, over CDP — the write side of the native producer. The `nodeId` is a
@@ -585,9 +588,10 @@ export class BrowserSession implements A11ySession {
    * the same model the DOM producer emits, so `serialize` / `audit` / diff
    * treat it identically (`source.producer === "native"`). Read-only. Pass
    * `{ redactInput: true }` for the strict mode that withholds every field
-   * value and all rich-text editor content.
+   * value and all rich-text editor content, and `{ rootSelector }` to scope
+   * the tree to one element (see `NativeReadOptions`).
    */
-  async nativeTree(options: NativeTreeOptions = {}): Promise<ExtractionResult> {
+  async nativeTree(options: NativeReadOptions = {}): Promise<ExtractionResult> {
     return this.run(() =>
       computeNativeTree(this.requirePage(), this.withPin(options)),
     );
@@ -754,7 +758,7 @@ export class BrowserSession implements A11ySession {
 
   /** `options` for a native read, with the open page's pin
    *  ({@link pinnedOrigins}) taking the place of any `frameOrigins`. */
-  private withPin(options: NativeTreeOptions): NativeTreeOptions {
+  private withPin<T extends NativeTreeOptions>(options: T): T {
     return this.pinnedOrigins
       ? { ...options, frameOrigins: this.pinnedOrigins }
       : options;

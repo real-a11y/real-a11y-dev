@@ -42,10 +42,13 @@ import {
   isAuthenticated,
   outputOf,
   pageIdentityOf,
+  inspectTip,
+  pageRootFrom,
+  pageRootOf,
   resolveAuditTargets,
+  rootField,
   sessionFlags,
   type Target,
-  warnUnscopable,
 } from "./common.js";
 
 /**
@@ -89,12 +92,6 @@ export async function runAuditOnSession(
   const failOn = parseFailOn(flags["fail-on"], "error");
   const format = parseFormat(flags.format, ["pretty", "json"] as const);
   const targets = resolveAuditTargets(positionals, flags);
-  // Whole-document now, so a route's `rootSelector` can't narrow the audit.
-  // Say so once and keep going — see `warnUnscopable`.
-  warnUnscopable(
-    "audit",
-    targets.map((t) => t.page),
-  );
   const output = outputOf(flags);
   const quiet = flags.quiet === true;
 
@@ -108,6 +105,9 @@ export async function runAuditOnSession(
   for (const target of targets) {
     progress(`auditing ${target.name} …`, { quiet });
     const started = Date.now();
+    // A typed `--root`, else the route's own `rootSelector`, else the whole
+    // document — see `pageRootOf`.
+    const root = pageRootOf(target.page, flags);
     try {
       // Only the first target in an audit run benefits from session reuse; later
       // targets must be freshly navigated so redirects or duplicate URLs do not
@@ -124,6 +124,8 @@ export async function runAuditOnSession(
       const snapshot = await nativeSnapshot(session, {
         ...(rules ? { rules } : {}),
         redactInput: inputPolicy(flags).redactInput,
+        root,
+        rootFrom: pageRootFrom(target.page, flags),
       });
       // Fingerprint under the page's IDENTITY, through the one shared
       // derivation — keyed on the label instead, a finding carried a different
@@ -135,15 +137,18 @@ export async function runAuditOnSession(
       // where these findings actually came from. Only the identity keys on the
       // requested one — see `pageIdentityOf` for why the two differ.
       //
-      // Not scoped by `rootSelector`, unlike the snapshot path: this audit is
-      // whole-document and says so above, so two entries differing only by root
-      // really do produce the same findings. Qualifying the id would invent a
-      // distinction the output doesn't have.
+      // Scoped by the root, as the snapshot path is: two entries differing
+      // only by root are read at different elements and hold different
+      // findings, and a finding inside `main` carries the id `snapshot` gives
+      // it for a route whose `rootSelector` is `main`. By the root the read
+      // was cut at (`snapshot.root`), which is `body` for a selector that
+      // named the document's own `<body>` or `<html>`.
       pages.push({
         name: target.name,
         url: redactUrl(finalUrl),
+        ...rootField(snapshot.root),
         findings: fingerprintFindings(
-          pageIdentityOf(target, target.page),
+          pageIdentityOf(target, target.page, snapshot.root),
           snapshot.findings,
         ),
         ...withSkipped(snapshot.skipped),
@@ -163,6 +168,7 @@ export async function runAuditOnSession(
         // that's a display label for a named config entry, so this field
         // would stop being a URL for exactly the routes that have one.
         url: redactUrl(target.url),
+        ...rootField(root),
         findings: [],
         error: err.hint ? `${err.message} (${err.hint})` : err.message,
       });
@@ -180,11 +186,8 @@ export async function runAuditOnSession(
     appendStepSummary("audit", pages);
   }
   if (format === "pretty" && !quiet && process.stdout.isTTY) {
-    process.stderr.write(
-      // The URL, not `name` — `inspect` is positional-URL-only, and a config
-      // entry's name is a label ("Login"), which `normalizeTarget` rejects.
-      `tip: run 'real-a11y inspect ${redactUrl(targets[0].url)}' to see the semantic tree\n`,
-    );
+    // One page per target, so the first page is the first target's.
+    process.stderr.write(`${inspectTip(targets[0].url, pages[0].root)}\n`);
   }
 
   if (pages.some((p) => p.error)) return EXIT.ERROR;
@@ -202,8 +205,6 @@ export function validateAudit(
   parseFormat(flags.format, ["pretty", "json"] as const);
   parseOpenOptions(flags);
   outputOf(flags);
-  // `runAuditOnSession` emits the unscopable warning for the same targets —
-  // don't repeat it here.
   return targets;
 }
 

@@ -47,7 +47,8 @@ widget), so a multi-extraction implementation would visibly disagree with itself
 - **4** — one parseable document
 - **5** — exit `2`. The flag does not exist — #258 deleted the producer axis
   outright — so this is the strict parser's generic unknown-option error, not a
-  guidance-carrying refusal. `--root` is the only flag with a named one. Assert the
+  guidance-carrying refusal. `--root` on an act command or on `snapshot` is the
+  only flag with a named one. Assert the
   exit code, not the wording
 - **6** — refused; `inspect` is single-URL
 

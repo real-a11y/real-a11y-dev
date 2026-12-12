@@ -5,7 +5,7 @@
  */
 
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,6 +46,11 @@ const UNLABELED = dataUrl("<main><h1>Hi</h1><button></button></main>");
 // A clean page — no findings — so a run's exit code reflects flag handling, not
 // violations (snapshot's fail-on defaults to `never` regardless).
 const CLEAN = dataUrl("<main><h1>Hi</h1></main>");
+// Clean inside `main`, an unlabeled button in the header: which root a run
+// read shows in its findings.
+const SCOPED = dataUrl(
+  "<header><button></button></header><main><h1>Hi</h1></main>",
+);
 
 let dir: string;
 function config(obj: unknown): void {
@@ -239,49 +244,136 @@ describe("a11y.config.json defaults (built bin)", () => {
     expect(stderr).toMatch(/no URL given/);
   });
 
-  it("a config defaults.root doesn't make snapshot refuse to run", async () => {
-    // The counterpart to the rejection below: `defaults.root` is set for
-    // `audit`'s benefit, and snapshot scopes per route instead. Erroring out
-    // of every snapshot run over a default the user set for another command
-    // would be absurd — it's ignored, exactly as before.
+  it("snapshot reads a page with no rootSelector at the config's defaults.root", async () => {
+    // `defaults.root` is every page's fallback, under its own selector, for
+    // `snapshot` as for `audit`: one route is read at one root by both.
     config({ defaults: { root: "main" } });
     const out = join(dir, "out.json");
     const { code, stderr } = await runCli(
-      ["snapshot", CLEAN, "-o", out, "-q"],
+      ["snapshot", SCOPED, "-o", out, "-q"],
       dir,
     );
-    expect(stderr).not.toMatch(/can't apply a single --root/);
+    expect(stderr).not.toMatch(/warning/);
     expect(code).toBe(0);
+    const [page] = (
+      JSON.parse(readFileSync(out, "utf8")) as {
+        pages: {
+          id: string;
+          root: string;
+          tree: string;
+          findings: unknown[];
+        }[];
+      }
+    ).pages;
+    expect(page.root).toBe("main");
+    expect(page.id.endsWith("#⟨main⟩")).toBe(true);
+    expect(page.tree.split("\n")[0]).toBe("main");
+    // The unlabeled button is in the header, outside the root.
+    expect(page.findings).toEqual([]);
   });
 });
 
-describe("--root now applies to `tabs` alone (built bin)", () => {
-  it("refuses a typed --root, naming the reason rather than 'Unknown option'", async () => {
-    // The strict parser would answer with "Unknown option '--root'", which
-    // reads like a typo rather than a deliberate removal. `--root` was a
-    // documented flag on six commands, so people have it in scripts.
+describe("--root on the commands that read a page (built bin)", () => {
+  it("snapshot refuses a typed --root, naming what scopes it instead", async () => {
+    // One selector across a page set would re-key every page: its id, the
+    // fingerprint of each finding on it, and a committed baseline.
     const out = join(dir, "out.json");
     const { code, stderr } = await runCli(
       ["snapshot", CLEAN, "--root", "main", "-o", out, "-q"],
       dir,
     );
     expect(code).toBe(2);
-    expect(stderr).toMatch(/whole-document accessibility tree/);
-    expect(stderr).toMatch(/nothing for --root to scope/);
-    // …and points at what still scopes.
-    expect(stderr).toMatch(/tabs --root/);
+    expect(stderr).toMatch(/can't apply one --root across the set/);
+    expect(stderr).toMatch(/"rootSelector"/);
+    expect(stderr).toMatch(/defaults\.root/);
+    // …and points at the one-off scoped run.
+    expect(stderr).toMatch(/audit --root/);
   });
 
-  it("refuses it on `audit` too, in the same words", async () => {
-    const { code, stderr } = await runCli(
-      ["audit", CLEAN, "--root", "main", "-q"],
+  it("an act command refuses it, naming the reason rather than 'Unknown option'", async () => {
+    for (const command of ["click", "type", "focus", "interact"]) {
+      const { code, stderr } = await runCli(
+        [command, SCOPED, "--root", "main", "-q"],
+        dir,
+      );
+      expect(code, command).toBe(2);
+      expect(stderr, command).toMatch(/acts on the whole page/);
+      expect(stderr, command).toMatch(/--nth/);
+      expect(stderr, command).not.toMatch(/Unknown option/);
+    }
+  });
+
+  it("audit takes it, and a typed one beats the config's", async () => {
+    // The unlabeled button is in the header.
+    const main = await runCli(["audit", SCOPED, "--root", "main", "-q"], dir);
+    expect(main.code).toBe(0);
+    const header = await runCli(
+      ["audit", SCOPED, "--root", "header", "-q"],
       dir,
     );
-    expect(code).toBe(2);
-    expect(stderr).toMatch(/nothing for --root to scope/);
+    expect(header.code).toBe(1);
+    expect(header.stdout).toMatch(/no-unlabeled-interactive/);
+
+    config({ defaults: { root: "main" } });
+    // The config's root, with no warning about it…
+    const seeded = await runCli(["audit", SCOPED, "-q"], dir);
+    expect(seeded.code).toBe(0);
+    expect(seeded.stderr).not.toMatch(/warning/);
+    // …a typed one over it, and `--no-config` back to the whole page.
+    const typed = await runCli(
+      ["audit", SCOPED, "--root", "header", "-q"],
+      dir,
+    );
+    expect(typed.code).toBe(1);
+    const whole = await runCli(["audit", SCOPED, "--no-config", "-q"], dir);
+    expect(whole.code).toBe(1);
   });
 
-  it("still accepts it on `tabs` — the one in-page read", async () => {
+  it("a page's own rootSelector beats defaults.root, and --root beats both", async () => {
+    config({
+      defaults: { root: "main" },
+      urls: [
+        { name: "fallback", url: SCOPED },
+        { name: "own", url: SCOPED, rootSelector: "header" },
+      ],
+    });
+    const rootsOf = async (args: string[]): Promise<(string | undefined)[]> => {
+      const { stdout } = await runCli(
+        ["audit", "--format", "json", "--fail-on", "never", "-q", ...args],
+        dir,
+      );
+      return (JSON.parse(stdout) as { pages: { root?: string }[] }).pages.map(
+        (p) => p.root,
+      );
+    };
+    expect(await rootsOf([])).toEqual(["main", "header"]);
+    expect(await rootsOf(["--root", "h1"])).toEqual(["h1", "h1"]);
+  });
+
+  it("the single-page reads take defaults.root as their --root", async () => {
+    config({ defaults: { root: "main" } });
+    const tree = await runCli(["tree", SCOPED, "-q"], dir);
+    expect(tree.stdout).toBe('main\n  heading "Hi" (level 1)\n');
+    const typed = await runCli(["tree", SCOPED, "--root", "header", "-q"], dir);
+    expect(typed.stdout).toBe("banner\n  button\n");
+    // Every single-page native read, not only `tree`.
+    const outline = await runCli(["outline", SCOPED, "-q"], dir);
+    expect(outline.stdout).toBe("h1 Hi\n");
+    const buttons = await runCli(["list", "button", SCOPED, "-q"], dir);
+    expect(buttons.stdout).toMatch(/^\(none/);
+    const inspect = JSON.parse(
+      (
+        await runCli(
+          ["inspect", SCOPED, "--format", "json", "--fail-on", "never", "-q"],
+          dir,
+        )
+      ).stdout,
+    ) as { pages: { root?: string; tree?: string }[] };
+    expect(inspect.pages[0].root).toBe("main");
+    expect(inspect.pages[0].tree).toBe('main\n  heading "Hi" (level 1)');
+  });
+
+  it("still accepts it on `tabs`, the in-page read", async () => {
     const { code, stdout } = await runCli(
       ["tabs", CLEAN, "--root", "body", "-q"],
       dir,
@@ -291,36 +383,30 @@ describe("--root now applies to `tabs` alone (built bin)", () => {
   });
 
   it("stays silent on the commands that never open a page", async () => {
-    // `diff`/`install`/`login` auto-discover the config too, but the warning
-    // explains itself by saying the command reads Chromium's accessibility
-    // tree — which for them is simply false, and noise in every CI log.
     config({ defaults: { root: "#app" } });
     const { stderr } = await runCli(["diff", "a.json", "b.json"], dir);
     expect(stderr).not.toMatch(/defaults\.root/);
   });
 
-  it("warns — and keeps running — when a config `defaults.root` can't apply", async () => {
-    // A hard error would red every CI that set this key, mid-beta, over config
-    // that was correct when it was written.
-    config({ defaults: { root: "#app" } });
-    const { code, stderr } = await runCli(["audit", CLEAN, "-q"], dir);
-    expect(code).toBe(0);
-    expect(stderr).toMatch(/warning/);
-    expect(stderr).toMatch(/`defaults\.root`/);
-    expect(stderr).toMatch(/Only `tabs` and `timeline` still scope/);
-    // …and `tabs` itself, which still honours it, says nothing.
-    const tabs = await runCli(["tabs", CLEAN, "-q"], dir);
-    expect(tabs.stderr).not.toMatch(/defaults\\.root/);
-  });
-
-  it("advertises --root in `tabs --help` and nowhere else", async () => {
-    const tabs = await runCli(["tabs", "--help"], dir);
-    expect(tabs.stdout).toMatch(/--root <selector>/);
-    // The others may MENTION it ("this command takes no --root") — what they
-    // must not do is list it as an accepted flag.
-    for (const command of ["snapshot", "audit", "inspect", "tree", "list"]) {
+  it("advertises --root in the help of each command that takes it, and no other", async () => {
+    for (const command of [
+      "tabs",
+      "audit",
+      "inspect",
+      "tree",
+      "outline",
+      "list",
+    ]) {
       const { stdout } = await runCli([command, "--help"], dir);
-      expect(stdout, `${command} --help still lists --root`).not.toMatch(
+      expect(stdout, `${command} --help doesn't list --root`).toMatch(
+        /--root <selector>/,
+      );
+    }
+    // These may MENTION it ("these commands take no --root"). What they must
+    // not do is list it as an accepted flag.
+    for (const command of ["snapshot", "interact", "click", "type", "focus"]) {
+      const { stdout } = await runCli([command, "--help"], dir);
+      expect(stdout, `${command} --help lists --root`).not.toMatch(
         /--root <selector>/,
       );
     }

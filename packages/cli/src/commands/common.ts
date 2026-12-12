@@ -1,7 +1,13 @@
 /** Shared target/flag plumbing for the browser-driving commands. */
 
 import type { BrowserSession } from "@real-a11y-dev/browser";
-import { pageIdOf, redactUrl } from "@real-a11y-dev/snapshot";
+import {
+  DEFAULT_ROOT,
+  pageIdOf,
+  redactUrl,
+  sanitizeText,
+  scopeId,
+} from "@real-a11y-dev/snapshot";
 
 import { type FlagValues, parseOpenOptions } from "../args.js";
 import { resolveConfig, type ConfigPage } from "../config.js";
@@ -11,6 +17,7 @@ import {
   noteCrossOrigin,
   openPage,
   proxyFromEnv,
+  type RootFrom,
   type SessionFlags,
 } from "../session.js";
 import { validateStorageStatePath } from "../storage-state.js";
@@ -54,12 +61,25 @@ export interface Target {
  * redirect is added or removed later — that is the same rename-sensitivity in
  * another costume. What the user declared is the stable thing.
  *
+ * **Qualified by the root a read was scoped to.** A page read at `main` is
+ * not the page a whole-document read of the same URL is, so its derived id
+ * carries the root (`scopeId`), and a finding inside it fingerprints the same
+ * from `audit --root main` as from a `snapshot` of a route whose
+ * `rootSelector` is `main`. `body`, the whole document, adds nothing.
+ *
  * Mirrors `buildSnapshotPage`'s own fallback chain exactly (explicit id →
- * derived from the redacted url → display label), so the snapshot path, which
- * derives inside the package, lands on the same string.
+ * derived from the redacted url → display label, the last two scoped by the
+ * root), so the snapshot path, which derives inside the package, lands on the
+ * same string.
  */
-export function pageIdentityOf(target: Target, page?: ConfigPage): string {
-  return page?.id ?? pageIdOf(redactUrl(target.url)) ?? target.name;
+export function pageIdentityOf(
+  target: Target,
+  page?: ConfigPage,
+  root: string = DEFAULT_ROOT,
+): string {
+  return (
+    page?.id ?? scopeId(pageIdOf(redactUrl(target.url)) ?? target.name, root)
+  );
 }
 
 /**
@@ -133,10 +153,24 @@ function parseEnvPages(env: string): ConfigPage[] {
         'omit "id" to derive the page identity from the url',
       );
     }
+    // `rootSelector` too, as a config entry carries it: dropped silently, a
+    // page someone scoped here would be read whole, under an unscoped id.
+    if (
+      o.rootSelector !== undefined &&
+      (typeof o.rootSelector !== "string" || o.rootSelector.length === 0)
+    ) {
+      throw new CliError(
+        `A11Y_PAGES[${i}].rootSelector must be a non-empty string`,
+        'omit "rootSelector" to read the whole page',
+      );
+    }
     return {
       ...(typeof o.id === "string" ? { id: o.id } : {}),
       name: o.name,
       url: o.url,
+      ...(typeof o.rootSelector === "string"
+        ? { rootSelector: o.rootSelector }
+        : {}),
     };
   });
 }
@@ -167,25 +201,39 @@ function withSettledName(page: ConfigPage): ConfigPage {
  * stricter "config" for env/config). `configPath` (absolute) is set only on the
  * config path — `sarif` anchors to it. Empty `pages` = nothing was supplied.
  * Shared by `audit` and `snapshot` so both resolve targets identically.
+ *
+ * Each page's `rootSelector` is settled here too, for the same reason its name
+ * is: a page with none of its own takes the config's `defaults.root`, whatever
+ * the page list came from, so both commands read one route at one root. (That
+ * is why `audit` doesn't seed `--root` from `defaults`: a seeded flag reads as
+ * typed, and a typed `--root` overrides every page's own selector. `snapshot`
+ * takes no `--root` at all.)
  */
 export function resolvePageList(
   positionals: readonly string[],
   flags: FlagValues,
 ): { pages: ConfigPage[]; source: "arg" | "config"; configPath?: string } {
+  const resolved = resolveConfig(flags);
+  const defaultRoot = resolved?.config.defaults.root;
+  const settle = (page: ConfigPage): ConfigPage =>
+    withSettledName(
+      page.rootSelector === undefined && defaultRoot !== undefined
+        ? { ...page, rootSelector: defaultRoot }
+        : page,
+    );
   if (positionals.length > 0) {
     return {
-      pages: positionals.map((url) => withSettledName({ name: url, url })),
+      pages: positionals.map((url) => settle({ name: url, url })),
       source: "arg",
     };
   }
   const env = process.env.A11Y_PAGES;
   if (env) {
-    return { pages: parseEnvPages(env).map(withSettledName), source: "config" };
+    return { pages: parseEnvPages(env).map(settle), source: "config" };
   }
-  const resolved = resolveConfig(flags);
   if (resolved) {
     return {
-      pages: resolved.config.urls.map(withSettledName),
+      pages: resolved.config.urls.map(settle),
       source: "config",
       configPath: resolved.path,
     };
@@ -197,9 +245,9 @@ export function resolvePageList(
  *  config) — so a bare `real-a11y audit` in a configured repo audits every
  *  route without re-typing a URL. Single-view commands stay positional-only.
  *
- *  The originating {@link ConfigPage} rides along on each target so `audit` can
- *  honor the per-URL `rootSelector` the config documents, exactly as `snapshot`
- *  does. */
+ *  The originating {@link ConfigPage} rides along on each target so `audit`
+ *  reads each page at its own `rootSelector` ({@link pageRootOf}), exactly as
+ *  `snapshot` does. */
 export function resolveAuditTargets(
   positionals: readonly string[],
   flags: FlagValues,
@@ -298,32 +346,62 @@ export function sessionFlags(
   return { ...base, storageState, allowedOrigins: [...origins] };
 }
 
+/** The root a single-page read is scoped to: `--root`, typed or seeded from
+ *  `defaults.root`, else `body`, the whole document. */
 export function rootOf(flags: FlagValues): string {
-  return typeof flags.root === "string" ? flags.root : "body";
+  return typeof flags.root === "string" ? flags.root : DEFAULT_ROOT;
 }
 
 /**
- * Note, once, that a route's `rootSelector` can't scope this run.
+ * The root one page of a page-set run (`audit`, `snapshot`) is read at.
  *
- * `audit` and `snapshot` read Chromium's whole-document tree, so a per-URL
- * `rootSelector` no longer narrows what they look at. Warn rather than fail:
- * the entry is still how a route is *identified* in a committed config, it is
- * honoured by `tabs`, and hard-erroring would red every CI that scopes a route
- * — mid-beta, over config that isn't wrong, for a change the user didn't make.
+ * Precedence: a typed `--root`, a deliberate override for this run, then the
+ * page's own `rootSelector`, which {@link resolvePageList} has already
+ * defaulted to the config's `defaults.root`, then `body`. `audit` doesn't
+ * seed `--root` from the config, so a `flags.root` here was typed.
  */
-export function warnUnscopable(
-  command: string,
-  pages: readonly { name: string; rootSelector?: string }[],
-): void {
-  const scoped = pages.filter((p) => p.rootSelector !== undefined);
-  if (scoped.length === 0) return;
-  const names = scoped.map((p) => p.name).join(", ");
-  process.stderr.write(
-    `real-a11y: warning: ${command} reads the whole document — the rootSelector on ` +
-      `${scoped.length === 1 ? "" : `${scoped.length} entries: `}${names} no longer scopes it. ` +
-      `Findings may now include elements from outside that subtree. ` +
-      `('real-a11y tabs --root <selector>' still scopes.)\n`,
-  );
+export function pageRootOf(
+  page: { rootSelector?: string },
+  flags: FlagValues,
+): string {
+  return typeof flags.root === "string"
+    ? flags.root
+    : (page.rootSelector ?? DEFAULT_ROOT);
+}
+
+/** Which of the two {@link pageRootOf} took: a typed `--root`, or the root
+ *  the page list gave the page. A refusal names the one the user wrote. */
+export function pageRootFrom(
+  page: { rootSelector?: string },
+  flags: FlagValues,
+): RootFrom {
+  return typeof flags.root !== "string" && page.rootSelector !== undefined
+    ? "page"
+    : "flag";
+}
+
+/**
+ * `audit`'s closing tip: the `inspect` that prints the tree its first page's
+ * findings came from.
+ *
+ * The URL, not the page's name: `inspect` is positional-URL-only, and a
+ * config entry's name is a label ("Login"), which `normalizeTarget` rejects.
+ * With the root the audit read at (`root`, a report entry's own field, absent
+ * for the whole document): without it the tree `inspect` prints is the whole
+ * page's, not the one these findings are about.
+ */
+export function inspectTip(url: string, root: string | undefined): string {
+  const scope =
+    root === undefined || root === DEFAULT_ROOT
+      ? ""
+      : ` --root ${JSON.stringify(sanitizeText(root, { singleLine: true }))}`;
+  return `tip: run 'real-a11y inspect ${redactUrl(url)}${scope}' to see the semantic tree`;
+}
+
+/** `{ root }` for a report entry read at a root, and nothing for the whole
+ *  document: a whole-page report stays byte for byte what it was. */
+export function rootField(root: string): { root?: string } {
+  return root === DEFAULT_ROOT ? {} : { root };
 }
 
 export function outputOf(flags: FlagValues): string | undefined {
