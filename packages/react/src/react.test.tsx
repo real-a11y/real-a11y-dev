@@ -542,6 +542,102 @@ describe("<SemanticNavigator />", () => {
       expect(text).not.toContain("Collapse panel");
     }, WAIT);
   });
+
+  it("colours the floating panel's frame by `theme`, live under `auto`", async () => {
+    // The frame used to be white with a light title bar whatever `theme` was,
+    // so a dark tree sat in a white frame. jsdom has no matchMedia, so a stub
+    // stands in for prefers-color-scheme.
+    let dark = false;
+    const listeners = new Set<() => void>();
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      get matches() {
+        return query === "(prefers-color-scheme: dark)" && dark;
+      },
+      media: query,
+      addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+      removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+    })) as unknown as typeof window.matchMedia;
+
+    try {
+      function App({ theme }: { theme?: "light" | "dark" | "auto" }) {
+        const rootRef = useRef<HTMLDivElement>(null);
+        return (
+          <>
+            <div ref={rootRef}>
+              <button>Go</button>
+            </div>
+            <SemanticNavigator
+              root={rootRef}
+              floating
+              panelTitle="Tree"
+              theme={theme}
+            />
+          </>
+        );
+      }
+
+      const view = render(<App />);
+      const frame = await waitFor(() => {
+        const el = document.querySelector<HTMLElement>(
+          '[aria-label="Semantic Navigator panel"]',
+        );
+        expect(el).not.toBeNull();
+        return el!;
+      }, WAIT);
+      const colours = () => {
+        const title = Array.from(frame.querySelectorAll("span")).find(
+          (s) => s.textContent === "Tree",
+        )!;
+        const glyph = frame.querySelector<HTMLElement>(
+          '[aria-label="Collapse panel"]',
+        )!;
+        return {
+          frame: frame.style.backgroundColor,
+          edge: frame.style.borderColor,
+          titleBar: title.parentElement!.style.backgroundColor,
+          title: title.style.color,
+          glyph: glyph.style.color,
+        };
+      };
+      const LIGHT = {
+        frame: "rgb(255, 255, 255)",
+        edge: "rgba(0, 0, 0, 0.12)",
+        titleBar: "rgb(249, 250, 251)",
+        title: "rgb(17, 24, 39)",
+        // Was #9ca3af on #f8f9fa, 2.41:1.
+        glyph: "rgb(107, 114, 128)",
+      };
+      const DARK = {
+        frame: "rgb(26, 26, 46)",
+        edge: "rgb(51, 65, 85)",
+        titleBar: "rgb(22, 22, 42)",
+        title: "rgb(226, 232, 240)",
+        glyph: "rgb(148, 163, 184)",
+      };
+
+      // `auto`, the default, follows the OS, and changes with it.
+      expect(colours()).toEqual(LIGHT);
+      dark = true;
+      act(() => listeners.forEach((fn) => fn()));
+      expect(colours()).toEqual(DARK);
+
+      // An explicit theme wins over the OS, either way.
+      view.rerender(<App theme="light" />);
+      expect(colours()).toEqual(LIGHT);
+      dark = false;
+      act(() => listeners.forEach((fn) => fn()));
+      view.rerender(<App theme="dark" />);
+      expect(colours()).toEqual(DARK);
+
+      // A theme outside the three, from untyped config, is `auto`, as the
+      // inspector treats it, rather than a frame with no colours.
+      view.rerender(<App theme={"system" as unknown as "auto"} />);
+      expect(colours()).toEqual(LIGHT);
+    } finally {
+      window.matchMedia = original;
+    }
+  });
 });
 
 describe("useSemanticTree", () => {

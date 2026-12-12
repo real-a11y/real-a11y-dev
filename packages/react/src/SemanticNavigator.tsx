@@ -9,7 +9,13 @@ import {
   createInspector,
   type InspectorInstance,
 } from "@real-a11y-dev/inspector";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 
 import {
@@ -49,7 +55,10 @@ export interface SemanticNavigatorProps {
   mode?: TreeViewMode;
   /** Mount mode: "shadow" (default, isolates CSS) or "light". */
   mount?: "shadow" | "light";
-  /** Theme. Default "auto". */
+  /**
+   * Color theme of the tree and, in floating mode, of the frame around it.
+   * `"auto"` follows `prefers-color-scheme`. Default "auto".
+   */
   theme?: "light" | "dark" | "auto";
   /** Enable interactive actions. Default true. */
   interactive?: boolean;
@@ -142,8 +151,65 @@ interface PanelState {
   savedH: number;
 }
 
+// The frame's colours: the tree's own tokens from
+// packages/ui/src/styles/themes.css, so the frame and the tree read as one
+// panel. The frame can't read the --sn-* variables themselves: they're
+// defined inside the inspector's shadow root, and custom properties inherit
+// down into a shadow tree, never up out of one. A test holds these to
+// themes.css. Plain colours rather than CSS light-dark(), which a browser
+// without it would drop, leaving a frame with no background or border.
+export const FRAME_THEMES = {
+  light: {
+    background: "#ffffff", // --sn-bg
+    border: "rgba(0,0,0,0.12)",
+    titleBar: "#f9fafb", // --sn-bg-toolbar
+    titleBarEdge: "#e5e7eb", // --sn-border
+    title: "#111827", // --sn-text
+    glyph: "#6b7280", // --sn-text-muted, 4.63:1 on the title bar
+  },
+  dark: {
+    background: "#1a1a2e",
+    // --sn-border: a translucent black edge vanishes on a dark page.
+    border: "#334155",
+    titleBar: "#16162a",
+    titleBarEdge: "#334155",
+    title: "#e2e8f0",
+    glyph: "#94a3b8", // 6.93:1 on the title bar
+  },
+} as const;
+
+// `auto` follows prefers-color-scheme, as `.sn-theme-auto` does for the tree,
+// and changes with it while the panel is open.
+const DARK_SCHEME = "(prefers-color-scheme: dark)";
+const canMatchMedia = () => typeof window.matchMedia === "function";
+function subscribeToScheme(onChange: () => void): () => void {
+  if (!canMatchMedia()) return () => {};
+  const query = window.matchMedia(DARK_SCHEME);
+  // An old WebView's MediaQueryList has only addListener: the frame then
+  // keeps the scheme it opened with rather than throwing.
+  if (typeof query.addEventListener !== "function") return () => {};
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+const noSubscription = () => () => {};
+const prefersDark = () =>
+  canMatchMedia() && window.matchMedia(DARK_SCHEME).matches;
+
+function useFrameScheme(theme: string): "light" | "dark" {
+  // Anything but "light" or "dark" is `auto`, the inspector's default: a
+  // theme from untyped config must not leave the frame without colours.
+  const fixed = theme === "light" || theme === "dark" ? theme : null;
+  const dark = useSyncExternalStore(
+    fixed ? noSubscription : subscribeToScheme,
+    prefersDark,
+    () => false,
+  );
+  return fixed ?? (dark ? "dark" : "light");
+}
+
 interface FloatingPanelProps {
   title: string;
+  theme: "light" | "dark" | "auto";
   initialWidth: number;
   initialHeight: number;
   gap: number;
@@ -152,12 +218,14 @@ interface FloatingPanelProps {
 
 function FloatingPanel({
   title,
+  theme,
   initialWidth,
   initialHeight,
   gap,
   children,
 }: FloatingPanelProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const colors = FRAME_THEMES[useFrameScheme(theme)];
   const [panel, setPanel] = useState<PanelState>({
     w: initialWidth,
     h: initialHeight,
@@ -296,8 +364,8 @@ function FloatingPanel({
         flexDirection: "column",
         borderRadius: 10,
         boxShadow: "0 8px 32px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.10)",
-        border: "1px solid rgba(0,0,0,0.12)",
-        background: "#ffffff",
+        border: `1px solid ${colors.border}`,
+        background: colors.background,
         overflow: "hidden",
         fontFamily: "system-ui, -apple-system, sans-serif",
         userSelect: "none",
@@ -360,8 +428,10 @@ function FloatingPanel({
           padding: `0 10px 0 ${hs + 8}px`,
           height: TITLE_H,
           flexShrink: 0,
-          background: "#f8f9fa",
-          borderBottom: panel.collapsed ? "none" : "1px solid rgba(0,0,0,0.08)",
+          background: colors.titleBar,
+          borderBottom: panel.collapsed
+            ? "none"
+            : `1px solid ${colors.titleBarEdge}`,
           cursor: "move",
         }}
         onMouseDown={startMove}
@@ -382,7 +452,7 @@ function FloatingPanel({
             flex: 1,
             fontSize: 12,
             fontWeight: 600,
-            color: "#374151",
+            color: colors.title,
             overflow: "hidden",
             textOverflow: "ellipsis",
             whiteSpace: "nowrap",
@@ -399,7 +469,7 @@ function FloatingPanel({
             border: "none",
             cursor: "pointer",
             fontSize: 10,
-            color: "#9ca3af",
+            color: colors.glyph,
             padding: "4px 6px",
             borderRadius: 4,
             lineHeight: 1,
@@ -594,6 +664,7 @@ export function SemanticNavigator({
     return createPortal(
       <FloatingPanel
         title={panelTitle}
+        theme={theme}
         initialWidth={panelWidth}
         initialHeight={panelHeight}
         gap={panelGap}

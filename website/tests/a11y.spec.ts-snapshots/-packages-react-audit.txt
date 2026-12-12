@@ -108,7 +108,10 @@ main
           code ""light" | "dark" | "auto""
         cell ""auto""
           code ""auto""
-        cell "Panel color theme."
+        cell "Panel color theme: the tree and, with floating, the frame and title bar around it. "auto" follows prefers-color-scheme."
+          code "floating"
+          code ""auto""
+          code "prefers-color-scheme"
       row
         cell "interactive"
           code "interactive"

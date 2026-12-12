@@ -55,7 +55,7 @@ function App() {
 | `root` | `Element \| RefObject<Element \| null> \| null` | — | **Required.** The DOM element to observe, or a ref holding it. A ref is read after every render of the navigator, so a root behind a loading state attaches once it mounts. If the root can mount, or be replaced, without the navigator re-rendering, for example inside another component, pass the element from a callback ref kept in state instead: `const [root, setRoot] = useState<HTMLElement \| null>(null)` and `<main ref={setRoot}>`. |
 | `mode` | `"a11y" \| "dom"` | `"a11y"` | Tree extraction mode. Can be changed at runtime. |
 | `mount` | `"shadow" \| "light"` | `"shadow"` | Shadow DOM isolation mode. |
-| `theme` | `"light" \| "dark" \| "auto"` | `"auto"` | Panel color theme. |
+| `theme` | `"light" \| "dark" \| "auto"` | `"auto"` | Panel color theme: the tree and, with `floating`, the frame and title bar around it. `"auto"` follows `prefers-color-scheme`. |
 | `interactive` | `boolean` | `true` | Enable interactive actions on tree nodes. |
 | `highlightOnHover` | `boolean` | `false` | Highlight host element on tree node hover. |
 | `scrollHostOnSelect` | `boolean` | `false` | Scroll host element into view on selection. |
