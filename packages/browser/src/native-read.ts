@@ -21,6 +21,7 @@ import {
 } from "@real-a11y-dev/core";
 import type { CDPSession, Frame, Page } from "playwright";
 
+import type { DomNode } from "./dom-document.js";
 import { enrichFromDom } from "./native-dom.js";
 import { editableRootBackendIds } from "./native-editable.js";
 import {
@@ -32,6 +33,13 @@ import {
   type FrameBudget,
   type NativeFramePayload,
 } from "./native-frames.js";
+import {
+  domNodesWithin,
+  isDocumentRoot,
+  matchNativeRoot,
+  NativeRootError,
+} from "./native-root.js";
+import type { NativeRoot } from "./native-scope.js";
 import type { NativeDomInfo, NativeTreeOptions } from "./native-sensitivity.js";
 
 /** Everything a native tree is built from. */
@@ -39,6 +47,8 @@ export interface NativeRead {
   rawNodes: RawAXNode[];
   frames: NativeFramePayload[];
   enrichment: Map<number, NativeDomInfo>;
+  /** The element the read is scoped to, when a root selector named one. */
+  root?: NativeRoot;
 }
 
 /** A renderer process the read went through: the page's, or an
@@ -87,12 +97,31 @@ function depthOf(frame: Frame): number {
  * same-process frames, one DOM walk, then every out-of-process frame
  * ({@link readRemoteFrames}). The page's frames are read before the walk so
  * that strict mode knows their editable regions.
+ *
+ * `rootSelector` is resolved in the page's own session (`matchNativeRoot`),
+ * before the read and again after the DOM walk: the read is the same
+ * whole-document read either way, and the tree is cut at the element
+ * afterwards. Twice, because the accessibility tree and the selector are
+ * read at different moments. A page that replaced the element in between
+ * leaves the new one with no node in the older tree, which would read as an
+ * element hidden from assistive technology: an empty tree, and every
+ * assertion passing over it. An element that is the same at both ends was
+ * there throughout, so its having no node is the page's own doing. One that
+ * differs throws a {@link NativeRootError} (`changed`), which
+ * {@link readNativeSettled} answers by reading again.
  */
 export async function readNative(
   page: Page,
   client: CDPSession,
   options: NativeTreeOptions,
+  rootSelector?: string,
 ): Promise<NativeRead> {
+  // A selector that names nothing fails the read here, before anything
+  // is read for it.
+  const first =
+    rootSelector === undefined
+      ? undefined
+      : await matchNativeRoot(client, rootSelector);
   await client.send("Accessibility.enable");
   const { nodes: rawNodes } = (await client.send(
     "Accessibility.getFullAXTree",
@@ -106,6 +135,13 @@ export async function readNative(
     client,
     editableRootsOf([rawNodes, ...frames.map((f) => f.rawNodes)], options),
   );
+  const root =
+    rootSelector === undefined || first === undefined
+      ? undefined
+      : await settledRoot(client, rootSelector, first.backendNodeId, {
+          rawNodes,
+          document: dom.document,
+        });
   const rows = new Set<string>();
   for (const nodes of [rawNodes, ...frames.map((f) => f.rawNodes)]) {
     for (const id of iframeRowIds(nodes)) rows.add(`ax-dom-${id}`);
@@ -121,7 +157,74 @@ export async function readNative(
     options,
     budget,
   });
-  return { rawNodes, frames: [...frames, ...remote], enrichment: dom.info };
+  return {
+    rawNodes,
+    frames: [...frames, ...remote],
+    enrichment: dom.info,
+    ...(root ? { root } : {}),
+  };
+}
+
+/**
+ * The root of a scoped read, once the tree and the DOM are both read: the
+ * element the selector names now, which must be the one it named before the
+ * read (`first`), or `undefined` for the document's own `<body>` and
+ * `<html>`, the whole document. What the element holds in the DOM is
+ * recorded only for one with no node in Chromium's tree, the one case the
+ * cut reads it for.
+ */
+async function settledRoot(
+  client: CDPSession,
+  selector: string,
+  first: number,
+  read: { rawNodes: readonly RawAXNode[]; document: DomNode },
+): Promise<NativeRoot | undefined> {
+  const { backendNodeId, wholeDocument } = await matchNativeRoot(
+    client,
+    selector,
+    read.document.nodeId,
+  );
+  if (backendNodeId !== first) throw new NativeRootError("changed", selector);
+  if (wholeDocument && isDocumentRoot(read.document, backendNodeId)) {
+    return undefined;
+  }
+  const hasNode = read.rawNodes.some(
+    (raw) => raw.backendDOMNodeId === backendNodeId,
+  );
+  return {
+    backendNodeId,
+    selector,
+    ...(hasNode
+      ? {}
+      : { within: domNodesWithin(read.document, backendNodeId) }),
+  };
+}
+
+/** How many times a scoped read is made before a root that keeps changing
+ *  is reported. */
+const ROOT_READS = 3;
+
+/**
+ * {@link readNative}, read again while the page replaces the root element
+ * mid-read. A page that is still rendering settles within a read or two; one
+ * that never does rejects with the last `changed` refusal, since a tree cut
+ * at an element the read never held would be empty and look clean.
+ */
+export async function readNativeSettled(
+  page: Page,
+  client: CDPSession,
+  options: NativeTreeOptions,
+  rootSelector?: string,
+): Promise<NativeRead> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await readNative(page, client, options, rootSelector);
+    } catch (error) {
+      const changed =
+        error instanceof NativeRootError && error.reason === "changed";
+      if (!changed || attempt >= ROOT_READS) throw error;
+    }
+  }
 }
 
 /**

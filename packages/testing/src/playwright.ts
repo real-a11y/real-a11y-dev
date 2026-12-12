@@ -19,7 +19,11 @@
  */
 
 import { assertRules } from "@real-a11y-dev/audit";
-import { pageBundleSource, nativeTree } from "@real-a11y-dev/browser";
+import {
+  NativeRootError,
+  nativeTree,
+  pageBundleSource,
+} from "@real-a11y-dev/browser";
 import { serializeTree, serializeOutline } from "@real-a11y-dev/serialize";
 
 import {
@@ -71,18 +75,27 @@ export type PlaywrightPage = {
 
 export interface AttachOptions {
   /**
-   * CSS selector for the element to use as the audit root.
+   * CSS selector for the element to use as the audit root, as
+   * `document.querySelector` resolves it: the first match in the page's own
+   * document, never inside a shadow root or an `<iframe>`. Snapshots and
+   * assertions then read that element and what it holds, with either tree.
+   * One that matches nothing rejects on the first read.
    * Defaults to `"body"`.
+   *
+   * With `tree: "native"` the scope is exactly the element's subtree in
+   * Chromium's tree. It doesn't widen to the page for an overlay mounted
+   * outside the root, as the DOM tree does, and behind an open modal dialog
+   * it is empty, because Chromium's tree is.
    */
   rootSelector?: string;
   /**
    * Which producer builds the tree:
    * - `"dom"` (default) — the injected page-bundle walks the light DOM.
    * - `"native"` — Chromium's own accessibility tree over CDP
-   *   (`@real-a11y-dev/browser`'s `nativeTree`). Read-only and whole-document:
-   *   snapshot + assertion methods work, but `tabSequenceSnapshot()` throws
-   *   (tab order needs interaction data a native tree doesn't carry), and
-   *   `rootSelector` scoping is not yet supported.
+   *   (`@real-a11y-dev/browser`'s `nativeTree`). Read-only: snapshot +
+   *   assertion methods work, `rootSelector` scopes them, and
+   *   `tabSequenceSnapshot()` throws (tab order needs interaction data a
+   *   native tree doesn't carry).
    */
   tree?: "dom" | "native";
   /**
@@ -480,35 +493,56 @@ export async function attach(
   };
 }
 
+/** How the native handle words each way a `rootSelector` names no element
+ *  to read. A selector that matches nothing reads as the DOM handle's does. */
+const NATIVE_ROOT_REFUSALS: Record<NativeRootError["reason"], string> = {
+  "no-match": "matched no element.",
+  invalid: "is not a valid CSS selector.",
+  changed:
+    "named a different element by the end of each read: the page is still changing. Wait for it to settle, then read again.",
+};
+
 /**
  * Native-producer variant of {@link attach}: reads Chromium's own accessibility
  * tree over CDP (`nativeTree`) and runs the same serialize/audit helpers in
  * Node, so `attach(page, { tree: "native" })` returns the same handle shape.
  *
- * The native tree is read-only and whole-document: snapshot + assertion methods
- * work; `tabSequenceSnapshot()` throws (tab order needs interaction data the
- * native tree doesn't carry), and `rootSelector` scoping isn't supported yet.
- * Each call re-reads the tree so the handle reflects the live page, matching the
- * DOM handle's per-call re-extraction — in strict mode when `redactInput` is
- * set, on every read.
+ * The native tree is read-only: snapshot + assertion methods work;
+ * `tabSequenceSnapshot()` throws (tab order needs interaction data the
+ * native tree doesn't carry). Each call re-reads the tree so the handle
+ * reflects the live page, matching the DOM handle's per-call re-extraction —
+ * in strict mode when `redactInput` is set, on every read.
+ *
+ * A `rootSelector` other than the default scopes every read to that element:
+ * the whole document is still read and classified, then cut at the element
+ * (`nativeTree`'s `rootSelector`). It is resolved again on each read, as the
+ * DOM handle resolves it, so a selector that matches nothing rejects there,
+ * with the DOM handle's wording, and never widens to the whole page.
  */
 async function attachNative(
   page: PlaywrightPage,
   rootSelector: string,
   treeOptions: { redactInput: boolean },
 ): Promise<SemanticNavigatorPageHandle> {
-  if (rootSelector !== "body") {
-    throw new Error(
-      '@real-a11y-dev/testing/playwright: { tree: "native" } does not support ' +
-        "rootSelector scoping yet — omit rootSelector to audit the whole document.",
-    );
-  }
-
   // `nativeTree` needs a full Playwright `Page` (it opens a CDP session). Derive
   // its exact parameter type from the function so this file needs no direct
   // `playwright` import (keeping the DOM path's structural-typing contract).
   const nativePage = page as unknown as Parameters<typeof nativeTree>[0];
-  const getTree = () => nativeTree(nativePage, treeOptions);
+  // The default root is the whole document, read as it always was. The
+  // literal, not whatever `body` resolves to: nothing is looked up for it.
+  const readOptions =
+    rootSelector === "body" ? treeOptions : { ...treeOptions, rootSelector };
+  const getTree = async () => {
+    try {
+      return await nativeTree(nativePage, readOptions);
+    } catch (error) {
+      if (!(error instanceof NativeRootError)) throw error;
+      throw new Error(
+        `@real-a11y-dev/testing/playwright: rootSelector "${error.selector}" ${NATIVE_ROOT_REFUSALS[error.reason]}`,
+        { cause: error },
+      );
+    }
+  };
 
   return {
     async treeSnapshot(opts: TreeSnapshotOptions = {}) {

@@ -128,8 +128,9 @@ function frameContent(tree: ExtractionResult): Set<string> {
  *   one, or one of its ancestors. `aria-modal` alone hides nothing (Chromium
  *   keeps the page beside a cookie bar marked `aria-modal="true"`), so a page
  *   still in the tree is audited as usual.
- * - **The tree is the whole page, not a caller's scope.** A native tree always
- *   is. A DOM tree is when its root is `<body>` or `<html>`, or a modal
+ * - **The tree is the whole page, not a caller's scope.** A native tree is
+ *   unless it was scoped to one element, which its `source.root` records. A
+ *   DOM tree is when its root is `<body>` or `<html>`, or a modal
  *   `<dialog>`, which is where the DOM producer roots its read while a
  *   `showModal()` dialog is open. An audit scoped to one component (an
  *   `aria-modal` banner, say) never saw the rest of the page, so the tree
@@ -168,7 +169,9 @@ function modalOpen(
 
 /** Whether `tree` was read from the whole page (see {@link modalOpen}). */
 function wholePage(tree: ExtractionResult): boolean {
-  if (tree.source?.producer === "native") return true;
+  if (tree.source?.producer === "native") {
+    return tree.source.root === undefined;
+  }
   const root = tree.nodes.get(tree.rootId);
   const tag = root?.dom?.tagName;
   if (tag === "body" || tag === "html") return true;

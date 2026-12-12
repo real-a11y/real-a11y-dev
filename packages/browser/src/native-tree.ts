@@ -81,7 +81,8 @@ import {
 import type { Page } from "playwright";
 
 import { sessionFrame, type NativeFramePayload } from "./native-frames.js";
-import { readNative } from "./native-read.js";
+import { readNative, readNativeSettled } from "./native-read.js";
+import { scopeNativeNodes, type NativeRoot } from "./native-scope.js";
 import {
   prepareRawNodes,
   type NativeDomInfo,
@@ -89,7 +90,12 @@ import {
 } from "./native-sensitivity.js";
 import { announcedValue } from "./native-value.js";
 
-export type { NativeDomInfo, NativeFramePayload, NativeTreeOptions };
+export type {
+  NativeDomInfo,
+  NativeFramePayload,
+  NativeRoot,
+  NativeTreeOptions,
+};
 export { allowlistAttributes } from "./native-dom.js";
 
 /** Derive the id core's {@link normalizeNativeAX} assigns, so we can look a
@@ -125,6 +131,30 @@ export interface NativeBuildOptions extends NativeTreeOptions {
   frames?: readonly NativeFramePayload[];
   /** The document the read came from, stamped as `source.document`. */
   document?: string;
+  /**
+   * The element to scope the tree to: its row becomes the root, and only
+   * what it holds stays (`scopeNativeNodes` in `native-scope.ts`). The
+   * whole document is still read and classified first, so a scoped tree
+   * withholds exactly what the whole one does. Absent: the whole document.
+   */
+  root?: NativeRoot;
+}
+
+/**
+ * {@link nativeTree}'s options: {@link NativeTreeOptions}, and the element to
+ * scope the read to.
+ */
+export interface NativeReadOptions extends NativeTreeOptions {
+  /**
+   * A CSS selector for the element to scope the tree to, as
+   * `document.querySelector` would resolve it: the first match in the page's
+   * own document, never inside a shadow root or a frame. The tree is then
+   * that element's row and what it holds in Chromium's tree. One that
+   * resolves to `<body>` or `<html>` is the whole document, as is leaving
+   * it out. Throws a `NativeRootError` when it is not a selector, matches
+   * nothing, or names an element the page keeps replacing while it is read.
+   */
+  rootSelector?: string;
 }
 
 /**
@@ -286,24 +316,29 @@ function withoutChoiceMarkup(
  * page-bundle DOM path without interfering. Read-only: nodes carry `a11y` and
  * (when resolvable) `dom`, never `interaction` or `ui`. Field values follow
  * ADR-0001 unless `options.redactInput` is set — see {@link NativeTreeOptions}.
+ * `options.rootSelector` scopes the tree to one element — see
+ * {@link NativeReadOptions}.
  */
 export async function nativeTree(
   page: Page,
-  options: NativeTreeOptions = {},
+  options: NativeReadOptions = {},
 ): Promise<ExtractionResult> {
+  const { rootSelector, ...treeOptions } = options;
   const client = await page.context().newCDPSession(page);
   try {
     const before = await documentOf(client);
-    const { rawNodes, frames, enrichment } = await readNative(
+    const { rawNodes, frames, enrichment, root } = await readNativeSettled(
       page,
       client,
-      options,
+      treeOptions,
+      rootSelector,
     );
     const after = await documentOf(client);
     const chrome = page.context().browser()?.version();
     return buildNativeTree(rawNodes, enrichment, chrome, {
-      ...options,
+      ...treeOptions,
       frames,
+      ...(root ? { root } : {}),
       // Only a document that held for the whole read is the one it came
       // from: a navigation between the reads leaves it unknown.
       ...(before && before === after ? { document: before } : {}),
@@ -447,7 +482,7 @@ export function buildNativeTree(
     return inField ? "field" : "none";
   };
 
-  const nodes = new Map<string, SemanticNode>();
+  let nodes = new Map<string, SemanticNode>();
   for (const nn of skeleton) {
     const source = sourceById.get(nn.id);
     const raw = source?.raw;
@@ -530,6 +565,17 @@ export function buildNativeTree(
     }
   }
 
+  // Scoped to one element: cut here, once every row is classified and
+  // wired, so a scoped tree holds the whole-document tree's own rows. What
+  // is left has one root, the element's row, so nothing below makes another.
+  if (options.root) {
+    nodes = scopeNativeNodes(nodes, options.root, {
+      rawNodes: documents[0].prepared.nodes,
+      idOf: nativeIdOf,
+      element: enrichment.get(options.root.backendNodeId),
+    }).nodes;
+  }
+
   // Core's `normalizeNativeAX` drops the `RootWebArea` and generic/ignored
   // html/body wrappers, so ANY page whose body has more than one kept child —
   // a normal `<header>`/`<main>`/`<footer>` layout, not just cross-frame
@@ -599,6 +645,7 @@ export function buildNativeTree(
       chrome,
       redactInput,
       document: options.document,
+      root: options.root?.selector,
     }),
   };
 }

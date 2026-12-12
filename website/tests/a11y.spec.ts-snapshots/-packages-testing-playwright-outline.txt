@@ -4,6 +4,7 @@ h1 Playwright adapter
   h2 attach(page, options?)
   h2 Narrowing the root
   h2 Auditing the native tree
+    h3 Scoping to a root (rootSelector)
     h3 Strict mode (redactInput)
   h2 Recording a timeline
   h2 Testing that assertions fail on broken pages

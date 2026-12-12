@@ -76,7 +76,8 @@ main
           code "string"
         cell ""body""
           code ""body""
-        cell "CSS selector for the audit root element."
+        cell "CSS selector for the audit root element, with either tree. See Narrowing the root."
+          link "Narrowing the root"
       row
         cell "tree"
           code "tree"
@@ -98,6 +99,20 @@ main
   heading "Narrowing the root" (level 2)
   button "Copy Code"
   code "// Audit only the main content area const sn = await attach(page, { rootSelector: "main" }); await sn.assertNoUnlabeledInteractive();"
+  paragraph
+    text "The selector is resolved as"
+    code "document.querySelector"
+    text "resolves it: the first match in the page's own document, never inside a shadow root or an"
+    code "<iframe>"
+    text ". One that matches nothing rejects on the first read with"
+    code "rootSelector "#nope" matched no element."
+    text ", and never falls back to the whole page."
+  paragraph
+    text "It works with either tree. With"
+    code "{ tree: "native" }"
+    text "the scope follows Chromium's tree and never widens to the page; see"
+    link "Scoping to a root"
+    text "."
   heading "Auditing the native tree" (level 2)
   paragraph
     text "By default"
@@ -123,8 +138,8 @@ main
     text "element."
   paragraph
     text "Native mode is"
-    strong "read-only and whole-document"
-    text "for now:"
+    strong "read-only"
+    text ":"
   list
     listitem
       code "tabSequenceSnapshot()"
@@ -133,12 +148,12 @@ main
       code "{ tree: "dom" }"
       text "for tab-sequence snapshots."
     listitem
-      code "rootSelector"
-      text "scoping is"
-      strong "not supported"
-      text "— omit it (the default"
-      code ""body""
-      text "audits the whole document); passing any other selector throws up front rather than silently ignoring it."
+      strong
+        code "rootSelector"
+        text "scopes the tree"
+      text "to one element and what it holds in Chromium's tree. It differs from the DOM producer's scoping in a few ways; see"
+      link "Scoping to a root"
+      text "."
     listitem
       strong "iframes are read."
       text "Unlike the DOM producer, which stops at an"
@@ -176,6 +191,82 @@ main
       text ", and prints them only with"
       code "treeSnapshot({ values: true })"
       text "."
+  heading "Scoping to a root (rootSelector)" (level 3)
+    code "rootSelector"
+  button "Copy Code"
+  code "const sn = await attach(page, { tree: "native", rootSelector: "main" }); expect(await sn.treeSnapshot()).toMatchSnapshot(); // <main> and what it holds await sn.assertNoUnlabeledInteractive(); // only inside <main>"
+  paragraph
+    text "The whole document is still read and classified, then cut at the element. So every row inside the root is the row the whole-document tree has: the same roles and names, and the same withheld values. The first line is the element's own row. An element the tree keeps no row for, such as a bare"
+    code "<div>"
+    text ", prints what it holds from the left margin, as the DOM producer prints the same root."
+  paragraph "What is inside the root follows Chromium's tree, not the markup:"
+  list
+    listitem
+      strong "Chromium's own controls and frames come with it."
+      text "A"
+      code "<video controls>"
+      text "'s buttons and each"
+      code "<iframe>"
+      text "'s document sit under a row inside the root, and a shadow root's content comes with its host."
+    listitem
+      strong
+        code "aria-owns"
+        text "moves a node."
+      text "What an element inside the root owns is in, wherever its markup sits. What an element outside the root owns is out."
+    listitem
+      strong "It never widens."
+      text "The DOM producer widens a root to the page when an overlay is mounted outside it (a portalled dialog or menu). The native scope stays the element, so a toast, a chat widget or a framework's development overlay outside the root stays out of the snapshot."
+    listitem
+      strong "Behind an open modal dialog it is empty."
+      text "Chromium takes the page behind a"
+      code "showModal()"
+      text "dialog out of its tree, and the scope doesn't move to the dialog. Scope to the dialog to read it."
+    listitem
+      strong "A root hidden from assistive technology is empty"
+      text ":"
+      code "display: none"
+      text ","
+      code "aria-hidden"
+      text ","
+      code "inert"
+      text ". With"
+      code "includeGeneric: true"
+      text "its own"
+      code "generic"
+      text "line still prints. A"
+      code "role="presentation""
+      text "wrapper has no node of its own, but its content does, and that content is the tree. With no node to cut at, it is read by where its markup is,"
+      code "aria-owns"
+      text "aside. Inline markup Chromium keeps no node for ("
+      code "<b>"
+      text ","
+      code "<i>"
+      text ") is the same: in the middle of a sentence it gives its own part of the text,"
+      code "text "bold""
+      text "out of"
+      code "text "Pure bold text.""
+      text ", the one line a scoped tree prints that the whole tree doesn't."
+    listitem
+      strong "A root inside something named from its text holds no rows."
+      text "Chromium folds a button's text into the button's name, and the button is outside a root such as"
+      code "button > span"
+      text "."
+  paragraph
+    code ""body""
+    text ", the default, and"
+    code ""html""
+    text "are the whole document. The selector is resolved again on each read. One that matches nothing rejects as above, and one that is not a selector rejects with"
+    code "rootSelector "!!bad" is not a valid CSS selector."
+    text ". A read is made again when the page replaced the root element while it was being read, and rejects if the element still hasn't held still after three reads: wait for the page to settle first."
+  paragraph
+    code "assertHeadingOrder()"
+    text "and"
+    code "assertLandmarkStructure()"
+    text "judge the scope as if it were the page, as they do with the DOM tree: a scope with no"
+    code "<h1>"
+    text "or no"
+    code "<main>"
+    text "in it reports one missing. Run those two on a whole-page handle."
   heading "Strict mode (redactInput)" (level 3)
     code "redactInput"
   paragraph
