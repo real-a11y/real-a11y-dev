@@ -371,11 +371,6 @@
       "count": 1
     }
   },
-  "packages/ui/src/hooks/useDismissible.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "packages/ui/src/hooks/useTreeKeyboard.ts": {
     "complexity": {
       "count": 1
