@@ -254,11 +254,14 @@ export async function runSnapshotOnSession(
         states: printsStates(flags),
         redactInput,
         root,
+        rootFrom: "page",
       });
       if (snap.states === true) treesCarryStates = true;
       snapshotPages.push(
         buildSnapshotPage(target.name, target.url, snap, {
-          root,
+          // The root the read was cut at: `body` for a selector that named
+          // the document's own `<body>` or `<html>`, which is read whole.
+          root: snap.root,
           tabOrder: false,
           ...(target.page.id ? { id: target.page.id } : {}),
           ...(target.page.sourcePath

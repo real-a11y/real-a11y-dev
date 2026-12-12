@@ -7,11 +7,12 @@
 
 import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 const BIN = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -26,7 +27,10 @@ interface RunResult {
 
 let dir: string;
 
-function runCli(args: string[]): Promise<RunResult> {
+function runCli(
+  args: string[],
+  env: Record<string, string> = {},
+): Promise<RunResult> {
   return new Promise((resolvePromise) => {
     execFile(
       process.execPath,
@@ -40,6 +44,7 @@ function runCli(args: string[]): Promise<RunResult> {
           GITHUB_ACTIONS: "",
           GITHUB_STEP_SUMMARY: "",
           A11Y_PAGES: "",
+          ...env,
         },
         windowsHide: true,
       },
@@ -68,16 +73,43 @@ const dataUrl = (html: string): string =>
  * image with no name in the footer, and `#plain`: a bare `<div>`, which
  * Chromium's tree keeps no row for.
  */
-const PAGE = dataUrl(
+const PAGE_HTML =
   "<!doctype html><html lang='en'><title>Shop</title>" +
-    "<header><a href='#home'>Home</a><button></button></header>" +
-    "<main><h1>Checkout</h1><h3>Payment</h3>" +
-    "<form aria-label='Card'><label>Name <input></label>" +
-    "<button>Pay</button></form></main>" +
-    "<div id='plain'><p>Fine print</p><a href='#terms'>Terms</a></div>" +
-    "<footer><img src='data:image/gif;base64,R0lGODlhAQABAAAAACw='></footer>" +
-    "</html>",
-);
+  "<header><a href='#home'>Home</a><button></button></header>" +
+  "<main><h1>Checkout</h1><h3>Payment</h3>" +
+  "<form aria-label='Card'><label>Name <input></label>" +
+  "<button>Pay</button></form></main>" +
+  "<div id='plain'><p>Fine print</p><a href='#terms'>Terms</a></div>" +
+  "<footer><img src='data:image/gif;base64,R0lGODlhAQABAAAAACw='></footer>" +
+  "</html>";
+const PAGE = dataUrl(PAGE_HTML);
+
+/**
+ * The same page at a real route. A `data:` URL has no path, so its page id
+ * falls back to the page's name; only a served page shows the id a route
+ * gets (`/shop`), which is the one a baseline and a diff key on.
+ */
+let server: Server;
+let SHOP: string;
+
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    if ((req.url ?? "").startsWith("/shop")) {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end(PAGE_HTML);
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  const addr = server.address();
+  SHOP = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}/shop`;
+});
+
+afterAll(async () => {
+  await new Promise<void>((r) => server.close(() => r()));
+});
 
 const MAIN_TREE = [
   "main",
@@ -273,15 +305,131 @@ describe("a --root that names no element (built bin)", () => {
   });
 
   it("prints a selector on one line, with no escape sequences", async () => {
-    const { stderr } = await runCli([
+    const { code, stderr } = await runCli([
       "tree",
       PAGE,
       "--root",
       "#a\n::error::forged\u001b[2J",
       "-q",
     ]);
+    expect(code).toBe(2);
+    // The refusal names the selector, so the test is of that line: the
+    // newline is a space and the escape byte is spelled out.
+    const refusal = stderr
+      .split("\n")
+      .find((line) => line.startsWith("real-a11y: error:"));
+    expect(refusal).toContain('--root "#a ::error::forged');
+    expect(refusal).toContain("is not a valid CSS selector");
     expect(stderr).not.toContain("\u001b");
     expect(stderr).not.toMatch(/^::error::forged/m);
+  });
+});
+
+describe("a --root that names the document itself (built bin)", () => {
+  // The browser reads the document's own <body> and <html> whole, whatever
+  // selector named them. The report has to say what was read: labelled
+  // scoped, the same tree would carry a second identity, and a baseline of
+  // the whole page would stop matching its own findings.
+  const BODY_PAGE = dataUrl(
+    "<!doctype html><html lang='en'><title>T</title><body class='app'>" +
+      "<header><button></button></header><main><h1>Hi</h1></main></body></html>",
+  );
+  const report = async (args: string[]): Promise<JsonReport> =>
+    JSON.parse(
+      (await runCli(["audit", BODY_PAGE, "--format", "json", "-q", ...args]))
+        .stdout,
+    ) as JsonReport;
+
+  it("reports a whole-document read, under the whole page's identity", async () => {
+    const whole = await report([]);
+    expect(whole.pages[0].findings.length).toBeGreaterThan(0);
+    for (const root of ["html", ":root", "body.app"]) {
+      const named = await report(["--root", root]);
+      expect(named.pages[0], root).not.toHaveProperty("root");
+      expect(
+        named.pages[0].findings.map((f) => f.fingerprint),
+        root,
+      ).toEqual(whole.pages[0].findings.map((f) => f.fingerprint));
+    }
+    const pretty = await runCli(["audit", BODY_PAGE, "--root", "html", "-q"]);
+    expect(pretty.stdout).not.toContain("Root:");
+  });
+
+  it("is the whole tree for every read", async () => {
+    const whole = await runCli(["tree", BODY_PAGE, "-q"]);
+    const named = await runCli(["tree", BODY_PAGE, "--root", ":root", "-q"]);
+    expect(named.stdout).toBe(whole.stdout);
+    const list = JSON.parse(
+      (
+        await runCli([
+          "list",
+          "button",
+          BODY_PAGE,
+          "--root",
+          "html",
+          "--format",
+          "json",
+          "-q",
+        ])
+      ).stdout,
+    ) as JsonReport;
+    expect(list.pages[0]).not.toHaveProperty("root");
+  });
+});
+
+describe("a --root with nothing in the accessibility tree (built bin)", () => {
+  // An empty scoped read is the true answer for a hidden element, and for a
+  // mount point read before its app rendered. An audit over it finds
+  // nothing inside the root, so the run says why on stderr.
+  const EMPTY_PAGE = dataUrl(
+    "<!doctype html><html lang='en'><title>T</title>" +
+      "<main><h1>Hi</h1><button class='pay'>Pay</button></main>" +
+      "<div id='hid' hidden><button></button></div>" +
+      "<div id='app'></div><div id='plain'><p>Text</p></div></html>",
+  );
+  const MODAL_PAGE = dataUrl(
+    "<!doctype html><html lang='en'><title>T</title>" +
+      "<main><h1>Under</h1><button></button></main>" +
+      "<dialog id='d' aria-label='Confirm'><button>Close</button></dialog>" +
+      "<script>document.getElementById('d').showModal()</script></html>",
+  );
+  const WARNING =
+    /real-a11y: warning: --root "([^"]+)" has nothing in the accessibility tree \(the element is empty, hidden, inert, or behind an open modal dialog\), so nothing was read\./;
+
+  it("warns for a hidden root and for an empty one, and still exits as it would", async () => {
+    for (const root of ["#hid", "#app"]) {
+      const tree = await runCli(["tree", EMPTY_PAGE, "--root", root, "-q"]);
+      expect(tree.code, root).toBe(0);
+      expect(tree.stdout, root).toBe("\n");
+      expect(tree.stderr.match(WARNING)?.[1], root).toBe(root);
+    }
+    // The hidden root's unlabeled button is not in Chromium's tree, so it is
+    // not a finding: the exit code is the audit's own, and the reason is on
+    // stderr rather than a silent pass.
+    const audit = await runCli(["audit", EMPTY_PAGE, "--root", "#hid", "-q"]);
+    expect(audit.code).toBe(0);
+    expect(audit.stdout).not.toContain("no-unlabeled-interactive");
+    expect(audit.stderr.match(WARNING)?.[1]).toBe("#hid");
+  });
+
+  it("warns behind an open modal dialog, where the scoped tree is empty", async () => {
+    const audit = await runCli(["audit", MODAL_PAGE, "--root", "main", "-q"]);
+    expect(audit.stderr.match(WARNING)?.[1]).toBe("main");
+    expect(audit.stdout).not.toContain("no-unlabeled-interactive");
+    // The dialog itself is what there is to read.
+    const dialog = await runCli(["tree", MODAL_PAGE, "--root", "#d", "-q"]);
+    expect(dialog.stderr).not.toMatch(WARNING);
+    expect(dialog.stdout).toContain('button "Close"');
+  });
+
+  it("says nothing for a root that has rows, or is one", async () => {
+    for (const root of ["main", "#plain", "button.pay"]) {
+      const tree = await runCli(["tree", EMPTY_PAGE, "--root", root, "-q"]);
+      expect(tree.stderr, root).not.toContain("real-a11y:");
+      expect(tree.stdout.trim().length, root).toBeGreaterThan(0);
+    }
+    const whole = await runCli(["tree", EMPTY_PAGE, "-q"]);
+    expect(whole.stderr).not.toContain("real-a11y:");
   });
 });
 
@@ -334,34 +482,64 @@ describe("a page set read at each page's own root (built bin)", () => {
     expect(md.stdout).not.toContain("## whole\n\nRoot:");
   });
 
-  it("audit and snapshot give one finding one fingerprint", async () => {
-    config({ urls: [{ name: "main", url: PAGE, rootSelector: "main" }] });
+  it("every command gives one finding at one root one fingerprint", async () => {
+    // A served page, so the id is the route's (`/shop#⟨main⟩`) on every
+    // path: the config's entry, a typed `--root` on the bare URL, `inspect`.
+    config({ urls: [{ name: "Shop", url: SHOP, rootSelector: "main" }] });
     await runCli(["snapshot", "-o", "out.json", "-q"]);
-    const audit = JSON.parse(
-      (await runCli(["audit", "--format", "json", "-q"])).stdout,
+    const [stored] = readArtifact("out.json").pages;
+    expect(stored.id).toBe("/shop#⟨main⟩");
+    const expected = stored.findings.map((f) => f.fingerprint);
+    expect(expected).toHaveLength(1);
+
+    const fingerprints = async (args: string[]): Promise<string[]> => {
+      const report = JSON.parse(
+        (await runCli([...args, "--format", "json", "-q"])).stdout,
+      ) as JsonReport;
+      expect(report.pages[0].root, args.join(" ")).toBe("main");
+      return report.pages[0].findings.map((f) => f.fingerprint);
+    };
+    expect(await fingerprints(["audit"])).toEqual(expected);
+    expect(
+      await fingerprints(["audit", SHOP, "--root", "main", "--no-config"]),
+    ).toEqual(expected);
+    expect(
+      await fingerprints([
+        "inspect",
+        SHOP,
+        "--root",
+        "main",
+        "--no-config",
+        "--fail-on",
+        "never",
+      ]),
+    ).toEqual(expected);
+
+    // The whole page's capture of the same finding is another identity.
+    const whole = JSON.parse(
+      (await runCli(["audit", SHOP, "--no-config", "--format", "json", "-q"]))
+        .stdout,
     ) as JsonReport;
-    expect(audit.pages[0].root).toBe("main");
-    expect(audit.pages[0].findings.map((f) => f.fingerprint)).toEqual(
-      readArtifact("out.json").pages[0].findings.map((f) => f.fingerprint),
+    expect(whole.pages[0].findings.map((f) => f.fingerprint)).not.toContain(
+      expected[0],
     );
-    // A one-off `audit --root main` of the bare URL names the page by its
-    // URL, not by the config's name, but reads the same element.
-    const typed = JSON.parse(
-      (
-        await runCli([
-          "audit",
-          PAGE,
-          "--root",
-          "main",
-          "--no-config",
-          "--format",
-          "json",
-          "-q",
-        ])
-      ).stdout,
-    ) as JsonReport;
-    expect(typed.pages[0].findings.map((f) => f.rule)).toEqual([
-      "heading-order",
+  });
+
+  it("one URL at two roots is two pages, each keyed on its root", async () => {
+    config({
+      urls: [
+        { name: "Shop main", url: SHOP, rootSelector: "main" },
+        { name: "Shop plain", url: SHOP, rootSelector: "#plain" },
+        { name: "Shop whole", url: `${SHOP}?all=1` },
+      ],
+    });
+    const { code, stderr } = await runCli(["snapshot", "-o", "out.json", "-q"]);
+    expect(stderr).not.toMatch(/real-a11y: (warning|error)/);
+    expect(code).toBe(0);
+    expect(readArtifact("out.json").pages.map((p) => p.id)).toEqual([
+      "/shop#⟨main⟩",
+      "/shop#⟨#plain⟩",
+      "/shop?all=1",
     ]);
   });
 
@@ -372,14 +550,88 @@ describe("a page set read at each page's own root (built bin)", () => {
         { name: "gone", url: PAGE, rootSelector: "#gone" },
       ],
     });
-    const { code } = await runCli(["snapshot", "-o", "out.json", "-q"]);
+    const { code, stderr } = await runCli(["snapshot", "-o", "out.json", "-q"]);
     const { pages } = readArtifact("out.json");
     expect(pages[0].status).toBe("ok");
     expect(pages[1].status).toBe("error");
-    expect(pages[1].error).toContain('no element matches --root "#gone"');
+    // By the key the user wrote it under: `snapshot` takes no `--root`.
+    expect(pages[1].error).toContain(
+      'no element matches rootSelector "#gone" on the page',
+    );
+    expect(pages[1].error).not.toContain("--root");
     expect(pages[1].root).toBe("#gone");
     expect(pages[1].id.endsWith("#⟨#gone⟩")).toBe(true);
-    expect(code).not.toBe(0);
+    expect(code).toBe(2);
+    expect(stderr).not.toContain("--root");
+  });
+
+  it("audit names a failing root by where it was set", async () => {
+    config({ urls: [{ name: "gone", url: PAGE, rootSelector: "#gone" }] });
+    const fromConfig = await runCli(["audit", "-q"]);
+    expect(fromConfig.code).toBe(2);
+    expect(fromConfig.stderr).toContain(
+      'no element matches rootSelector "#gone" on the page',
+    );
+    expect(fromConfig.stderr).toContain('"rootSelector", or "defaults.root"');
+    // A typed --root replaces the entry's, and is named as typed.
+    const typed = await runCli(["audit", "--root", "#typed", "-q"]);
+    expect(typed.code).toBe(2);
+    expect(typed.stderr).toContain(
+      'no element matches --root "#typed" on the page',
+    );
+    expect(typed.stderr).not.toContain("rootSelector");
+  });
+
+  it("A11Y_PAGES carries a page's rootSelector, as a config entry does", async () => {
+    const env = {
+      A11Y_PAGES: JSON.stringify([
+        { name: "Shop", url: SHOP, rootSelector: "main" },
+      ]),
+    };
+    const audit = JSON.parse(
+      (await runCli(["audit", "--format", "json", "-q"], env)).stdout,
+    ) as JsonReport;
+    expect(audit.pages[0].root).toBe("main");
+    expect(audit.pages[0].findings.map((f) => f.rule)).toEqual([
+      "heading-order",
+    ]);
+    await runCli(["snapshot", "-o", "out.json", "-q"], env);
+    const [stored] = readArtifact("out.json").pages;
+    expect(stored.root).toBe("main");
+    expect(stored.id).toBe("/shop#⟨main⟩");
+
+    const bad = await runCli(["audit", "-q"], {
+      A11Y_PAGES: JSON.stringify([
+        { name: "Shop", url: SHOP, rootSelector: 5 },
+      ]),
+    });
+    expect(bad.code).toBe(2);
+    expect(bad.stderr).toContain(
+      "A11Y_PAGES[0].rootSelector must be a non-empty string",
+    );
+  });
+
+  it("the CI formats say which root a page was read at", async () => {
+    config({
+      urls: [
+        { name: "Shop main", url: SHOP, rootSelector: "main" },
+        { name: "Shop whole", url: `${SHOP}?all=1` },
+      ],
+    });
+    const jsonl = (await runCli(["snapshot", "--format", "jsonl", "-q"])).stdout
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { page: string; root?: string });
+    expect(jsonl.find((l) => l.page === "Shop main")?.root).toBe("main");
+    for (const line of jsonl.filter((l) => l.page === "Shop whole")) {
+      expect(line).not.toHaveProperty("root");
+    }
+    const junit = await runCli(["snapshot", "--format", "junit", "-q"]);
+    expect(junit.stdout).toContain('<testsuite name="Shop main (root: main)"');
+    expect(junit.stdout).toContain('<testsuite name="Shop whole"');
+    const sarif = await runCli(["snapshot", "--format", "sarif", "-q"]);
+    expect(sarif.stdout).toContain("[page: Shop main (root: main), ");
+    expect(sarif.stdout).toContain("[page: Shop whole, ");
   });
 
   it("diff says when a joined page was captured at a different root on each side", async () => {
@@ -410,11 +662,20 @@ describe("a page set read at each page's own root (built bin)", () => {
     expect(same.notes).toEqual([]);
   });
 
-  it("without an explicit id, a re-scoped page is a different page to diff", async () => {
-    config({ urls: [{ name: "Shop", url: PAGE }] });
+  it("without an explicit id, a re-scoped page is a different page to diff, and diff says why", async () => {
+    // What adding a `rootSelector` to a route does to the next diff against
+    // the old baseline: `/shop` and `/shop#⟨main⟩` don't join.
+    config({ urls: [{ name: "Shop", url: SHOP }] });
     await runCli(["snapshot", "-o", "base.json", "-q"]);
-    config({ urls: [{ name: "Shop", url: PAGE, rootSelector: "main" }] });
+    config({ urls: [{ name: "Shop", url: SHOP, rootSelector: "main" }] });
     await runCli(["snapshot", "-o", "pr.json", "-q"]);
+    const pretty = await runCli(["diff", "base.json", "pr.json"]);
+    expect(pretty.stderr).toContain(
+      "warning: a page was captured at a different root on each side, so the two captures are compared as different pages: Shop (body → main).",
+    );
+    // The routes are the same one: "different routes" would send the reader
+    // to the wrong field of the config.
+    expect(pretty.stderr).not.toContain("captured different routes");
     const json = JSON.parse(
       (await runCli(["diff", "base.json", "pr.json", "--format", "json", "-q"]))
         .stdout,
@@ -423,6 +684,8 @@ describe("a page set read at each page's own root (built bin)", () => {
       "added",
       "removed",
     ]);
-    expect(json.notes).toEqual([]);
+    expect(json.notes).toHaveLength(1);
+    expect(json.notes[0]).toContain("Shop (body → main)");
+    expect(json.notes[0]).toContain("removed");
   });
 });

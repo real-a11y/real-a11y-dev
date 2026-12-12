@@ -205,20 +205,29 @@ tree withholds stays withheld. Worth knowing:
 
 - **The selector is `document.querySelector`'s**: the first match in the page's
   own document, not inside an `<iframe>` or a shadow root. `body` is the whole
-  page. A selector that matches nothing is an error (exit `2`), never an empty
+  page, and so is any selector that names the document's own `<body>` or
+  `<html>` (`html`, `:root`): the report is the whole page's, with no root on
+  it. A selector that matches nothing is an error (exit `2`), never an empty
   tree.
 - **What is inside follows Chromium's tree, not the markup.** The controls
   Chromium draws for a `<video controls>`, an `<iframe>`'s document and a
   shadow host's content come with the root. So does what an element inside it
   owns through `aria-owns`; what one outside it owns does not.
 - **An element with no row of its own** (a bare `<div>`) prints what it holds
-  from the left margin. One hidden from assistive technology prints nothing.
+  from the left margin. One with nothing in the tree prints nothing, and the
+  run says why on stderr (`warning: --root "#app" has nothing in the
+  accessibility tree …`): the element is hidden from assistive technology,
+  inert, behind an open modal dialog, or empty, such as a mount point read
+  before the app rendered. The exit code is unchanged.
 - **The scope never widens.** An overlay mounted outside the root (a toast, a
   dialog portaled to `<body>`) is not in a scoped read. Behind an open modal
   dialog the scoped tree is empty, as Chromium's is: scope to the dialog to
   read it.
 - **A scoped report says so**: `Root: main` above the page's findings, and
-  `root` on the page in `--format json`. A finding inside a root carries a
+  `root` on the page in `--format json`. The CI outputs name it beside the
+  page: `Checkout (root: main)` in workflow annotations, the step summary,
+  `snapshot`'s JUnit suite and SARIF messages, and a `root` key on each
+  `--format jsonl` line. A finding inside a root carries a
   different fingerprint from the same finding in a whole-page run, so a
   baseline of one never accepts the other.
 - **`heading-order` and `landmark-structure` judge what they are given.** A
@@ -358,8 +367,10 @@ objects — to name your project's routes once; then a bare `real-a11y audit` (o
 defaults to the URL's path, so base and PR pair across hosts and ports without
 naming discipline, and `name` is a display label you can change freely. A route's `rootSelector` is the element `audit` and `snapshot` read it at
 (see [`--root`](#one-element-instead-of-the-page)); a route with none
-takes `defaults.root`, else the whole page. The root is part of the route's
-identity, so one URL listed at two roots is two pages:
+takes `defaults.root`, else the whole page. An `A11Y_PAGES` entry takes
+`rootSelector` the same way. The root is part of the route's
+identity, so one URL listed at two roots is two pages, and `diff` says so when
+a root change is why a page stopped matching its baseline:
 
 ```json
 {

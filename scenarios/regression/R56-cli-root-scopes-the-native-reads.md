@@ -8,7 +8,7 @@ priority: P1
 status: Active
 validFrom: "cli ≥ 0.1.0-beta.17. On 0.1.0-beta.3 to 0.1.0-beta.16 steps 1 to 6 are refused (`reads Chromium's whole-document accessibility tree, so there is nothing for --root to scope`) and steps 8 to 10 warn that `rootSelector` / `defaults.root` no longer scope and read the whole page: the old behaviour, not a fail. The read and the cut are `browser`'s, which is PRIVATE and bundled into the CLI, so assert against the built bin."
 validUntil: ""
-expected: "`--root` on audit / inspect / tree / outline / list prints the element's own row and what it holds, each line the whole tree's line; a bare <div> prints what it holds from the margin; findings outside the root leave the report and a scoped report names its root; a selector that matches nothing, or is not CSS, exits 2 naming it and never prints an empty tree; a config route is read at its rootSelector, else defaults.root, by audit and snapshot alike, and the root is part of the page's id; `snapshot --root` and `click --root` exit 2 with the reason"
+expected: "`--root` on audit / inspect / tree / outline / list prints the element's own row and what it holds, each line the whole tree's line; a bare <div> prints what it holds from the margin; findings outside the root leave the report and a scoped report names its root; a selector that matches nothing, or is not CSS, exits 2 naming it and never prints an empty tree; a config route is read at its rootSelector, else defaults.root, by audit and snapshot alike, and the root is part of the page's id; a root with nothing in the tree reads as empty with a warning on stderr, and `html` reads the whole page under the whole page's identity; JUnit and JSON Lines say which root a page was read at; `diff` says when a root change split a page in two; `snapshot --root` and `click --root` exit 2 with the reason"
 twin: D2
 covers:
   - cli.commands.audit.flags.--root
@@ -82,6 +82,16 @@ Then write this `a11y.config.json`:
     snapshot to `base.json`; change its `rootSelector` to `main`, snapshot to
     `pr.json`; `real-a11y diff base.json pr.json`. Then the same pair of
     captures without the `"id"`
+12. Change the second entry's `rootSelector` to `#gone` and run
+    `real-a11y snapshot -o out.json`, then `real-a11y audit`. Put it back
+13. `real-a11y tree <url> --root head --no-config`, then
+    `real-a11y audit <url> --root head --no-config`
+14. `real-a11y audit <url> --root html --no-config --format json`, and
+    compare with step 4's whole-page JSON
+15. With the config from step 8: `real-a11y snapshot --format junit` and
+    `real-a11y snapshot --format jsonl`
+16. Remove the config. Run
+    `A11Y_PAGES='[{"name":"Shop","url":"<url>","rootSelector":"main"}]' real-a11y audit --format json`
 
 ## Expected
 
@@ -128,8 +138,28 @@ Then write this `a11y.config.json`:
 - **11** — with the shared `id` the diff joins the two captures and warns
   `a page was captured at a different root on each side: fallback (body → main)`,
   in the report too (`notes` in `--format json`). Without it the diff reports
-  one page removed and one added, and no note: a page read at a root is a
-  different page from the whole document at its URL
+  one page removed and one added: a page read at a root is a different page
+  from the whole document at its URL. It says that is why, in the same two
+  places: `… captured at a different root on each side, so the two captures
+  are compared as different pages: fallback (body → main)`
+- **12** — both exit `2`. The page is an `error` entry whose message is
+  `no element matches rootSelector "#gone" on the page`, with a hint that
+  names the entry's `rootSelector` and `defaults.root`. Neither says
+  `--root`: nobody typed one, and `snapshot` would refuse it
+- **13** — `<head>` exists and has nothing in the accessibility tree. The
+  tree is empty, exit `0`, and stderr says
+  `warning: --root "head" has nothing in the accessibility tree (the element
+  is empty, hidden, inert, or behind an open modal dialog), so nothing was
+  read.` The audit prints the same warning: it found nothing inside the root
+  because there was nothing to read
+- **14** — the whole page's report: no `root` key, the same findings, and
+  every `fingerprint` equal to step 4's whole-page run. `html` names the
+  document, so it is not a second identity for the same tree
+- **15** — the JUnit suites are `fallback (root: main)`, `own (root: #plain)`
+  and `whole`. Each JSON line of a scoped page carries `"root"`; `whole`'s
+  lines have no `root` key
+- **16** — one page with `"root": "main"` and `heading-order` alone, as
+  step 4's scoped run
 
 ## Why this exists
 
@@ -156,11 +186,22 @@ smaller root would read as fixed or as new (11).
 typed for one run would re-key every page in the artifact. The act commands
 target by role and name on the whole page.
 
+(13) to (16) are the quiet failures a review of the first cut found. A root
+that exists but holds nothing (hidden, or a mount point not yet rendered)
+read as a clean page with no word of why (13). `--root html` printed the
+whole tree under a scoped label and a second identity, so a baseline of the
+whole page stopped matching its own findings (14). JUnit, SARIF and JSON
+Lines never said which root a page was read at, so a root's result read as
+the page's (15). And `A11Y_PAGES` dropped `rootSelector` and read the page
+whole (16). A root change that splits a page in two (11) had no explanation
+on screen but a list of unmatched pages.
+
 ## Notes
 
 `packages/cli/e2e/root.e2e.test.ts` and the `--root` block of
-`config.e2e.test.ts` pin the same answers in-repo against real Chromium, on
-`data:` URLs, where a page's id starts from its name rather than its path.
+`config.e2e.test.ts` pin the same answers in-repo against real Chromium: on
+`data:` URLs, where a page's id starts from its name rather than its path,
+and on a served `/shop` for the ids a route gets.
 What a scoped native tree holds (Chromium's own controls, frames, `aria-owns`,
 a root behind an open modal) is R55's subject, through the Playwright adapter:
 the CLI runs the same read. `heading-order` and `landmark-structure` judge the

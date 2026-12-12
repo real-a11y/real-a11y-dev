@@ -288,6 +288,35 @@ describe("emitAnnotations", () => {
     );
     expect(lines[0]).toMatch(/^::error title=real-a11y::/);
   });
+
+  it("names the root a scoped page was read at", () => {
+    // An annotation is one line with nowhere else to say it: without the
+    // root, a finding count for `main` reads as the page's.
+    const scoped: string[] = [];
+    emitAnnotations([page({ name: "Shop", root: "main" })], (l) =>
+      scoped.push(l),
+    );
+    expect(scoped.length).toBeGreaterThan(0);
+    for (const line of scoped) expect(line).toContain("Shop (root: main) — ");
+
+    const whole: string[] = [];
+    emitAnnotations([page({ name: "Shop" })], (l) => whole.push(l));
+    for (const line of whole) {
+      expect(line).toContain("Shop — ");
+      expect(line).not.toContain("root:");
+    }
+  });
+
+  it("keeps a root on the annotation's one line", () => {
+    const lines: string[] = [];
+    emitAnnotations(
+      [page({ name: "Shop", root: "main\n::error ::forged" })],
+      (l) => lines.push(l),
+    );
+    for (const line of lines) {
+      expect(line.split("\n").filter(Boolean)).toHaveLength(1);
+    }
+  });
 });
 
 describe("appendStepSummary", () => {
@@ -310,6 +339,27 @@ describe("appendStepSummary", () => {
       expect(body).toContain(
         "[warning] image-alt: 1 × Image has no accessible name: <img> — add alt text. — img",
       );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("names the root beside a scoped page's count, and not beside a whole page's", () => {
+    // One URL read at two roots is two lines here, and "0 issue(s)" for a
+    // root is not the page being clean.
+    const dir = mkdtempSync(join(tmpdir(), "real-a11y-summary-"));
+    const file = join(dir, "summary.md");
+    try {
+      vi.stubEnv("GITHUB_STEP_SUMMARY", file);
+      appendStepSummary("audit", [
+        page({ name: "Shop", root: "main", findings: [] }),
+        page({ name: "Shop", findings: [] }),
+        page({ name: "Broken", root: "#app", findings: [], error: "no" }),
+      ]);
+      const body = readFileSync(file, "utf8");
+      expect(body).toContain("Shop (root: main) — 0 issue(s)");
+      expect(body).toContain("Shop — 0 issue(s)");
+      expect(body).toContain("Broken (root: #app)\nfailed: no");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

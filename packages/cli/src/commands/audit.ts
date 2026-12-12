@@ -42,6 +42,8 @@ import {
   isAuthenticated,
   outputOf,
   pageIdentityOf,
+  inspectTip,
+  pageRootFrom,
   pageRootOf,
   resolveAuditTargets,
   rootField,
@@ -123,6 +125,7 @@ export async function runAuditOnSession(
         ...(rules ? { rules } : {}),
         redactInput: inputPolicy(flags).redactInput,
         root,
+        rootFrom: pageRootFrom(target.page, flags),
       });
       // Fingerprint under the page's IDENTITY, through the one shared
       // derivation — keyed on the label instead, a finding carried a different
@@ -137,13 +140,15 @@ export async function runAuditOnSession(
       // Scoped by the root, as the snapshot path is: two entries differing
       // only by root are read at different elements and hold different
       // findings, and a finding inside `main` carries the id `snapshot` gives
-      // it for a route whose `rootSelector` is `main`.
+      // it for a route whose `rootSelector` is `main`. By the root the read
+      // was cut at (`snapshot.root`), which is `body` for a selector that
+      // named the document's own `<body>` or `<html>`.
       pages.push({
         name: target.name,
         url: redactUrl(finalUrl),
-        ...rootField(root),
+        ...rootField(snapshot.root),
         findings: fingerprintFindings(
-          pageIdentityOf(target, target.page, root),
+          pageIdentityOf(target, target.page, snapshot.root),
           snapshot.findings,
         ),
         ...withSkipped(snapshot.skipped),
@@ -181,11 +186,8 @@ export async function runAuditOnSession(
     appendStepSummary("audit", pages);
   }
   if (format === "pretty" && !quiet && process.stdout.isTTY) {
-    process.stderr.write(
-      // The URL, not `name` — `inspect` is positional-URL-only, and a config
-      // entry's name is a label ("Login"), which `normalizeTarget` rejects.
-      `tip: run 'real-a11y inspect ${redactUrl(targets[0].url)}' to see the semantic tree\n`,
-    );
+    // One page per target, so the first page is the first target's.
+    process.stderr.write(`${inspectTip(targets[0].url, pages[0].root)}\n`);
   }
 
   if (pages.some((p) => p.error)) return EXIT.ERROR;

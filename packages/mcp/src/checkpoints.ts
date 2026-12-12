@@ -127,7 +127,7 @@ function asArtifact(page: SnapshotPage): SnapshotArtifact {
  *
  * The comparison is still worth showing; it just isn't like-for-like, and an
  * agent has no way to notice on its own. The CLI's `diff` says the same of two
- * artifacts (`rootMismatchNote`); this is the MCP half of it.
+ * artifacts (`rootMismatchNotes`); this is the MCP half of it.
  */
 export function scopeMismatch(
   base: SnapshotPage,

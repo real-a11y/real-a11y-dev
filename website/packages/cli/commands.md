@@ -57,6 +57,8 @@ they exit `0` when every step lands, and `2` when one can't be reached.
 
 - **`A11Y_PAGES`** — a JSON `[{ "name": …, "url": … }]` array, the page set for
   [`audit`](#audit-url) and [`snapshot`](#snapshot-url) when no URL is passed.
+  An entry takes an optional `"rootSelector"`, the element to read that page
+  at, as a config [`urls`](/packages/cli/configuration#urls) entry does.
   Each entry also takes an optional `"id"` — the page's identity, which defaults
   to the URL's path. Set it only to separate two routes that collide (two sites
   both rooted at `/`) or to join two the path keeps apart; see
@@ -604,7 +606,11 @@ the page's `id`: a page read at `main` is a different page to
 [`diff`](#diff-base-json-pr-json) and to a [baseline](#baseline-file) than the
 whole document at the same URL. That is why `snapshot` takes no
 [`--root`](#root-selector): one selector across the set would re-key every
-page. A root that matches nothing makes that page an `error` entry.
+page. A root that matches nothing makes that page an `error` entry. The
+formats that name a page on one line carry the root beside it:
+`--format junit` names the suite `Checkout (root: main)`, `--format sarif`
+says the same in each result's message, and `--format jsonl` puts a `root` key
+on each of the page's lines. A whole-page entry is what it was in all three.
 
 In `--format junit`, a `<failure>` is a finding that fails the run, so the
 test report agrees with the exit code. A finding under the gate is a
@@ -685,6 +691,17 @@ means the two runs really did capture different routes, so check each entry's
 To override the derived identity — to separate two sites that share a route, or
 join two the path keeps apart — set an explicit `id` on the entry (config `urls`,
 or `A11Y_PAGES` as `[{ id, name, url }]`).
+
+The root a page was captured at is part of its derived identity, so a page
+whose [`rootSelector`](/packages/cli/configuration#urls) changed between the
+two captures is two pages to `diff`: the base's is removed, the PR's is added,
+and every finding reads as fixed or new. `diff` says when that is what
+happened, on stderr and in the report (`notes` in `--format json`): `a page
+was captured at a different root on each side, so the two captures are
+compared as different pages: Checkout (body → main)`. With an explicit `id`
+on both sides the pair still joins, and the note says instead that what is
+outside the smaller root reads as added or removed. Capture both sides at the
+same root for a like-for-like diff.
 
 A check one side skipped (a capture taken with a modal dialog open) isn't
 compared: its finding is left out of both sides and the page lists
@@ -1055,7 +1072,14 @@ The selector is `document.querySelector`'s: the **first match in the page's own
 document**, not inside an `<iframe>` or a shadow root. `body` (the default) is
 the whole page. A selector that matches nothing, or is not valid CSS, is an
 error (exit `2`, or a failed page in a multi-page `audit`), never an empty
-result.
+result. The message names the selector as you gave it: `--root "#nope"` for
+the flag, `rootSelector "#nope"` for one from a page list.
+
+A selector that names the document's own `<body>` or `<html>` (`html`,
+`:root`, `body.app`) reads the whole page, and is reported as that: no
+`Root:` line, no `root` in JSON, and the whole page's
+[identity](/packages/cli/configuration#urls), so its findings match a
+baseline of the whole page.
 
 **On `audit`, `inspect`, `tree`, `outline` and `list`** the page is read whole,
 from Chromium's accessibility tree, and then cut at the element:
@@ -1068,8 +1092,16 @@ from Chromium's accessibility tree, and then cut at the element:
   shadow host's content come with the root. What an element inside the root
   owns through `aria-owns` is in; what one outside it owns is out.
 - **An element with no row of its own**, such as a bare `<div>`, prints what it
-  holds from the left margin. One hidden from assistive technology
-  (`aria-hidden`, `display: none`) prints nothing.
+  holds from the left margin.
+- **A root with nothing in the tree prints nothing, and the run says why.**
+  An element hidden from assistive technology (`aria-hidden`,
+  `display: none`), an inert one, one behind an open modal dialog, and an
+  empty one (a mount point read before the app rendered) all read as an empty
+  tree. That is the true answer, so the exit code is what it would be, and
+  stderr carries `warning: --root "#app" has nothing in the accessibility tree
+  (the element is empty, hidden, inert, or behind an open modal dialog), so
+  nothing was read.` An audit over an empty root finds nothing inside it:
+  treat the warning as the result.
 - **The scope never widens.** An overlay mounted outside the root (a toast, a
   dialog portaled to `<body>`) is not in a scoped read. Behind an open modal
   dialog the scoped tree is empty, as Chromium's is: scope to the dialog to
@@ -1080,9 +1112,13 @@ from Chromium's accessibility tree, and then cut at the element:
   [`--wait-until`](#wait-until-state)).
 - **A scoped report says so.** `audit` prints `Root: main` above the page's
   findings, and `--format json` carries `root` on the page (absent for a read
-  of the whole document). A finding inside a root has a different fingerprint
+  of the whole document). The CI outputs, which name a page on one line, put
+  it beside the name: `Checkout (root: main)` in the workflow
+  [annotations](#no-annotate) and the step summary. A finding inside a root
+  has a different fingerprint
   from the same finding in a whole-page run, so a
-  [baseline](#baseline-file) of one never accepts the other.
+  [baseline](#baseline-file) of one never accepts the other. The closing
+  `tip:` of a scoped `audit` suggests `inspect` with the same `--root`.
 - **`heading-order` and `landmark-structure` judge what they are given.** A
   root with no `<h1>` or `<main>` inside it reports them missing.
 

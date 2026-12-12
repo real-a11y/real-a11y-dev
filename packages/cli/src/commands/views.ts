@@ -29,6 +29,7 @@ import {
   createSession,
   nativeSnapshot,
   nativeTree,
+  rootOfTree,
   snapshotPage,
 } from "../session.js";
 
@@ -42,20 +43,26 @@ import {
   type Target,
 } from "./common.js";
 
+/** One view to emit: its text, and the root it was read at. */
+interface View {
+  command: "tree" | "outline" | "tabs";
+  text: string;
+  root: string;
+}
+
 /** Emit one view, either as `--format json` or as plain text. */
 function writeView(
-  command: "tree" | "outline" | "tabs",
+  { command, text, root }: View,
   target: Target,
   flags: FlagValues,
   finalUrl: string,
-  text: string,
 ): number {
   const format = parseFormat(flags.format, ["pretty", "json"] as const);
   if (format === "json") {
     const page: PageReport = {
       name: target.name,
       url: finalUrl,
-      ...rootField(rootOf(flags)),
+      ...rootField(root),
       findings: [],
     };
     if (command === "tree") page.tree = text;
@@ -94,7 +101,12 @@ export async function runTreeOnSession(
     redactInput,
     root: rootOf(flags),
   });
-  return writeView("tree", target, flags, redactUrl(finalUrl), snapshot.tree);
+  return writeView(
+    { command: "tree", text: snapshot.tree, root: snapshot.root },
+    target,
+    flags,
+    redactUrl(finalUrl),
+  );
 }
 
 export async function runOutlineOnSession(
@@ -114,11 +126,10 @@ export async function runOutlineOnSession(
     root: rootOf(flags),
   });
   return writeView(
-    "outline",
+    { command: "outline", text: snapshot.outline, root: snapshot.root },
     target,
     flags,
     redactUrl(finalUrl),
-    snapshot.outline,
   );
 }
 
@@ -135,12 +146,19 @@ export async function runTabsOnSession(
   // a name that would carry a value or editor text reads "[redacted]", as it
   // does in `tree`.
   const { redactInput, liveValues } = inputPolicy(flags);
-  const text = await snapshotPage(session, rootOf(flags), {
+  // The in-page walk starts at this root, so it is the root as asked for.
+  const root = rootOf(flags);
+  const text = await snapshotPage(session, root, {
     values: liveValues,
     states: printsStates(flags),
     redactInput,
   }).then((s) => s.tabOrder);
-  return writeView("tabs", target, flags, redactUrl(finalUrl), text);
+  return writeView(
+    { command: "tabs", text, root },
+    target,
+    flags,
+    redactUrl(finalUrl),
+  );
 }
 
 export async function runListOnSession(
@@ -154,11 +172,13 @@ export async function runListOnSession(
   progress(`opening ${target.name} …`, { quiet: flags.quiet === true });
   const { url: finalUrl } = await ensurePageOpen(session, target, flags);
   const { redactInput, liveValues } = inputPolicy(flags);
-  const root = rootOf(flags);
-  const raw = await nativeTree(session, { redactInput, root }).then((tree) =>
+  const tree = await nativeTree(session, { redactInput, root: rootOf(flags) });
+  // The root the tree was cut at: `body` for a selector that named the
+  // document's own `<body>` or `<html>`.
+  const root = rootOfTree(tree);
+  const text = sanitizeText(
     listByRole(tree, category as RoleFilter, { values: liveValues }),
   );
-  const text = sanitizeText(raw);
   if (format === "json") {
     const page: PageReport = {
       name: target.name,

@@ -1,11 +1,12 @@
 import {
   buildArtifact,
+  scopeId,
   type SnapshotArtifact,
   type SnapshotPage,
 } from "@real-a11y-dev/snapshot";
 import { describe, expect, it } from "vitest";
 
-import { rootMismatchNote } from "./diff.js";
+import { rootMismatchNotes } from "./diff.js";
 
 function page(id: string, root: string, name = id): SnapshotPage {
   return {
@@ -20,38 +21,106 @@ function page(id: string, root: string, name = id): SnapshotPage {
   };
 }
 
+/** A page keyed as `snapshot` keys one with no explicit `id`: by its route,
+ *  with the root it was read at. */
+const derived = (route: string, root: string, name = route): SnapshotPage =>
+  page(scopeId(route, root), root, name);
+
 const artifact = (...pages: SnapshotPage[]): SnapshotArtifact =>
   buildArtifact(pages, { toolName: "cli", toolVersion: "0" });
 
-describe("rootMismatchNote", () => {
+describe("rootMismatchNotes", () => {
   it("says nothing when every joined page was read at one root", () => {
     expect(
-      rootMismatchNote(
+      rootMismatchNotes(
         artifact(page("home", "body"), page("docs", "main")),
         artifact(page("home", "body"), page("docs", "main")),
       ),
-    ).toBeUndefined();
+    ).toEqual([]);
   });
 
-  it("names a page captured at a different root on each side", () => {
-    // Reachable with an explicit `id` on both sides: a derived id carries its
+  it("names a joined page captured at a different root on each side", () => {
+    // Joined with an explicit `id` on both sides: a derived id carries its
     // root, so such a pair would not have joined.
-    const note = rootMismatchNote(
+    const notes = rootMismatchNotes(
       artifact(page("home", "body", "Home")),
       artifact(page("home", "main", "Home")),
     );
-    expect(note).toMatch(/^A page was captured at a different root/);
-    expect(note).toContain("Home (body → main)");
-    expect(note).toMatch(/findings\s+included/);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatch(/^A page was captured at a different root/);
+    expect(notes[0]).toContain("Home (body → main)");
+    expect(notes[0]).toMatch(/findings\s+included/);
+    expect(notes[0]).not.toContain("different pages");
+  });
+
+  it("names a pair a root change split into two pages", () => {
+    // What adding `defaults.root` to a config does to the next diff: the
+    // base's `/shop` and the PR's `/shop#⟨main⟩` no longer join.
+    const notes = rootMismatchNotes(
+      artifact(derived("/shop", "body", "Shop")),
+      artifact(derived("/shop", "main", "Shop")),
+    );
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain("compared as different pages");
+    expect(notes[0]).toContain("Shop (body → main)");
+    expect(notes[0]).toContain("removed");
+    expect(notes[0]).toContain("added");
+  });
+
+  it("finds the split pair from one scoped root to another, and back to the whole page", () => {
+    expect(
+      rootMismatchNotes(
+        artifact(derived("/shop", "main", "Shop")),
+        artifact(derived("/shop", "#app", "Shop")),
+      )[0],
+    ).toContain("Shop (main → #app)");
+    expect(
+      rootMismatchNotes(
+        artifact(derived("/shop", "main", "Shop")),
+        artifact(derived("/shop", "body", "Shop")),
+      )[0],
+    ).toContain("Shop (main → body)");
+  });
+
+  it("gives one note for each kind when a diff has both", () => {
+    const notes = rootMismatchNotes(
+      artifact(page("home", "body", "Home"), derived("/shop", "body", "Shop")),
+      artifact(page("home", "main", "Home"), derived("/shop", "main", "Shop")),
+    );
+    expect(notes).toHaveLength(2);
+    expect(notes[0]).toContain("Home (body → main)");
+    expect(notes[1]).toContain("Shop (body → main)");
   });
 
   it("ignores pages only one side has", () => {
     expect(
-      rootMismatchNote(
+      rootMismatchNotes(
         artifact(page("home", "body")),
         artifact(page("home", "body"), page("new", "main")),
       ),
-    ).toBeUndefined();
+    ).toEqual([]);
+  });
+
+  it("does not pair two routes that only look alike", () => {
+    // `/shop#⟨main⟩` on one side and a different route on the other: neither
+    // a root change nor a split.
+    expect(
+      rootMismatchNotes(
+        artifact(derived("/shop", "main")),
+        artifact(derived("/shopping", "body")),
+      ),
+    ).toEqual([]);
+  });
+
+  it("leaves a page that still joins out of the split pairs", () => {
+    // One URL captured at two roots on both sides: each joins its own twin,
+    // and nothing was split.
+    expect(
+      rootMismatchNotes(
+        artifact(derived("/shop", "body"), derived("/shop", "main")),
+        artifact(derived("/shop", "body"), derived("/shop", "main")),
+      ),
+    ).toEqual([]);
   });
 
   it("reads a root-less page as the whole document", () => {
@@ -59,16 +128,16 @@ describe("rootMismatchNote", () => {
     const legacy = { ...page("home", "body") } as Partial<SnapshotPage>;
     delete legacy.root;
     expect(
-      rootMismatchNote(
+      rootMismatchNotes(
         artifact(legacy as SnapshotPage),
         artifact(page("home", "body")),
       ),
-    ).toBeUndefined();
+    ).toEqual([]);
   });
 
   it("names three and counts the rest", () => {
     const ids = ["a", "b", "c", "d", "e"];
-    const note = rootMismatchNote(
+    const [note] = rootMismatchNotes(
       artifact(...ids.map((id) => page(id, "body"))),
       artifact(...ids.map((id) => page(id, "main"))),
     );
@@ -81,10 +150,17 @@ describe("rootMismatchNote", () => {
   it("keeps a page's name and root on one line", () => {
     // Both come from an artifact file, which a diff may be handed by a fork's
     // CI run. The note is printed to stderr and into a PR comment.
-    const note = rootMismatchNote(
-      artifact(page("home", "body", "Home\n::error::forged")),
-      artifact(page("home", "main\n## Injected", "Home\n::error::forged")),
+    const notes = rootMismatchNotes(
+      artifact(
+        page("home", "body", "Home\n::error::forged"),
+        derived("/shop", "body", "Shop\n::error::forged"),
+      ),
+      artifact(
+        page("home", "main\n## Injected", "Home\n::error::forged"),
+        derived("/shop", "main\n## Injected", "Shop\n::error::forged"),
+      ),
     );
-    expect(note?.split("\n")).toHaveLength(1);
+    expect(notes).toHaveLength(2);
+    for (const note of notes) expect(note.split("\n")).toHaveLength(1);
   });
 });

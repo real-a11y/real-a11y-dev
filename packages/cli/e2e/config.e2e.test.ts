@@ -356,6 +356,21 @@ describe("--root on the commands that read a page (built bin)", () => {
     expect(tree.stdout).toBe('main\n  heading "Hi" (level 1)\n');
     const typed = await runCli(["tree", SCOPED, "--root", "header", "-q"], dir);
     expect(typed.stdout).toBe("banner\n  button\n");
+    // Every single-page native read, not only `tree`.
+    const outline = await runCli(["outline", SCOPED, "-q"], dir);
+    expect(outline.stdout).toBe("h1 Hi\n");
+    const buttons = await runCli(["list", "button", SCOPED, "-q"], dir);
+    expect(buttons.stdout).toMatch(/^\(none/);
+    const inspect = JSON.parse(
+      (
+        await runCli(
+          ["inspect", SCOPED, "--format", "json", "--fail-on", "never", "-q"],
+          dir,
+        )
+      ).stdout,
+    ) as { pages: { root?: string; tree?: string }[] };
+    expect(inspect.pages[0].root).toBe("main");
+    expect(inspect.pages[0].tree).toBe('main\n  heading "Hi" (level 1)');
   });
 
   it("still accepts it on `tabs`, the in-page read", async () => {

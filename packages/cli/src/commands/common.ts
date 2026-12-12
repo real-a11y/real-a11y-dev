@@ -5,6 +5,7 @@ import {
   DEFAULT_ROOT,
   pageIdOf,
   redactUrl,
+  sanitizeText,
   scopeId,
 } from "@real-a11y-dev/snapshot";
 
@@ -16,6 +17,7 @@ import {
   noteCrossOrigin,
   openPage,
   proxyFromEnv,
+  type RootFrom,
   type SessionFlags,
 } from "../session.js";
 import { validateStorageStatePath } from "../storage-state.js";
@@ -151,10 +153,24 @@ function parseEnvPages(env: string): ConfigPage[] {
         'omit "id" to derive the page identity from the url',
       );
     }
+    // `rootSelector` too, as a config entry carries it: dropped silently, a
+    // page someone scoped here would be read whole, under an unscoped id.
+    if (
+      o.rootSelector !== undefined &&
+      (typeof o.rootSelector !== "string" || o.rootSelector.length === 0)
+    ) {
+      throw new CliError(
+        `A11Y_PAGES[${i}].rootSelector must be a non-empty string`,
+        'omit "rootSelector" to read the whole page',
+      );
+    }
     return {
       ...(typeof o.id === "string" ? { id: o.id } : {}),
       name: o.name,
       url: o.url,
+      ...(typeof o.rootSelector === "string"
+        ? { rootSelector: o.rootSelector }
+        : {}),
     };
   });
 }
@@ -351,6 +367,35 @@ export function pageRootOf(
   return typeof flags.root === "string"
     ? flags.root
     : (page.rootSelector ?? DEFAULT_ROOT);
+}
+
+/** Which of the two {@link pageRootOf} took: a typed `--root`, or the root
+ *  the page list gave the page. A refusal names the one the user wrote. */
+export function pageRootFrom(
+  page: { rootSelector?: string },
+  flags: FlagValues,
+): RootFrom {
+  return typeof flags.root !== "string" && page.rootSelector !== undefined
+    ? "page"
+    : "flag";
+}
+
+/**
+ * `audit`'s closing tip: the `inspect` that prints the tree its first page's
+ * findings came from.
+ *
+ * The URL, not the page's name: `inspect` is positional-URL-only, and a
+ * config entry's name is a label ("Login"), which `normalizeTarget` rejects.
+ * With the root the audit read at (`root`, a report entry's own field, absent
+ * for the whole document): without it the tree `inspect` prints is the whole
+ * page's, not the one these findings are about.
+ */
+export function inspectTip(url: string, root: string | undefined): string {
+  const scope =
+    root === undefined || root === DEFAULT_ROOT
+      ? ""
+      : ` --root ${JSON.stringify(sanitizeText(root, { singleLine: true }))}`;
+  return `tip: run 'real-a11y inspect ${redactUrl(url)}${scope}' to see the semantic tree`;
 }
 
 /** `{ root }` for a report entry read at a root, and nothing for the whole

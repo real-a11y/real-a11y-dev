@@ -22,7 +22,9 @@ import {
   DEFAULT_ROOT,
   parseSnapshotArtifact,
   sanitizeText,
+  scopeId,
   type SnapshotArtifact,
+  type SnapshotPage,
 } from "@real-a11y-dev/snapshot";
 
 import {
@@ -128,40 +130,126 @@ function mixedPairNotes(
   return notes;
 }
 
-/** How many mismatched pages {@link rootMismatchNote} names before it counts. */
+/** How many mismatched pages a root note names before it counts the rest. */
 const ROOT_MISMATCH_NAMED = 3;
 
+const rootOfPage = (page: SnapshotPage): string => page.root || DEFAULT_ROOT;
+
 /**
- * A note when a page was captured at one root in the base and another in the
- * PR. A derived page id carries its root, so such a pair normally doesn't
- * join at all (one page removed, one added). It joins when both sides share
- * an explicit `id`: then everything outside the smaller root reads as added
- * or removed, findings included, while the page didn't change.
+ * A page's id without the root a derived id carries (`scopeId`): what the
+ * same route's whole-page capture is keyed on. An explicit id, which carries
+ * no root, comes back as it is.
  */
-export function rootMismatchNote(
+function unscopedId(page: SnapshotPage): string {
+  const suffix = scopeId("", rootOfPage(page));
+  return suffix !== "" && page.id.endsWith(suffix)
+    ? page.id.slice(0, -suffix.length)
+    : page.id;
+}
+
+/** `Shop (body → main), …, and 2 more`, and the count the sentence opens on. */
+function rootMoves(pairs: readonly [SnapshotPage, SnapshotPage][]): {
+  subject: string;
+  list: string;
+} {
+  const clean = (text: string) => sanitizeText(text, { singleLine: true });
+  const moved = pairs.map(
+    ([before, after]) =>
+      `${clean(after.name)} (${clean(rootOfPage(before))} → ${clean(rootOfPage(after))})`,
+  );
+  const rest = moved.length - ROOT_MISMATCH_NAMED;
+  return {
+    subject: moved.length === 1 ? "A page was" : `${moved.length} pages were`,
+    list: `${moved.slice(0, ROOT_MISMATCH_NAMED).join(", ")}${rest > 0 ? `, and ${rest} more` : ""}`,
+  };
+}
+
+/**
+ * Notes for a page captured at one root in the base and another in the PR.
+ *
+ * A derived page id carries its root, so such a pair doesn't join: the diff
+ * shows one page removed and one added, and every finding as fixed or new,
+ * for a page that may not have changed at all. That is what adding
+ * `defaults.root` or a `rootSelector` to a config does to the next diff, and
+ * without a note the only explanation on screen is a list of unmatched
+ * pages. With an explicit `id` on both sides the pair does join, and then
+ * everything outside the smaller root reads as added or removed.
+ */
+export function rootMismatchNotes(
   base: SnapshotArtifact,
   pr: SnapshotArtifact,
-): string | undefined {
-  const clean = (text: string) => sanitizeText(text, { singleLine: true });
+): string[] {
+  const { joined, split } = rootMismatch(base, pr);
+  return [joined, split].filter((note) => note !== undefined);
+}
+
+/** {@link rootMismatchNotes}, one note for each kind of pair. */
+function rootMismatch(
+  base: SnapshotArtifact,
+  pr: SnapshotArtifact,
+): { joined?: string; split?: string } {
   const baseById = new Map(base.pages.map((page) => [page.id, page]));
-  const moved: string[] = [];
+  const prIds = new Set(pr.pages.map((page) => page.id));
+  const unjoinedBase = base.pages.filter((page) => !prIds.has(page.id));
+  const joined: [SnapshotPage, SnapshotPage][] = [];
+  const split: [SnapshotPage, SnapshotPage][] = [];
   for (const page of pr.pages) {
     const before = baseById.get(page.id);
-    if (!before) continue;
-    const from = before.root || DEFAULT_ROOT;
-    const to = page.root || DEFAULT_ROOT;
-    if (from !== to) {
-      moved.push(`${clean(page.name)} (${clean(from)} → ${clean(to)})`);
+    if (before) {
+      if (rootOfPage(before) !== rootOfPage(page)) joined.push([before, page]);
+      continue;
     }
+    const twin = unjoinedBase.find(
+      (candidate) =>
+        unscopedId(candidate) === unscopedId(page) &&
+        rootOfPage(candidate) !== rootOfPage(page),
+    );
+    if (twin) split.push([twin, page]);
   }
-  if (moved.length === 0) return undefined;
-  const named = moved.slice(0, ROOT_MISMATCH_NAMED).join(", ");
-  const rest = moved.length - ROOT_MISMATCH_NAMED;
-  return (
-    `${moved.length === 1 ? "A page was" : `${moved.length} pages were`} captured at a different root on each side: ` +
-    `${named}${rest > 0 ? `, and ${rest} more` : ""}. ` +
-    "What is outside the smaller root reads as added or removed, findings " +
-    "included; capture both sides at the same root for a like-for-like diff."
+  const notes: { joined?: string; split?: string } = {};
+  if (joined.length > 0) {
+    const { subject, list } = rootMoves(joined);
+    notes.joined =
+      `${subject} captured at a different root on each side: ${list}. ` +
+      "What is outside the smaller root reads as added or removed, findings " +
+      "included; capture both sides at the same root for a like-for-like diff.";
+  }
+  if (split.length > 0) {
+    const { subject, list } = rootMoves(split);
+    notes.split =
+      `${subject} captured at a different root on each side, so the two captures are compared as different pages: ${list}. ` +
+      "The base's reads as removed and the PR's as added, with every finding fixed or new; " +
+      "capture both sides at the same root for a like-for-like diff.";
+  }
+  return notes;
+}
+
+/**
+ * Warn that a diff joined no page at all. It still renders (every page added
+ * or removed) and still exits on its NEW findings; it just never compares
+ * structure, so --explain has nothing to say.
+ *
+ * The old advice here was "give both sides the same page NAMES", which is now
+ * actively wrong: pages join on identity, so names have no bearing and a user
+ * following it would rename everything and match exactly as little. Host and
+ * port no longer trip this either. What's left is genuinely two different sets
+ * of routes, so the remedy is to check the addresses, not the labels.
+ *
+ * Unless a root change is what split them (`rootSplit`): then the routes are
+ * the same ones, the root note says so, and "different routes" would send
+ * the reader to the wrong field.
+ */
+function warnNoPagesMatched(
+  base: SnapshotArtifact,
+  pr: SnapshotArtifact,
+  rootSplit: boolean,
+): void {
+  if (rootSplit || !noPagesMatched(base, pr)) return;
+  process.stderr.write(
+    "real-a11y: warning: no pages matched between the two snapshots — " +
+      "pages join on the URL's path (host and port are ignored), so this means " +
+      "the two runs captured different routes; check the `url` of each entry on " +
+      "both sides, or set a matching `id` if one side deliberately moved\n",
   );
 }
 
@@ -194,23 +282,8 @@ export const diffCommand: CommandFn = async (positionals, flags) => {
   assertFullArtifact(base, `base snapshot (${positionals[0]})`);
   assertFullArtifact(pr, `PR snapshot (${positionals[1]})`);
 
-  // A diff that matches nothing still renders (every page added/removed) and
-  // still exits on its NEW findings — it just never compares structure, so
-  // --explain has nothing to say.
-  //
-  // The old advice here was "give both sides the same page NAMES", which is now
-  // actively wrong: pages join on identity, so names have no bearing and a user
-  // following it would rename everything and match exactly as little. Host and
-  // port no longer trip this either. What's left is genuinely two different sets
-  // of routes — so the remedy is to check the addresses, not the labels.
-  if (noPagesMatched(base, pr)) {
-    process.stderr.write(
-      "real-a11y: warning: no pages matched between the two snapshots — " +
-        "pages join on the URL's path (host and port are ignored), so this means " +
-        "the two runs captured different routes; check the `url` of each entry on " +
-        "both sides, or set a matching `id` if one side deliberately moved\n",
-    );
-  }
+  const rootNotes = rootMismatch(base, pr);
+  warnNoPagesMatched(base, pr, rootNotes.split !== undefined);
 
   // --baseline: mark accepted findings on the PR side BEFORE diffing — the
   // suppressed flag rides the finding object into the entries, so a NEW
@@ -242,8 +315,8 @@ export const diffCommand: CommandFn = async (positionals, flags) => {
       : [];
   // A root mismatch moves findings as well as tree lines, so it is said under
   // every `--only`.
-  const rootNote = rootMismatchNote(base, pr);
-  if (rootNote) notes.push(rootNote);
+  if (rootNotes.joined) notes.push(rootNotes.joined);
+  if (rootNotes.split) notes.push(rootNotes.split);
   for (const note of notes) {
     process.stderr.write(
       `real-a11y: warning: ${note.charAt(0).toLowerCase()}${note.slice(1)}\n`,

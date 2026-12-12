@@ -9,8 +9,10 @@ import { mergeDefaults, resolveConfig } from "../config.js";
 import { CliError } from "../exit.js";
 
 import {
+  inspectTip,
   isAuthenticated,
   pageIdentityOf,
+  pageRootFrom,
   pageRootOf,
   rootField,
   rootOf,
@@ -118,6 +120,37 @@ describe("the root a read is scoped to", () => {
     // A deliberate override for this run beats the route's own selector.
     expect(pageRootOf({ rootSelector: "#app" }, { root: "main" })).toBe("main");
     expect(pageRootOf({}, { root: "main" })).toBe("main");
+  });
+
+  it("pageRootFrom: the page list only when the page's own selector is the one read", () => {
+    // What a refusal names: `rootSelector "#app"`, not a `--root` the
+    // user never typed (and that `snapshot` would refuse).
+    expect(pageRootFrom({ rootSelector: "#app" }, {})).toBe("page");
+    expect(pageRootFrom({ rootSelector: "#app" }, { root: "main" })).toBe(
+      "flag",
+    );
+    expect(pageRootFrom({}, { root: "main" })).toBe("flag");
+    expect(pageRootFrom({}, {})).toBe("flag");
+  });
+
+  it("inspectTip: suggests the inspect that reads the same root", () => {
+    expect(inspectTip("https://example.com/shop", undefined)).toBe(
+      "tip: run 'real-a11y inspect https://example.com/shop' to see the semantic tree",
+    );
+    expect(inspectTip("https://example.com/shop", "body")).not.toContain(
+      "--root",
+    );
+    expect(inspectTip("https://example.com/shop", "main")).toBe(
+      "tip: run 'real-a11y inspect https://example.com/shop --root \"main\"' to see the semantic tree",
+    );
+    // One line, and a URL's credentials stay out of it.
+    const tip = inspectTip(
+      "https://user:secret@example.com/shop?token=abc123",
+      "#a\n::error::forged",
+    );
+    expect(tip.split("\n")).toHaveLength(1);
+    expect(tip).not.toContain("secret");
+    expect(tip).not.toContain("abc123");
   });
 
   it("rootField: present for a scoped read, absent for the whole document", () => {
@@ -363,6 +396,34 @@ describe("resolveAuditTargets", () => {
           () => resolvePageList([], {}),
         ),
       ).toThrow(/id must be a non-empty string/);
+    });
+
+    it("passes a rootSelector through, as a config entry carries one", () => {
+      // Dropped, a page someone scoped here was read whole, with nothing to
+      // say so.
+      const { pages } = withEnv(
+        JSON.stringify([
+          { name: "A", url: "http://a.test/" },
+          { name: "B", url: "http://b.test/", rootSelector: "main" },
+        ]),
+        () => resolvePageList([], {}),
+      );
+      expect(pages.map((p) => p.rootSelector)).toEqual([undefined, "main"]);
+      expect(pageRootOf(pages[1], {})).toBe("main");
+      expect(pageRootFrom(pages[1], {})).toBe("page");
+    });
+
+    it("rejects a non-string or empty rootSelector at the edge", () => {
+      for (const rootSelector of ["", 5, null, ["main"]]) {
+        expect(() =>
+          withEnv(
+            JSON.stringify([
+              { name: "A", url: "http://a.test/", rootSelector },
+            ]),
+            () => resolvePageList([], {}),
+          ),
+        ).toThrow(/A11Y_PAGES\[0\]\.rootSelector must be a non-empty string/);
+      }
     });
   });
 });

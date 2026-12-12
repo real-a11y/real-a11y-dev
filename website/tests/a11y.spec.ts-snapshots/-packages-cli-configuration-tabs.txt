@@ -19,6 +19,8 @@ link "Legacy shorthands"
 link "name"
 link "defaults"
 link "root"
+link "diff"
+link "--root"
 link "SARIF"
 button "Copy Code"
 generic
@@ -29,6 +31,8 @@ button "Copy Code"
 generic
 link "storageState"
 link "baseline"
+link "--root"
+link "rootSelector"
 button "Copy Code"
 generic
 link "waitUntil"

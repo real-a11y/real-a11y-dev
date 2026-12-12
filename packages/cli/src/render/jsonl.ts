@@ -4,19 +4,26 @@
  * consumer that wants the run metadata reads the JSON artifact instead).
  * Suppressed findings are included, flagged — filter with
  * `jq 'select(.suppressed | not)'`. A check the audit skipped (a modal dialog
- * hid the page) is a line of its own, flagged `skipped`.
+ * hid the page) is a line of its own, flagged `skipped`. A page read at a
+ * root carries `root` on each of its lines.
  */
 
 import type { SnapshotArtifact } from "@real-a11y-dev/snapshot";
 
+import { isScoped } from "./page-label.js";
+
 export function renderJsonl(artifact: SnapshotArtifact): string {
   const lines: string[] = [];
   for (const page of artifact.pages) {
+    // The root a scoped page was read at, on every line of that page. A
+    // whole-page line is what it was.
+    const root = isScoped(page.root) ? { root: page.root } : {};
     for (const f of page.findings) {
       lines.push(
         JSON.stringify({
           page: page.name,
           url: page.url,
+          ...root,
           rule: f.rule,
           severity: f.severity,
           message: f.message,
@@ -35,6 +42,7 @@ export function renderJsonl(artifact: SnapshotArtifact): string {
         JSON.stringify({
           page: page.name,
           url: page.url,
+          ...root,
           rule: s.rule,
           skipped: true,
           message: s.message,

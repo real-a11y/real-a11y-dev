@@ -20,6 +20,7 @@ import { appendFileSync } from "node:fs";
 import type { FlagValues } from "../args.js";
 
 import { summarize, type PageReport } from "./json.js";
+import { pageLabel } from "./page-label.js";
 
 function escapeData(s: string): string {
   return s.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
@@ -57,7 +58,7 @@ export function emitAnnotations(
     if (page.error) {
       write(
         `::error title=${escapeProperty("real-a11y")}::${escapeData(
-          `${page.name} — ${page.error}`,
+          `${pageLabel(page)} — ${page.error}`,
         )}\n`,
       );
       continue;
@@ -73,7 +74,7 @@ export function emitAnnotations(
         .filter((l): l is string => Boolean(l))
         .slice(0, 3);
       const suffix = locators.length ? ` (${locators.join(", ")})` : "";
-      const message = `${page.name} — ${findings.length} × ${findings[0].message}${suffix}`;
+      const message = `${pageLabel(page)} — ${findings.length} × ${findings[0].message}${suffix}`;
       write(
         `::${severity} title=${escapeProperty(rule)}::${escapeData(message)}\n`,
       );
@@ -82,7 +83,7 @@ export function emitAnnotations(
     // warning, since it isn't a finding.
     for (const s of page.skipped ?? []) {
       write(
-        `::notice title=${escapeProperty(s.rule)}::${escapeData(`${page.name} — ${s.message}`)}\n`,
+        `::notice title=${escapeProperty(s.rule)}::${escapeData(`${pageLabel(page)} — ${s.message}`)}\n`,
       );
     }
   }
@@ -118,12 +119,12 @@ export function appendStepSummary(
   const parts: string[] = [`### real-a11y ${command}`, ""];
   for (const page of pages) {
     if (page.error) {
-      parts.push(fencedBlock(`${page.name}\nfailed: ${page.error}`), "");
+      parts.push(fencedBlock(`${pageLabel(page)}\nfailed: ${page.error}`), "");
       continue;
     }
     const s = summarize(page.findings);
     const lines = [
-      `${page.name} — ${s.total} issue(s): ${s.errors} error(s), ${s.warnings} warning(s)`,
+      `${pageLabel(page)} — ${s.total} issue(s): ${s.errors} error(s), ${s.warnings} warning(s)`,
     ];
     for (const [key, findings] of groupFindings(page.findings)) {
       const [severity, rule] = key.split("|");
