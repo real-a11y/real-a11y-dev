@@ -181,6 +181,7 @@ describe("native producer — findings carry locators", () => {
 <x-framed id="framed"></x-framed>
 <iframe id="frame" title="Preview" srcdoc="${frameDoc.replace(/"/g, "&quot;")}"></iframe>
 <label>Search <input type="search"></label>
+<video controls width="320" height="180"></video>
 </main>
 <script>
   const open = (el, html) => { el.attachShadow({ mode: "open" }).innerHTML = html; };
@@ -217,13 +218,18 @@ describe("native producer — findings carry locators", () => {
       ].sort((a, b) => a.localeCompare(b)),
     );
 
-    // The search field's own user-agent root takes no prefix: nothing in it
-    // is a finding, and the field is located as itself.
+    // A <video controls>'s media controls live in a user-agent root: they
+    // are located from the video. The search field's own user-agent root,
+    // where it draws its value, takes no prefix: what is in it belongs to
+    // the field, which is located as itself.
     const tree = await session.nativeTree();
     const locators = [...tree.nodes.values()]
       .map((n) => n.dom?.locator)
       .filter((l): l is string => l !== undefined);
     expect(locators).toContain("body > main > label > input");
+    expect(locators.some((l) => l.startsWith("body > main > video >>> "))).toBe(
+      true,
+    );
     expect(
       locators.some((l) => l.startsWith("body > main > label > input >>>")),
     ).toBe(false);

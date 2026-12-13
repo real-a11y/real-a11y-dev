@@ -57,7 +57,10 @@ Against a page seeding a known violation:
   locator. `tools/list`'s `audit_page` description (mcp ≥ 0.1.0-beta.6) names
   form controls labeled only by title as a **best-practice** extra, not as
   unnamed; earlier descriptions said every finding is "what AT would announce
-  as broken"
+  as broken". From the first mcp release with the fix for #865, it also says a
+  finding inside an `<iframe>` or a shadow root starts with the `<iframe>`'s or
+  the host's locator, then ` >>> `; earlier descriptions say only "CSS
+  locators", which is the old behaviour, not a fail
 - **2b** — closed: `No accessibility issues found.` Open: still
   `No accessibility issues found.`, then one `Skipped: Not checked: Missing <h1> — …`
   and one `Skipped: Not checked: Missing <main> — …` line, each ending

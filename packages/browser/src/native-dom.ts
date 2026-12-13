@@ -83,16 +83,19 @@ function shadowHost(
     : undefined;
 }
 
-/** The prefix a path inside shadow root `sub` starts after. An author root,
- *  open or closed, is a tree of its own: its host's locator (`hostLocator`).
- *  A user-agent root is a control's own drawing, tied to the control by
- *  `fieldHost` instead, so it keeps the host's own `prefix`. */
+/** The prefix a path inside `node`'s shadow root `sub` starts after: the
+ *  host's locator (`hostLocator`), for an author root, open or closed, and
+ *  for a user-agent one such as a `<video controls>`'s media controls. The
+ *  one exception is where a form control draws what it holds (core's
+ *  `opensFieldInternals`): those nodes belong to the control, through
+ *  `fieldHost`, and keep the host's own `prefix`. */
 function shadowPrefix(
+  node: DomNode,
   sub: DomNode,
   hostLocator: string | undefined,
   prefix: string | undefined,
 ): string | undefined {
-  if (sub.shadowRootType === "user-agent") return prefix;
+  if (opensFieldInternals(node.nodeName, sub.shadowRootType)) return prefix;
   return hostLocator || prefix;
 }
 
@@ -130,9 +133,9 @@ export interface NativeDom {
  * a path stops at the root. A locator inside either starts with its
  * `<iframe>`'s or its shadow host's and core's `LOCATOR_BOUNDARY` (` >>> `),
  * chained through every frame and author shadow root on the way down
- * (`#frame >>> x-card >>> button`). A user-agent shadow root, where a form
- * control draws its value, takes no prefix: its nodes belong to the control
- * (`fieldHost`), not to a tree an author can query.
+ * (`#frame >>> x-card >>> button`), and through a user-agent root such as a
+ * `<video controls>`'s. The user-agent root where a form control draws its
+ * value takes no prefix: its nodes belong to the control (`fieldHost`).
  *
  * A frame in another process is walked in its own session, from `start`: the
  * locator of its `<iframe>` in the parent document (`frame`), and whether
@@ -218,7 +221,7 @@ export async function enrichFromDom(
         sub,
         below,
         shadowHost(node, sub, host),
-        shadowPrefix(sub, locator, prefix),
+        shadowPrefix(node, sub, locator, prefix),
       );
     }
     for (const pseudo of node.pseudoElements ?? []) recordPseudo(pseudo, host);

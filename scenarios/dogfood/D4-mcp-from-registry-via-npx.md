@@ -95,7 +95,9 @@ to a directory holding a global Playwright, which hid a missing peer through mcp
 - **9** — the agent picks a sensible sequence **from the tool descriptions alone**. If it
   flails, calls tools in the wrong order, or gives up, the descriptions are the finding — not
   the agent. From mcp ≥ 0.1.0-beta.6, `audit_page`'s description distinguishes empty-name
-  (AT unnamed) from `label-title-only` (axe best-practice; title still is a name)
+  (AT unnamed) from `label-title-only` (axe best-practice; title still is a name).
+  From the first mcp release with the fix for #865, it also says how a locator
+  crosses an `<iframe>` or a shadow root (the host's locator, then ` >>> `)
 
 ## Why this exists
 
