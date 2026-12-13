@@ -50,27 +50,44 @@ function isBareId(anchor: string): boolean {
   return anchor.startsWith("#") && !anchor.includes(" ");
 }
 
-/** The part of a locator inside its innermost frame or shadow root, after
- *  the last ` >>> `: the whole locator when there is none. */
-function innermost(anchor: string): string {
-  const at = anchor.lastIndexOf(LOCATOR_BOUNDARY);
-  return at < 0 ? anchor : anchor.slice(at + LOCATOR_BOUNDARY.length);
-}
-
-function locatorSim(a: FindingComponents, b: FindingComponents): number {
-  if (!a.anchor || !b.anchor) return 0;
-  // An id anchors a locator inside a frame or shadow root too, behind its
-  // host's: two different ids there are two controls, however much host
-  // path they share, and one id behind two hosts is two controls as well.
-  if (isBareId(innermost(a.anchor)) || isBareId(innermost(b.anchor))) {
-    return a.anchor === b.anchor ? 1 : 0;
-  }
-  const sa = new Set(a.anchor.split(" > "));
-  const sb = new Set(b.anchor.split(" > "));
+/** Segment overlap of two paths, a bare `#id` comparing by equality. */
+function pathSim(a: string, b: string): number {
+  if (isBareId(a) || isBareId(b)) return a === b ? 1 : 0;
+  const sa = new Set(a.split(" > "));
+  const sb = new Set(b.split(" > "));
   let inter = 0;
   for (const s of sa) if (sb.has(s)) inter += 1;
   const union = new Set([...sa, ...sb]).size;
   return union === 0 ? 0 : inter / union;
+}
+
+/**
+ * Two locators whose innermost scope (after the last ` >>> `, inside a frame
+ * or shadow root) is an id: the same control only when that id is the same,
+ * behind as many hosts, whatever host path they share. The host paths in
+ * front still compare by overlap, so a wrapper added around a host keeps the
+ * pair, and a host anchored by an id has to keep that id.
+ */
+function scopedIdSim(a: string[], b: string[]): number {
+  if (a.length !== b.length || a[a.length - 1] !== b[b.length - 1]) return 0;
+  const hosts = a.length - 1;
+  if (hosts === 0) return 1;
+  let sum = 0;
+  for (let i = 0; i < hosts; i++) sum += pathSim(a[i], b[i]);
+  return sum / hosts;
+}
+
+function locatorSim(a: FindingComponents, b: FindingComponents): number {
+  if (!a.anchor || !b.anchor) return 0;
+  const scopesA = a.anchor.split(LOCATOR_BOUNDARY);
+  const scopesB = b.anchor.split(LOCATOR_BOUNDARY);
+  if (
+    isBareId(scopesA[scopesA.length - 1]) ||
+    isBareId(scopesB[scopesB.length - 1])
+  ) {
+    return scopedIdSim(scopesA, scopesB);
+  }
+  return pathSim(a.anchor, b.anchor);
 }
 
 /**

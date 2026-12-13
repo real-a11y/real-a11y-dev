@@ -176,6 +176,24 @@ describe("diffFindings — tier 2 (fuzzy)", () => {
     );
     expect(summarize(moved)).toMatchObject({ new: 1, removed: 1 });
   });
+
+  it("still pairs one id when a wrapper moves its host", () => {
+    const entries = diff(
+      [
+        button({
+          locator: "body > main > section > article > iframe >>> #save",
+          context: undefined,
+        }),
+      ],
+      [
+        button({
+          locator: "body > main > section > article > div > iframe >>> #save",
+          context: undefined,
+        }),
+      ],
+    );
+    expect(summarize(entries)).toMatchObject({ unchanged: 1 });
+  });
 });
 
 describe("diffFindings — doc-scoped findings", () => {
