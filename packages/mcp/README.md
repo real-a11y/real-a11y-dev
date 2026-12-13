@@ -173,6 +173,16 @@ holds, not the whole page.`, so one region's findings never read as the page's.
   whole page too.
 - A selector that matches nothing, or is not valid CSS, is a tool error naming
   it. It is never read as the whole page.
+- A selector says what an element is and where it is, never what state it is
+  in. Every read withholds what a user typed or chose, and a selector that
+  matched on it would answer by matching, so a `rootSelector` on any tool
+  (`get_tab_order` and `start_timeline` too) is refused, before anything
+  reaches the page, when it uses a pseudo-class other than `:is()`,
+  `:where()`, `:not()`, `:has()`, `:lang()`, `:root`, `:scope` and the
+  structural ones (`:nth-child()`, `:first-of-type`, …), a pseudo-element,
+  or an attribute selector on `value`, `checked`, `selected`, `aria-checked`,
+  `aria-selected`, `aria-pressed`, `aria-current`, `aria-valuenow`,
+  `aria-valuetext` or `aria-invalid`. Escapes and comments don't get past it.
 - A root with nothing in the tree (hidden, inert, behind an open modal dialog, or
   empty) reads empty, and the result says so.
 - The scope never widens: a toast or a dialog portaled outside the root is not

@@ -20,8 +20,10 @@ import { projectNativeTree } from "@real-a11y-dev/snapshot";
 import { z } from "zod";
 
 import {
+  grammarRefusal,
   nativeRootSelector,
   type ReadTree,
+  rootRefusalText,
   withScopeLine,
 } from "./native-root.js";
 import { renderAudit, renderSnapshot } from "./render.js";
@@ -221,8 +223,12 @@ function registerTabOrder(ctx: InspectToolContext): void {
         " Built from the in-page DOM walk — Chromium's accessibility tree knows whether a node is focusable but not the SEQUENCE (tabindex never reaches it), so this is the only source for tab order. Its `rootSelector` is where that walk starts, and defaults to the whole page.",
       inputSchema: { rootSelector, states: statesParam, session: sessionParam },
     },
-    async ({ rootSelector, states, session }) =>
-      withSession(session, async (rec) => {
+    async ({ rootSelector, states, session }) => {
+      // Before the session, as every read refuses one: the walk would
+      // answer by whether it found the element.
+      const refused = grammarRefusal(rootSelector);
+      if (refused) return errText(rootRefusalText(refused));
+      return withSession(session, async (rec) => {
         const seq = await rec.session.call<string>(
           "tabSequenceSnapshot",
           rootSelector,
@@ -231,7 +237,8 @@ function registerTabOrder(ctx: InspectToolContext): void {
         // Number at render — the page bundle produces the canonical unnumbered
         // form; the ordinals help an agent reference "stop 7" and are never stored.
         return text(numberTabStops(seq), SCOPE_HINT);
-      }),
+      });
+    },
   );
 }
 

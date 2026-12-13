@@ -27,6 +27,8 @@ import { redactString, serializeTimeline } from "@real-a11y-dev/serialize";
 import { redactUrl, sanitizeText } from "@real-a11y-dev/snapshot";
 import { z } from "zod";
 
+import { grammarRefusal, rootRefusalText } from "./native-root.js";
+import { SELECTOR_GRAMMAR } from "./selector-grammar.js";
 import type { SessionRecord } from "./sessions.js";
 import { errText, MAX_OUTPUT_CHARS, text } from "./tool-output.js";
 
@@ -399,7 +401,7 @@ function registerStart(ctx: TimelineToolContext): void {
           .string()
           .default("body")
           .describe(
-            "CSS selector for what to record: only what happens inside it. Defaults to 'body'.",
+            `CSS selector for what to record: only what happens inside it. Defaults to 'body'. ${SELECTOR_GRAMMAR}`,
           ),
         session: sessionParam,
       },
@@ -410,8 +412,12 @@ function registerStart(ctx: TimelineToolContext): void {
         openWorldHint: false,
       },
     },
-    async ({ rootSelector, session }) =>
-      withSession(session, async (rec) => {
+    async ({ rootSelector, session }) => {
+      // Before the session: the recorder would answer by whether it found
+      // the element.
+      const refused = grammarRefusal(rootSelector);
+      if (refused) return errText(rootRefusalText(refused));
+      return withSession(session, async (rec) => {
         if (rec.timeline) {
           const ended = rec.timeline.timeline.ended();
           return errText(
@@ -442,7 +448,8 @@ function registerStart(ctx: TimelineToolContext): void {
         return text(
           `Recording a timeline on ${redactUrl(rec.session.currentUrl() ?? "")} (root: ${clean(rootSelector, undefined)}). Act on the page, then call stop_timeline to read what happened, in order.`,
         );
-      }),
+      });
+    },
   );
 }
 

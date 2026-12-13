@@ -178,6 +178,21 @@ A scoped result opens with that line, so findings from one region never read as 
 
 The selector is `document.querySelector`'s: the **first match in the page's own document**, not inside an `<iframe>` or a shadow root. There is no default: leave it out for the whole page. A selector that names the document's own `<body>` or `<html>` (`body`, `:root`, `body.app`) reads the whole page too, and is reported as that, with no scope line.
 
+### What a selector may say
+
+A `rootSelector` says what an element is and where it is, never what state it is in. Every read withholds what a user typed into a field and what they chose in one ([what a field shows](#real-a11y-redact-input)), and a selector answers one question whatever the read prints: does it match. `input[type=password]:placeholder-shown` would match while the field is empty and match nothing once it holds something, and `input[value^="4"]` asks about the value itself wherever a framework mirrors it into the attribute, as React does. So the server takes this grammar, and refuses the rest:
+
+- **Taken:** type, id, class and attribute selectors, `*`, the combinators (descendant, `>`, `+`, `~`) and selector lists (`,`), `:is()`, `:where()`, `:not()`, `:has()`, `:lang()`, `:root`, `:scope`, and the `:nth-child()`, `:nth-last-child()`, `:nth-of-type()`, `:nth-last-of-type()`, `:first-child`, `:last-child`, `:only-child`, `:first-of-type`, `:last-of-type` and `:only-of-type` pseudo-classes. What `:is()`, `:not()`, `:has()` and `:nth-child(… of …)` hold is held to the same grammar.
+- **Refused:** every other pseudo-class (`:checked`, `:placeholder-shown`, `:valid`, `:in-range`, `:autofill`, `:focus`, `:empty`, `:dir()`, …), every pseudo-element, and an attribute selector on `value`, `checked`, `selected`, `aria-checked`, `aria-selected`, `aria-pressed`, `aria-current`, `aria-valuenow`, `aria-valuetext` or `aria-invalid`, by presence or by value. Any other attribute is taken: `[data-testid="cart"]`, `[aria-label="Card"]`, `input[type=password]`.
+
+The selector is read as Chromium reads it, so an escape (`:\63 hecked`), a comment, or a case change does not get past the check. A refused selector is a tool error that names the part, refused before anything reaches the page, on every tool that takes a `rootSelector` ([`get_tab_order`](#get-tab-order) and [`start_timeline`](#start-timeline) too), with or without `REAL_A11Y_REDACT_INPUT=1`:
+
+```
+rootSelector "input:checked" uses :checked. A rootSelector says what an element is and where it is, never what state it is in: …
+```
+
+No grammar can close a page that copies a choice into an attribute or a class of its own (`data-state="checked"`, `.is-filled`): this closes the platform's own. The CLI's `--root` and the Playwright adapter's `rootSelector` are the operator's and the test author's own input, and take any selector.
+
 The page is read whole and then cut at the element:
 
 - **Every line is the whole tree's line.** A node inside the root has the role, name and states it has in an unscoped read, and a value the whole tree withholds stays withheld, [`REAL_A11Y_REDACT_INPUT=1`](#real-a11y-redact-input) included. The first line is the element's own row; an element with no row of its own, such as a bare `<div>`, prints what it holds from the left margin.
@@ -205,7 +220,7 @@ The page is read whole and then cut at the element:
 
 A checkpoint remembers its root. [`diff_findings`](#diff-findings) and [`diff_tree`](#diff-tree) take no `rootSelector` of their own: each reads the page again at the root its checkpoint was captured at, so the two sides are the same element.
 
-[`get_tab_order`](#get-tab-order) and [`start_timeline`](#start-timeline) run in the page, and their `rootSelector` (default `"body"`) is where that walk starts: the tab order inside the element, or what a timeline records.
+[`get_tab_order`](#get-tab-order) and [`start_timeline`](#start-timeline) run in the page, and their `rootSelector` (default `"body"`) is where that walk starts: the tab order inside the element, or what a timeline records. It keeps to the [same grammar](#what-a-selector-may-say).
 
 ## Audit
 
@@ -220,7 +235,7 @@ Run the accessibility rules against the current page and return every violation 
 Parameters:
 
 - **`rules`** — array of `"no-unlabeled-interactive"` \| `"label-title-only"` \| `"image-alt"` \| `"heading-order"` \| `"dialog-labeled"` \| `"landmark-structure"` \| `"unique-interactive-names"` — optional — a subset of rules to run. Omit to run all.
-- **`rootSelector`** — string — optional — CSS selector for [one element](#reading-one-element) to read instead of the whole page. Omit for the whole page; one that matches nothing is refused.
+- **`rootSelector`** — string — optional — CSS selector for [one element](#reading-one-element) to read instead of the whole page. Omit for the whole page; one that matches nothing, or is outside the [selector grammar](#what-a-selector-may-say), is refused.
 
 Audits **Chromium's own accessibility tree**, read over CDP, so it reaches structure no in-page walk can — most visibly a `<video controls>`'s user-agent-shadow media controls. Findings carry CSS locators, so that reach costs nothing in actionability. Chromium only.
 
@@ -262,7 +277,7 @@ Parameters:
 - **`rules`** — array of the rule ids above — optional — subset for the findings section. Omit to run all.
 - **`includeGeneric`** — boolean — optional (default `false`) — include generic container nodes (`role=generic`) in the tree, among them a `<div>` of text, named from its own text.
 - **`states`** — boolean — optional (default `true`) — print each node's `{…}` states block. Pass `false` for lines without blocks, byte for byte the text from before they existed, e.g. to compare with tree text captured then.
-- **`rootSelector`** — string — optional — CSS selector for [one element](#reading-one-element) to read instead of the whole page. Omit for the whole page; one that matches nothing is refused.
+- **`rootSelector`** — string — optional — CSS selector for [one element](#reading-one-element) to read instead of the whole page. Omit for the whole page; one that matches nothing, or is outside the [selector grammar](#what-a-selector-may-say), is refused.
 
 An agent calls this for a consistent picture of the page, or of one region of it, in a single round-trip:
 
@@ -300,7 +315,7 @@ Parameters:
 
 - **`includeGeneric`** — boolean — optional (default `false`) — include generic container nodes (`role=generic`), among them a `<div>` of text, named from its own text: `generic "A window splitter is a moveable separator."`.
 - **`states`** — boolean — optional (default `true`) — print each node's `{…}` states block. Pass `false` for lines without blocks, byte for byte the text from before they existed, e.g. to compare with tree text captured then.
-- **`rootSelector`** — string — optional — CSS selector for [one element](#reading-one-element) to read instead of the whole page. Omit for the whole page; one that matches nothing is refused.
+- **`rootSelector`** — string — optional — CSS selector for [one element](#reading-one-element) to read instead of the whole page. Omit for the whole page; one that matches nothing, or is outside the [selector grammar](#what-a-selector-may-say), is refused.
 
 An agent calls this to reason about page structure or diff it against another rendering.
 
@@ -312,7 +327,7 @@ Return the heading outline (`h1`–`h6` in document order) as an indented list �
 
 Parameters:
 
-- **`rootSelector`** — string — optional — CSS selector for [one element](#reading-one-element) to read instead of the whole page. Omit for the whole page; one that matches nothing is refused. The outline is then the headings inside it.
+- **`rootSelector`** — string — optional — CSS selector for [one element](#reading-one-element) to read instead of the whole page. Omit for the whole page; one that matches nothing, or is outside the [selector grammar](#what-a-selector-may-say), is refused. The outline is then the headings inside it.
 - **`session`** — string — optional (default `"default"`) — the [named session](#open-page) to read.
 
 An agent calls this to flag skipped levels or a missing/duplicate `h1`.
@@ -333,7 +348,7 @@ An image map's `<area href>` is a stop while the image using its map is rendered
 
 Parameters:
 
-- **`rootSelector`** — string — optional (default `"body"`) — CSS selector for the element the walk starts at.
+- **`rootSelector`** — string — optional (default `"body"`) — CSS selector for the element the walk starts at, in the [selector grammar](#what-a-selector-may-say).
 - **`states`** — boolean — optional (default `true`) — print each stop's `{…}` states block. Pass `false` for stops without blocks.
 
 **Built from the in-page DOM walk — the only source there is, not a fallback.** Chromium's accessibility tree knows whether a node is *focusable*, but not the *sequence*: `tabindex` never reaches a native node, and ordering by it is DOM/layout work the AX tree doesn't expose. Because this one runs in the page, its `rootSelector` is where that walk starts, with `body` as the default. The other reads' [`rootSelector`](#reading-one-element) cuts Chromium's tree at an element and has no default.
@@ -351,7 +366,7 @@ List every element of one category as role + accessible name + CSS locator — a
 Parameters:
 
 - **`filter`** — `"heading"` \| `"link"` \| `"button"` \| `"form"` \| `"landmark"` \| `"image"` — **required** — the category to list.
-- **`rootSelector`** — string — optional — CSS selector for [one element](#reading-one-element) to read instead of the whole page. Omit for the whole page; one that matches nothing is refused. The locators stay whole-page paths (`body > main > form > button`).
+- **`rootSelector`** — string — optional — CSS selector for [one element](#reading-one-element) to read instead of the whole page. Omit for the whole page; one that matches nothing, or is outside the [selector grammar](#what-a-selector-may-say), is refused. The locators stay whole-page paths (`body > main > form > button`).
 
 An empty category says why, because "none" otherwise answers three different questions the same way — the page has none of these, nothing was extracted, or the category doesn't cover the role you meant:
 
@@ -656,7 +671,7 @@ Start recording the session's page until [`stop_timeline`](#stop-timeline). One 
 
 Parameters:
 
-- **`rootSelector`** — string — optional (default `"body"`) — CSS selector for what to record: only what happens inside it. One that matches nothing is refused with the selector named.
+- **`rootSelector`** — string — optional (default `"body"`) — CSS selector for what to record: only what happens inside it, in the [selector grammar](#what-a-selector-may-say). One that matches nothing is refused with the selector named.
 
 ```json
 { "rootSelector": "main" }

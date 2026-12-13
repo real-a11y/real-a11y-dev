@@ -7,6 +7,8 @@
 import { redactUrlsIn, sanitizeText } from "@real-a11y-dev/snapshot";
 import { z } from "zod";
 
+import { SELECTOR_GRAMMAR } from "./selector-grammar.js";
+
 /**
  * A CSS scope for an in-page walk, which starts at the element.
  *
@@ -20,7 +22,9 @@ import { z } from "zod";
 export const rootSelector = z
   .string()
   .default("body")
-  .describe("CSS selector for the extraction root. Defaults to 'body'.");
+  .describe(
+    `CSS selector for the extraction root. Defaults to 'body'. ${SELECTOR_GRAMMAR}`,
+  );
 
 /**
  * The `{…}` states block on each tree or tab line, on by default — the

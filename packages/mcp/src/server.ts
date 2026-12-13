@@ -24,7 +24,7 @@ import { registerActTools } from "./act-tools.js";
 import { registerCheckpointTools } from "./checkpoint-tools.js";
 import type { CheckpointStore } from "./checkpoints.js";
 import { registerInspectTools } from "./inspect-tools.js";
-import type { ReadTree } from "./native-root.js";
+import { assertGrammar, type ReadTree } from "./native-root.js";
 import {
   serverInstructions,
   serverNotes,
@@ -167,12 +167,17 @@ export function buildServer(
   const redactInput = options.redactInput === true;
   const liveValues = !redactInput;
   // `rootSelector` is left out of a whole-document read, so that read's
-  // options are what they were before the parameter existed.
-  const readTree: ReadTree = (rec, rootSelector) =>
-    rec.session.nativeTree({
+  // options are what they were before the parameter existed. Every read goes
+  // through here, a checkpoint's own root included, so the selector grammar
+  // can't be skipped at one call site either: a refused selector is refused
+  // before the session sees it.
+  const readTree: ReadTree = async (rec, rootSelector) => {
+    assertGrammar(rootSelector);
+    return rec.session.nativeTree({
       redactInput,
       ...(rootSelector === undefined ? {} : { rootSelector }),
     });
+  };
   const { valuesNote, browserMode, authNote } = serverNotes({
     redactInput,
     cdpAttached,
