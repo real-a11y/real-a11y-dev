@@ -212,6 +212,16 @@ describe("rootSelector on the reads (MCP, real Chromium)", () => {
     expect(textOf(invalid)).toMatch(
       /^rootSelector "a\[" is not a valid CSS selector\./,
     );
+    // The in-page walks refuse the same roots in the same words, not as
+    // Playwright's error with the page's stack frames after it.
+    for (const selector of ["#nope", "a["]) {
+      const read = await out("get_semantic_tree", { rootSelector: selector });
+      for (const tool of ["get_tab_order", "start_timeline"]) {
+        const res = await run(tool, { rootSelector: selector });
+        expect(res.isError, `${tool} ${selector}`).toBe(true);
+        expect(textOf(res), `${tool} ${selector}`).toBe(read);
+      }
+    }
     // The session is still usable.
     expect(await out("get_heading_outline")).toContain("Checkout");
   });

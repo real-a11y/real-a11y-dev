@@ -22,6 +22,7 @@ import { z } from "zod";
 import {
   grammarRefusal,
   nativeRootSelector,
+  pageRootRefusal,
   type ReadTree,
   rootRefusalText,
   withScopeLine,
@@ -229,11 +230,21 @@ function registerTabOrder(ctx: InspectToolContext): void {
       const refused = grammarRefusal(rootSelector);
       if (refused) return errText(rootRefusalText(refused));
       return withSession(session, async (rec) => {
-        const seq = await rec.session.call<string>(
-          "tabSequenceSnapshot",
-          rootSelector,
-          [{ values: liveValues, redactInput, states }],
-        );
+        let seq: string;
+        try {
+          seq = await rec.session.call<string>(
+            "tabSequenceSnapshot",
+            rootSelector,
+            [{ values: liveValues, redactInput, states }],
+          );
+        } catch (err) {
+          // The walk runs in the page, so a root it can't start at arrives
+          // as Playwright's error, stack frames and all: answer it as the
+          // reads of Chromium's tree answer theirs.
+          const refused = pageRootRefusal(err, rootSelector);
+          if (refused) return errText(rootRefusalText(refused));
+          throw err;
+        }
         // Number at render — the page bundle produces the canonical unnumbered
         // form; the ordinals help an agent reference "stop 7" and are never stored.
         return text(numberTabStops(seq), SCOPE_HINT);

@@ -270,11 +270,13 @@ describe("MCP end-to-end against a real browser", () => {
       name: "get_tab_order",
       arguments: { rootSelector: "#does-not-exist" },
     });
-    // A missing root is an actionable error, not a silently-empty view.
+    // A missing root is an actionable error, not a silently-empty view, and
+    // it is the page's answer alone: no Playwright prefix, no stack frames.
     expect(res.isError).toBe(true);
     expect(textOf(res)).toMatch(
-      /#does-not-exist|matched no element|no element/i,
+      /^rootSelector "#does-not-exist" matched no element on the page\. Pass a CSS selector/,
     );
+    expect(textOf(res)).not.toMatch(/page\.evaluate|\bat eval\b/);
   });
 
   it("get_tab_order stops at each editor, never at a link typed into one", async () => {

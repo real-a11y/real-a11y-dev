@@ -545,7 +545,7 @@ describe("start_timeline / stop_timeline", () => {
     });
     expect(res.isError).toBe(true);
     expect(textOf(res)).toBe(
-      'rootSelector "#nope" matched no element on the page. Pass a CSS selector that matches an element on the page.',
+      'rootSelector "#nope" matched no element on the page. Pass a CSS selector that matches an element in the page\'s own document (not inside an <iframe> or a shadow root), or omit rootSelector for the whole page.',
     );
   });
 });

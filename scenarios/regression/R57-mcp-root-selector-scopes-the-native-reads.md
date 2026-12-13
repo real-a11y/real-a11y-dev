@@ -6,7 +6,7 @@ area: MCP
 type: Automated
 priority: P1
 status: Active
-validFrom: "mcp ≥ 0.1.0-beta.17. On 0.1.0-beta.2 to 0.1.0-beta.16 the audit, the views and the findings checkpoints declare no `rootSelector` (the tree checkpoint from 0.1.0-beta.6), so a call passing it has it dropped and reads the whole page with no sign of it: the old behaviour, not a fail. The read and the cut are `browser`'s, which is PRIVATE and bundled into the server, so assert against the built bin over stdio. Steps 17 and 18 are from mcp ≥ 0.1.0-beta.17 too: on 0.1.0-beta.16 the reads take no selector, and get_tab_order and start_timeline take any, the old behaviour, not a fail."
+validFrom: "mcp ≥ 0.1.0-beta.17. On 0.1.0-beta.2 to 0.1.0-beta.16 the audit, the views and the findings checkpoints declare no `rootSelector` (the tree checkpoint from 0.1.0-beta.6), so a call passing it has it dropped and reads the whole page with no sign of it: the old behaviour, not a fail. The read and the cut are `browser`'s, which is PRIVATE and bundled into the server, so assert against the built bin over stdio. Steps 17 and 18 are from mcp ≥ 0.1.0-beta.17 too: on 0.1.0-beta.16 the reads take no selector, and get_tab_order and start_timeline take any, the old behaviour, not a fail. So is step 8's get_tab_order and start_timeline: on 0.1.0-beta.16 get_tab_order answers with Playwright's error and the page's stack frames, and start_timeline with a remedy of its own, the old behaviour, not a fail."
 validUntil: ""
 expected: "`rootSelector` on audit_page / inspect_page / get_semantic_tree / get_heading_outline / list_elements reads the element's own row and what it holds, each line the whole tree's line, under a `Scoped to rootSelector …` line; a whole-page read prints no such line and is unchanged; a selector that matches nothing, or is not CSS, is a tool error naming it and never the whole page; a root with nothing in the tree reads empty and says why; a scoped audit skips the missing-h1 and missing-main checks; checkpoint_findings records the root and diff_findings reads the page at it, refusing when it is gone; checkpoint_tree and diff_tree compare the same element, and an element a step removed is reported as gone, a navigation as a navigation; a selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, [value], [aria-checked] and the like), escaped or nested, is a tool error naming the part, on every tool that takes a rootSelector and on an imported checkpoint's root, before the page is read, with or without REAL_A11Y_REDACT_INPUT"
 twin: D4
@@ -64,7 +64,8 @@ built server (`node packages/mcp/dist/index.js`) and drive it over stdio:
    `audit_page { rootSelector: "html" }`
 7. `get_semantic_tree { rootSelector: "#toast" }`
 8. `get_semantic_tree { rootSelector: "#nope" }`, then
-   `audit_page { rootSelector: "a[" }`, then `get_heading_outline`
+   `audit_page { rootSelector: "a[" }`, then `get_tab_order` and
+   `start_timeline` with each of the two, then `get_heading_outline`
 9. `checkpoint_tree { rootSelector: "#toast" }` → `click_element { role:
    "button", name: "Show toast" }` → `diff_tree`
 10. Reopen the page. `checkpoint_tree { rootSelector: "#promo" }` →
@@ -123,10 +124,12 @@ built server (`node packages/mcp/dist/index.js`) and drive it over stdio:
   modal dialog), so nothing was read.`, then `(empty tree)`. Not an error
 - **8** — two tool errors (`isError`): `rootSelector "#nope" matched no element
   on the page. Pass a CSS selector that matches an element in the page's own
-  document (not inside an <iframe> or a shadow root), or omit rootSelector to
-  read the whole page.` and `rootSelector "a[" is not a valid CSS selector. …`.
-  Neither prints a tree or a finding. The outline after them works: the session
-  is intact
+  document (not inside an <iframe> or a shadow root), or omit rootSelector for
+  the whole page.` and `rootSelector "a[" is not a valid CSS selector. …`.
+  Neither prints a tree or a finding. `get_tab_order` and `start_timeline`
+  answer the two selectors with the same two errors, word for word: no
+  `page.evaluate:` and no stack frames, and no recording is started. The
+  outline after them works: the session is intact
 - **9** — the checkpoint says nothing was read, and `Tree checkpoint captured —
   an empty tree.` (not `1 node(s)`). The diff opens with the
   `Scoped to rootSelector "#toast": …` line and holds `+ status "Saved"` and the
@@ -179,7 +182,10 @@ say its selector had been ignored, and reported them as the checkout's.
 failure being guarded is that one: a scope that is accepted and not applied.
 
 Each step is a way a scoped read can lie. A selector that matches nothing must
-not fall back to the page (8). An empty root must not read as a clean pass (7).
+not fall back to the page (8), and the in-page walks must say so as plainly as
+the reads do: until mcp 0.1.0-beta.17, `get_tab_order` answered with
+Playwright's error and the page's stack frames, and `start_timeline` told an
+agent whose selector was not CSS at all to pass one that matches an element. An empty root must not read as a clean pass (7).
 A scoped tree must withhold what the whole one does, since the cut is made
 after the classification and a cut made before it would lose the label that
 marks a field sensitive (3). A scoped audit must not report the page as missing

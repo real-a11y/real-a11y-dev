@@ -207,8 +207,8 @@ The page is read whole and then cut at the element:
 - **A selector that names no element is refused.** It is a tool error naming the selector, never an empty result and never the whole page in its place:
 
   ```
-  rootSelector "#nope" matched no element on the page. Pass a CSS selector that matches an element in the page's own document (not inside an <iframe> or a shadow root), or omit rootSelector to read the whole page.
-  rootSelector "a[" is not a valid CSS selector. Pass one document.querySelector accepts, such as main or #app, or omit rootSelector to read the whole page.
+  rootSelector "#nope" matched no element on the page. Pass a CSS selector that matches an element in the page's own document (not inside an <iframe> or a shadow root), or omit rootSelector for the whole page.
+  rootSelector "a[" is not a valid CSS selector. Pass one document.querySelector accepts, such as main or #app, or omit rootSelector for the whole page.
   The page kept replacing the element rootSelector "main" matches while it was read. Let the page settle, then read again.
   ```
 
@@ -220,7 +220,7 @@ The page is read whole and then cut at the element:
 
 A checkpoint remembers its root. [`diff_findings`](#diff-findings) and [`diff_tree`](#diff-tree) take no `rootSelector` of their own: each reads the page again at the root its checkpoint was captured at, so the two sides are the same element.
 
-[`get_tab_order`](#get-tab-order) and [`start_timeline`](#start-timeline) run in the page, and their `rootSelector` (default `"body"`) is where that walk starts: the tab order inside the element, or what a timeline records. It keeps to the [same grammar](#what-a-selector-may-say).
+[`get_tab_order`](#get-tab-order) and [`start_timeline`](#start-timeline) run in the page, and their `rootSelector` (default `"body"`) is where that walk starts: the tab order inside the element, or what a timeline records. It keeps to the [same grammar](#what-a-selector-may-say), and a selector that names no element, or is not one, is refused in the words of the first two refusals above: never the whole page in its place, and never a recording of it.
 
 ## Audit
 
