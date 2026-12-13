@@ -750,7 +750,7 @@ main
         strong "A selector that names no element is refused."
         text "It is a tool error naming the selector, never an empty result and never the whole page in its place:"
       button "Copy Code"
-      code "rootSelector "#nope" matched no element on the page. Pass a CSS selector that matches an element in the page's own document (not inside an <iframe> or a shadow root), or omit rootSelector to read the whole page. rootSelector "a[" is not a valid CSS selector. Pass one document.querySelector accepts, such as main or #app, or omit rootSelector to read the whole page. The page kept replacing the element rootSelector "main" matches while it was read. Let the page settle, then read again."
+      code "rootSelector "#nope" matched no element on the page. Pass a CSS selector that matches an element in the page's own document (not inside an <iframe> or a shadow root), or omit rootSelector for the whole page. rootSelector "a[" is not a valid CSS selector. Pass one document.querySelector accepts, such as main or #app, or omit rootSelector for the whole page. The page kept replacing the element rootSelector "main" matches while it was read. Let the page settle, then read again."
       paragraph
         text "The third is a page still rendering: the read is made again when the page replaces the element under it, and fails after three tries. Open the page with a"
         code "settleMs"
@@ -810,7 +810,7 @@ main
     code ""body""
     text ") is where that walk starts: the tab order inside the element, or what a timeline records. It keeps to the"
     link "same grammar"
-    text "."
+    text ", and a selector that names no element, or is not one, is refused in the words of the first two refusals above: never the whole page in its place, and never a recording of it."
   heading "Audit" (level 2)
   paragraph
     text "The reason the server exists. Both tools report violations a screen reader would announce;"
