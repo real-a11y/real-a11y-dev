@@ -227,6 +227,147 @@ async function stopPidfileDaemon(
 }
 
 /**
+ * Make sure the session directory exists and is owner-only, then record the
+ * session name in it. A failed chmod is not silently ignored because an
+ * insecure directory would expose the token to other local users.
+ */
+async function prepareSessionDir(
+  paths: SessionPaths,
+  name: string,
+): Promise<void> {
+  await mkdir(paths.sessionDir, { recursive: true, mode: 0o700 });
+  try {
+    await chmod(paths.sessionDir, 0o700);
+  } catch (err) {
+    throw new CliError(
+      `could not secure session directory ${paths.sessionDir}: ${err instanceof Error ? err.message : String(err)}`,
+      "check that you own the directory",
+      EXIT.ERROR,
+    );
+  }
+  await writeSessionName(paths.sessionDir, name);
+}
+
+/**
+ * Stop whatever daemon the probe found that cannot be reused, so the caller can
+ * respawn. Throws the probe's error when a daemon answered but cannot be
+ * stopped through its pidfile.
+ */
+async function retireUnusableDaemon(
+  paths: SessionPaths,
+  name: string,
+  probe: {
+    client: DaemonClient;
+    token: string | undefined;
+    error: unknown;
+  },
+): Promise<void> {
+  const {
+    client: probeClient,
+    token: existingToken,
+    error: versionErr,
+  } = probe;
+  if (versionErr && isStaleConnectionError(versionErr)) {
+    // Nothing is listening on the socket; fall through to clean up and respawn.
+  } else if (versionErr) {
+    // The socket answered but the handshake failed (timeout, auth mismatch,
+    // or protocol error). Don't unlink it yet — try to stop the process via
+    // the pidfile. If there is no pidfile, fail safe and let the user
+    // diagnose instead of stranding a live daemon.
+    if (!(await stopPidfileDaemon(paths, name, existingToken))) {
+      throw versionErr;
+    }
+  } else {
+    // Version mismatch or the daemon is already shutting down: stop the running
+    // daemon and respawn below.
+    if (!(await stopPidfileDaemon(paths, name, existingToken))) {
+      // Daemon is responding but has no pidfile; ask it to quit and wait for
+      // the socket to release.
+      try {
+        await probeClient.quit();
+      } catch {
+        // quit is unavailable in very old daemons.
+      }
+      await waitForSocketRelease(paths.socketPath, 15_000);
+    }
+  }
+
+  // If a pidfile points at a live process, stop it and clean up its files.
+  await stopPidfileDaemon(paths, name, existingToken);
+
+  await removeSessionFiles(paths);
+  await removeStaleSocket(paths);
+}
+
+/** Create the new auth token (and, on Windows, the pipe id) for a daemon. */
+async function writeFreshCredentials(paths: SessionPaths): Promise<string> {
+  const authToken = randomBytes(32).toString("hex");
+  if (isWindows()) {
+    const pipeId = randomBytes(16).toString("hex");
+    paths.socketPath = windowsPipePath(pipeId);
+    // Recreate the pipe-id file with the requested mode; the id is not a
+    // secret (the pipe name is enumerable anyway) but the directory is
+    // per-user and there is no reason to be looser than the token file.
+    await rm(paths.pipeFile, { force: true });
+    await writeFile(paths.pipeFile, pipeId, { mode: 0o600 });
+  }
+
+  // Remove the old token so writeFile creates a new file with the requested
+  // mode. If the file cannot be removed, the write/chmod below will surface it.
+  await rm(paths.tokenFile, { force: true });
+  await writeFile(paths.tokenFile, authToken, { mode: 0o600 });
+  // Tighten permissions; do not silently ignore a failure that would leave the
+  // token readable by other local users.
+  await chmod(paths.tokenFile, 0o600);
+  // On Windows, `chmod` has no effect, so require an explicit token-file ACL.
+  // A failure here prevents the daemon from starting with a world-readable
+  // auth token.
+  await tightenWindowsTokenAcl(paths.tokenFile);
+  return authToken;
+}
+
+/** Start the detached daemon process and resolve once it has spawned. */
+async function spawnDaemonProcess(
+  paths: SessionPaths,
+  daemonPath: string,
+  idleTimeoutMs: number,
+): Promise<void> {
+  const child = spawn(
+    process.execPath,
+    [
+      daemonPath,
+      "--socket",
+      paths.socketPath,
+      "--pidfile",
+      paths.pidfile,
+      "--idle-timeout-ms",
+      String(idleTimeoutMs),
+      "--log-file",
+      paths.logFile,
+      "--daemon-version",
+      CLI_VERSION,
+      "--token-file",
+      paths.tokenFile,
+    ],
+    {
+      detached: true,
+      stdio: "ignore",
+    },
+  );
+
+  await new Promise<void>((resolve, reject) => {
+    child.on("error", (err) => {
+      reject(new CliError(`failed to spawn daemon: ${err.message}`));
+    });
+    child.on("spawn", () => {
+      // Unref so the CLI can exit while the daemon keeps running.
+      child.unref();
+      resolve();
+    });
+  });
+}
+
+/**
  * Return a client connected to the daemon for `name`, spawning it if necessary.
  *
  * Performs a version handshake and replaces stale or mismatched daemons.
@@ -247,19 +388,8 @@ export async function ensureDaemonClient(
 
   try {
     // Make sure the directory is created and owner-only before writing any
-    // session metadata or the auth token. A failed chmod is not silently ignored
-    // because an insecure directory would expose the token to other local users.
-    await mkdir(paths.sessionDir, { recursive: true, mode: 0o700 });
-    try {
-      await chmod(paths.sessionDir, 0o700);
-    } catch (err) {
-      throw new CliError(
-        `could not secure session directory ${paths.sessionDir}: ${err instanceof Error ? err.message : String(err)}`,
-        "check that you own the directory",
-        EXIT.ERROR,
-      );
-    }
-    await writeSessionName(paths.sessionDir, name);
+    // session metadata or the auth token.
+    await prepareSessionDir(paths, name);
 
     // Reuse an existing auth token if the session already has one so we can
     // probe a live daemon before deciding whether to respawn. Read it inside
@@ -298,93 +428,14 @@ export async function ensureDaemonClient(
       return probeClient;
     }
 
-    if (versionErr && isStaleConnectionError(versionErr)) {
-      // Nothing is listening on the socket; fall through to clean up and respawn.
-    } else if (versionErr) {
-      // The socket answered but the handshake failed (timeout, auth mismatch,
-      // or protocol error). Don't unlink it yet — try to stop the process via
-      // the pidfile. If there is no pidfile, fail safe and let the user
-      // diagnose instead of stranding a live daemon.
-      if (!(await stopPidfileDaemon(paths, name, existingToken))) {
-        throw versionErr;
-      }
-    } else {
-      // Version mismatch or the daemon is already shutting down: stop the running
-      // daemon and respawn below.
-      if (!(await stopPidfileDaemon(paths, name, existingToken))) {
-        // Daemon is responding but has no pidfile; ask it to quit and wait for
-        // the socket to release.
-        try {
-          await probeClient.quit();
-        } catch {
-          // quit is unavailable in very old daemons.
-        }
-        await waitForSocketRelease(paths.socketPath, 15_000);
-      }
-    }
-
-    // If a pidfile points at a live process, stop it and clean up its files.
-    await stopPidfileDaemon(paths, name, existingToken);
-
-    await removeSessionFiles(paths);
-    await removeStaleSocket(paths);
-
-    const authToken = randomBytes(32).toString("hex");
-    if (isWindows()) {
-      const pipeId = randomBytes(16).toString("hex");
-      paths.socketPath = windowsPipePath(pipeId);
-      // Recreate the pipe-id file with the requested mode; the id is not a
-      // secret (the pipe name is enumerable anyway) but the directory is
-      // per-user and there is no reason to be looser than the token file.
-      await rm(paths.pipeFile, { force: true });
-      await writeFile(paths.pipeFile, pipeId, { mode: 0o600 });
-    }
-
-    // Remove the old token so writeFile creates a new file with the requested
-    // mode. If the file cannot be removed, the write/chmod below will surface it.
-    await rm(paths.tokenFile, { force: true });
-    await writeFile(paths.tokenFile, authToken, { mode: 0o600 });
-    // Tighten permissions; do not silently ignore a failure that would leave the
-    // token readable by other local users.
-    await chmod(paths.tokenFile, 0o600);
-    // On Windows, `chmod` has no effect, so require an explicit token-file ACL.
-    // A failure here prevents the daemon from starting with a world-readable
-    // auth token.
-    await tightenWindowsTokenAcl(paths.tokenFile);
-
-    const child = spawn(
-      process.execPath,
-      [
-        daemonPath,
-        "--socket",
-        paths.socketPath,
-        "--pidfile",
-        paths.pidfile,
-        "--idle-timeout-ms",
-        String(idleTimeoutMs),
-        "--log-file",
-        paths.logFile,
-        "--daemon-version",
-        CLI_VERSION,
-        "--token-file",
-        paths.tokenFile,
-      ],
-      {
-        detached: true,
-        stdio: "ignore",
-      },
-    );
-
-    await new Promise<void>((resolve, reject) => {
-      child.on("error", (err) => {
-        reject(new CliError(`failed to spawn daemon: ${err.message}`));
-      });
-      child.on("spawn", () => {
-        // Unref so the CLI can exit while the daemon keeps running.
-        child.unref();
-        resolve();
-      });
+    await retireUnusableDaemon(paths, name, {
+      client: probeClient,
+      token: existingToken,
+      error: versionErr,
     });
+
+    const authToken = await writeFreshCredentials(paths);
+    await spawnDaemonProcess(paths, daemonPath, idleTimeoutMs);
 
     await waitForSocket(paths.socketPath, 15_000);
     // Wait for the daemon to write its pidfile before releasing the start-up
