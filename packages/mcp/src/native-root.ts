@@ -8,7 +8,8 @@
  * withholds exactly what the whole one does (ADR-0001), and every row inside
  * the root is the whole tree's own row. `get_tab_order` and `start_timeline`
  * have a `rootSelector` too (`tool-output.ts`), which starts an in-page walk
- * at an element: one name, two mechanisms.
+ * at an element: one name, two mechanisms, and one wording for a root either
+ * refuses (`rootRefusalText`).
  */
 
 import { scopedTreeIsEmpty } from "@real-a11y-dev/browser";
@@ -158,6 +159,44 @@ export function rootRefusalOf(err: unknown): RootRefusal | undefined {
   return { reason, selector: typeof selector === "string" ? selector : "" };
 }
 
+/**
+ * How the in-page walks word a root they can't start at:
+ * `BrowserSession.call`'s (`get_tab_order`) and the timeline recorder's
+ * (`start_timeline`).
+ */
+const PAGE_REFUSALS: Record<
+  "no-match" | "invalid",
+  readonly ((selector: string) => string)[]
+> = {
+  "no-match": [
+    (selector) => `rootSelector "${selector}" matched no element on the page.`,
+    (selector) => `root selector "${selector}" matched no element on the page.`,
+  ],
+  invalid: [
+    (selector) => `Invalid rootSelector: "${selector}".`,
+    (selector) => `Invalid root selector: "${selector}".`,
+  ],
+};
+
+/**
+ * An in-page walk's refusal of the `selector` a call passed, or `undefined`
+ * for any other error. The walk throws inside the page, so its refusal
+ * arrives as Playwright rewrote it, after a `page.evaluate:` prefix and
+ * before the page's stack frames: it is found by its wording, for that
+ * selector, and the agent gets {@link rootRefusalText} instead.
+ */
+export function pageRootRefusal(
+  err: unknown,
+  selector: string,
+): RootRefusal | undefined {
+  const message = err instanceof Error ? err.message : String(err);
+  for (const reason of ["no-match", "invalid"] as const) {
+    if (PAGE_REFUSALS[reason].some((says) => message.includes(says(selector))))
+      return { reason, selector };
+  }
+  return undefined;
+}
+
 /** What each refusal says of the root, after naming it. */
 const REFUSALS: Record<
   RootRefusalReason,
@@ -191,12 +230,16 @@ export function rootRefusalFact({
 export const GRAMMAR_REMEDY =
   "A rootSelector says what an element is and where it is, never what state it is in: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), :lang(), :root and the :nth-*, :first-*, :last-* and :only-* pseudo-classes. Not what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [aria-invalid] and the like): every read withholds that, and a selector that matched on it would answer what the read withholds.";
 
-/** What the caller can do about each refusal of a selector it passed. */
+/**
+ * What the caller can do about each refusal of a selector it passed. The
+ * same for a read and for `start_timeline`, which records rather than reads,
+ * so none of them says "read".
+ */
 const REMEDIES: Record<RootRefusalReason, string> = {
   "no-match":
-    "Pass a CSS selector that matches an element in the page's own document (not inside an <iframe> or a shadow root), or omit rootSelector to read the whole page.",
+    "Pass a CSS selector that matches an element in the page's own document (not inside an <iframe> or a shadow root), or omit rootSelector for the whole page.",
   invalid:
-    "Pass one document.querySelector accepts, such as main or #app, or omit rootSelector to read the whole page.",
+    "Pass one document.querySelector accepts, such as main or #app, or omit rootSelector for the whole page.",
   changed: "Let the page settle, then read again.",
   grammar: `${GRAMMAR_REMEDY} Or omit rootSelector for the whole page.`,
 };

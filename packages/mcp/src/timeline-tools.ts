@@ -27,7 +27,11 @@ import { redactString, serializeTimeline } from "@real-a11y-dev/serialize";
 import { redactUrl, sanitizeText } from "@real-a11y-dev/snapshot";
 import { z } from "zod";
 
-import { grammarRefusal, rootRefusalText } from "./native-root.js";
+import {
+  grammarRefusal,
+  pageRootRefusal,
+  rootRefusalText,
+} from "./native-root.js";
 import { SELECTOR_GRAMMAR } from "./selector-grammar.js";
 import type { SessionRecord } from "./sessions.js";
 import { errText, MAX_OUTPUT_CHARS, text } from "./tool-output.js";
@@ -224,20 +228,6 @@ function endNotes(
     );
   }
   return notes;
-}
-
-/** The page's own refusal of a root, worded for this tool, or `undefined`
- *  for anything else. Playwright wraps it in its own prefix and stack. */
-function rootError(err: unknown): string | undefined {
-  const message = err instanceof Error ? err.message : String(err);
-  const match =
-    /(Invalid root selector: "[^\n]*"\.|root selector "[^\n]*" matched no element on the page\.)/.exec(
-      message,
-    );
-  const refusal = match?.[1];
-  return refusal
-    ? `${refusal.replace(/root selector/i, "rootSelector")} Pass a CSS selector that matches an element on the page.`
-    : undefined;
 }
 
 // ── Each action's own timeline ─────────────────────────────────────────────
@@ -440,8 +430,8 @@ function registerStart(ctx: TimelineToolContext): void {
             maxEvents: MAX_TIMELINE_EVENTS,
           });
         } catch (err) {
-          const refused = rootError(err);
-          if (refused) return errText(refused);
+          const refused = pageRootRefusal(err, rootSelector);
+          if (refused) return errText(rootRefusalText(refused));
           throw err;
         }
         rec.timeline = { timeline, root: rootSelector, typed: [] };

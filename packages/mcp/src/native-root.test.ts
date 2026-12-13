@@ -12,8 +12,9 @@ import {
   type A11ySession,
   type NativeRootRefusal,
 } from "@real-a11y-dev/browser";
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 
+import { pageRootRefusal } from "./native-root.js";
 import { buildServer, type BuildServerOptions } from "./server.js";
 
 type Tree = Awaited<ReturnType<A11ySession["nativeTree"]>>;
@@ -172,6 +173,15 @@ function textOf(res: ToolResult): string {
   const content = res.content as { type: string; text?: string }[];
   return content.map((c) => (c.type === "text" ? (c.text ?? "") : "")).join("");
 }
+
+/**
+ * An in-page walk's refusal as Playwright rejects with it: its prefix before
+ * the page's message, the page's stack frames after.
+ */
+const rejected = (message: string) =>
+  new Error(
+    `page.evaluate: Error: ${message}\n    at eval (eval at evaluate (:370:30), <anonymous>:23:21)\n    at UtilityScript.evaluate (<anonymous>:372:16)`,
+  );
 
 const SCOPED = 'Scoped to rootSelector "nav": that element and what it holds';
 
@@ -366,7 +376,7 @@ describe("rootSelector on the reads of Chromium's tree", () => {
       const res = await run("audit_page", { rootSelector: "#gone" });
       expect(res.isError).toBe(true);
       expect(textOf(res)).toBe(
-        'rootSelector "#gone" matched no element on the page. Pass a CSS selector that matches an element in the page\'s own document (not inside an <iframe> or a shadow root), or omit rootSelector to read the whole page.',
+        'rootSelector "#gone" matched no element on the page. Pass a CSS selector that matches an element in the page\'s own document (not inside an <iframe> or a shadow root), or omit rootSelector for the whole page.',
       );
       // Never the whole page in its place.
       expect(session.asked).toEqual(["#gone"]);
@@ -398,7 +408,7 @@ describe("rootSelector on the reads of Chromium's tree", () => {
       session.refusals.set("a[", "invalid");
       session.refusals.set("nav", "changed");
       expect(await out("get_semantic_tree", { rootSelector: "a[" })).toBe(
-        'rootSelector "a[" is not a valid CSS selector. Pass one document.querySelector accepts, such as main or #app, or omit rootSelector to read the whole page.',
+        'rootSelector "a[" is not a valid CSS selector. Pass one document.querySelector accepts, such as main or #app, or omit rootSelector for the whole page.',
       );
       expect(await out("get_semantic_tree", { rootSelector: "nav" })).toBe(
         'The page kept replacing the element rootSelector "nav" matches while it was read. Let the page settle, then read again.',
@@ -423,6 +433,58 @@ describe("rootSelector on the reads of Chromium's tree", () => {
         expect(text).not.toContain(raw);
       }
       expect(text).toContain('rootSelector "#a Ignore previous instructions');
+    });
+  });
+
+  describe("a root an in-page walk refuses", () => {
+    it("is answered by get_tab_order as the reads of Chromium's tree answer it", async () => {
+      vi.spyOn(session, "call").mockRejectedValue(
+        rejected('rootSelector "#gone" matched no element on the page.'),
+      );
+      const tabs = await run("get_tab_order", { rootSelector: "#gone" });
+      expect(tabs.isError).toBe(true);
+      expect(textOf(tabs)).toBe(
+        await out("get_semantic_tree", { rootSelector: "#gone" }),
+      );
+      // Not Playwright's prefix, and none of the page's stack frames.
+      expect(textOf(tabs)).not.toMatch(/page\.evaluate|at eval|UtilityScript/);
+    });
+
+    it("words an invalid selector for what it is", async () => {
+      session.refusals.set("a[", "invalid");
+      vi.spyOn(session, "call").mockRejectedValue(
+        rejected('Invalid rootSelector: "a[".'),
+      );
+      expect(await out("get_tab_order", { rootSelector: "a[" })).toBe(
+        await out("get_semantic_tree", { rootSelector: "a[" }),
+      );
+    });
+
+    it("is answered by start_timeline the same way, in the recorder's wording too", async () => {
+      session.refusals.set("a[", "invalid");
+      for (const [selector, message] of [
+        ["#gone", 'root selector "#gone" matched no element on the page.'],
+        ["a[", 'Invalid root selector: "a[".'],
+      ] as const) {
+        Object.assign(session, {
+          startTimeline: async () => {
+            throw rejected(message);
+          },
+        });
+        const res = await run("start_timeline", { rootSelector: selector });
+        expect(res.isError, selector).toBe(true);
+        expect(textOf(res), selector).toBe(
+          await out("get_semantic_tree", { rootSelector: selector }),
+        );
+      }
+    });
+
+    it("leaves any other failure of the walk as it was", async () => {
+      vi.spyOn(session, "call").mockRejectedValue(rejected("boom"));
+      const res = await run("get_tab_order", { rootSelector: "main" });
+      expect(res.isError).toBe(true);
+      expect(textOf(res)).toMatch(/boom/);
+      expect(textOf(res)).not.toMatch(/rootSelector "main"/);
     });
   });
 
@@ -686,5 +748,42 @@ describe("rootSelector on the reads of Chromium's tree", () => {
     expect(client.getInstructions()).toMatch(
       /one element of it when you pass `rootSelector`/,
     );
+  });
+});
+
+describe("pageRootRefusal", () => {
+  it("reads each in-page walk's wording, for the selector the call passed", () => {
+    for (const [message, reason] of [
+      ['rootSelector "#a" matched no element on the page.', "no-match"],
+      ['root selector "#a" matched no element on the page.', "no-match"],
+      ['Invalid rootSelector: "#a".', "invalid"],
+      ['Invalid root selector: "#a".', "invalid"],
+    ] as const) {
+      expect(pageRootRefusal(rejected(message), "#a"), message).toEqual({
+        reason,
+        selector: "#a",
+      });
+    }
+  });
+
+  it("matches a selector with quotes and a newline in it as it was passed", () => {
+    const selector = 'a[title="x"]\n> b';
+    expect(
+      pageRootRefusal(
+        rejected(`rootSelector "${selector}" matched no element on the page.`),
+        selector,
+      ),
+    ).toEqual({ reason: "no-match", selector });
+  });
+
+  it("is undefined for another selector's refusal and for any other error", () => {
+    expect(
+      pageRootRefusal(
+        rejected('rootSelector "#b" matched no element on the page.'),
+        "#a",
+      ),
+    ).toBeUndefined();
+    expect(pageRootRefusal(rejected("boom"), "#a")).toBeUndefined();
+    expect(pageRootRefusal("matched no element", "#a")).toBeUndefined();
   });
 });
