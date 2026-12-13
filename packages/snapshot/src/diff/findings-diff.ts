@@ -61,17 +61,29 @@ function pathSim(a: string, b: string): number {
   return union === 0 ? 0 : inter / union;
 }
 
+/** The host element a scope is reached through: the last step of the path
+ *  in front of a ` >>> `, its `:nth-of-type()` left out. */
+function hostStep(path: string): string {
+  const steps = path.split(" > ");
+  return steps[steps.length - 1].replace(/:nth-of-type\(\d+\)/g, "");
+}
+
 /**
  * Two locators whose innermost scope (after the last ` >>> `, inside a frame
  * or shadow root) is an id: the same control only when that id is the same,
- * behind as many hosts, whatever host path they share. The host paths in
- * front still compare by overlap, so a wrapper added around a host keeps the
- * pair, and a host anchored by an id has to keep that id.
+ * behind as many hosts, each the same element (`iframe` and `iframe`, `#billing`
+ * and `#billing`: an id is local to its scope, so the host tells two apart,
+ * and no number of matching outer hosts outvotes one that differs). The host
+ * paths in front then compare by overlap, so a wrapper added around a host
+ * keeps the pair.
  */
 function scopedIdSim(a: string[], b: string[]): number {
   if (a.length !== b.length || a[a.length - 1] !== b[b.length - 1]) return 0;
   const hosts = a.length - 1;
   if (hosts === 0) return 1;
+  for (let i = 0; i < hosts; i++) {
+    if (hostStep(a[i]) !== hostStep(b[i])) return 0;
+  }
   let sum = 0;
   for (let i = 0; i < hosts; i++) sum += pathSim(a[i], b[i]);
   return sum / hosts;

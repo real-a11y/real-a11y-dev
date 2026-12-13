@@ -194,6 +194,41 @@ describe("diffFindings — tier 2 (fuzzy)", () => {
     );
     expect(summarize(entries)).toMatchObject({ unchanged: 1 });
   });
+
+  // Ids are local to their frame or shadow root, so the host each scope is
+  // reached through tells two `#save`s apart: matching outer hosts never
+  // outvote one that differs.
+  it("doesn't pair one id behind a different nested host", () => {
+    const entries = diff(
+      [
+        button({
+          locator: "#app >>> #layout >>> #workspace >>> #billing >>> #save",
+          context: undefined,
+        }),
+      ],
+      [
+        button({
+          locator: "#app >>> #layout >>> #workspace >>> #profile >>> #save",
+          context: undefined,
+        }),
+      ],
+    );
+    expect(summarize(entries)).toMatchObject({ new: 1, removed: 1 });
+  });
+
+  it("doesn't pair one id behind a frame and behind a shadow host in its place", () => {
+    const slot = "body > main > section > article > aside > div";
+    const entries = diff(
+      [button({ locator: `${slot} > iframe >>> #save`, context: undefined })],
+      [
+        button({
+          locator: `${slot} > x-profile >>> #save`,
+          context: undefined,
+        }),
+      ],
+    );
+    expect(summarize(entries)).toMatchObject({ new: 1, removed: 1 });
+  });
 });
 
 describe("diffFindings — doc-scoped findings", () => {
