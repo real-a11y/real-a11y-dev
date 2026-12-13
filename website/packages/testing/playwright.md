@@ -1,11 +1,11 @@
 ---
 title: "Playwright adapter — @real-a11y-dev/testing"
-description: Run the same accessibility audit helpers against a real browser page. The attach() adapter injects a self-contained bundle and exposes every helper via page.evaluate().
+description: Run the same accessibility audit helpers against a real browser page. attach() reads Chromium's own accessibility tree, or, with { tree: "dom" }, injects a self-contained bundle and runs every helper in the page.
 ---
 
 # Playwright adapter
 
-Run the same audit helpers against a real browser page. The adapter injects a self-contained IIFE bundle into the page and exposes every helper via `page.evaluate()`.
+Run the same audit helpers against a real browser page. By default the adapter reads Chromium's own accessibility tree, the one Chrome gives assistive technology, and runs every helper over it. With `{ tree: "dom" }` it injects a self-contained IIFE bundle into the page instead and runs each helper there via `page.evaluate()`.
 
 Part of [`@real-a11y-dev/testing`](/packages/testing), imported from the `/playwright` subpath.
 
@@ -46,7 +46,7 @@ test("page heading structure", async ({ page }) => {
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `rootSelector` | `string` | `"body"` | CSS selector for the audit root element, with either tree. See [Narrowing the root](#narrowing-the-root). |
-| `tree` | `"dom" \| "native"` | `"dom"` | Which producer builds the tree. See [Auditing the native tree](#auditing-the-native-tree). |
+| `tree` | `"native" \| "dom"` | `"native"` | Which producer builds the tree: Chromium's own, or the one this package builds in the page. See [Auditing the native tree](#auditing-the-native-tree). |
 | `redactInput` | `boolean` | `false` | Withhold every field value and all rich-text editor content, with either tree. See [Strict mode](#strict-mode-redactinput). |
 
 ## Narrowing the root
@@ -59,16 +59,16 @@ await sn.assertNoUnlabeledInteractive();
 
 The selector is resolved as `document.querySelector` resolves it: the first match in the page's own document, never inside a shadow root or an `<iframe>`. One that matches nothing rejects on the first read with `rootSelector "#nope" matched no element.`, and never falls back to the whole page.
 
-It works with either tree. With `{ tree: "native" }` the scope follows Chromium's tree and never widens to the page; see [Scoping to a root](#scoping-to-a-root-rootselector).
+It works with either tree. With the native tree, the default, the scope follows Chromium's tree and never widens to the page; see [Scoping to a root](#scoping-to-a-root-rootselector).
 
 ## Auditing the native tree
 
-By default `attach()` uses the **DOM producer**: it injects the page-bundle and walks the light DOM in the page. Pass `{ tree: "native" }` to use the **native producer** instead — it reads Chromium's own accessibility tree over CDP (via the internal `browser` driver's `nativeTree`, bundled into this package) and runs the same serialize/audit helpers in Node:
+By default `attach()` reads the **native tree**: Chromium's own accessibility tree, the one it gives assistive technology, read over CDP (via the internal `browser` driver's `nativeTree`, bundled into this package). The serialize/audit helpers run over it in Node. Pass `{ tree: "dom" }` for the **DOM producer** instead: it injects the page-bundle and builds the tree in the page, by walking the DOM there.
 
 ```ts
 test("native tree sees the media controls", async ({ page }) => {
   await page.goto("/player");
-  const sn = await attach(page, { tree: "native" });
+  const sn = await attach(page);
 
   // Same handle, same assertions — over Chromium's a11y tree.
   await sn.assertHeadingOrder();
@@ -77,19 +77,33 @@ test("native tree sees the media controls", async ({ page }) => {
 });
 ```
 
-Why a second producer: Chromium exposes structure no in-page walk can reach — most visibly a `<video controls>`'s play/scrubber/mute controls, which live in a closed user-agent shadow root. An audit run over the native tree sees them; the DOM producer stops at the `<video>` element.
+Why it is the default: it is what a screen reader in Chrome is given, and Chromium exposes structure no in-page walk can reach — most visibly a `<video controls>`'s play/scrubber/mute controls, which live in a closed user-agent shadow root. An audit run over the native tree sees them; the DOM producer stops at the `<video>` element.
 
-Native mode is **read-only**:
+- **Chromium, and a `Page`.** The tree is read over a CDP session, which Playwright opens only in Chromium, on a page. In Firefox or WebKit, and on a `Frame`, `attach()` rejects and says to pass `{ tree: "dom" }`, which reads in every browser and in a frame. There, a page in a persistent context names no browser, so its first read rejects instead. To run one suite in every engine, choose the tree per engine, and keep `{projectName}` in your `snapshotPathTemplate` so each engine's snapshots stay apart: the two trees never match byte for byte.
 
-- `tabSequenceSnapshot()` **throws** — a native tree carries no focus/interaction data, so tab order can't be computed. Use `{ tree: "dom" }` for tab-sequence snapshots.
+  ```ts
+  test("home page", async ({ page, browserName }) => {
+    const sn = await attach(page, {
+      tree: browserName === "chromium" ? "native" : "dom",
+    });
+    expect(await sn.treeSnapshot()).toMatchSnapshot();
+  });
+  ```
+
+- **The tab sequence and the DOM view are walked in the page.** `tabSequenceSnapshot()` is computed there with either tree, as the CLI's `tabs` command computes it: Chromium's tree knows whether a node can take focus, but not the order Tab visits them in (`tabindex` never reaches it). `treeSnapshot({ mode: "dom" })` prints the page's DOM, which only the page holds. The handle injects the page-bundle the first time either is asked for, and again after a navigation, never before: a handle that asks for neither leaves the page as it found it. Both start at the `rootSelector` element, as with the DOM tree, and refuse one that matches nothing as the native reads do.
 - **`rootSelector` scopes the tree** to one element and what it holds in Chromium's tree. It differs from the DOM producer's scoping in a few ways; see [Scoping to a root](#scoping-to-a-root-rootselector).
 - **iframes are read.** Unlike the DOM producer, which stops at an `<iframe>`, a native tree puts each frame's document under its `html-iframe` row, so snapshots and the `assert*` methods cover an embedded form or payment frame. `assertHeadingOrder()` and `assertLandmarkStructure()` judge the page's own document, not a frame's, and `assertUniqueInteractiveNames()` compares each frame's controls on their own. It compares the controls Chromium draws inside a player or a field (each `<video controls>` has a "play", each date input a "Show date picker") only with the others that player or field draws, since no page can rename them. That includes a frame Chromium runs in a process of its own (under site isolation, a cross-site or `sandbox`ed `<iframe>`), read over a session of its own.
-Everything else — `treeSnapshot()`, `outlineSnapshot()`, and every `assert*` method — works identically. Both producers normalize to the *same* tree model, so a snapshot's `role "name"` grammar is the same and the two trees are directly comparable. That includes [field values](#field-values): a native tree holds what each field announces (Chromium's own value for it), sensitive fields as `"[redacted]"`, and prints them only with `treeSnapshot({ values: true })`.
+
+Everything else — `treeSnapshot()`, `outlineSnapshot()`, and every `assert*` method — works the same with either tree. Both producers normalize to the *same* tree model, so a snapshot's `role "name"` grammar is the same, but the two trees never agree byte for byte ([Two producers](/guide/reading-the-a11y-view#two-producers)): compare a snapshot only with one from the same tree. That includes [field values](#field-values): a native tree holds what each field announces (Chromium's own value for it), sensitive fields as `"[redacted]"`, and prints them only with `treeSnapshot({ values: true })`.
+
+### Moving from the DOM tree
+
+Before 0.1.0-beta.27 the default was `{ tree: "dom" }`, so a snapshot committed then holds the DOM tree, and the native tree differs from it. Record it again with `--update-snapshots` and review the diff, or pass `{ tree: "dom" }` to keep comparing with it. A handle attached to a `Frame`, and every test that runs outside Chromium, needs `{ tree: "dom" }`, as above.
 
 ### Scoping to a root (`rootSelector`)
 
 ```ts
-const sn = await attach(page, { tree: "native", rootSelector: "main" });
+const sn = await attach(page, { rootSelector: "main" });
 expect(await sn.treeSnapshot()).toMatchSnapshot(); // <main> and what it holds
 await sn.assertNoUnlabeledInteractive();           // only inside <main>
 ```
@@ -104,6 +118,8 @@ What is inside the root follows Chromium's tree, not the markup:
 - **Behind an open modal dialog it is empty.** Chromium takes the page behind a `showModal()` dialog out of its tree, and the scope doesn't move to the dialog. Scope to the dialog to read it.
 - **A root hidden from assistive technology is empty**: `display: none`, `aria-hidden`, `inert`. With `includeGeneric: true` its own `generic` line still prints. A `role="presentation"` wrapper has no node of its own, but its content does, and that content is the tree. With no node to cut at, it is read by where its markup is, `aria-owns` aside. Inline markup Chromium keeps no node for (`<b>`, `<i>`) is the same: in the middle of a sentence it gives its own part of the text, `text "bold"` out of `text "Pure bold text."`, the one line a scoped tree prints that the whole tree doesn't.
 - **A root inside something named from its text holds no rows.** Chromium folds a button's text into the button's name, and the button is outside a root such as `button > span`.
+
+The tab sequence and `treeSnapshot({ mode: "dom" })` walk the page from the element instead, as with the DOM tree.
 
 `"body"`, the default, and `"html"` are the whole document. The selector is resolved again on each read. One that matches nothing rejects as above, and one that is not a selector rejects with `rootSelector "!!bad" is not a valid CSS selector.`. A read is made again when the page replaced the root element while it was being read, and rejects if the element still hasn't held still after three reads: wait for the page to settle first.
 
@@ -149,9 +165,9 @@ announce  status "Draft deleted."
 
 - **`root`** is a CSS selector, by default the handle's `rootSelector`. Only what it holds is recorded. A selector that matches nothing rejects.
 - **`stop()`** resolves to the box jsdom's `stop()` returns, and later calls to the same one. Its `.text` is the lines, which is what Playwright's `toMatchSnapshot` takes.
-- **The recorder runs in the page, with either tree.** It is injected only while a timeline records, never with the audit bundle, and through the debugger protocol, so a strict CSP doesn't block it. `{ tree: "native" }` records in the page too: Chromium's tree has no record of the order a page moved focus and announced in. The handle's [`redactInput`](#strict-mode-redactinput) carries over, and `redact` patterns apply to the lines.
+- **The recorder runs in the page, with either tree.** It is injected only while a timeline records, never with the audit bundle, and through the debugger protocol, so a strict CSP doesn't block it. The native tree, the default, records in the page too: Chromium's tree has no record of the order a page moved focus and announced in. The handle's [`redactInput`](#strict-mode-redactinput) carries over, and `redact` patterns apply to the lines.
 - **A navigation ends the recording without losing it.** Each step's lines leave the page as it settles, so `stop()` after following a link returns what came before, then `(a navigation ended the recording; the lines above came before it)`. A page that closes, or replaces the root without navigating, ends it the same way, with a line of its own.
-- **One page, one recording.** It records the page's main frame, so it needs a `Page` (in Chromium, since it opens a CDP session): on a handle attached to a `Frame` it rejects, and so does a second recording before the first stops.
+- **One page, one recording.** It records the page's main frame, so it needs a `Page` (in Chromium, since it opens a CDP session): on a handle attached to a `Frame` (with `{ tree: "dom" }`) it rejects, and so does a second recording before the first stops.
 
 Call `stop()` even when the test fails before it, in a `finally` or an `afterEach`: until then the page holds the recording, and another `recordTimeline` on the same document rejects. A page Playwright closes at the end of a test ends it for you.
 
@@ -187,7 +203,7 @@ Keep a small "broken" fixture checked into your test repo with one of each patte
 
 ## Determinism
 
-`treeSnapshot()`, `outlineSnapshot()`, and `tabSequenceSnapshot()` return the **same string** for the same DOM — on every run, on every machine. No timestamps, no generated IDs, no ordering surprises:
+`treeSnapshot()`, `outlineSnapshot()`, and `tabSequenceSnapshot()` return the **same string** for the same page — on every run, on every machine. No timestamps, no generated IDs, no ordering surprises. With the native tree that holds for one Chromium: what its tree exposes can change between versions, so expect some churn when an upgrade of `@playwright/test` brings a new one.
 
 ```ts
 test("treeSnapshot is stable across repeated calls", async ({ page }) => {
@@ -244,7 +260,7 @@ test("home page structure", async ({ page }) => {
 });
 ```
 
-A `RegExp` can't be passed through `page.evaluate()` directly — Playwright serializes evaluate arguments and a `RegExp` arrives as an empty `{}`. The adapter handles this for you: it marshals each pattern to `{ source, flags }`, ferries that across the boundary, and rebuilds the `RegExp` inside the page — so patterns behave exactly as they do in jsdom. Keep the [`g`-flag gotcha](/packages/testing/snapshots#using-redact) in mind when a name can contain more than one match.
+With the native tree the patterns run in Node. Where the text is printed in the page (the DOM tree, and the DOM view), a `RegExp` can't be passed through `page.evaluate()` directly — Playwright serializes evaluate arguments and a `RegExp` arrives as an empty `{}`. The adapter handles this for you: it marshals each pattern to `{ source, flags }`, ferries that across the boundary, and rebuilds the `RegExp` inside the page — so patterns behave exactly as they do in jsdom. Keep the [`g`-flag gotcha](/packages/testing/snapshots#using-redact) in mind when a name can contain more than one match.
 
 ## States
 
@@ -262,33 +278,41 @@ expect(await sn.treeSnapshot({ values: true })).toContain(
 );
 ```
 
-A password field, or one with a credential or payment `autocomplete`, prints `"[redacted]"` — in both trees, and never its length. With `{ tree: "native" }` the value is Chromium's own; under [`redactInput`](#strict-mode-redactinput) there is none to print.
+A password field, or one with a credential or payment `autocomplete`, prints `"[redacted]"` — in both trees, and never its length. With the native tree the value is Chromium's own; under [`redactInput`](#strict-mode-redactinput) there is none to print.
 
 ## How it works
 
 ```
-Test (Node)                          Browser page
-──────────                           ────────────
-attach(page)
-  → readBundle() (cached)
-  → page.addScriptTag(bundle)   ──▶  window.__realA11y__ = { treeSnapshot, … }
-  → returns handle
+Test (Node)                            Browser page
+──────────                             ────────────
+attach(page)                           (nothing injected)
+
+sn.treeSnapshot()
+  → nativeTree(page)  ── CDP ──▶       Chromium's accessibility tree
+                      ◀── tree
+  → serializeTree(tree), in Node
+
+sn.tabSequenceSnapshot()
+  → page.evaluate(bundle), once  ──▶   window.__realA11y__ = { tabSequenceSnapshot, … }
+  → page.evaluate(…)             ──▶   __realA11y__.tabSequenceSnapshot(root)
+
+attach(page, { tree: "dom" })
+  → page.evaluate(bundle)        ──▶   window.__realA11y__ = { treeSnapshot, … }
 
 sn.assertHeadingOrder()
-  → page.evaluate(               ──▶  __realA11y__.assertHeadingOrder(root)
-      __realA11y__.fn(root)
-    )                            ◀──  throws A11yAssertionError (message preserved)
+  → page.evaluate(…)             ──▶   __realA11y__.assertHeadingOrder(root)
+                                 ◀──   throws A11yAssertionError (message preserved)
 ```
 
-1. `attach()` carries the pre-built IIFE bundle as inlined source text (from `@real-a11y-dev/browser`, which is bundled into this package).
-2. Injects it into the page via `page.addScriptTag()`. This sets `window.__realA11y__`.
-3. Each method calls `page.evaluate()`, running the helper in the browser and returning the result (or re-throwing the error) in Node.
+1. With the native tree, each method reads Chromium's tree again over a CDP session it opens and closes, and runs the serialize/audit helper in Node. Only the tab sequence and the DOM view run in the page, with the bundle below.
+2. With `{ tree: "dom" }`, `attach()` carries the pre-built IIFE bundle as inlined source text (from `@real-a11y-dev/browser`, which is bundled into this package) and evaluates it in the page, which sets `window.__realA11y__`. Evaluating it, rather than adding a `<script>`, works on a page with a strict Content-Security-Policy.
+3. Each method then calls `page.evaluate()`, running the helper in the browser and returning the result (or re-throwing the error) in Node.
 
 The bundle is a string constant baked in at build time — there is no filesystem read to cache, and every `attach()` call is instant.
 
 ## Error propagation
 
-When an assertion throws `A11yAssertionError` inside the page, Playwright propagates the error message back to Node. The full descriptive message (including all offending elements) is preserved.
+With the native tree the assertions run in Node and throw `A11yAssertionError` as they do in jsdom. With `{ tree: "dom" }` they throw inside the page, and Playwright propagates the error message back to Node. Either way the full descriptive message (including all offending elements) is preserved.
 
 ```ts
 // Error message example:

@@ -207,7 +207,7 @@ test("home page accessibility", async ({ page }) => {
 });
 ```
 
-The adapter injects the audit engine into the real browser page. No changes to your app code required.
+The adapter reads Chromium's own accessibility tree, the one Chrome gives a screen reader, and runs the assertions over it. No changes to your app code required. In Firefox or WebKit, pass `{ tree: "dom" }` for the tree the package builds in the page.
 
 ---
 

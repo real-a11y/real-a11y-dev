@@ -17,7 +17,7 @@ covers:
 ## Steps
 
 In real Chromium (Playwright), open a page with this `<main>`, then take
-`treeSnapshot()` through `attach(page)` from `@real-a11y-dev/testing/playwright`:
+`treeSnapshot()` through `attach(page, { tree: "dom" })` from `@real-a11y-dev/testing/playwright`:
 
 ```html
 <main>

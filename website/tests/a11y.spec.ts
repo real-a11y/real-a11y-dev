@@ -198,6 +198,12 @@ function redactTimes(audit: string): string {
   return audit.replace(/time "[^"]*"/g, 'time "[redacted]"');
 }
 
+// The DOM producer's tree, the one this package builds in the page, which
+// the baselines were recorded with: they are the real-site regression corpus
+// for that producer. Chromium's own tree, `attach()`'s default, is gated
+// separately by `audit:native`.
+const TREE = "dom";
+
 // Page body (skip-to-content target). Home is `.VPHome` inside this;
 // doc pages put the aside TOC + `<main>` + pager here. Chrome lives
 // outside it.
@@ -220,7 +226,7 @@ type ChromeShape = "tree" | "outline" | "tabs";
 async function chromeSnapshot(page: Page, shape: ChromeShape): Promise<string> {
   const sections: string[] = [];
   for (const selector of CHROME_ROOTS) {
-    const sn = await attach(page, { rootSelector: selector });
+    const sn = await attach(page, { tree: TREE, rootSelector: selector });
     const body =
       shape === "tree"
         ? redactTimes(await sn.treeSnapshot())
@@ -275,7 +281,7 @@ test.describe("a11y tree snapshot", () => {
   for (const route of ROUTES) {
     test(route, async ({ page }) => {
       await gotoHydrated(page, route);
-      const sn = await attach(page, { rootSelector: PAGE_ROOT });
+      const sn = await attach(page, { tree: TREE, rootSelector: PAGE_ROOT });
       const audit = redactTimes(await sn.treeSnapshot());
       expect(audit).toMatchSnapshot(`${slugFor(route)}.audit.txt`);
     });
@@ -286,7 +292,7 @@ test.describe("heading outline snapshot", () => {
   for (const route of ROUTES) {
     test(route, async ({ page }) => {
       await gotoHydrated(page, route);
-      const sn = await attach(page, { rootSelector: PAGE_ROOT });
+      const sn = await attach(page, { tree: TREE, rootSelector: PAGE_ROOT });
       const outline = await sn.outlineSnapshot();
       expect(outline).toMatchSnapshot(`${slugFor(route)}.outline.txt`);
     });
@@ -297,7 +303,7 @@ test.describe("tab sequence snapshot", () => {
   for (const route of ROUTES) {
     test(route, async ({ page }) => {
       await gotoHydrated(page, route);
-      const sn = await attach(page, { rootSelector: PAGE_ROOT });
+      const sn = await attach(page, { tree: TREE, rootSelector: PAGE_ROOT });
       const tabs = await sn.tabSequenceSnapshot();
       expect(tabs).toMatchSnapshot(`${slugFor(route)}.tabs.txt`);
     });
