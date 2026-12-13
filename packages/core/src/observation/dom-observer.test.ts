@@ -1225,6 +1225,24 @@ describe("DomObserver", () => {
       expect(onTreeChange).toHaveBeenCalled();
     });
 
+    it("fires when a live-region toast open before start() is removed", async () => {
+      // Present before start(), so never watched inside, and with no record
+      // of its mount: its removal fires on its overlay shape alone.
+      const toast = document.createElement("div");
+      toast.setAttribute("role", "status");
+      toast.textContent = "Saved successfully";
+      document.body.appendChild(toast);
+
+      observer = new DomObserver(appRoot, onTreeChange, 100);
+      observer.start();
+
+      toast.remove();
+
+      await settleObserver(100);
+
+      expect(onTreeChange).toHaveBeenCalledTimes(1);
+    });
+
     it("fires when an [aria-live] element is portal-mounted", async () => {
       observer = new DomObserver(appRoot, onTreeChange, 100);
       observer.start();
