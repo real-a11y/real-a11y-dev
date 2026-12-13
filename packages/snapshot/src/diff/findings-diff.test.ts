@@ -151,6 +151,31 @@ describe("diffFindings — tier 2 (fuzzy)", () => {
     );
     expect(summarize(entries)).toMatchObject({ new: 1, removed: 1 });
   });
+
+  // Inside a shadow root or a frame a locator starts with its host's, then
+  // ` >>> `. Two ids behind one long host path must still compare as ids:
+  // the shared host segments are no evidence they are the same control.
+  it("doesn't pair two different ids behind the same shadow host", () => {
+    const host = "#app > section > article > ul > li > div > x-card";
+    const entries = diff(
+      [button({ locator: `${host} >>> #old` })],
+      [button({ locator: `${host} >>> #new` })],
+    );
+    expect(summarize(entries)).toMatchObject({ new: 1, removed: 1 });
+  });
+
+  it("pairs one id behind one host, and not the same id behind another", () => {
+    const same = diff(
+      [button({ locator: "#card >>> #go", severity: "warning" })],
+      [button({ locator: "#card >>> #go" })],
+    );
+    expect(summarize(same)).toMatchObject({ changed: 1 });
+    const moved = diff(
+      [button({ locator: "#card >>> #go", context: undefined })],
+      [button({ locator: "#other >>> #go", context: undefined })],
+    );
+    expect(summarize(moved)).toMatchObject({ new: 1, removed: 1 });
+  });
 });
 
 describe("diffFindings — doc-scoped findings", () => {

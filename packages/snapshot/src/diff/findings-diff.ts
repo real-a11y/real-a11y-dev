@@ -15,6 +15,8 @@
  * Only NEW findings gate a build (see the command); REMOVED/CHANGED never do.
  */
 
+import { LOCATOR_BOUNDARY } from "@real-a11y-dev/core";
+
 import {
   componentsOf,
   isDocScopedRule,
@@ -48,9 +50,19 @@ function isBareId(anchor: string): boolean {
   return anchor.startsWith("#") && !anchor.includes(" ");
 }
 
+/** The part of a locator inside its innermost frame or shadow root, after
+ *  the last ` >>> `: the whole locator when there is none. */
+function innermost(anchor: string): string {
+  const at = anchor.lastIndexOf(LOCATOR_BOUNDARY);
+  return at < 0 ? anchor : anchor.slice(at + LOCATOR_BOUNDARY.length);
+}
+
 function locatorSim(a: FindingComponents, b: FindingComponents): number {
   if (!a.anchor || !b.anchor) return 0;
-  if (isBareId(a.anchor) || isBareId(b.anchor)) {
+  // An id anchors a locator inside a frame or shadow root too, behind its
+  // host's: two different ids there are two controls, however much host
+  // path they share, and one id behind two hosts is two controls as well.
+  if (isBareId(innermost(a.anchor)) || isBareId(innermost(b.anchor))) {
     return a.anchor === b.anchor ? 1 : 0;
   }
   const sa = new Set(a.anchor.split(" > "));
