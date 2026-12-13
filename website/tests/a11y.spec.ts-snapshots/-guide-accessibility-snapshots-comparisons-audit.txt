@@ -124,7 +124,7 @@ main
       row
         cell "Engine"
         cell "The browser's native AX tree"
-        cell "Real A11y's own extraction — the same tree the inspector, React panel, and Storybook addon render. The Playwright adapter also reads Chromium's own tree, as the extension shows it"
+        cell "In jsdom, Real A11y's own extraction — the same tree the inspector, React panel, and Storybook addon render. In a real browser, the Playwright adapter reads Chromium's own tree by default, as the extension shows it"
           link "inspector"
           link "React panel"
           link "Storybook addon"

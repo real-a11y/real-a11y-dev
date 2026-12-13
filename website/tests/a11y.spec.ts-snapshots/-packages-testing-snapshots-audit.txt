@@ -234,9 +234,8 @@ main
         columnheader "DOM producer (jsdom, treeSnapshot, real-a11y tabs)"
           code "treeSnapshot"
           code "real-a11y tabs"
-        columnheader "Native producer (Chromium's own tree: the Playwright adapter's tree: "native", real-a11y tree, MCP)"
+        columnheader "Native producer (Chromium's own tree: the Playwright adapter's default tree, real-a11y tree, MCP)"
           link "Playwright adapter's"
-          code "tree: "native""
           code "real-a11y tree"
     rowgroup
       row

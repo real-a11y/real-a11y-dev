@@ -197,7 +197,7 @@ main
       row
         cell "Playwright adapter"
           strong "Playwright adapter"
-        cell "Run every helper against a real browser page via attach(page). Its treeSnapshot() and tabSequenceSnapshot() (options: TabSequenceSnapshotOptions) take states like jsdom's."
+        cell "Run every helper against a real browser page via attach(page), over Chromium's own accessibility tree by default. Its treeSnapshot() and tabSequenceSnapshot() (options: TabSequenceSnapshotOptions) take states like jsdom's."
           code "attach(page)"
           code "treeSnapshot()"
           code "tabSequenceSnapshot()"

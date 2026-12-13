@@ -203,7 +203,7 @@ main
     link "CLI"
     text "show Chromium's own tree, which the"
     link "Playwright adapter"
-    text "snapshots too. What you inspect by eye in the panel is what you commit as a snapshot in tests."
+    text "snapshots by default. What you inspect by eye in the panel is what you commit as a snapshot in tests."
   heading "Start snapshotting" (level 2)
   list
     listitem
