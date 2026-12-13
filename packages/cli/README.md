@@ -551,7 +551,8 @@ It reads `./a11y-snapshots` unless you name another folder, runs no tests itself
 A site with known findings can still gate on **new** ones. `--update-baseline`
 records today's findings in `.a11y-baseline.json` in the working directory
 (commit it; `--baseline <file>` or the config's `defaults.baseline` puts it
-elsewhere, and `-o` is rejected because no report is written); `--baseline`
+elsewhere, and `-o`, `--format`, `--md` and `--only` are rejected because no
+report is written); `--baseline`
 then suppresses exactly those, so `--fail-on` counts only what's genuinely new:
 
 ```sh

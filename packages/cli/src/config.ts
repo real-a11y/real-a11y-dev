@@ -500,10 +500,12 @@ const PATH_KEYS = new Set(["storageState", "baseline"]);
 // user never typed — a config default defeating an explicit one. So an explicit
 // trigger suppresses those defaults. Mirrors the guards in parseOpenOptions
 // (`--cdp` vs emulation), sessionFlags (`--cdp` vs `--storage-state`), and
-// snapshot's `--md`/`--format`. Triggers are never config-settable themselves.
+// snapshot's `--md`/`--format` and `--update-baseline`/`--format` (it writes
+// no report to format). Triggers are never config-settable themselves.
 const EXCLUDED_BY: Record<string, readonly string[]> = {
   cdp: ["device", "viewport", "headful", "storage-state"],
   md: ["format"],
+  "update-baseline": ["format"],
 };
 
 // What `--cdp` takes from the attached browser in place of each default it

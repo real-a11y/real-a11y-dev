@@ -46,7 +46,8 @@ holds anyway.
    then `grep -c hunter2 s.json`. Repeat with `--update-baseline` and grep the baseline:
    `real-a11y snapshot "http://localhost:3000/?token=hunter2" --update-baseline --baseline s-base.json`,
    then `grep -c hunter2 s-base.json`. (From cli 0.1.0-beta.17, `--update-baseline` rejects `-o`
-   with exit 2 — it writes no report. Earlier releases ignored `-o` and wrote `.a11y-baseline.json`.)
+   with exit 2 — it writes no report. Earlier releases ignored `-o` and wrote `.a11y-baseline.json`.
+   From the same release it rejects `--format`, `--md` and `--only` too, which also write nothing.)
 9. **Audit a `data:` URL.** Snapshot the same `data:text/html,…` document twice with
    one byte of content changed between the runs, and diff the two artifacts.
 10. **List one URL twice with different `rootSelector`s** — the pattern the CI guide

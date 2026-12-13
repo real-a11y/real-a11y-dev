@@ -1687,7 +1687,11 @@ path, else the config's `defaults.baseline` (relative to the config file), else
 
 It writes no report, so [`-o`](#o-output-file) is rejected (exit `2`) with a
 pointer to `--baseline`. `A11Y_SNAPSHOT_OUT` only gets a warning, since it is
-often set once for a whole CI job.
+often set once for a whole CI job. For the same reason
+[`--format`](#f-format-fmt), [`--md`](#md) and [`--only`](#only-axis), which shape a
+report, are rejected too (exit `2`), before the browser opens. A config's
+`defaults.format` isn't applied to an `--update-baseline` run, so it never
+trips this.
 
 A run in which a page could not be read writes nothing. It exits `2` and names
 each page and why: `--update-baseline wrote nothing: 1 of 4 pages could not be

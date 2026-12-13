@@ -398,6 +398,12 @@ describe("mergeDefaults (virtual flags)", () => {
     const md: Record<string, unknown> = { md: true };
     mergeDefaults(md, config({ format: "json" }), ALL);
     expect(md.format).toBeUndefined();
+
+    // --update-baseline writes no report, and refuses a typed --format, so a
+    // config `format` must not reach it either.
+    const update: Record<string, unknown> = { "update-baseline": true };
+    mergeDefaults(update, config({ format: "json" }), ALL);
+    expect(update.format).toBeUndefined();
   });
 });
 
