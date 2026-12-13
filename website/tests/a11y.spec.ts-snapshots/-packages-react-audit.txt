@@ -249,7 +249,8 @@ main
           code "number"
         cell "380"
           code "380"
-        cell "Initial floating panel width in px."
+        cell "Initial floating panel width in px, its border included. Drawn no wider than the viewport less panelGap on each side, and no narrower than 260 unless the viewport is."
+          code "panelGap"
       row
         cell "panelHeight"
           code "panelHeight"
@@ -257,7 +258,8 @@ main
           code "number"
         cell "420"
           code "420"
-        cell "Initial floating panel height in px."
+        cell "Initial floating panel height in px, its border included. Drawn no taller than the viewport less panelGap above and below."
+          code "panelGap"
       row
         cell "panelGap"
           code "panelGap"
@@ -265,7 +267,7 @@ main
           code "number"
         cell "16"
           code "16"
-        cell "Gap between the floating panel and the viewport edges in px."
+        cell "Gap between the floating panel and the viewport edges in px. The panel starts this far from the bottom-right corner, sized so the gap fits on both sides. Moving it can close the gap but never takes it off screen, and when the window shrinks the panel shrinks or slides to stay inside it, returning to its size and place when the window grows."
   paragraph
     text "The component creates its own internal"
     code "<div>"
