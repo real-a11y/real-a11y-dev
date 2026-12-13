@@ -630,17 +630,6 @@ export class DomObserver {
   }
 
   /**
-   * Watch the contents of a portal-mounted overlay that lives OUTSIDE `root`
-   * (Radix/Headless-UI/Teleport modals, menus, listboxes). The extractor
-   * pivots onto the overlay via findActiveModal/findPortalOverlay, but the
-   * primary observer only covers `root`'s subtree — so without this the
-   * overlay's open/close re-extracts while changes INSIDE it (typing, aria-*
-   * flips, submenu/content swaps) never do, and the panel goes stale.
-   *
-   * Idempotent; skips overlays already inside `root` (the primary observer
-   * covers those) and ones already being watched.
-   */
-  /**
    * One of `body`'s children left it (see `watchPortals()`): stop watching
    * inside it, and say whether it was a portal, so worth a re-extract.
    */
@@ -671,6 +660,17 @@ export class DomObserver {
     return true;
   }
 
+  /**
+   * Watch the contents of a portal-mounted overlay that lives OUTSIDE `root`
+   * (Radix/Headless-UI/Teleport modals, menus, listboxes). The extractor
+   * pivots onto the overlay via findActiveModal/findPortalOverlay, but the
+   * primary observer only covers `root`'s subtree — so without this the
+   * overlay's open/close re-extracts while changes INSIDE it (typing, aria-*
+   * flips, submenu/content swaps) never do, and the panel goes stale.
+   *
+   * Idempotent; skips overlays already inside `root` (the primary observer
+   * covers those) and ones already being watched.
+   */
   private observePortalContent(portal: Element): void {
     if (safeContains(this.root, portal)) return;
     if (this.portalContentObservers.has(portal)) return;
