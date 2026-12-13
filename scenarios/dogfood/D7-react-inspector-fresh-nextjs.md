@@ -61,7 +61,8 @@ template turned on (16.4 enables `cacheComponents`). Then install
   when the beta.19 dogfood ran never attaches the observed root — a docs defect, whatever
   react version you install. Its fix reaches real-a11y.dev with the beta.20 release;
   next.real-a11y.dev served it first. Once the toast is up, the tree holds
-  `Saved` and nothing of the panel's own: a search for `Collapse panel` finds nothing, and
+  `Saved` and nothing of the panel's own: a search for `Panel contents` (`Collapse panel`
+  before react 0.1.0-beta.27) finds nothing, and
   TAB view lists no panel control. On react 0.1.0-beta.19 both find the panel's title
   bar, the known defect
 - **3/4** — **no** hydration errors, no "window is not defined", no SSR crash. This is the whole

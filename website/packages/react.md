@@ -68,9 +68,9 @@ function App() {
 | `onAction` | `(request: ActionRequest, result: ActionResult) => void` | — | Called after an interactive action is dispatched, with the dispatcher's own result. Check `result.success`: a failed action reports `{ success: false, error }`. Not called when nothing was dispatched — `interactive: false`, or a focus-moving action gated by `focusHostOnActivate`. |
 | `className` | `string` | — | Class name applied to the host `<div>` (inline mode only). |
 | `style` | `CSSProperties` | — | Inline styles for the host `<div>` (inline mode only). |
-| `floating` | `boolean` | `false` | Render as a fixed-position, draggable, resizable, collapsible panel portaled into `document.body` (or `container`) instead of an inline div. |
+| `floating` | `boolean` | `false` | Render as a fixed-position, movable, resizable, collapsible panel portaled into `document.body` (or `container`) instead of an inline div. See [Moving and resizing the floating panel](#moving-and-resizing-the-floating-panel). |
 | `container` | `Element \| RefObject<Element \| null> \| null` | `document.body` | Floating mode only. Where the panel is portaled: an element, or a ref read as `root` is. `null`, or a ref holding nothing, means `document.body`. Pass an open modal dialog to keep the panel usable while it is open: see [Inspecting a modal dialog](#inspecting-a-modal-dialog). Changing it moves and remounts the panel. |
-| `panelTitle` | `string` | `"Semantic Navigator"` | Title shown in the floating panel's title bar. |
+| `panelTitle` | `string` | `"Semantic Navigator"` | Title shown in the floating panel's title bar. It also names the panel's `complementary` landmark. |
 | `panelWidth` | `number` | `380` | Initial floating panel width in px, its border included. Drawn no wider than the viewport less `panelGap` on each side, and no narrower than 260 unless the viewport is. |
 | `panelHeight` | `number` | `420` | Initial floating panel height in px, its border included. Drawn no taller than the viewport less `panelGap` above and below. |
 | `panelGap` | `number` | `16` | Gap between the floating panel and the viewport edges in px. The panel starts this far from the bottom-right corner, sized so the gap fits on both sides. Moving it can close the gap but never takes it off screen, and when the window shrinks the panel shrinks or slides to stay inside it, returning to its size and place when the window grows. |
@@ -115,6 +115,19 @@ Moving the panel remounts it, so its position, size, selection and expansion sta
 :::
 
 ---
+
+
+### Moving and resizing the floating panel
+
+Every way to move or resize the panel works with a mouse, touch or pen, and from the keyboard:
+
+| To | Pointer | Keyboard |
+| --- | --- | --- |
+| Move it | Drag the title bar, or click **Move panel** to send it to the next corner of the viewport | Focus **Move panel**: arrows move it 10px, Shift+arrows 50px, Home puts it back in the bottom-right corner |
+| Resize it | Drag its top or left edge or its top-left corner, or click **Resize panel** to step through the starting size, the largest that fits and a compact one | Focus **Resize panel**: arrows move the top-left corner 10px (left and up grow the panel), Shift+arrows 50px, Home restores the starting size |
+| Collapse it | Click **Panel contents** | Tab to **Panel contents** and press Enter or Space. It reports its state with `aria-expanded` |
+
+The panel never leaves the viewport, whichever way it moves. Its landmark is named by `panelTitle`, so a test can find it with `getByRole("complementary", { name: "Semantic Navigator" })`. Before react 0.1.0-beta.27 the landmark was always named `Semantic Navigator panel`, and the collapse button was named `Collapse panel` or `Expand panel`.
 
 ## `useSemanticTree(rootRef, options?)`
 

@@ -80,3 +80,105 @@ export function fitPanel(
     bottom: onScreen(panel.bottom, viewport.vh - h),
   };
 }
+
+/** px per arrow press on the Move and Resize buttons, and with Shift held. */
+export const KEY_STEP = 10;
+export const KEY_STEP_LARGE = 50;
+
+const clampTo = (value: number, min: number, max: number) =>
+  Math.min(Math.max(value, min), Math.max(min, max));
+
+/**
+ * The panel moved by `dx` / `dy` px from where it is drawn (`shown`), kept
+ * wholly on screen. Positive `dx` moves it right and positive `dy` down; the
+ * panel is anchored by its bottom-right corner, so those shrink its offsets.
+ */
+export function movePanelBy(
+  shown: PanelState,
+  { vw, vh }: Viewport,
+  dx: number,
+  dy: number,
+): PanelState {
+  return {
+    ...shown,
+    right: clampTo(shown.right - dx, 0, vw - shown.w),
+    bottom: clampTo(shown.bottom - dy, 0, vh - shown.h),
+  };
+}
+
+/**
+ * The panel resized by `by.w` / `by.h` px from its drawn size, the way dragging
+ * its top-left corner resizes it: the bottom-right corner stays put, and the
+ * panel grows no further than the viewport's edge or {@link maxPanelSize}. A
+ * collapsed panel keeps its height: its title bar is all there is to resize.
+ */
+export function resizePanelBy(
+  shown: PanelState,
+  viewport: Viewport,
+  gap: number,
+  by: { w: number; h: number },
+): PanelState {
+  const { maxW, maxH } = maxPanelSize(viewport, gap);
+  const w = clampTo(
+    shown.w + by.w,
+    Math.min(MIN_W, maxW),
+    Math.min(maxW, viewport.vw - shown.right),
+  );
+  if (shown.collapsed) return { ...shown, w };
+  const h = clampTo(
+    shown.h + by.h,
+    COLLAPSED_H,
+    Math.min(maxH, viewport.vh - shown.bottom),
+  );
+  return { ...shown, w, h, savedH: h };
+}
+
+/**
+ * The panel sent to the next corner of the viewport, `gap` from its edges:
+ * bottom right, bottom left, top left, top right, and round again. "Next" is
+ * counted from the corner nearest where the panel is drawn now. This is the
+ * Move button's click, the way to move the panel without dragging it.
+ */
+export function nextCorner(
+  shown: PanelState,
+  { vw, vh }: Viewport,
+  gap: number,
+): PanelState {
+  const far = { right: vw - shown.w - gap, bottom: vh - shown.h - gap };
+  const corners = [
+    { right: gap, bottom: gap },
+    { right: far.right, bottom: gap },
+    { right: far.right, bottom: far.bottom },
+    { right: gap, bottom: far.bottom },
+  ];
+  const distance = (c: { right: number; bottom: number }) =>
+    Math.abs(c.right - shown.right) + Math.abs(c.bottom - shown.bottom);
+  let nearest = 0;
+  corners.forEach((c, i) => {
+    if (distance(c) < distance(corners[nearest]!)) nearest = i;
+  });
+  const next = corners[(nearest + 1) % corners.length]!;
+  return {
+    ...shown,
+    right: clampTo(next.right, 0, vw - shown.w),
+    bottom: clampTo(next.bottom, 0, vh - shown.h),
+  };
+}
+
+/**
+ * The sizes the Resize button's click steps through, the way to resize the
+ * panel without dragging it: the size the props gave, the largest that fits,
+ * and a compact one.
+ */
+export function panelSizePresets(
+  initial: { w: number; h: number },
+  viewport: Viewport,
+  gap: number,
+): { w: number; h: number }[] {
+  const { maxW, maxH } = maxPanelSize(viewport, gap);
+  return [
+    initial,
+    { w: maxW, h: maxH },
+    { w: MIN_W, h: Math.max(COLLAPSED_H, Math.round(initial.h / 2)) },
+  ];
+}

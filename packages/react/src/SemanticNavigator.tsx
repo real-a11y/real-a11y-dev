@@ -12,12 +12,14 @@ import {
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 
+import { PanelControls } from "./panel-controls.js";
 import {
   COLLAPSED_H,
   FRAME_BORDER,
@@ -308,7 +310,8 @@ function FloatingPanel({
   //   drag left edge LEFT → increase width
 
   const startResize = useCallback(
-    (e: React.MouseEvent, axis: "x" | "y" | "both") => {
+    (e: React.PointerEvent, axis: "x" | "y" | "both") => {
+      if (e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
       setDragging(true);
@@ -332,7 +335,7 @@ function FloatingPanel({
       const edgeW = rect ? rect.right : start.vw - shown.right;
       const edgeH = rect ? rect.bottom : start.vh - shown.bottom;
 
-      const onMove = (ev: MouseEvent) => {
+      const onMove = (ev: PointerEvent) => {
         setPanel((prev) => {
           const max = maxPanelSize(readViewport(), gap);
           const maxW = Math.min(max.maxW, edgeW);
@@ -362,12 +365,14 @@ function FloatingPanel({
 
       const onUp = () => {
         setDragging(false);
-        document.removeEventListener("mousemove", onMove);
-        document.removeEventListener("mouseup", onUp);
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onUp);
+        document.removeEventListener("pointercancel", onUp);
       };
 
-      document.addEventListener("mousemove", onMove);
-      document.addEventListener("mouseup", onUp);
+      document.addEventListener("pointermove", onMove);
+      document.addEventListener("pointerup", onUp);
+      document.addEventListener("pointercancel", onUp);
     },
     // shown.* are used only as fallbacks if the ref isn't ready yet.
     [shown.w, shown.h, shown.right, shown.bottom, gap],
@@ -375,7 +380,8 @@ function FloatingPanel({
 
   // ── Drag to move ───────────────────────────────────────────────────────────
 
-  const startMove = useCallback((e: React.MouseEvent) => {
+  const startMove = useCallback((e: React.PointerEvent) => {
+    if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest("button")) return;
     e.preventDefault();
     setDragging(true);
@@ -389,7 +395,7 @@ function FloatingPanel({
     const startRight = start.vw - rect.right;
     const startBottom = start.vh - rect.bottom;
 
-    const onMove = (ev: MouseEvent) => {
+    const onMove = (ev: PointerEvent) => {
       const { vw, vh } = readViewport();
       const clamp = (value: number, max: number) =>
         Math.min(Math.max(0, value), Math.max(0, max));
@@ -402,12 +408,14 @@ function FloatingPanel({
 
     const onUp = () => {
       setDragging(false);
-      document.removeEventListener("mousemove", onMove);
-      document.removeEventListener("mouseup", onUp);
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onUp);
+      document.removeEventListener("pointercancel", onUp);
     };
 
-    document.addEventListener("mousemove", onMove);
-    document.addEventListener("mouseup", onUp);
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", onUp);
+    document.addEventListener("pointercancel", onUp);
   }, []);
 
   // ── Collapse / expand ──────────────────────────────────────────────────────
@@ -423,13 +431,15 @@ function FloatingPanel({
   // ─ Render ──────────────────────────────────────────────────────────────────
 
   const hs = HANDLE_SIZE;
+  const titleId = useId();
+  const contentId = useId();
 
   return (
     <div
       ref={wrapperRef}
       {...PANEL_HOST_PROPS}
       role="complementary"
-      aria-label="Semantic Navigator panel"
+      aria-labelledby={titleId}
       style={{
         position: "fixed",
         bottom: shown.bottom,
@@ -465,8 +475,9 @@ function FloatingPanel({
           height: hs,
           cursor: "n-resize",
           zIndex: 10,
+          touchAction: "none",
         }}
-        onMouseDown={(e) => startResize(e, "y")}
+        onPointerDown={(e) => startResize(e, "y")}
       />
       {/* Left edge */}
       <div
@@ -479,8 +490,9 @@ function FloatingPanel({
           width: hs,
           cursor: "w-resize",
           zIndex: 10,
+          touchAction: "none",
         }}
-        onMouseDown={(e) => startResize(e, "x")}
+        onPointerDown={(e) => startResize(e, "x")}
       />
       {/* Top-left corner */}
       <div
@@ -493,8 +505,9 @@ function FloatingPanel({
           height: hs,
           cursor: "nw-resize",
           zIndex: 10,
+          touchAction: "none",
         }}
-        onMouseDown={(e) => startResize(e, "both")}
+        onPointerDown={(e) => startResize(e, "both")}
       />
 
       {/* ── Title bar ───────────────────────────────────────────────────── */}
@@ -512,8 +525,10 @@ function FloatingPanel({
             ? "none"
             : `1px solid ${colors.titleBarEdge}`,
           cursor: "move",
+          // A touch drag moves the panel instead of scrolling the page.
+          touchAction: "none",
         }}
-        onMouseDown={startMove}
+        onPointerDown={startMove}
       >
         {/* Accent dot */}
         <span
@@ -527,6 +542,7 @@ function FloatingPanel({
           }}
         />
         <span
+          id={titleId}
           style={{
             flex: 1,
             fontSize: 12,
@@ -539,29 +555,21 @@ function FloatingPanel({
         >
           {title}
         </span>
-        <button
-          type="button"
-          aria-label={panel.collapsed ? "Expand panel" : "Collapse panel"}
-          onClick={handleCollapse}
-          style={{
-            background: "none",
-            border: "none",
-            cursor: "pointer",
-            fontSize: 10,
-            color: colors.glyph,
-            padding: "4px 6px",
-            borderRadius: 4,
-            lineHeight: 1,
-            flexShrink: 0,
-          }}
-        >
-          {panel.collapsed ? "▲" : "▼"}
-        </button>
+        <PanelControls
+          collapsed={panel.collapsed}
+          onCollapse={handleCollapse}
+          contentId={contentId}
+          glyphColor={colors.glyph}
+          setPanel={setPanel}
+          gap={gap}
+          initial={{ w: initialWidth, h: initialHeight }}
+        />
       </div>
 
       {/* ── Content ─────────────────────────────────────────────────────── */}
 
       <div
+        id={contentId}
         style={{
           flex: 1,
           minHeight: 0,

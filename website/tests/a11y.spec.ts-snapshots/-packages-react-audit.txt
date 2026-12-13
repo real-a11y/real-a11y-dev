@@ -219,9 +219,10 @@ main
           code "boolean"
         cell "false"
           code "false"
-        cell "Render as a fixed-position, draggable, resizable, collapsible panel portaled into document.body (or container) instead of an inline div."
+        cell "Render as a fixed-position, movable, resizable, collapsible panel portaled into document.body (or container) instead of an inline div. See Moving and resizing the floating panel."
           code "document.body"
           code "container"
+          link "Moving and resizing the floating panel"
       row
         cell "container"
           code "container"
@@ -241,7 +242,8 @@ main
           code "string"
         cell ""Semantic Navigator""
           code ""Semantic Navigator""
-        cell "Title shown in the floating panel's title bar."
+        cell "Title shown in the floating panel's title bar. It also names the panel's complementary landmark."
+          code "complementary"
       row
         cell "panelWidth"
           code "panelWidth"
@@ -392,6 +394,46 @@ main
     code "highlightOnHover"
     text "is the safe one to turn on: it only paints an outline over the page. Turn on the other two when the panel is your own inspection tool, and leave them off where end users see it."
   separator
+  heading "Moving and resizing the floating panel" (level 3)
+  paragraph "Every way to move or resize the panel works with a mouse, touch or pen, and from the keyboard:"
+  table
+    rowgroup
+      row
+        columnheader "To"
+        columnheader "Pointer"
+        columnheader "Keyboard"
+    rowgroup
+      row
+        cell "Move it"
+        cell "Drag the title bar, or click Move panel to send it to the next corner of the viewport"
+          strong "Move panel"
+        cell "Focus Move panel: arrows move it 10px, Shift+arrows 50px, Home puts it back in the bottom-right corner"
+          strong "Move panel"
+      row
+        cell "Resize it"
+        cell "Drag its top or left edge or its top-left corner, or click Resize panel to step through the starting size, the largest that fits and a compact one"
+          strong "Resize panel"
+        cell "Focus Resize panel: arrows move the top-left corner 10px (left and up grow the panel), Shift+arrows 50px, Home restores the starting size"
+          strong "Resize panel"
+      row
+        cell "Collapse it"
+        cell "Click Panel contents"
+          strong "Panel contents"
+        cell "Tab to Panel contents and press Enter or Space. It reports its state with aria-expanded"
+          strong "Panel contents"
+          code "aria-expanded"
+  paragraph
+    text "The panel never leaves the viewport, whichever way it moves. Its landmark is named by"
+    code "panelTitle"
+    text ", so a test can find it with"
+    code "getByRole("complementary", { name: "Semantic Navigator" })"
+    text ". Before react 0.1.0-beta.27 the landmark was always named"
+    code "Semantic Navigator panel"
+    text ", and the collapse button was named"
+    code "Collapse panel"
+    text "or"
+    code "Expand panel"
+    text "."
   heading "useSemanticTree(rootRef, options?)" (level 2)
     code "useSemanticTree(rootRef, options?)"
   paragraph "Subscribes to the semantic tree for a given DOM element. Re-renders whenever the DOM mutates and the debounce settles."
