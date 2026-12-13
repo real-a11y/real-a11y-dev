@@ -10,6 +10,7 @@ import { clobber, shadow } from "../test-support/clobber.js";
 
 import {
   buildCssPath,
+  buildElementLocator,
   isValidCssId,
   DOM_ELEMENT_ADAPTER,
   type CssPathAdapter,
@@ -285,5 +286,86 @@ describe("buildCssPath with a precomputed nthOfType", () => {
     };
     expect(buildCssPath(only, partial)).toBe("body > p:nth-of-type(1) > span");
     expect(buildCssPath(only, partial)).toBe(buildCssPath(only, scanning));
+  });
+});
+
+// A path stops at the top of the shadow root it starts in, so on its own it
+// reads as a path from the document: `a` for a shadow root's unnamed link
+// matches the page's named one. The locator puts the host's in front.
+describe("buildElementLocator", () => {
+  const define = (host: Element, html: string): ShadowRoot => {
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = html;
+    return root;
+  };
+
+  it("is the path for an element in the document", () => {
+    document.body.innerHTML = `<main><nav><a href="/help">Help</a></nav></main>`;
+    const link = document.querySelector("a")!;
+    expect(buildElementLocator(link)).toBe(
+      buildCssPath(link, DOM_ELEMENT_ADAPTER),
+    );
+    expect(buildElementLocator(link)).toBe("body > main > nav > a");
+  });
+
+  it("starts a path in a shadow root after its host's locator", () => {
+    document.body.innerHTML = `<main><nav><a href="/help">Help</a></nav><site-logo id="logo"></site-logo></main>`;
+    const root = define(
+      document.getElementById("logo")!,
+      `<a href="/"><img src="x.gif"></a>`,
+    );
+    expect(buildElementLocator(root.querySelector("a")!)).toBe("#logo >>> a");
+    expect(buildElementLocator(root.querySelector("img")!)).toBe(
+      "#logo >>> a > img",
+    );
+  });
+
+  it("chains through nested shadow roots, and an id inside one stays behind its host", () => {
+    document.body.innerHTML = `<main><div><x-card></x-card></div><p id="inner"></p></main>`;
+    const card = define(
+      document.querySelector("x-card")!,
+      `<p><x-inner id="inner"></x-inner></p>`,
+    );
+    const inner = define(
+      card.getElementById("inner")!,
+      `<span></span><button></button><button></button>`,
+    );
+    expect(buildElementLocator(card.getElementById("inner")!)).toBe(
+      "body > main > div > x-card >>> #inner",
+    );
+    expect(buildElementLocator(inner.querySelectorAll("button")[1])).toBe(
+      "body > main > div > x-card >>> #inner >>> button:nth-of-type(2)",
+    );
+  });
+
+  it("keeps the adapter for the host's segment too", () => {
+    document.body.innerHTML = `<div id="skip"><x-host id="host"></x-host></div>`;
+    const root = define(document.getElementById("host")!, `<b></b>`);
+    const noIds: CssPathAdapter<Element> = {
+      ...DOM_ELEMENT_ADAPTER,
+      id: () => null,
+    };
+    expect(buildElementLocator(root.querySelector("b")!, noIds)).toBe(
+      "body > div > x-host >>> b",
+    );
+  });
+
+  it("leaves a detached fragment's element as its path", () => {
+    const fragment = document.createDocumentFragment();
+    const span = document.createElement("span");
+    fragment.append(document.createElement("i"), span);
+    expect(buildElementLocator(span)).toBe("span");
+  });
+
+  // `<input name="getRootNode">` makes a form's `getRootNode` that input.
+  it("finds the shadow root of a form whose control shadows getRootNode", () => {
+    document.body.innerHTML = `<x-host id="host"></x-host>`;
+    const root = define(
+      document.getElementById("host")!,
+      `<form><input name="getRootNode"></form>`,
+    );
+    const form = root.querySelector("form")!;
+    clobber(form, "getRootNode");
+    expect(buildElementLocator(form)).toBe("#host >>> form");
   });
 });

@@ -106,6 +106,10 @@ each frame's document sits under its `html-iframe` row, and `audit` checks the
 controls inside it. A finding there is located from the frame's own
 `<iframe>`, then ` >>> `, then its path inside the frame
 (`#checkout >>> body > form > button`) — no single selector crosses a frame.
+A shadow root is located the same way, from its host (`#logo >>> a > img`),
+and the prefixes chain through every frame and shadow root on the way down
+(`#frame >>> x-card >>> button`). A ` >>> ` after an `<iframe>` steps into
+its document, after any other element into its shadow root.
 `heading-order` and `landmark-structure` judge the page's own document, so an
 embedded widget's `<h1>` or `<main>` is not counted as a second one of the
 page's, and `unique-interactive-names` compares each frame's controls on their

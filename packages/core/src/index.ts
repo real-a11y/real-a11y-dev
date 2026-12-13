@@ -167,8 +167,10 @@ export {
 export { ElementRefMap } from "./utils/element-ref.js";
 export {
   buildCssPath,
+  buildElementLocator,
   isValidCssId,
   DOM_ELEMENT_ADAPTER,
+  LOCATOR_BOUNDARY,
   type CssPathAdapter,
 } from "./utils/css-path.js";
 export { getNodeId, resetIdCounter } from "./utils/id-generator.js";

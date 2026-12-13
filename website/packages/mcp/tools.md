@@ -361,7 +361,7 @@ An agent calls this to check keyboard operability of a form or menu.
 
 *Read-only · the whole page, or [one element](#reading-one-element) of it.*
 
-List every element of one category as role + accessible name + CSS locator — a focused view of one kind of element (e.g. `image` pairs with the `image-alt` rule, `form` with labeling). Listed from Chromium's own accessibility tree, so it agrees node for node with [`get_semantic_tree`](#get-semantic-tree) and [`audit_page`](#audit-page). An element inside a shadow root has no whole-document selector, so its locator path stops at the boundary. One inside an `<iframe>` is located from the frame's own `<iframe>`, then ` >>> `, then its path inside the frame (`#checkout >>> body > form > button`).
+List every element of one category as role + accessible name + CSS locator — a focused view of one kind of element (e.g. `image` pairs with the `image-alt` rule, `form` with labeling). Listed from Chromium's own accessibility tree, so it agrees node for node with [`get_semantic_tree`](#get-semantic-tree) and [`audit_page`](#audit-page). No single selector crosses an `<iframe>` or a shadow root, so an element inside one is located from the frame's own `<iframe>` or the shadow root's host, then ` >>> `, then its path inside (`#checkout >>> body > form > button`, `#logo >>> a > img`). The prefixes chain through every frame and shadow root on the way down (`#frame >>> x-card >>> button`).
 
 Parameters:
 

@@ -170,7 +170,8 @@ That tree includes the page's `<iframe>`s, the way a screen reader reads them:
 each frame's document sits under its `html-iframe` row, and `audit` checks the
 controls inside it. A finding there is located from the frame's own `<iframe>`,
 then ` >>> `, then its path inside the frame (`#checkout >>> body > form >
-button`). `heading-order` and `landmark-structure` judge the page's own
+button`). A shadow root is located the same way, from its host (`#logo >>> a >
+img`), and the prefixes chain (`#frame >>> x-card >>> button`). `heading-order` and `landmark-structure` judge the page's own
 document, so an embedded widget's `<h1>` or `<main>` is not a second one of the
 page's, and `unique-interactive-names` compares each frame's controls on their
 own. That holds wherever Chromium runs the frame: under site isolation (the

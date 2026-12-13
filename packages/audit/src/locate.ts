@@ -3,7 +3,7 @@
  * nearest landmark. Shared by the rules in `index.ts` and `unique-names.ts`.
  */
 import {
-  buildCssPath,
+  buildElementLocator,
   DOM_ELEMENT_ADAPTER,
   getElementRefs,
   insideEditor,
@@ -17,11 +17,13 @@ const LANDMARK_SELECTOR =
   "main, nav, header, footer, aside, [role=main], [role=navigation], [role=banner], [role=contentinfo], [role=complementary], [role=region]";
 
 /**
- * Best-effort unique-ish CSS path. The traversal itself lives in core
- * ({@link buildCssPath}) because the native producer has to compute the same
- * paths from a CDP document snapshot, with no live element to walk.
+ * Best-effort unique-ish CSS path, after its shadow host's locator and ` >>> `
+ * for an element in a shadow root. The traversal itself lives in core
+ * ({@link buildElementLocator}) because the native producer has to compute the
+ * same paths from a CDP document snapshot, with no live element to walk.
  */
-const cssPath = (el: Element): string => buildCssPath(el, DOM_ELEMENT_ADAPTER);
+const cssPath = (el: Element): string =>
+  buildElementLocator(el, DOM_ELEMENT_ADAPTER);
 
 /**
  * {@link cssPath} for a tree read in strict mode: an element inside an editor
@@ -73,7 +75,9 @@ export function locate(
   // A strict tree's findings are strict too: the live element would otherwise
   // say what the tree was read without.
   const strict = tree.source?.redactInput === true;
-  const locator = strict ? buildCssPath(el, STRICT_DOM_ADAPTER) : cssPath(el);
+  const locator = strict
+    ? buildElementLocator(el, STRICT_DOM_ADAPTER)
+    : cssPath(el);
   const context = elementContext(el, strict);
   return context ? { locator, context } : { locator };
 }

@@ -26,7 +26,8 @@ import { afterAll, describe, expect, it } from "vitest";
  *   - unique tag    — no `nth-of-type` noise when there's nothing to disambiguate
  *   - ancestor id   — the walk stops at `#panel` instead of running to <body>
  *   - same-tag kin  — 1-based `nth-of-type` among siblings of that tag only
- *   - shadow root   — a boundary the native walk crosses and a CSS path can't
+ *   - shadow root   — a boundary a CSS path can't cross: the host's locator
+ *                     and ` >>> ` go in front
  */
 const FIXTURE = `<!doctype html><html><head><title>Locators</title></head><body>
   <main>
@@ -143,23 +144,89 @@ describe("native producer — findings carry locators", () => {
     ).toEqual([want]);
   });
 
-  it("stops a path at a shadow boundary instead of faking a selector", async () => {
+  it("locates a node in a shadow root from its host, never as a bare path", async () => {
     await session.open("data:text/html," + encodeURIComponent(FIXTURE));
     const native = collectFindings(await session.nativeTree());
+    const dom = (await session.snapshot("body")).findings;
 
-    // The unlabeled button inside the shadow root is native-only — the in-page
-    // walk never sees it — and it has no whole-document CSS path. It must still
-    // be addressed, but with an honest partial path.
-    const shadowButton = native.find(
-      (f) => f.rule === "no-unlabeled-interactive" && f.locator !== "#go",
-    );
-    expect(shadowButton?.locator).toBe("button");
+    // The unlabeled button inside #host's shadow root has no whole-document
+    // CSS path. A bare `button` would match #go, the page's own; the host's
+    // locator and ` >>> ` say where it is, and both producers say it alike.
+    for (const findings of [native, dom]) {
+      expect(
+        findings
+          .filter((f) => f.rule === "no-unlabeled-interactive")
+          .map((f) => f.locator),
+      ).toEqual(["#go", "#host >>> button"]);
+    }
 
     // Nothing may print a node kind that isn't an element: those read as
     // selectors and match nothing.
     for (const f of native) {
       expect(f.locator).not.toContain("#document");
     }
+  });
+
+  it("chains the prefix through nested shadow roots, frames and closed roots, and leaves a control's own internals alone", async () => {
+    const GIF = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+    const frameDoc = `<!doctype html><html lang=en><body><div id=w></div><script>
+      document.getElementById('w').attachShadow({mode:'open'}).innerHTML = "<img src='${GIF}'>";
+    </script></body></html>`;
+    const page = `<!doctype html><html lang="en"><head><title>Shadow</title></head>
+<body><main><h1>Shadow</h1>
+<nav aria-label="Site"><a href="/help">Help</a></nav>
+<site-logo id="logo"></site-logo>
+<div><x-card></x-card></div>
+<x-vault id="vault"></x-vault>
+<x-framed id="framed"></x-framed>
+<iframe id="frame" title="Preview" srcdoc="${frameDoc.replace(/"/g, "&quot;")}"></iframe>
+<label>Search <input type="search"></label>
+</main>
+<script>
+  const open = (el, html) => { el.attachShadow({ mode: "open" }).innerHTML = html; };
+  open(document.getElementById("logo"), "<a href='/'><img src='${GIF}'></a>");
+  open(document.querySelector("x-card"), "<p><x-inner id='inner'></x-inner></p>");
+  open(document.querySelector("x-card").shadowRoot.getElementById("inner"),
+    "<button></button><button></button>");
+  document.getElementById("vault").attachShadow({ mode: "closed" }).innerHTML =
+    "<button></button>";
+  open(document.getElementById("framed"),
+    "<iframe title='Inner' srcdoc='&lt;img src=&quot;${GIF}&quot;&gt;'></iframe>");
+</script></body></html>`;
+    await session.open("data:text/html," + encodeURIComponent(page));
+    const native = addressed(collectFindings(await session.nativeTree()));
+    const dom = addressed((await session.snapshot("body")).findings);
+
+    // Open author roots, nested: both producers, the same locator.
+    const open = [
+      "image-alt @ #logo >>> a > img",
+      "no-unlabeled-interactive @ #logo >>> a",
+      "no-unlabeled-interactive @ body > main > div > x-card >>> #inner >>> button:nth-of-type(1)",
+      "no-unlabeled-interactive @ body > main > div > x-card >>> #inner >>> button:nth-of-type(2)",
+    ];
+    expect(dom).toEqual(open);
+
+    // The native producer also reads a closed root, frames, a shadow root in
+    // a frame and a frame in a shadow root: each boundary is one ` >>> `.
+    expect(native).toEqual(
+      [
+        ...open,
+        "no-unlabeled-interactive @ #vault >>> button",
+        "image-alt @ #frame >>> #w >>> img",
+        "image-alt @ #framed >>> iframe >>> body > img",
+      ].sort((a, b) => a.localeCompare(b)),
+    );
+
+    // The search field's own user-agent root takes no prefix: nothing in it
+    // is a finding, and the field is located as itself.
+    const tree = await session.nativeTree();
+    const locators = [...tree.nodes.values()]
+      .map((n) => n.dom?.locator)
+      .filter((l): l is string => l !== undefined);
+    expect(locators).toContain("body > main > label > input");
+    expect(
+      locators.some((l) => l.startsWith("body > main > label > input >>>")),
+    ).toBe(false);
   });
 
   it("in strict mode (redactInput), addresses a node inside an editor from outside it, never by an id the editor derived from typed text", async () => {

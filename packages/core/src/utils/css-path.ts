@@ -13,15 +13,36 @@
  */
 
 import {
+  safeChildNodes,
   safeChildren,
   safeGetAttribute,
+  safeNodeType,
   safeParentElement,
+  safeParentNode,
+  safeRootNode,
   safeTagName,
 } from "../extraction/clobber-safe.js";
 
 /** Valid enough to use as a bare `#id` selector without escaping. */
 export const isValidCssId = (value: string | null | undefined): boolean =>
   typeof value === "string" && /^[A-Za-z][\w-]*$/.test(value);
+
+/**
+ * What joins a locator to the locator of the element it is reached through,
+ * where no single `querySelector` can cross: an `<iframe>` and the document
+ * it shows (`#checkout >>> body > form > button`), or a shadow host and its
+ * shadow root (`#logo >>> a > img`). The segments chain, outermost first
+ * (`#frame >>> x-card >>> button`). Without the prefix a path inside the
+ * boundary reads as a path from the document, where it can match another
+ * element, and, in a finding's fingerprint, share that element's identity.
+ *
+ * Which boundary a ` >>> ` crosses follows from the element before it: an
+ * `<iframe>` can't host a shadow root, so a reader that resolves the prefix
+ * steps into `contentDocument` for an `<iframe>` and `shadowRoot` for any
+ * other element. (A closed shadow root has none to step into from page
+ * script; the native producer reads it anyway, and locates it the same way.)
+ */
+export const LOCATOR_BOUNDARY = " >>> ";
 
 /** How to read one node's shape, whatever "node" means to the caller. */
 export interface CssPathAdapter<T> {
@@ -37,8 +58,10 @@ export interface CssPathAdapter<T> {
    * True where the path must stop — the node is a boundary, never a segment.
    * The document element for both producers; also a shadow root or the document
    * itself for the native producer, whose walk sees node kinds a CSS path can't
-   * cross. Stopping yields a partial path, which is honest; emitting the
-   * boundary would yield a selector that matches nothing.
+   * cross. Stopping yields the path inside the boundary; emitting the
+   * boundary would yield a selector that matches nothing. The caller puts the
+   * locator of what it is reached through in front, after
+   * {@link LOCATOR_BOUNDARY}.
    */
   isRoot(node: T): boolean;
   /**
@@ -47,7 +70,9 @@ export interface CssPathAdapter<T> {
    * that has already seen every parent's children once can answer from a
    * precomputed record instead of {@link CssPathAdapter.children} being
    * filtered per segment, which is quadratic under one wide parent. Must agree
-   * with what the scan would find; absent, the scan is used.
+   * with what the scan would find; absent, the scan is used. Also asked of a
+   * node with no {@link CssPathAdapter.parent} (the top of a shadow root,
+   * where there is no element to scan), which is otherwise printed bare.
    */
   nthOfType?(node: T): { index: number; count: number } | undefined;
 }
@@ -70,7 +95,12 @@ export function buildCssPath<T>(node: T, dom: CssPathAdapter<T>): string {
     const tag = dom.tagName(current);
     const parent = dom.parent(current);
     if (!parent) {
-      parts.unshift(tag);
+      // No parent element, but maybe a parent: the top of a shadow root,
+      // where same-tag siblings still need telling apart.
+      const top = dom.nthOfType?.(current);
+      parts.unshift(
+        top && top.count > 1 ? `${tag}:nth-of-type(${top.index})` : tag,
+      );
       break;
     }
     let index: number;
@@ -111,4 +141,39 @@ export const DOM_ELEMENT_ADAPTER: CssPathAdapter<Element> = {
   parent: safeParentElement,
   children: safeChildren,
   isRoot: (el) => el === el.ownerDocument?.documentElement,
+  // Only for an element at the top of a shadow root, whose parent is no
+  // element: its place among the root's same-tag children, as the native
+  // producer's walk counts it. Everywhere else the scan answers.
+  nthOfType: (el) => {
+    if (safeParentElement(el)) return undefined;
+    const parent = safeParentNode(el) as Node | null;
+    if (!parent || safeNodeType(parent) !== 11) return undefined;
+    const tag = safeTagName(el);
+    const kin = safeChildNodes(parent).filter(
+      (n) => safeNodeType(n) === 1 && safeTagName(n as Element) === tag,
+    );
+    return { index: kin.indexOf(el) + 1, count: kin.length };
+  },
 };
+
+/**
+ * The locator of a live element: its {@link buildCssPath} path, after its
+ * shadow host's locator and {@link LOCATOR_BOUNDARY} when it sits in a shadow
+ * root, recursively. A path stops at the top of the shadow root it starts in,
+ * so without the host it reads as a path from the document, where it matches
+ * nothing or another element (`a` for a shadow root's unnamed link, matching
+ * the page's named one). `dom` reads every element, hosts included.
+ */
+export function buildElementLocator(
+  element: Element,
+  dom: CssPathAdapter<Element> = DOM_ELEMENT_ADAPTER,
+): string {
+  const path = buildCssPath(element, dom);
+  const root = safeRootNode(element);
+  // A shadow root is the one DocumentFragment with a host; a detached
+  // fragment's elements have none, and their path is all there is.
+  const host =
+    safeNodeType(root) === 11 ? (root as Partial<ShadowRoot>).host : undefined;
+  if (!host) return path;
+  return `${buildElementLocator(host, dom)}${LOCATOR_BOUNDARY}${path}`;
+}
