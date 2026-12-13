@@ -1148,6 +1148,47 @@ describe("co-located tests grade as tests, not as published source", () => {
   });
 });
 
+describe("a named bundler config grades as build config", () => {
+  // `tsup --config <file>` takes any name, and three builds that reach users
+  // use one: browser's page bundle (injected into every audited page) and
+  // timeline recorder (injected while a timeline records), both inlined in
+  // cli, mcp and testing, and testing's `/reporter` entries. The rule matched
+  // only `tsup.config.*`, so an edit to one of those graded 🟡 medium as a
+  // path nobody had classified — under advice to add it to the harmless list.
+  for (const path of [
+    "packages/browser/tsup.page-bundle.config.ts",
+    "packages/browser/tsup.timeline-bundle.config.ts",
+    "packages/testing/tsup.reporter.config.ts",
+    "packages/browser/tsup.config.ts",
+  ]) {
+    it(`grades ${path} 🔴 high, citing it`, async () => {
+      const result = await grade([path]);
+
+      assert.equal(result.tier, "high");
+      assert.deepEqual(evidenceFor(result, "build-config"), [path]);
+      assert.deepEqual(result.unrecognised, []);
+    });
+  }
+
+  for (const path of [
+    "packages/browser/vitest.config.ts",
+    "packages/browser/vitest.e2e.config.ts",
+  ]) {
+    it(`does not read ${path} as a vite config`, async () => {
+      // `vitest` starts with `vite`, and a name segment is now optional, so
+      // this is the near miss a looser pattern would make. Only the rule is
+      // asserted, not the tier: what a vitest config grades is not this
+      // rule's call.
+      const result = await grade([path]);
+
+      assert.ok(
+        !ruleIds(result).includes("build-config"),
+        `build-config fired on ${path}`,
+      );
+    });
+  }
+});
+
 describe("a test switched off or deleted grades 🟡 medium", () => {
   it("catches a skip marker, in src or e2e, in every extension the tests entry accepts", async () => {
     // These pass every check by construction — the suite stays green over the

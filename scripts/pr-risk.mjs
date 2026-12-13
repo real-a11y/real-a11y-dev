@@ -1551,8 +1551,16 @@ const RULES = [
     tier: "high",
     title: "Package build configuration",
     why: "Same blast radius as the manifest: what tsup emits is what consumers get, and the failure mode is a published artifact that imports cleanly and is wrong, not a red build.",
+    // A NAMED config too — `tsup.<name>.config.*`, built by `tsup --config`.
+    // browser's page-bundle (injected into every audited page) and
+    // timeline-bundle (injected while a timeline records) ship inlined in
+    // cli, mcp and testing, and testing's reporter config builds its published
+    // `/reporter` entries. With `.config.` required straight after the tool,
+    // an edit to one of those graded 🟡 medium as an unrecognised path, whose
+    // printed advice is to add it to `LOW_SHAPED`. A name segment is dot-led,
+    // so `vitest.config.ts` stays out: `vite` must be followed by a dot.
     match: (f) =>
-      any(f.files, /^packages\/[^/]+\/(tsup|vite|rollup)\.config\./),
+      any(f.files, /^packages\/[^/]+\/(tsup|vite|rollup)(\.[^/.]+)*\.config\./),
   },
   {
     id: "surface-removal",
