@@ -220,7 +220,7 @@ The page is read whole and then cut at the element:
 
 A checkpoint remembers its root. [`diff_findings`](#diff-findings) and [`diff_tree`](#diff-tree) take no `rootSelector` of their own: each reads the page again at the root its checkpoint was captured at, so the two sides are the same element.
 
-[`get_tab_order`](#get-tab-order) and [`start_timeline`](#start-timeline) run in the page, and their `rootSelector` (default `"body"`) is where that walk starts: the tab order inside the element, or what a timeline records. It keeps to the [same grammar](#what-a-selector-may-say), and a selector that names no element, or is not one, is refused in the same words as above: never the whole page in its place, and never a recording of it.
+[`get_tab_order`](#get-tab-order) and [`start_timeline`](#start-timeline) run in the page, and their `rootSelector` (default `"body"`) is where that walk starts: the tab order inside the element, or what a timeline records. It keeps to the [same grammar](#what-a-selector-may-say), and a selector that names no element, or is not one, is refused in the words of the first two refusals above: never the whole page in its place, and never a recording of it.
 
 ## Audit
 
