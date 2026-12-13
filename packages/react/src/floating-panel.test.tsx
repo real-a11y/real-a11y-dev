@@ -266,6 +266,116 @@ describe("the floating panel's own controls", () => {
     expect(box(frame)).toMatchObject({ right: "216px", bottom: "136px" });
   });
 
+  it("follows one pointer: a second finger neither joins nor ends the drag", async () => {
+    setViewport(1280, 800);
+    const frame = await mountFrame();
+    const titleBar = frame.querySelector<HTMLElement>(
+      '[style*="cursor: move"]',
+    )!;
+    const topEdge = frame.querySelector<HTMLElement>('[style*="n-resize"]')!;
+    frame.getBoundingClientRect = () =>
+      ({ width: 380, height: 420, right: 1264, bottom: 784 }) as DOMRect;
+
+    act(() => {
+      fireEvent.pointerDown(titleBar, {
+        button: 0,
+        pointerId: 1,
+        clientX: 900,
+        clientY: 400,
+      });
+      fireEvent.pointerDown(topEdge, { button: 0, pointerId: 2 });
+      fireEvent.pointerMove(document, { pointerId: 2, clientX: 0, clientY: 0 });
+      fireEvent.pointerUp(document, { pointerId: 2 });
+      fireEvent.pointerMove(document, {
+        pointerId: 1,
+        clientX: 800,
+        clientY: 350,
+      });
+    });
+    expect(box(frame)).toEqual({
+      width: "380px",
+      height: "420px",
+      right: "116px",
+      bottom: "66px",
+    });
+    act(() => {
+      fireEvent.pointerUp(document, { pointerId: 1 });
+      fireEvent.pointerMove(document, { pointerId: 1, clientX: 0 });
+    });
+    expect(frame.style.right).toBe("116px");
+  });
+
+  it("leaves focus where it was when a drag starts", async () => {
+    const frame = await mountFrame();
+    const titleBar = frame.querySelector<HTMLElement>(
+      '[style*="cursor: move"]',
+    )!;
+    expect(fireEvent.mouseDown(titleBar)).toBe(false);
+    expect(fireEvent.mouseDown(button(frame, "Move panel"))).toBe(true);
+  });
+
+  it("restores the starting size on Home wherever the panel is", async () => {
+    setViewport(1280, 800);
+    const frame = await mountFrame();
+    const resize = button(frame, "Resize panel");
+    act(() => {
+      for (let i = 0; i < 3; i++) {
+        fireEvent.keyDown(resize, { key: "ArrowRight", shiftKey: true });
+      }
+      fireEvent.keyDown(button(frame, "Move panel"), {
+        key: "ArrowLeft",
+        shiftKey: true,
+      });
+    });
+    for (let i = 0; i < 25; i++) {
+      act(() => {
+        fireEvent.keyDown(button(frame, "Move panel"), {
+          key: "ArrowLeft",
+          shiftKey: true,
+        });
+      });
+    }
+    // At the left edge, 260px wide.
+    expect(box(frame)).toMatchObject({ width: "260px", right: "1020px" });
+    act(() => {
+      fireEvent.keyDown(resize, { key: "Home" });
+    });
+    expect(box(frame)).toEqual({
+      width: "380px",
+      height: "420px",
+      right: "900px",
+      bottom: "16px",
+    });
+  });
+
+  it("keeps the chosen width while a key resizes the height", async () => {
+    setViewport(1280, 800);
+    const frame = await mountFrame();
+    act(() => {
+      setViewport(320, 800);
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(frame.style.width).toBe("288px");
+    act(() => {
+      fireEvent.keyDown(button(frame, "Resize panel"), { key: "ArrowDown" });
+    });
+    act(() => {
+      setViewport(1280, 800);
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(box(frame)).toMatchObject({ width: "380px", height: "410px" });
+  });
+
+  it("skips a size that looks like the one drawn", async () => {
+    setViewport(600, 500);
+    const frame = await mountFrame({ panelWidth: 1000, panelHeight: 1000 });
+    expect(box(frame)).toMatchObject({ width: "568px", height: "468px" });
+    act(() => {
+      fireEvent.click(button(frame, "Resize panel"));
+    });
+    expect(box(frame)).toMatchObject({ width: "260px", height: "468px" });
+  });
+
   it("keeps one name on the collapse button and reports its state", async () => {
     setViewport(1280, 800);
     const frame = await mountFrame();

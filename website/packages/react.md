@@ -77,6 +77,18 @@ function App() {
 
 The component creates its own internal `<div>` host and passes it to `createInspector`. Changing `root`, `container` (in floating mode), `mount`, `theme`, `interactive`, `highlightOnHover`, `scrollHostOnSelect`, `focusHostOnActivate`, `enablePicker`, or `markChanges` remounts the navigator (selection, expansion, and other in-panel UI state reset); changing `mode` uses the imperative `setViewMode()` API without remounting. `defaultShowFullNames` only sets how the panel starts, so changing it remounts nothing, and the user's Show full names choice, unlike the rest of the panel's state, survives any remount, the component's own included. `styleNonce` is applied when the stylesheet is first injected and is not updated on later prop changes (shadow mount reuses the host shadow root; light mount injects `#sn-styles` into `document.head` once). `onNodeSelect` / `onAction` always invoke the latest callback the parent passed (stable wrappers over refs — recreating the prop each render does not leave a stale closure).
 
+### Moving and resizing the floating panel
+
+Every way to move or resize the panel works with a mouse, touch or pen, and from the keyboard:
+
+| To | Pointer | Keyboard |
+| --- | --- | --- |
+| Move it | Drag the title bar, or click **Move panel** to send it to the next corner of the viewport | Focus **Move panel**: arrows move it 10px, Shift+arrows 50px, Home puts it back in the bottom-right corner |
+| Resize it | Drag its top or left edge or its top-left corner, or click **Resize panel** to step through the starting size, the largest that fits and a compact one | Focus **Resize panel**: arrows move the top-left corner 10px (left and up grow the panel), Shift+arrows 50px, Home restores the starting size |
+| Collapse it | Click **Panel contents** | Tab to **Panel contents** and press Enter or Space. It reports its state with `aria-expanded` |
+
+The panel never leaves the viewport, whichever way it moves. Its landmark is named by `panelTitle`, so a test can find it with `getByRole("complementary", { name: "Semantic Navigator" })`. Before react 0.1.0-beta.27 the landmark was always named `Semantic Navigator panel`, and the collapse button was named `Collapse panel` or `Expand panel`.
+
 ### Inspecting a modal dialog
 
 A floating panel in `document.body` sits beside your app, so a modal dialog puts it out of reach, just as it does the rest of the page. That is the specs at work, and the panel shows you what assistive technology gets:
@@ -115,19 +127,6 @@ Moving the panel remounts it, so its position, size, selection and expansion sta
 :::
 
 ---
-
-
-### Moving and resizing the floating panel
-
-Every way to move or resize the panel works with a mouse, touch or pen, and from the keyboard:
-
-| To | Pointer | Keyboard |
-| --- | --- | --- |
-| Move it | Drag the title bar, or click **Move panel** to send it to the next corner of the viewport | Focus **Move panel**: arrows move it 10px, Shift+arrows 50px, Home puts it back in the bottom-right corner |
-| Resize it | Drag its top or left edge or its top-left corner, or click **Resize panel** to step through the starting size, the largest that fits and a compact one | Focus **Resize panel**: arrows move the top-left corner 10px (left and up grow the panel), Shift+arrows 50px, Home restores the starting size |
-| Collapse it | Click **Panel contents** | Tab to **Panel contents** and press Enter or Space. It reports its state with `aria-expanded` |
-
-The panel never leaves the viewport, whichever way it moves. Its landmark is named by `panelTitle`, so a test can find it with `getByRole("complementary", { name: "Semantic Navigator" })`. Before react 0.1.0-beta.27 the landmark was always named `Semantic Navigator panel`, and the collapse button was named `Collapse panel` or `Expand panel`.
 
 ## `useSemanticTree(rootRef, options?)`
 

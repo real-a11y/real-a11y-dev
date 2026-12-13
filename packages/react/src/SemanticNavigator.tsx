@@ -19,7 +19,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-import { PanelControls } from "./panel-controls.js";
+import { PanelControls, followPointer, keepFocus } from "./panel-controls.js";
 import {
   COLLAPSED_H,
   FRAME_BORDER,
@@ -284,6 +284,8 @@ function FloatingPanel({
   // True while the user is actively dragging — disables CSS transition so
   // each frame paints immediately without lag.
   const [dragging, setDragging] = useState(false);
+  // The one pointer a drag follows; another finger doesn't join or end it.
+  const activePointer = useRef<number | null>(null);
 
   // The panel is drawn fitted to the viewport, and refitted as it changes.
   const [viewport, setViewport] = useState(readViewport);
@@ -311,18 +313,6 @@ function FloatingPanel({
 
   const startResize = useCallback(
     (e: React.PointerEvent, axis: "x" | "y" | "both") => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      setDragging(true);
-      // Resizing moves the edge being dragged, so start from where the panel
-      // is drawn: a window that shrank may have slid it from where it was put.
-      setPanel((prev) => ({
-        ...prev,
-        right: shown.right,
-        bottom: shown.bottom,
-      }));
-
       const startX = e.clientX;
       const startY = e.clientY;
       // Capture the drawn box at drag start (avoid stale closure). The panel
@@ -363,16 +353,18 @@ function FloatingPanel({
         });
       };
 
-      const onUp = () => {
-        setDragging(false);
-        document.removeEventListener("pointermove", onMove);
-        document.removeEventListener("pointerup", onUp);
-        document.removeEventListener("pointercancel", onUp);
-      };
-
-      document.addEventListener("pointermove", onMove);
-      document.addEventListener("pointerup", onUp);
-      document.addEventListener("pointercancel", onUp);
+      if (!followPointer(e, activePointer, onMove, () => setDragging(false)))
+        return;
+      e.preventDefault();
+      e.stopPropagation();
+      setDragging(true);
+      // Resizing moves the edge being dragged, so start from where the panel
+      // is drawn: a window that shrank may have slid it from where it was put.
+      setPanel((prev) => ({
+        ...prev,
+        right: shown.right,
+        bottom: shown.bottom,
+      }));
     },
     // shown.* are used only as fallbacks if the ref isn't ready yet.
     [shown.w, shown.h, shown.right, shown.bottom, gap],
@@ -381,11 +373,7 @@ function FloatingPanel({
   // ── Drag to move ───────────────────────────────────────────────────────────
 
   const startMove = useCallback((e: React.PointerEvent) => {
-    if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest("button")) return;
-    e.preventDefault();
-    setDragging(true);
-
     const rect = wrapperRef.current!.getBoundingClientRect();
     const startX = e.clientX;
     const startY = e.clientY;
@@ -406,16 +394,10 @@ function FloatingPanel({
       }));
     };
 
-    const onUp = () => {
-      setDragging(false);
-      document.removeEventListener("pointermove", onMove);
-      document.removeEventListener("pointerup", onUp);
-      document.removeEventListener("pointercancel", onUp);
-    };
-
-    document.addEventListener("pointermove", onMove);
-    document.addEventListener("pointerup", onUp);
-    document.addEventListener("pointercancel", onUp);
+    if (!followPointer(e, activePointer, onMove, () => setDragging(false)))
+      return;
+    e.preventDefault();
+    setDragging(true);
   }, []);
 
   // ── Collapse / expand ──────────────────────────────────────────────────────
@@ -477,6 +459,7 @@ function FloatingPanel({
           zIndex: 10,
           touchAction: "none",
         }}
+        onMouseDown={keepFocus}
         onPointerDown={(e) => startResize(e, "y")}
       />
       {/* Left edge */}
@@ -492,6 +475,7 @@ function FloatingPanel({
           zIndex: 10,
           touchAction: "none",
         }}
+        onMouseDown={keepFocus}
         onPointerDown={(e) => startResize(e, "x")}
       />
       {/* Top-left corner */}
@@ -507,6 +491,7 @@ function FloatingPanel({
           zIndex: 10,
           touchAction: "none",
         }}
+        onMouseDown={keepFocus}
         onPointerDown={(e) => startResize(e, "both")}
       />
 
@@ -528,6 +513,7 @@ function FloatingPanel({
           // A touch drag moves the panel instead of scrolling the page.
           touchAction: "none",
         }}
+        onMouseDown={keepFocus}
         onPointerDown={startMove}
       >
         {/* Accent dot */}
