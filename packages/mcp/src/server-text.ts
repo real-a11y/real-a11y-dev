@@ -52,7 +52,7 @@ export function serverNotes(flags: {
 /** The server-level `instructions` string shown to the client. */
 export function serverInstructions(multiSession: boolean): string {
   return (
-    "Audit any web page's accessibility for AI agents. Call open_page(url) FIRST, then use audit_page (violations), inspect_page (findings + tree + outline + tab order from one consistent snapshot — prefer on dynamic pages), or the get_* / list_elements views. Each of those reads the whole page, or one element of it when you pass `rootSelector`. To interact: checkpoint_tree, then click_element / type_text / focus_element (target by role + accessible name), then diff_tree to see exactly what changed. Each act tool also returns its timeline: the click, key or typing the page received (focus_element sends none), and the focus moves and live-region announcements it caused, in order. For a flow of several steps, start_timeline before it and stop_timeline after. " +
+    "Audit any web page's accessibility for AI agents. Call open_page(url) FIRST, then use audit_page (violations), inspect_page (findings + tree + outline + tab order from one consistent snapshot — prefer on dynamic pages), or the get_* / list_elements views. Each of those reads the whole page, or one element of it when you pass `rootSelector`: name the element by what it is and where it is, never by its state, since a selector on what a field holds or what was chosen in it (:checked, [value]) is refused. To interact: checkpoint_tree, then click_element / type_text / focus_element (target by role + accessible name), then diff_tree to see exactly what changed. Each act tool also returns its timeline: the click, key or typing the page received (focus_element sends none), and the focus moves and live-region announcements it caused, in order. For a flow of several steps, start_timeline before it and stop_timeline after. " +
     (multiSession
       ? "Every page tool takes an optional `session` — separate names are independent live pages with their own checkpoints; calls within one session are serialized automatically, and different sessions may run in parallel. Omit `session` to keep using the one default page."
       : 'This server manages a SINGLE browser session — always omit the `session` parameter (or pass "default"); other names are refused.')
@@ -75,8 +75,9 @@ export function sessionErrText(err: unknown) {
   if (isPlaywrightMissing(err)) {
     return errText(`${err.message} — ${PLAYWRIGHT_MISSING_HINT}`);
   }
-  // A `rootSelector` that names no element is the caller's to fix too: a
-  // tool error naming the selector, never an empty read or the whole page.
+  // A `rootSelector` that names no element, or one outside the selector
+  // grammar, is the caller's to fix too: a tool error naming the selector,
+  // never an empty read or the whole page.
   const refusal = rootRefusalOf(err);
   if (refusal) return errText(rootRefusalText(refusal));
   // Anything else escapes as a protocol error, and the SDK relays its message

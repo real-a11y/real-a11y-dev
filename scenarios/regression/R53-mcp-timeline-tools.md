@@ -25,6 +25,7 @@ notion: "https://app.notion.com/p/4241c354b0b58159affec8470408528f"
 pnpm build
 pnpm --filter @real-a11y-dev/mcp test:e2e -- e2e/timeline
 pnpm --filter @real-a11y-dev/mcp test -- src/timeline-tools
+pnpm --filter @real-a11y-dev/mcp test -- src/selector-grammar
 ```
 
 ## Expected
@@ -43,6 +44,10 @@ real Chromium:
 - a click that navigates ends a recording with the navigation note and `"end": "navigated"`,
   the `token` in its URL redacted, its `click` line kept before the note
 - the unit test masks what `type_text` typed in the target a `click` or `type` line names
+- from mcp ≥ 0.1.0-beta.17, `start_timeline { rootSelector: "input:checked" }` is a tool
+  error naming `:checked`, and nothing is recorded: a recording inside an element named by
+  its state would say what the state is (R57 step 17). Earlier releases record inside
+  whatever matches
 
 ## Why this exists
 

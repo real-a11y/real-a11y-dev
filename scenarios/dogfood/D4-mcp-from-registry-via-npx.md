@@ -54,8 +54,9 @@ to a directory holding a global Playwright, which hid a missing peer through mcp
    `get_semantic_tree { states: false }`
 6. `get_heading_outline`, `list_elements`, `get_tab_order`. Then
    `get_semantic_tree { rootSelector: "#VPContent" }` (the site's page body),
-   `audit_page { rootSelector: "#VPContent" }` and
-   `get_semantic_tree { rootSelector: "#no-such-element" }`
+   `audit_page { rootSelector: "#VPContent" }`,
+   `get_semantic_tree { rootSelector: "#no-such-element" }` and
+   `get_semantic_tree { rootSelector: "body:has([aria-checked=true])" }`
 7. `checkpoint_findings` → navigate to another page → `diff_findings`
 8. `close_browser`
 9. Then, without prompting the agent step by step, ask it something open-ended — _"is this page
@@ -85,8 +86,10 @@ to a directory holding a global Playwright, which hid a missing peer through mcp
   "#VPContent": that element and what it holds, not the whole page.` and hold the page body
   alone: the site's top navigation and footer are not in the tree, and no finding is located
   outside `#VPContent`. The third is a tool error naming the selector (`rootSelector
-  "#no-such-element" matched no element on the page. …`), never the whole page. On
-  0.1.0-beta.16 and earlier all three read the whole page with no sign the selector was
+  "#no-such-element" matched no element on the page. …`), never the whole page. The fourth
+  is a tool error too, `rootSelector "body:has([aria-checked=true])" uses [aria-checked].`
+  and what a selector may name: whether the theme switch is on is the switch's state. On
+  0.1.0-beta.16 and earlier all four read the whole page with no sign the selector was
   dropped, the old behaviour, not a fail
 - **7** — the diff reports the real delta between two live pages
 - **9** — the agent picks a sensible sequence **from the tool descriptions alone**. If it

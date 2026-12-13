@@ -6,9 +6,9 @@ area: MCP
 type: Automated
 priority: P1
 status: Active
-validFrom: "mcp ≥ 0.1.0-beta.17. On 0.1.0-beta.2 to 0.1.0-beta.16 the audit, the views and the findings checkpoints declare no `rootSelector` (the tree checkpoint from 0.1.0-beta.6), so a call passing it has it dropped and reads the whole page with no sign of it: the old behaviour, not a fail. The read and the cut are `browser`'s, which is PRIVATE and bundled into the server, so assert against the built bin over stdio."
+validFrom: "mcp ≥ 0.1.0-beta.17. On 0.1.0-beta.2 to 0.1.0-beta.16 the audit, the views and the findings checkpoints declare no `rootSelector` (the tree checkpoint from 0.1.0-beta.6), so a call passing it has it dropped and reads the whole page with no sign of it: the old behaviour, not a fail. The read and the cut are `browser`'s, which is PRIVATE and bundled into the server, so assert against the built bin over stdio. Steps 17 and 18 are from mcp ≥ 0.1.0-beta.17 too: on 0.1.0-beta.16 the reads take no selector, and get_tab_order and start_timeline take any, the old behaviour, not a fail."
 validUntil: ""
-expected: "`rootSelector` on audit_page / inspect_page / get_semantic_tree / get_heading_outline / list_elements reads the element's own row and what it holds, each line the whole tree's line, under a `Scoped to rootSelector …` line; a whole-page read prints no such line and is unchanged; a selector that matches nothing, or is not CSS, is a tool error naming it and never the whole page; a root with nothing in the tree reads empty and says why; a scoped audit skips the missing-h1 and missing-main checks; checkpoint_findings records the root and diff_findings reads the page at it, refusing when it is gone; checkpoint_tree and diff_tree compare the same element, and an element a step removed is reported as gone, a navigation as a navigation"
+expected: "`rootSelector` on audit_page / inspect_page / get_semantic_tree / get_heading_outline / list_elements reads the element's own row and what it holds, each line the whole tree's line, under a `Scoped to rootSelector …` line; a whole-page read prints no such line and is unchanged; a selector that matches nothing, or is not CSS, is a tool error naming it and never the whole page; a root with nothing in the tree reads empty and says why; a scoped audit skips the missing-h1 and missing-main checks; checkpoint_findings records the root and diff_findings reads the page at it, refusing when it is gone; checkpoint_tree and diff_tree compare the same element, and an element a step removed is reported as gone, a navigation as a navigation; a selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, [value], [aria-checked] and the like), escaped or nested, is a tool error naming the part, on every tool that takes a rootSelector and on an imported checkpoint's root, before the page is read, with or without REAL_A11Y_REDACT_INPUT"
 twin: D4
 covers:
   - mcp.tools.audit_page.params.rootSelector
@@ -18,6 +18,8 @@ covers:
   - mcp.tools.list_elements.params.rootSelector
   - mcp.tools.checkpoint_findings.params.rootSelector
   - mcp.tools.checkpoint_tree.params.rootSelector
+  - mcp.tools.get_tab_order.params.rootSelector
+  - mcp.tools.start_timeline.params.rootSelector
 notion: ""
 ---
 
@@ -50,7 +52,7 @@ built server (`node packages/mcp/dist/index.js`) and drive it over stdio:
 1. `tools/list`: read the schema and description of `audit_page`,
    `inspect_page`, `get_semantic_tree`, `get_heading_outline`, `list_elements`,
    `checkpoint_findings`, `checkpoint_tree`, and of `diff_findings`,
-   `diff_tree` and `get_tab_order`
+   `diff_tree`, `get_tab_order` and `start_timeline`
 2. `get_semantic_tree`, then `get_semantic_tree { rootSelector: "form" }`
 3. The same pair on a server started with `REAL_A11Y_REDACT_INPUT=1`
 4. `audit_page`, then `audit_page { rootSelector: "#promo" }`, then
@@ -80,6 +82,15 @@ built server (`node packages/mcp/dist/index.js`) and drive it over stdio:
 15. `click_element` "Dismiss promo" → `diff_findings { name: "promo" }`
 16. On a page long enough to pass 40,000 characters, `get_semantic_tree`, then
     `get_tab_order`
+17. Reopen the page, on the default server and on a strict one:
+    `get_semantic_tree { rootSelector: "input[type=password][value^='4']" }`,
+    `audit_page { rootSelector: "form:has(input:placeholder-shown)" }`,
+    `get_tab_order { rootSelector: "form:has(:checked)" }`,
+    `start_timeline { rootSelector: ":is(main, :\\63 hecked)" }` (the JSON
+    string for `:is(main, :\63 hecked)`), then
+    `get_semantic_tree { rootSelector: "main form:has(> button)" }`
+18. Edit step 12's export so its page's `"root"` is `"option:checked"`,
+    `import_checkpoint` it as `edited`, then `diff_findings { name: "edited" }`
 
 ## Expected
 
@@ -143,6 +154,19 @@ built server (`node packages/mcp/dist/index.js`) and drive it over stdio:
 - **16** — the tree's truncation note says ``Pass a `rootSelector` to read one
   region of the page instead of all of it.``; the tab order's keeps ``Pass a
   narrower `rootSelector` to scope the walk.`` Neither carries the other's
+- **17** — four tool errors (`isError`), the same on both servers, each
+  `rootSelector "…" uses <part>. A rootSelector says what an element is and
+  where it is, never what state it is in: …`, the parts `[value]`,
+  `:placeholder-shown`, `:checked` and `:checked`: the escape is read as
+  Chromium reads it. No tree, no finding, no tab stop and no recording, and
+  `4921` in none of them. The fifth is the form's scoped tree, as in step 2.
+  From step 1 on, every `rootSelector` description, `get_tab_order`'s and
+  `start_timeline`'s too, ends with what a selector may name
+- **18** — the import succeeds: an artifact is kept as written. The diff is a
+  tool error, `Checkpoint "edited" is scoped to one element, and diff_findings
+  reads the current page at the same root: rootSelector "option:checked" uses
+  :checked. This server reads no page at a root like that. …`, and never a
+  diff
 
 ## Why this exists
 
@@ -168,6 +192,17 @@ interaction diff of the whole page mixes the region under test with everything
 else the click touched. Scoped, it is the region's. The price is a root that
 can disappear, and "the element is gone" and "the page navigated" are
 different answers that both arrive as a selector matching nothing.
+
+Steps 17 and 18 guard the other direction: a selector that reads what the tree
+withholds. A selector answers one question whatever the read prints, does it
+match, and on this page `input[type=password][value^='4']` matches because the
+PIN starts with 4, which no read of the tree may say. A model on a page that
+mirrors a field's value into the attribute, as React does, can walk a password
+out one character per call that way, and `:placeholder-shown` or `:checked`
+tell it whether a field is filled or a box ticked. So the grammar is checked on
+every tool, strict mode or not, and before anything reaches the page: the
+refusal itself must carry nothing about the page. An escape is the obvious way
+past a pattern match, hence the escaped `:checked` in step 17.
 
 ## Notes
 

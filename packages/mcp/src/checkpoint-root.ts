@@ -11,6 +11,7 @@
 import { DEFAULT_ROOT, redactUrl } from "@real-a11y-dev/snapshot";
 
 import {
+  GRAMMAR_REMEDY,
   type NativeTree,
   type ReadTree,
   rootLabel,
@@ -60,6 +61,7 @@ const FINDINGS_REMEDY: Record<RootRefusalReason, string> = {
   invalid:
     "No page can be read at that root: save a new checkpoint, with a valid rootSelector or none.",
   changed: "Let the page settle, then call diff_findings again.",
+  grammar: `This server reads no page at a root like that. ${GRAMMAR_REMEDY} Save a new checkpoint, with a rootSelector that keeps to that or none.`,
 };
 
 /**
@@ -103,8 +105,14 @@ export function treeRootGone(
 ) {
   if (now.replaced) return text(replacedText(checkpoint.url, now.url));
   if (refusal.reason !== "no-match") {
+    // Only `changed` is the page's: a tree checkpoint's root is the selector
+    // `checkpoint_tree` read at, so the other two can't come back here.
     return errText(
-      `The checkpoint is scoped to one element, and diff_tree reads the page at the same root: ${rootRefusalFact(refusal)} Let the page settle, then call diff_tree again.`,
+      `The checkpoint is scoped to one element, and diff_tree reads the page at the same root: ${rootRefusalFact(refusal)} ${
+        refusal.reason === "changed"
+          ? "Let the page settle, then call diff_tree again."
+          : "Call checkpoint_tree again to start a new comparison."
+      }`,
     );
   }
   return text(

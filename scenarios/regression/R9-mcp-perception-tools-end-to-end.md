@@ -106,7 +106,9 @@ Against a page seeding a known violation:
   reproduced, not a fail of this row. R57 is the row for the scoped reads
 - **9** — tab order **numbered** at render, and `rootSelector` starts the walk at
   the element. This is the one in-page read, and its `rootSelector` keeps its
-  `body` default
+  `body` default. From mcp ≥ 0.1.0-beta.17 it keeps to the selector grammar the
+  native reads do: a selector on state, such as `input:checked`, is a tool
+  error before the walk (R57 step 17). Earlier releases walk from any selector
 - **10** — 20 tools, `get_tab_order` and `list_sessions` among them,
   `compare_producers` absent. Assert names: a count alone passes while the wrong
   tool is missing

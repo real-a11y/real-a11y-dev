@@ -15,6 +15,7 @@ import { scopedTreeIsEmpty } from "@real-a11y-dev/browser";
 import { DEFAULT_ROOT, sanitizeText } from "@real-a11y-dev/snapshot";
 import { z } from "zod";
 
+import { refusedSelectorPart, SELECTOR_GRAMMAR } from "./selector-grammar.js";
 import type { SessionRecord } from "./sessions.js";
 
 /** A tree as the session reads it. */
@@ -25,7 +26,9 @@ export type NativeTree = Awaited<
 /**
  * One read of Chromium's tree, with the server's strict mode applied:
  * the whole document, or the element `rootSelector` names. Rejects with
- * `browser`'s `NativeRootError` for a selector that names no element.
+ * `browser`'s `NativeRootError` for a selector that names no element, and
+ * with {@link RootSelectorRefused}, before anything reaches the page, for one
+ * outside the selector grammar (`selector-grammar.ts`).
  */
 export type ReadTree = (
   rec: SessionRecord,
@@ -41,7 +44,7 @@ export const nativeRootSelector = z
   .string()
   .optional()
   .describe(
-    "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty.",
+    `CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. ${SELECTOR_GRAMMAR}`,
   );
 
 /** A selector as one printable line: it is echoed into the agent's context. */
@@ -84,13 +87,53 @@ export function withScopeLine(tree: NativeTree, body: string): string {
   return line === undefined ? body : `${line}\n\n${body}`;
 }
 
-/** Why `browser` refused a root (its `NativeRootRefusal`). */
-export type RootRefusalReason = "invalid" | "no-match" | "changed";
+/**
+ * Why a root was refused: `browser`'s reasons (its `NativeRootRefusal`), and
+ * `grammar` for a selector this server refuses before reading anything.
+ */
+export type RootRefusalReason = "invalid" | "no-match" | "changed" | "grammar";
 
 /** A refused root: the reason, and the selector as the caller gave it. */
 export interface RootRefusal {
   reason: RootRefusalReason;
   selector: string;
+  /** For `grammar`: the part of the selector it may not use (`:checked`). */
+  part?: string;
+}
+
+/**
+ * A `rootSelector` outside the selector grammar, refused before it reaches
+ * the page: a selector that matched on what the reads withhold would answer
+ * by matching, so the refusal has to come before any match is tried.
+ */
+export class RootSelectorRefused extends Error {
+  override readonly name = "RootSelectorRefused";
+  readonly reason = "grammar";
+  constructor(
+    readonly selector: string,
+    readonly part: string,
+  ) {
+    super(`rootSelector "${selector}" uses ${part}.`);
+  }
+}
+
+/**
+ * The refusal of a `rootSelector` outside the selector grammar, or
+ * `undefined` for one inside it, and for no selector at all.
+ */
+export function grammarRefusal(
+  selector: string | undefined,
+): RootRefusal | undefined {
+  if (selector === undefined) return undefined;
+  const part = refusedSelectorPart(selector);
+  return part === undefined ? undefined : { reason: "grammar", selector, part };
+}
+
+/** {@link grammarRefusal}, thrown: for the paths that already catch one. */
+export function assertGrammar(selector: string | undefined): void {
+  const refusal = grammarRefusal(selector);
+  if (refusal)
+    throw new RootSelectorRefused(selector ?? "", refusal.part ?? "");
 }
 
 /**
@@ -99,6 +142,9 @@ export interface RootRefusal {
  * from another copy of the code. `undefined` for any other error.
  */
 export function rootRefusalOf(err: unknown): RootRefusal | undefined {
+  if (err instanceof RootSelectorRefused) {
+    return { reason: "grammar", selector: err.selector, part: err.part };
+  }
   if (!(err instanceof Error) || err.name !== "NativeRootError") {
     return undefined;
   }
@@ -113,11 +159,15 @@ export function rootRefusalOf(err: unknown): RootRefusal | undefined {
 }
 
 /** What each refusal says of the root, after naming it. */
-const REFUSALS: Record<RootRefusalReason, (label: string) => string> = {
+const REFUSALS: Record<
+  RootRefusalReason,
+  (label: string, part: string) => string
+> = {
   "no-match": (label) => `${label} matched no element on the page.`,
   invalid: (label) => `${label} is not a valid CSS selector.`,
   changed: (label) =>
     `The page kept replacing the element ${label} matches while it was read.`,
+  grammar: (label, part) => `${label} uses ${part}.`,
 };
 
 /** `rootSelector "main"`, the way a refusal names the root. */
@@ -126,9 +176,20 @@ export function rootLabel(selector: string): string {
 }
 
 /** What a refusal says of the root, with no remedy: a tool adds its own. */
-export function rootRefusalFact({ reason, selector }: RootRefusal): string {
-  return REFUSALS[reason](rootLabel(selector));
+export function rootRefusalFact({
+  reason,
+  selector,
+  part,
+}: RootRefusal): string {
+  return REFUSALS[reason](rootLabel(selector), shown(part ?? ""));
 }
+
+/**
+ * What a `rootSelector` may say, for the refusal of one that says more. The
+ * list of what it may not say is the reason, so the remedy carries it.
+ */
+export const GRAMMAR_REMEDY =
+  "A rootSelector says what an element is and where it is, never what state it is in: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), :lang(), :root and the :nth-*, :first-*, :last-* and :only-* pseudo-classes. Not what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [aria-invalid] and the like): every read withholds that, and a selector that matched on it would answer what the read withholds.";
 
 /** What the caller can do about each refusal of a selector it passed. */
 const REMEDIES: Record<RootRefusalReason, string> = {
@@ -137,6 +198,7 @@ const REMEDIES: Record<RootRefusalReason, string> = {
   invalid:
     "Pass one document.querySelector accepts, such as main or #app, or omit rootSelector to read the whole page.",
   changed: "Let the page settle, then read again.",
+  grammar: `${GRAMMAR_REMEDY} Or omit rootSelector for the whole page.`,
 };
 
 /**

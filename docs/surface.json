@@ -2011,7 +2011,7 @@
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
             "rootSelector": {
-              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty.",
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.",
               "type": "string"
             },
             "rules": {
@@ -2059,7 +2059,7 @@
               "type": "string"
             },
             "rootSelector": {
-              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty.",
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.",
               "type": "string"
             },
             "rules": {
@@ -2114,7 +2114,7 @@
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
             "rootSelector": {
-              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty.",
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.",
               "type": "string"
             },
             "session": {
@@ -2368,7 +2368,7 @@
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
             "rootSelector": {
-              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty.",
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.",
               "type": "string"
             },
             "session": {
@@ -2398,7 +2398,7 @@
               "type": "boolean"
             },
             "rootSelector": {
-              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty.",
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.",
               "type": "string"
             },
             "session": {
@@ -2429,7 +2429,7 @@
           "properties": {
             "rootSelector": {
               "default": "body",
-              "description": "CSS selector for the extraction root. Defaults to 'body'.",
+              "description": "CSS selector for the extraction root. Defaults to 'body'. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.",
               "type": "string"
             },
             "session": {
@@ -2500,7 +2500,7 @@
               "type": "boolean"
             },
             "rootSelector": {
-              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty.",
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.",
               "type": "string"
             },
             "rules": {
@@ -2579,7 +2579,7 @@
               "type": "string"
             },
             "rootSelector": {
-              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty.",
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.",
               "type": "string"
             },
             "session": {
@@ -2703,7 +2703,7 @@
           "properties": {
             "rootSelector": {
               "default": "body",
-              "description": "CSS selector for what to record: only what happens inside it. Defaults to 'body'.",
+              "description": "CSS selector for what to record: only what happens inside it. Defaults to 'body'. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.",
               "type": "string"
             },
             "session": {
