@@ -281,8 +281,8 @@ export function withheldFields(
     for (const id of nodeIds) fields.add(id);
   }
   for (const raw of rawNodes) {
-    const element = raw.backendDOMNodeId;
-    if (typeof element === "number" && internals?.sensitive.has(element)) {
+    // The set holds only numbers, so an absent id is simply not in it.
+    if (internals?.sensitive.has(raw.backendDOMNodeId as number)) {
       fields.add(raw.nodeId);
     }
   }
