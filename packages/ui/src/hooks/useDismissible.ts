@@ -14,6 +14,30 @@ export const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
+ * The roots a press on or around `start` is listened for on: its own root,
+ * then each root around the host of the one before, out to the document. A
+ * press inside `inner`, the next root's host in, is that root's listener's
+ * to decide.
+ */
+function pressRoots(
+  start: HTMLElement,
+): Array<{ root: Node; inner: Element | null }> {
+  const levels: Array<{ root: Node; inner: Element | null }> = [];
+  let root = start.getRootNode();
+  let inner: Element | null = null;
+  for (;;) {
+    levels.push({ root, inner });
+    // A shadow root, by shape: `instanceof` fails across frames.
+    if (root.nodeType !== Node.DOCUMENT_FRAGMENT_NODE || !("host" in root)) {
+      break;
+    }
+    inner = (root as ShadowRoot).host;
+    root = inner.getRootNode();
+  }
+  return levels;
+}
+
+/**
  * Close a popup (the panel's Settings, the extension's Copy menu: each marked
  * `data-sn-popup`) on a press outside it, with any button, on Escape, or when
  * focus moves to something outside it, which it could otherwise cover.
@@ -87,21 +111,7 @@ export function useDismissible(
           : null;
       closeKeepingFocus(around ?? buttonRef.current);
     };
-    // The popup's own root, then each root around the host of the one
-    // before, out to the document. A press inside `inner`, the next root's
-    // host in, is that root's listener's to decide.
-    const levels: Array<{ root: Node; inner: Element | null }> = [];
-    let root = start.getRootNode();
-    let inner: Element | null = null;
-    for (;;) {
-      levels.push({ root, inner });
-      // A shadow root, by shape: `instanceof` fails across frames.
-      if (root.nodeType !== Node.DOCUMENT_FRAGMENT_NODE || !("host" in root)) {
-        break;
-      }
-      inner = (root as ShadowRoot).host;
-      root = inner.getRootNode();
-    }
+    const levels = pressRoots(start);
     const listeners = levels.map(({ root: at, inner: within }) => {
       const listener = (e: Event) => {
         const path = e.composedPath();
