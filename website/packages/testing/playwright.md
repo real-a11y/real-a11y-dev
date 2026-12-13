@@ -1,6 +1,6 @@
 ---
 title: "Playwright adapter — @real-a11y-dev/testing"
-description: Run the same accessibility audit helpers against a real browser page. attach() reads Chromium's own accessibility tree, or, with { tree: "dom" }, injects a self-contained bundle and runs every helper in the page.
+description: Run the same accessibility audit helpers against a real browser page. attach() reads Chromium's own accessibility tree by default, or injects a self-contained bundle and runs every helper in the page.
 ---
 
 # Playwright adapter
