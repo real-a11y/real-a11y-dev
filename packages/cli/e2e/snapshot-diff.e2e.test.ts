@@ -5,7 +5,13 @@
  */
 
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -196,6 +202,58 @@ describe("snapshot --update-baseline", () => {
     expect(code).toBe(2);
     expect(stderr).toContain("--baseline");
     expect(existsSync(join(run, "b.json"))).toBe(false);
+  });
+
+  it.each([
+    [["--format", "json"], "--format json"],
+    [["--md"], "--md"],
+    [["--only", "findings"], "--only findings"],
+  ])(
+    "rejects %j before the browser opens, rather than ignoring it (exit 2)",
+    async (extra, named) => {
+      const run = mkdtempSync(join(tmpdir(), "real-a11y-ub-"));
+      const { code, stderr } = await runCli(
+        ["snapshot", "--update-baseline", ...extra],
+        { A11Y_PAGES: pages(html) },
+        run,
+      );
+      expect(code).toBe(2);
+      expect(stderr).toContain(
+        `--update-baseline writes the baseline, not a report — ${named} has nothing to shape`,
+      );
+      expect(stderr).toContain("drop it");
+      expect(stderr).not.toContain("snapshotting");
+      expect(existsSync(join(run, ".a11y-baseline.json"))).toBe(false);
+    },
+  );
+
+  it("names every report flag at once", async () => {
+    const run = mkdtempSync(join(tmpdir(), "real-a11y-ub-"));
+    const { code, stderr } = await runCli(
+      ["snapshot", "--update-baseline", "--md", "--only", "findings"],
+      { A11Y_PAGES: pages(html) },
+      run,
+    );
+    expect(code).toBe(2);
+    expect(stderr).toContain(
+      "— --md and --only findings have nothing to shape",
+    );
+    expect(stderr).toContain("drop them");
+  });
+
+  it("still runs beside a config that sets defaults.format", async () => {
+    const run = mkdtempSync(join(tmpdir(), "real-a11y-ub-"));
+    writeFileSync(
+      join(run, "a11y.config.json"),
+      JSON.stringify({ defaults: { format: "json" } }),
+    );
+    const { code, stderr } = await runCli(
+      ["snapshot", "--update-baseline"],
+      { A11Y_PAGES: pages(html) },
+      run,
+    );
+    expect(code, stderr).toBe(0);
+    expect(existsSync(join(run, ".a11y-baseline.json"))).toBe(true);
   });
 
   it("writes .a11y-baseline.json in the working directory, naming the absolute path once", async () => {
@@ -404,7 +462,6 @@ describe("diff", () => {
 
   it("rejects a schema-version mismatch with a re-snapshot hint", async () => {
     const bad = join(dir, "bad.json");
-    const { writeFileSync } = await import("node:fs");
     writeFileSync(bad, JSON.stringify({ schemaVersion: 999, pages: [] }));
     const { code, stderr } = await runCli(["diff", bad, base]);
     expect(code).toBe(2);

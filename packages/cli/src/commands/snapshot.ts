@@ -151,6 +151,28 @@ export function resolveSnapshotTargets(
 }
 
 /**
+ * `--update-baseline` writes the baseline and no report, so a flag that only
+ * shapes the report would be dropped without a word. `-o` is refused for the
+ * same reason (see `validateSnapshot`). A config's `defaults.format` never
+ * lands here: an explicit `--update-baseline` keeps it out of the run
+ * (`EXCLUDED_BY` in `config.ts`), so any `--format` seen here was typed.
+ */
+function refuseReportFlagsBesideUpdate(flags: FlagValues): void {
+  if (flags["update-baseline"] !== true) return;
+  const typed = [
+    flags.format !== undefined ? `--format ${String(flags.format)}` : "",
+    flags.md === true ? "--md" : "",
+    flags.only !== undefined ? `--only ${String(flags.only)}` : "",
+  ].filter(Boolean);
+  if (typed.length === 0) return;
+  const many = typed.length > 1;
+  throw new CliError(
+    `--update-baseline writes the baseline, not a report — ${typed.join(" and ")} ${many ? "have" : "has"} nothing to shape`,
+    `drop ${many ? "them" : "it"}, or run the snapshot without --update-baseline for a report`,
+  );
+}
+
+/**
  * Fail fast on snapshot flags and the page list before the browser opens.
  */
 export function validateSnapshot(
@@ -158,6 +180,7 @@ export function validateSnapshot(
   flags: FlagValues,
 ): { targets: (Target & { page: ConfigPage })[]; configPath?: string } {
   const resolved = resolveSnapshotTargets(positionals, flags);
+  refuseReportFlagsBesideUpdate(flags);
   const format = parseFormat(flags.format, SNAPSHOT_FORMATS);
   if (flags.md === true && flags.format !== undefined && format !== "md") {
     throw new CliError(
