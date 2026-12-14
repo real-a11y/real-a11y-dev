@@ -191,10 +191,10 @@
   },
   "packages/extension/src/native/native-core.ts": {
     "complexity": {
-      "count": 5
+      "count": 4
     },
     "max-lines-per-function": {
-      "count": 4
+      "count": 3
     },
     "max-params": {
       "count": 3
