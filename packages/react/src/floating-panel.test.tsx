@@ -5,7 +5,7 @@ import {
   render,
   waitFor,
 } from "@testing-library/react";
-import { useRef } from "react";
+import { StrictMode, useRef } from "react";
 import { describe, it, expect, afterEach } from "vitest";
 
 import {
@@ -59,8 +59,19 @@ function App(props: {
   );
 }
 
-async function mountFrame(props: Parameters<typeof App>[0] = {}) {
-  render(<App {...props} />);
+async function mountFrame(
+  props: Parameters<typeof App>[0] = {},
+  { strict = false } = {},
+) {
+  render(
+    strict ? (
+      <StrictMode>
+        <App {...props} />
+      </StrictMode>
+    ) : (
+      <App {...props} />
+    ),
+  );
   return waitFor(
     () => {
       const el = document.querySelector<HTMLElement>(
@@ -376,6 +387,61 @@ describe("the floating panel's own controls", () => {
     expect(box(frame)).toMatchObject({ width: "260px", height: "468px" });
   });
 
+  it("holds the drawn right edge when a key shrinks a panel a preset slid", async () => {
+    setViewport(1280, 800);
+    const frame = await mountFrame();
+    act(() => {
+      fireEvent.click(button(frame, "Move panel"));
+    });
+    act(() => {
+      fireEvent.click(button(frame, "Move panel"));
+    });
+    act(() => {
+      fireEvent.click(button(frame, "Resize panel"));
+    });
+    expect(box(frame)).toMatchObject({ width: "1248px", right: "32px" });
+    act(() => {
+      fireEvent.keyDown(button(frame, "Resize panel"), { key: "ArrowRight" });
+    });
+    // The top-left corner moved right; the right edge stayed put.
+    expect(box(frame)).toMatchObject({ width: "1238px", right: "32px" });
+  });
+
+  it("takes one step per Resize click under Strict Mode", async () => {
+    setViewport(1280, 800);
+    const frame = await mountFrame({}, { strict: true });
+    act(() => {
+      fireEvent.keyDown(button(frame, "Resize panel"), { key: "ArrowDown" });
+    });
+    act(() => {
+      fireEvent.click(button(frame, "Resize panel"));
+    });
+    expect(box(frame)).toMatchObject({ width: "1248px", height: "768px" });
+  });
+
+  it("never shrinks an open panel by key to its title bar alone", async () => {
+    setViewport(1280, 800);
+    const frame = await mountFrame();
+    for (let i = 0; i < 20; i++) {
+      act(() => {
+        fireEvent.keyDown(button(frame, "Resize panel"), {
+          key: "ArrowDown",
+          shiftKey: true,
+        });
+      });
+    }
+    expect(frame.style.height).toBe("122px");
+    const toggle = button(frame, "Panel contents");
+    act(() => {
+      fireEvent.click(toggle);
+    });
+    act(() => {
+      fireEvent.click(toggle);
+    });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(frame.style.height).toBe("122px");
+  });
+
   it("keeps one name on the collapse button and reports its state", async () => {
     setViewport(1280, 800);
     const frame = await mountFrame();
@@ -442,7 +508,8 @@ describe("moving and resizing by steps", () => {
       resizePanelBy(shown, viewport, 16, { w: -5000, h: -5000 }),
     ).toMatchObject({
       w: 260,
-      h: 42,
+      // An open panel keeps room for some tree: 80px under the title bar.
+      h: 122,
     });
     const collapsed = { ...shown, h: 42, collapsed: true };
     expect(
@@ -467,6 +534,16 @@ describe("moving and resizing by steps", () => {
       [16, 364],
       [16, 16],
     ]);
+  });
+
+  it("visits each spot once where the panel spans the viewport one way", () => {
+    // 343px wide in a 375px viewport: both bottom corners are one spot.
+    const wide = { ...shown, w: 343 };
+    const narrow = { vw: 375, vh: 700 };
+    const first = nextCorner(wide, narrow, 16);
+    expect([first.right, first.bottom]).toEqual([16, 264]);
+    const second = nextCorner(first, narrow, 16);
+    expect([second.right, second.bottom]).toEqual([16, 16]);
   });
 });
 

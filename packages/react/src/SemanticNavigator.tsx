@@ -549,6 +549,7 @@ function FloatingPanel({
           setPanel={setPanel}
           gap={gap}
           initial={{ w: initialWidth, h: initialHeight }}
+          drawn={shown}
         />
       </div>
 

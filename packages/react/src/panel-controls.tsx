@@ -101,6 +101,7 @@ function usePanelSteps(
   setPanel: Dispatch<SetStateAction<PanelState>>,
   gap: number,
   initial: { w: number; h: number },
+  drawn: PanelState,
 ) {
   // Each step starts from where the panel is drawn at that moment, so two
   // presses React batches into one render still take two steps. It keeps
@@ -113,7 +114,6 @@ function usePanelSteps(
       return { ...next, ...kept };
     });
   const size: (keyof PanelState)[] = ["w", "h", "savedH", "collapsed"];
-  const place: (keyof PanelState)[] = ["right", "bottom"];
 
   const preset = useRef(0);
 
@@ -145,13 +145,14 @@ function usePanelSteps(
         return;
       }
       // The top-left corner follows the arrow: left and up grow the panel.
+      // Along the arrow's axis the drawn edge holds still; along the other
+      // axis the size and place the user chose are kept.
       step(
         (shown, vp) =>
           resizePanelBy(shown, vp, gap, { w: -key.dx, h: -key.dy }),
         [
-          ...place,
-          ...(key.dx ? [] : ["w" as const]),
-          ...(key.dy ? [] : ["h" as const, "savedH" as const]),
+          ...(key.dx ? [] : (["w", "right"] as const)),
+          ...(key.dy ? [] : (["h", "savedH", "bottom"] as const)),
         ],
       );
     },
@@ -159,23 +160,24 @@ function usePanelSteps(
       step((shown, vp) => nextCorner(shown, vp, gap), size);
     },
     onResizeClick() {
-      // The next preset that looks different from the panel as drawn.
+      // The next preset that looks different from the panel as drawn. It is
+      // chosen here, not in the state updater, which React may run twice.
       const viewport = readViewport();
       const presets = panelSizePresets(initial, viewport, gap);
-      setPanel((prev) => {
-        const drawn = fitPanel(prev, viewport, gap);
-        for (let i = 1; i <= presets.length; i++) {
-          const index = (preset.current + i) % presets.length;
-          const { w, h } = presets[index] ?? initial;
-          const next = { ...prev, w, h, savedH: h, collapsed: false };
-          const fitted = fitPanel(next, viewport, gap);
-          if (fitted.w !== drawn.w || fitted.h !== drawn.h) {
-            preset.current = index;
-            return next;
-          }
+      for (let i = 1; i <= presets.length; i++) {
+        const index = (preset.current + i) % presets.length;
+        const { w, h } = presets[index] ?? initial;
+        const fitted = fitPanel(
+          { ...drawn, w, h, collapsed: false },
+          viewport,
+          gap,
+        );
+        if (fitted.w !== drawn.w || fitted.h !== drawn.h) {
+          preset.current = index;
+          setPanel((prev) => ({ ...prev, w, h, savedH: h, collapsed: false }));
+          return;
         }
-        return prev;
-      });
+      }
     },
   };
 }
@@ -189,6 +191,8 @@ export interface PanelControlsProps {
   setPanel: Dispatch<SetStateAction<PanelState>>;
   gap: number;
   initial: { w: number; h: number };
+  /** The panel as drawn, fitted to the viewport. */
+  drawn: PanelState;
 }
 
 export function PanelControls({
@@ -199,8 +203,9 @@ export function PanelControls({
   setPanel,
   gap,
   initial,
+  drawn,
 }: PanelControlsProps) {
-  const steps = usePanelSteps(setPanel, gap, initial);
+  const steps = usePanelSteps(setPanel, gap, initial, drawn);
   const control: React.CSSProperties = {
     display: "inline-flex",
     alignItems: "center",

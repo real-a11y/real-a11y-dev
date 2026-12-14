@@ -83,6 +83,8 @@ export function fitPanel(
 
 /** px per arrow press on the Move and Resize buttons, and with Shift held. */
 export const KEY_STEP = 10;
+/** px — the shortest an open panel goes by key or preset, room for some tree. */
+export const MIN_OPEN_H = COLLAPSED_H + 80;
 export const KEY_STEP_LARGE = 50;
 
 const clampTo = (value: number, min: number, max: number) =>
@@ -127,7 +129,7 @@ export function resizePanelBy(
   if (shown.collapsed) return { ...shown, w };
   const h = clampTo(
     shown.h + by.h,
-    COLLAPSED_H,
+    Math.min(MIN_OPEN_H, shown.h),
     Math.min(maxH, viewport.vh - shown.bottom),
   );
   return { ...shown, w, h, savedH: h };
@@ -145,24 +147,29 @@ export function nextCorner(
   gap: number,
 ): PanelState {
   const far = { right: vw - shown.w - gap, bottom: vh - shown.h - gap };
-  const corners = [
-    { right: gap, bottom: gap },
-    { right: far.right, bottom: gap },
-    { right: far.right, bottom: far.bottom },
-    { right: gap, bottom: far.bottom },
-  ];
+  // Each corner as it would be drawn. Where the panel spans the viewport one
+  // way, two corners land on one spot, and each spot is visited once.
+  const spots: { right: number; bottom: number }[] = [];
+  for (const [right, bottom] of [
+    [gap, gap],
+    [far.right, gap],
+    [far.right, far.bottom],
+    [gap, far.bottom],
+  ] as const) {
+    const spot = {
+      right: clampTo(right, 0, vw - shown.w),
+      bottom: clampTo(bottom, 0, vh - shown.h),
+    };
+    if (!spots.some((s) => s.right === spot.right && s.bottom === spot.bottom))
+      spots.push(spot);
+  }
   const distance = (c: { right: number; bottom: number }) =>
     Math.abs(c.right - shown.right) + Math.abs(c.bottom - shown.bottom);
   let nearest = 0;
-  corners.forEach((c, i) => {
-    if (distance(c) < distance(corners[nearest]!)) nearest = i;
+  spots.forEach((c, i) => {
+    if (distance(c) < distance(spots[nearest]!)) nearest = i;
   });
-  const next = corners[(nearest + 1) % corners.length]!;
-  return {
-    ...shown,
-    right: clampTo(next.right, 0, vw - shown.w),
-    bottom: clampTo(next.bottom, 0, vh - shown.h),
-  };
+  return { ...shown, ...spots[(nearest + 1) % spots.length]! };
 }
 
 /**
@@ -179,6 +186,6 @@ export function panelSizePresets(
   return [
     initial,
     { w: maxW, h: maxH },
-    { w: MIN_W, h: Math.max(COLLAPSED_H, Math.round(initial.h / 2)) },
+    { w: MIN_W, h: Math.max(MIN_OPEN_H, Math.round(initial.h / 2)) },
   ];
 }
