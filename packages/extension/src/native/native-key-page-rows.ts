@@ -1,7 +1,10 @@
 /**
  * Numbering a native read's rows by the page's own walk (`pageKey`), moved out
- * of `native-core.ts` as it was: {@link keyPageRows} matches each document the
- * debugger read to the frame whose content script numbered the same elements.
+ * of `native-core.ts`: {@link keyPageRows} matches each document the debugger
+ * read to the frame whose content script numbered the same elements. The
+ * matching is the original's step for step, split into small helpers that
+ * share one {@link Matching} record. `frameByMark` spends `given`, and
+ * `matchDocuments` reads `frameOf` while it fills it, so keep their order.
  */
 
 import { isConnectionLost } from "./connection-lost.js";
