@@ -407,6 +407,27 @@ describe("the floating panel's own controls", () => {
     expect(box(frame)).toMatchObject({ width: "1238px", right: "32px" });
   });
 
+  it("keeps the chosen place when a key can't grow the panel", async () => {
+    setViewport(1280, 800);
+    const frame = await mountFrame();
+    act(() => {
+      fireEvent.click(button(frame, "Move panel"));
+    });
+    act(() => {
+      fireEvent.click(button(frame, "Resize panel"));
+    });
+    expect(box(frame)).toMatchObject({ width: "1248px", right: "32px" });
+    const resize = button(frame, "Resize panel");
+    act(() => {
+      fireEvent.keyDown(resize, { key: "ArrowLeft" });
+    });
+    act(() => {
+      fireEvent.keyDown(resize, { key: "Home" });
+    });
+    // Back at the bottom-left corner it was moved to: 1280 - 16 - 380.
+    expect(box(frame)).toMatchObject({ width: "380px", right: "884px" });
+  });
+
   it("takes one step per Resize click under Strict Mode", async () => {
     setViewport(1280, 800);
     const frame = await mountFrame({}, { strict: true });

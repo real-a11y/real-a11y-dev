@@ -79,7 +79,8 @@ export function keepFocus(e: React.MouseEvent) {
   if (!(e.target as Element).closest("button")) e.preventDefault();
 }
 
-type Step = (shown: PanelState, viewport: Viewport) => PanelState;
+// A step's result, or null when it changes nothing.
+type Step = (shown: PanelState, viewport: Viewport) => PanelState | null;
 
 /**
  * Reads a key on the Move or Resize button as an arrow step, Shift for the
@@ -110,6 +111,7 @@ function usePanelSteps(
   const step = (to: Step, keep: (keyof PanelState)[]) =>
     setPanel((prev) => {
       const next = to(fitPanel(prev, readViewport(), gap), readViewport());
+      if (!next) return prev;
       const kept = Object.fromEntries(keep.map((k) => [k, prev[k]]));
       return { ...next, ...kept };
     });
@@ -147,9 +149,15 @@ function usePanelSteps(
       // The top-left corner follows the arrow: left and up grow the panel.
       // Along the arrow's axis the drawn edge holds still; along the other
       // axis the size and place the user chose are kept.
+      // A step the viewport blocks changes nothing, not even the place.
       step(
-        (shown, vp) =>
-          resizePanelBy(shown, vp, gap, { w: -key.dx, h: -key.dy }),
+        (shown, vp) => {
+          const next = resizePanelBy(shown, vp, gap, {
+            w: -key.dx,
+            h: -key.dy,
+          });
+          return next.w === shown.w && next.h === shown.h ? null : next;
+        },
         [
           ...(key.dx ? [] : (["w", "right"] as const)),
           ...(key.dy ? [] : (["h", "savedH", "bottom"] as const)),
