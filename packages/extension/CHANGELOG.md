@@ -24,7 +24,7 @@
   inside `aria-hidden` is a stop, marked `[aria-hidden]`. The content script
   reads the DOM view for them, so the tree it sends while the TAB view shows
   is larger
-  (#TBD).
+  ([#881](https://github.com/real-a11y/real-a11y-dev/pull/881)).
 - Internal: the page-key matching moved out of `native-core.ts` into its own
   module. No behaviour change
   ([#876](https://github.com/real-a11y/real-a11y-dev/pull/876)).
