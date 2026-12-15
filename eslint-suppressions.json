@@ -70,9 +70,6 @@
     }
   },
   "packages/core/src/observation/dom-observer.ts": {
-    "max-depth": {
-      "count": 1
-    },
     "max-params": {
       "count": 1
     }
