@@ -8,7 +8,7 @@ priority: P1
 status: Active
 validFrom: "testing ≥ 0.1.0-beta.25. The live-region text it prints comes from `pageText` in `core`, which is PRIVATE and bundled, so assert against the published package only."
 validUntil: ""
-expected: "a delete that drops focus reads focus / announce / focus (none) / announce / focus, in order; a status set and cleared in one block prints nothing; the same text again prints nothing until the region empties; `{ announcements: false }` and `{ focus: false }` each print one half; all three kinds off throws; the main entry imports in plain Node; a Tab, a click and typing print press / click / type lines in order, by default from testing 0.1.0-beta.26 and only with `{ interactions: true }` before it, `{ interactions: false }` prints none, and nothing typed reaches a line; a status inserted holding its text prints `{inserted}`, one written into a region already there and an inserted `alert` don't; `stopAllTimelines()` stops two running recorders, returns 2 then 0, and each keeps what it heard before it"
+expected: "a delete that drops focus reads focus / announce / focus (none) / announce / focus, in order; a status set and cleared in one block prints nothing; the same text again prints nothing until the region empties; `{ announcements: false }` and `{ focus: false }` each print one half; all three kinds off throws; the main entry imports in plain Node; a Tab, a click and typing print press / click / type lines in order, by default from testing 0.1.0-beta.26 and only with `{ interactions: true }` before it, `{ interactions: false }` prints none, and nothing typed reaches a line; a status inserted holding its text prints `{inserted}`, one written into a region already there and an inserted `alert` don't; from testing 0.1.0-beta.27 a status shown from `hidden` holding its text prints `{revealed}`, one shown empty and written later doesn't; `stopAllTimelines()` stops two running recorders, returns 2 then 0, and each keeps what it heard before it"
 covers:
   - packages.@real-a11y-dev/testing
 notion: ""
@@ -64,6 +64,12 @@ From the packed tarball in a scratch Vitest project (`environment: "jsdom"`,
    announcements: false })`. Focus `#d`, `await tick()`. Call
    `stopAllTimelines()`, then call it again. Focus `#n`, set `#s` to
    `"Saved."`, `await tick()`. Then `a.stop()` and `b.stop()`
+10. (testing ≥ 0.1.0-beta.27) A fresh mount of `<main><p role="status"
+    id="h" hidden></p><p role="status" id="v" hidden></p></main>`,
+    `await tick()`, then `const timeline = recordTimeline(main)`. Set `#h`
+    to `"Saved."` and `#h.hidden = false` in one block, `await tick()`. Set
+    `#v.hidden = false`, `await tick()`, then `#v` to `"Synced."`,
+    `await tick()`. Stop
 
 ## Expected
 
@@ -122,6 +128,15 @@ From the packed tarball in a scratch Vitest project (`environment: "jsdom"`,
   `a.stop()` and `b.stop()` print only `focus     button "Delete draft"`:
   nothing after the call is recorded, and what came before it is kept. A
   release before `stopAllTimelines` has no such export
+- **10** — exactly:
+  ```
+  announce  status "Saved." {revealed}
+  announce  status "Synced."
+  ```
+  The first region was out of the accessibility tree and came into view
+  holding its message; the second was shown empty and written into a step
+  later, an ordinary change. Before testing 0.1.0-beta.27, the first line
+  prints with no `{revealed}`
 
 ## Why this exists
 
@@ -139,6 +154,12 @@ Step 8 exists because most screen readers don't announce a region that
 enters the page already holding its text: without the flag, a committed
 timeline shows a message nobody may hear, the false positive the timeline
 exists to catch.
+
+Step 10 exists for the same reason, from the other side: a status hidden
+while empty (`.message:empty { display: none }`, a `hidden` the script
+removes) enters the tree already holding its message just as an inserted
+one does, and printed as an ordinary announcement until the `{revealed}`
+flag.
 
 Step 9 exists because a test that throws before its own `stop()` leaves a
 recorder listening to the document, reading the tree on every later focus

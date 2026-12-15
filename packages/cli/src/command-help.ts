@@ -186,11 +186,13 @@ typed into, never the characters:
   type      textbox "Search"
 
 An announce line ends in {inserted} when the region was put on the page
-already holding its message, which most screen readers don't announce:
+already holding its message, and in {revealed} when it was shown from hidden
+already holding it, which most screen readers announce in neither case:
   announce  status "Saved." {inserted}
+  announce  status "Synced." {revealed}
 An alert, announced on arrival, prints no flag; with --format json an alert
-that arrived on its own still carries inserted: true, the fact the line
-leaves out.
+that arrived on its own still carries inserted: true or revealed: true, the
+fact the line leaves out.
 
 --redact-input on 'start' withholds a focused name, or an announcement, that
 would carry text typed into a rich-text editor: it reads "[redacted]". A

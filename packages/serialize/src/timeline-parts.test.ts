@@ -173,6 +173,15 @@ describe("readTimelineLine", () => {
     expect(marks(EVENTS.none!)).toEqual(["none"]);
     expect(marks(EVENTS.hidden!)).toEqual(["hidden"]);
     expect(marks(EVENTS.flags!)).toEqual(["inserted", "assertive"]);
+    expect(
+      marks({
+        kind: "announce",
+        role: "status",
+        text: "Saved.",
+        live: "assertive",
+        revealed: true,
+      }),
+    ).toEqual(["revealed", "assertive"]);
     expect(marks(EVENTS.named!)).toEqual([]);
     expect(marks(EVENTS.press!)).toEqual([]);
   });

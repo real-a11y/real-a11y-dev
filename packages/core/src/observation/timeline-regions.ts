@@ -128,6 +128,23 @@ export function hiddenAbove(element: Element, unrendered = false): boolean {
   return false;
 }
 
+/**
+ * Is `region` out of the accessibility tree: hidden by its own `hidden`,
+ * `display: none`, `visibility: hidden`, `inert` or `aria-hidden`, or by
+ * a container's (WAI-ARIA 1.2 §7.1, Excluding Elements from the
+ * Accessibility Tree)? Shown again, assistive tech meets it, and whatever
+ * it holds, at once.
+ */
+export function outOfTree(region: Element): boolean {
+  if (isAriaHiddenValue(safeGetAttribute(region, "aria-hidden"))) return true;
+  const style = getComputedStyle(region);
+  if (isSubtreeHidden(region, style)) return true;
+  if (style.visibility === "hidden" || style.visibility === "collapse") {
+    return true;
+  }
+  return hiddenAbove(region);
+}
+
 /** Is `region`'s level one that announces? */
 export function isLive(level: Level | "off" | null): level is Level {
   return level !== null && level !== "off";

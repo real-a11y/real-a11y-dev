@@ -131,7 +131,10 @@ gives the events as data, with `a11y.config.json`'s `redact` patterns applied.
 An announce line ends in `{inserted}` when the region was put on the page
 already holding its message (`announce  status "Saved." {inserted}`): most
 screen readers don't announce such a region, so write the message into one
-that is already there. The lines are `recordTimeline`'s; see [Recording what
+that is already there. It ends in `{revealed}` when the region came into view
+holding its message, shown from hidden (`.message:empty { display: none }`,
+a `hidden` removed): keep the empty region in the accessibility tree instead.
+The lines are `recordTimeline`'s; see [Recording what
 happened in between](https://real-a11y.dev/packages/testing/flow#recording-what-happened-in-between).
 
 Local builds audit directly: `real-a11y audit ./dist/index.html` (paths you

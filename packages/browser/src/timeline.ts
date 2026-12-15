@@ -189,7 +189,8 @@ function asAnnounce(value: Record<string, unknown>): TimelineEvent | null {
   if (live !== "polite" && live !== "assertive") return null;
   // Only a literal `true`: a page can't put text of its own in the flag.
   const inserted = value.inserted === true ? { inserted: true as const } : {};
-  return { kind: "announce", role, text, live, ...inserted };
+  const revealed = value.revealed === true ? { revealed: true as const } : {};
+  return { kind: "announce", role, text, live, ...inserted, ...revealed };
 }
 
 function asStop(stop: unknown): FocusStop | null {

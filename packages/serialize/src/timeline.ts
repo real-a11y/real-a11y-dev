@@ -36,9 +36,10 @@ function stopText(
 /**
  * An announce event's text: the region's role and what it says, then a
  * block with `live=…` when its `aria-live` sets a politeness the role
- * doesn't imply, and `inserted` when the region arrived holding the text:
- * `{live=polite, inserted}`. Not on an `alert`, which screen readers
- * announce on arrival as on any change.
+ * doesn't imply, `inserted` when the region arrived holding the text,
+ * put on the page with it, and `revealed` when it came into view holding
+ * it, shown from hidden: `{live=polite, inserted}`. Neither on an `alert`,
+ * which screen readers announce on arrival as on any change.
  */
 function announceText(
   event: Extract<TimelineEvent, { kind: "announce" }>,
@@ -48,7 +49,10 @@ function announceText(
   if (impliedLiveLevel(event.role) !== event.live) {
     flags.push(`live=${event.live}`);
   }
-  if (event.inserted && event.role !== "alert") flags.push("inserted");
+  if (event.role !== "alert") {
+    if (event.inserted) flags.push("inserted");
+    else if (event.revealed) flags.push("revealed");
+  }
   const block = flags.length ? ` {${flags.join(", ")}}` : "";
   return `${event.role} "${redactString(event.text, redact)}"${block}`;
 }
@@ -81,10 +85,13 @@ function eventLine(event: TimelineEvent, redact: RegExp[] | undefined): string {
  * focus     button "New draft"
  * announce  status "Draft deleted." {live=assertive}
  * announce  status "Saved." {inserted}
+ * announce  status "Synced." {revealed}
  * ```
  *
- * `{inserted}` marks a region that arrived holding its text, which most
- * screen readers don't announce; never on an `alert`, which they do.
+ * `{inserted}` marks a region that arrived holding its text, put on the
+ * page with it, and `{revealed}` one that came into view holding it, shown
+ * from hidden: most screen readers announce neither. Never on an `alert`,
+ * which they do.
  *
  * With interactions recorded, `press     Shift+Tab` is a key that types no
  * text, `click     button "Save"` a click the page received, and

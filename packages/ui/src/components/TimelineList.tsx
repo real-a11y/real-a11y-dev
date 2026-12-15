@@ -28,7 +28,7 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 
 /** What a row can be marked for, in the order the key lists them
  *  (`serialize`'s `TIMELINE_MARKS`). */
-type TimelineMark = "none" | "hidden" | "inserted" | "assertive";
+type TimelineMark = "none" | "hidden" | "inserted" | "revealed" | "assertive";
 
 /** A line's parts, each a slice of its text (`serialize`'s
  *  `TimelineParts`). */
@@ -93,6 +93,8 @@ export const TIMELINE_NOTES: Record<TimelineMark, string> = {
     "Assistive tech can't reach it, as when it is inside aria-hidden, inert or hidden content",
   inserted:
     "The region arrived holding this text. Most screen readers announce only a change to a region already on the page",
+  revealed:
+    "The region came into view holding this text, shown from hidden. Most screen readers announce only a change to a region they already know",
   assertive: "Assertive: a screen reader interrupts itself to say it",
 };
 
@@ -119,8 +121,8 @@ export function plainTimelineReading(text: string): TimelineReading {
 
 /** A `{…}` token's class and note, for the ones a tester should see. */
 function tokenLook(token: string): { mod?: string; note?: string } {
-  if (token === "inserted") {
-    return { mod: "warn", note: TIMELINE_NOTES.inserted };
+  if (token === "inserted" || token === "revealed") {
+    return { mod: "warn", note: TIMELINE_NOTES[token] };
   }
   if (token === "live=assertive") {
     return { mod: "assertive", note: TIMELINE_NOTES.assertive };
@@ -243,8 +245,9 @@ function MarkSample({ mark }: { mark: TimelineMark }) {
     case "hidden":
       return <span class="sn-timeline-hidden">[hidden]</span>;
     case "inserted":
+    case "revealed":
       return (
-        <span class="sn-timeline-token sn-timeline-token--warn">inserted</span>
+        <span class="sn-timeline-token sn-timeline-token--warn">{mark}</span>
       );
     case "assertive":
       // Its note starts with the word: the diamond is its picture.

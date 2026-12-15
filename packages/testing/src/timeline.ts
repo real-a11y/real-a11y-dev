@@ -95,8 +95,12 @@ export interface A11yTimeline {
  *   screen readers don't announce such a region, so write the message into
  *   one already on the page. An `alert`, announced on arrival with what it
  *   holds, prints no flag, nor does a region inside one, nor a region added
- *   to a live container already on the page,
- *   which announces it, nor one revealed holding its text. Only text nodes are
+ *   to a live container already on the page, which announces it. It ends
+ *   in `{revealed}` instead when the region came into view holding its
+ *   text, shown in that run from `hidden`, `display: none`,
+ *   `visibility: hidden`, `inert` or `aria-hidden`, its own or a
+ *   container's, by the same rules: keep the empty region in the
+ *   accessibility tree, and write into it. Only text nodes are
  *   read: an image's `alt` or an `aria-label` inside the region isn't. A
  *   region emptied prints nothing, and so does the same text set again;
  *   emptied, removed or hidden first, by itself or a container, it prints

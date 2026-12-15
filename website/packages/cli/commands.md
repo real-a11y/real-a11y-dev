@@ -905,12 +905,16 @@ page. An **announce** line is the text a live region gained: an element with
 `{inserted}` when the region was put on the page already holding its message
 (`announce  status "Saved." {inserted}`, or `{live=polite, inserted}` with
 both). Most screen readers don't announce such a region, so write the message
-into one already on the page. An `alert`, announced on arrival, prints no flag,
-nor does a region added to a live container already on the page; under
-`--redact-input` the flag stays and the text is still withheld. With
-`--format json` a flagged announce event carries `inserted: true`, and so does
-an alert that arrived on its own: the event states the fact, and only the line
-leaves it off for an alert. The rules are
+into one already on the page. It ends in `{revealed}` when the region came
+into view holding its message, shown from `hidden`, `display: none`,
+`visibility: hidden`, `inert` or `aria-hidden`, its own or a container's, as
+a status hidden by `.message:empty { display: none }` is: keep the empty region
+in the accessibility tree instead. An `alert`, announced on arrival, prints no
+flag, nor does a region added to, or shown in, a live container already on the
+page; under `--redact-input` the flag stays and the text is still withheld.
+With `--format json` a flagged announce event carries `inserted: true` or
+`revealed: true`, and so does an alert that arrived on its own: the event
+states the fact, and only the line leaves it off for an alert. The rules are
 `recordTimeline`'s:
 [Recording what happened in between](/packages/testing/flow#recording-what-happened-in-between).
 What one synchronous run of the page's code does is read once, so text set and

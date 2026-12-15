@@ -49,6 +49,16 @@ export interface TimelineAnnounceEvent {
    * without it reads as it did before the field existed.
    */
   inserted?: true;
+  /**
+   * The region came into view holding this text: it was out of the
+   * accessibility tree when last read (its own `hidden`, `display: none`,
+   * `visibility: hidden`, `inert` or `aria-hidden`, or a container's), and
+   * the block showed it, so assistive tech met the region and its text at
+   * once, as with {@link inserted}, with no live region already shown around
+   * it to announce the addition. Never set with `inserted`, which wins. A
+   * fact, not a prediction: set for an `alert` too. Absent otherwise.
+   */
+  revealed?: true;
 }
 
 /**

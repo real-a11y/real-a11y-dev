@@ -84,6 +84,42 @@ describe("startTimeline", () => {
     expect(events[1]).not.toHaveProperty("inserted");
   });
 
+  it("marks a region revealed holding its text revealed, and leaves the field off one written into while shown", async () => {
+    document.body.innerHTML = `<main>
+      <p role="status" id="s" hidden></p>
+      <p role="alert" id="a" aria-hidden="true"></p>
+    </main>`;
+    await tick();
+    const recording = startTimeline(document.querySelector("main")!);
+    byId("s").textContent = "Saved.";
+    byId("s").hidden = false;
+    byId("a").textContent = "Card declined.";
+    byId("a").removeAttribute("aria-hidden");
+    await tick();
+    byId("s").textContent = "Synced.";
+    await tick();
+    const events = recording.stop();
+    expect(events).toEqual([
+      {
+        kind: "announce",
+        role: "status",
+        text: "Saved.",
+        live: "polite",
+        revealed: true,
+      },
+      {
+        kind: "announce",
+        role: "alert",
+        text: "Card declined.",
+        live: "assertive",
+        revealed: true,
+      },
+      { kind: "announce", role: "status", text: "Synced.", live: "polite" },
+    ]);
+    expect(events[2]).not.toHaveProperty("revealed");
+    expect(events[0]).not.toHaveProperty("inserted");
+  });
+
   it("leaves inserted off an alert added to a live container already on the page", async () => {
     document.body.innerHTML = `<main><div role="log" id="log"></div></main>`;
     await tick();

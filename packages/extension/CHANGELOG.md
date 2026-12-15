@@ -31,6 +31,11 @@
 - Internal: the bundled engine locates a finding inside a shadow root from its
   host (`#logo >>> a`). The side panel prints no finding locators, so nothing
   it shows changes ([#874](https://github.com/real-a11y/real-a11y-dev/pull/874)).
+- The TIMELINE view marks a live region that came into view already holding
+  its text, shown from `hidden`, `display: none`, `visibility: hidden`,
+  `inert` or `aria-hidden`: its line ends in `{revealed}`, drawn as
+  `{inserted}` is, and the key under the rows says what it means
+  ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
 - Internal: the page-key matching moved out of `native-core.ts` into its own
   module. No behaviour change
   ([#876](https://github.com/real-a11y/real-a11y-dev/pull/876)).
