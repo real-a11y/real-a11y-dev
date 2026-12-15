@@ -105,9 +105,11 @@ main
     code "(none)"
     text "in amber, with an empty mark, where focus went to nothing;"
     code "[hidden]"
-    text "where it went somewhere assistive tech can't reach; and"
+    text "where it went somewhere assistive tech can't reach;"
     code "inserted"
-    text "where a region arrived holding its text, which most screen readers don't announce. Under the rows, a key says what each of these marks means, for the ones the recording has, and hovering one says it too. Long names wrap rather than run off the panel, and while it records the list keeps the newest line in view, unless you have scrolled back to an earlier one."
+    text "where a region arrived holding its text, and"
+    code "revealed"
+    text "where one came into view holding it, shown from hidden, which most screen readers announce in neither case. Under the rows, a key says what each of these marks means, for the ones the recording has, and hovering one says it too. Long names wrap rather than run off the panel, and while it records the list keeps the newest line in view, unless you have scrolled back to an earlier one."
   paragraph
     strong "Copy"
     text "puts exactly the lines above on the clipboard, the lines"
