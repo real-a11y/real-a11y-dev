@@ -35,7 +35,7 @@
   its text, shown from `hidden`, `display: none`, `visibility: hidden`,
   `inert` or `aria-hidden`: its line ends in `{revealed}`, drawn as
   `{inserted}` is, and the key under the rows says what it means
-  ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
+  ([#880](https://github.com/real-a11y/real-a11y-dev/pull/880)).
 - Internal: the page-key matching moved out of `native-core.ts` into its own
   module. No behaviour change
   ([#876](https://github.com/real-a11y/real-a11y-dev/pull/876)).
