@@ -521,7 +521,7 @@ describe("<SemanticNavigator />", () => {
     render(<App />);
     const panel = await waitFor(() => {
       const el = document.querySelector(
-        '[aria-label="Semantic Navigator panel"]',
+        '[role="complementary"][data-real-a11y-panel]',
       );
       expect(el).not.toBeNull();
       return el!;
@@ -538,8 +538,8 @@ describe("<SemanticNavigator />", () => {
       const text = host.shadowRoot!.textContent ?? "";
       // The tree did widen: the status region outside the root is in it.
       expect(text).toContain("Saved");
-      expect(text).not.toContain("Semantic Navigator panel");
-      expect(text).not.toContain("Collapse panel");
+      expect(text).not.toContain("Move panel");
+      expect(text).not.toContain("Panel contents");
     }, WAIT);
   });
 
@@ -580,7 +580,7 @@ describe("<SemanticNavigator />", () => {
       const view = render(<App />);
       const frame = await waitFor(() => {
         const el = document.querySelector<HTMLElement>(
-          '[aria-label="Semantic Navigator panel"]',
+          '[role="complementary"][data-real-a11y-panel]',
         );
         expect(el).not.toBeNull();
         return el!;
@@ -590,7 +590,7 @@ describe("<SemanticNavigator />", () => {
           (s) => s.textContent === "Tree",
         )!;
         const glyph = frame.querySelector<HTMLElement>(
-          '[aria-label="Collapse panel"]',
+          '[aria-label="Panel contents"]',
         )!;
         return {
           frame: frame.style.backgroundColor,
@@ -644,7 +644,7 @@ describe("<SemanticNavigator />", () => {
     function findPanel(): Promise<{ panel: Element; host: Element }> {
       return waitFor(() => {
         const panel = document.querySelector(
-          '[aria-label="Semantic Navigator panel"]',
+          '[role="complementary"][data-real-a11y-panel]',
         );
         expect(panel).not.toBeNull();
         const host = Array.from(panel!.querySelectorAll("div")).find(
@@ -710,7 +710,7 @@ describe("<SemanticNavigator />", () => {
       // The ref is read after the commit that attaches it, and the panel moves.
       await waitFor(() => {
         const panel = document.querySelector(
-          '[aria-label="Semantic Navigator panel"]',
+          '[role="complementary"][data-real-a11y-panel]',
         );
         expect(panel?.parentElement).toBe(getByTestId("layer"));
       }, WAIT);
@@ -743,7 +743,7 @@ describe("<SemanticNavigator />", () => {
       const { getByText, getByRole } = render(<App />);
       await waitFor(() => {
         const panel = document.querySelector(
-          '[aria-label="Semantic Navigator panel"]',
+          '[role="complementary"][data-real-a11y-panel]',
         );
         expect(panel?.parentElement).toBe(getByRole("dialog"));
       }, WAIT);
@@ -794,7 +794,7 @@ describe("<SemanticNavigator />", () => {
       const { getByText, getByRole } = render(<App />);
       await waitFor(() => {
         const panel = document.querySelector(
-          '[aria-label="Semantic Navigator panel"]',
+          '[role="complementary"][data-real-a11y-panel]',
         );
         expect(panel?.parentElement).toBe(getByRole("dialog"));
       }, WAIT);
@@ -831,7 +831,7 @@ describe("<SemanticNavigator />", () => {
       const { getByRole } = render(<App />);
       await waitFor(() => {
         const panel = document.querySelector(
-          '[aria-label="Semantic Navigator panel"]',
+          '[role="complementary"][data-real-a11y-panel]',
         );
         expect(panel?.parentElement).toBe(getByRole("dialog"));
       }, WAIT);
@@ -840,8 +840,8 @@ describe("<SemanticNavigator />", () => {
         const text = host.shadowRoot!.textContent ?? "";
         expect(text).toContain("Delete this order?");
         expect(text).toContain("Cancel");
-        expect(text).not.toContain("Semantic Navigator panel");
-        expect(text).not.toContain("Collapse panel");
+        expect(text).not.toContain("Move panel");
+        expect(text).not.toContain("Panel contents");
       }, WAIT);
     });
   });

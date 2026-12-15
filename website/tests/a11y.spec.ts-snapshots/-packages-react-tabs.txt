@@ -14,7 +14,9 @@ button "Copy Code"
 generic
 table
 link "the inspector's What changed"
+link "Moving and resizing the floating panel"
 link "Inspecting a modal dialog"
+table
 link "inert"
 button "Copy Code"
 generic
