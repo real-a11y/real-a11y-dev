@@ -20,7 +20,6 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { createConnection } from "node:net";
 import { homedir } from "node:os";
 import { basename, join, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -49,6 +48,7 @@ import {
   type SessionPaths,
 } from "./session-paths.js";
 import { isDirectory, isStaleLock } from "./session-probe.js";
+import { pollSocket } from "./socket-probe.js";
 import { stopDaemonProcess, waitForSocketRelease } from "./stop-process.js";
 import {
   isStaleConnectionError,
@@ -148,32 +148,13 @@ async function acquireSessionLock(
   }
 }
 
-function waitForSocket(socketPath: string, timeoutMs: number): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const deadline = Date.now() + timeoutMs;
-    const attempt = (): void => {
-      const socket = createConnection(socketPath);
-      let settled = false;
-      socket.on("connect", () => {
-        if (settled) return;
-        settled = true;
-        socket.end();
-        resolve();
-      });
-      socket.on("error", () => {
-        if (settled) return;
-        if (Date.now() > deadline) {
-          settled = true;
-          reject(
-            new CliError(`daemon socket did not appear within ${timeoutMs}ms`),
-          );
-        } else {
-          void setTimeout(attempt, 50);
-        }
-      });
-    };
-    attempt();
-  });
+async function waitForSocket(
+  socketPath: string,
+  timeoutMs: number,
+): Promise<void> {
+  if (!(await pollSocket(socketPath, "accepts", timeoutMs, 50))) {
+    throw new CliError(`daemon socket did not appear within ${timeoutMs}ms`);
+  }
 }
 
 async function removeSessionFiles(paths: SessionPaths): Promise<void> {
