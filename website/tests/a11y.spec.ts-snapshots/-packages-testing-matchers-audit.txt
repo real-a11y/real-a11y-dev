@@ -305,6 +305,17 @@ main
   button "Copy Code"
   code "await flow(container).findByRole("button", { name: "Delete account" }).click(); expect(container).toHaveTabSequence(['button "Cancel"', 'button "Delete"']);"
   paragraph
+    text "A radio group is one token, on its checked radio. A focusable control inside"
+    code "aria-hidden="true""
+    text "is a ghost stop, and its token ends in"
+    code "[aria-hidden]"
+    text ", as in"
+    link "tabSequenceSnapshot"
+      code "tabSequenceSnapshot"
+    text ":"
+    code "'button "Close" [aria-hidden]'"
+    text ". Keyboard focus lands there and a screen reader announces nothing, so a test can pin it."
+  paragraph
     text "A stop in a sensitive field's popup reads"
     code ""[redacted]""
     text "here as it does in"
