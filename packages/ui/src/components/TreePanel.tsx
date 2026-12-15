@@ -459,13 +459,14 @@ export function TreePanel({
     (id: string) => {
       setSelectedId(id);
       clearPickNotice();
-      const node = treeData.nodes.get(id);
+      // A ghost stop is in the TAB view's DOM read alone.
+      const node = treeData.nodes.get(id) ?? tabData?.nodes.get(id);
       if (node) {
         onNodeSelect?.(node);
         onSelect?.(id, node);
       }
     },
-    [treeData, onNodeSelect, onSelect, clearPickNotice],
+    [treeData, tabData, onNodeSelect, onSelect, clearPickNotice],
   );
 
   const handleToggle = useCallback(
@@ -481,7 +482,7 @@ export function TreePanel({
 
   const handleActivate = useCallback(
     (id: string, explicitAction?: ActionType) => {
-      const node = treeData.nodes.get(id);
+      const node = treeData.nodes.get(id) ?? tabData?.nodes.get(id);
       if (!node) return;
       // The slider/spinbutton ▼/▲ pair passes its own action; everyone
       // else (Enter key, Activate button, action-button click) lets us
@@ -496,7 +497,7 @@ export function TreePanel({
       }
       onActivate?.(id, action);
     },
-    [treeData, handleToggle, onActivate],
+    [treeData, tabData, handleToggle, onActivate],
   );
 
   const handleJumpToNode = useCallback(

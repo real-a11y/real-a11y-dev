@@ -574,7 +574,8 @@ export function boxedTabSequenceSnapshot(
 ): A11ySnapshotBox {
   return boxPrinted(root, options, {
     print: serializeTabSequence,
-    mode: "a11y",
+    // The DOM view, which keeps an `aria-hidden` stop, as the plain print reads.
+    mode: "dom",
     view: "tab",
   });
 }

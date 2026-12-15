@@ -22,15 +22,15 @@ describe("parseStep", () => {
     ).toEqual({ verb: "type", role: "textbox", name: "Note", text: "hello" });
   });
 
-  it("accepts a ghost stop's [aria-hidden] marker pasted from `tabs`", () => {
-    expect(parseStep('click button "Close" [aria-hidden] [focused]')).toEqual({
-      verb: "click",
-      role: "button",
-      name: "Close",
-    });
-    expect(
-      parseStep('click button "Close" {expanded=false} [aria-hidden]'),
-    ).toEqual({ verb: "click", role: "button", name: "Close" });
+  it("refuses a ghost stop's [aria-hidden] marker pasted from `tabs`", () => {
+    expect(() => parseStep('click button "Close" [aria-hidden]')).toThrow(
+      /cannot target an \[aria-hidden\] stop/,
+    );
+    expect(() =>
+      parseStep(
+        'click button "Close" {expanded=false} [aria-hidden] [focused]',
+      ),
+    ).toThrow(/cannot target an \[aria-hidden\] stop/);
   });
 
   it("still rejects braces that are not a states block", () => {

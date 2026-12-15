@@ -107,18 +107,23 @@ function readQuoted(
 }
 
 /**
- * Skip what a line pasted from the tree or the tab list carries after the
- * name and a step ignores: its `{…}` states block, then its `[aria-hidden]`
- * and `[focused]` markers.
+ * Skip what a line pasted from the tree carries after the name and a step
+ * ignores: its `{…}` states block, then its `[focused]` marker. A tab line's
+ * `[aria-hidden]` marker is refused: a step resolves its target in Chromium's
+ * own tree, which omits that control, so the step would act on a visible one
+ * of the same name instead.
  */
 function skipPastedMarkers(rest: string): string {
-  let after = leadingStatesBlock(rest).rest.trimStart();
-  for (const marker of ["[aria-hidden]", "[focused]"]) {
-    if (after.startsWith(marker)) {
-      after = after.slice(marker.length).trimStart();
-    }
+  const after = leadingStatesBlock(rest).rest.trimStart();
+  if (after.startsWith("[aria-hidden]")) {
+    return fail(
+      "a step cannot target an [aria-hidden] stop: it is not in Chromium's accessibility tree",
+      "remove aria-hidden from the control, or act on it with a script",
+    );
   }
-  return after;
+  return after.startsWith("[focused]")
+    ? after.slice("[focused]".length).trimStart()
+    : after;
 }
 
 /** Only `type` takes an `= value`, and it needs a non-empty one. */
