@@ -344,7 +344,7 @@ export function serializeTabSequence(
   return seq
     .map(
       (n) =>
-        `${line(n)}${isGhostStop(n, tree) ? " [aria-hidden]" : ""}${n.id === focusedId ? " [focused]" : ""}`,
+        `${line(n)}${isGhostStop(n) ? " [aria-hidden]" : ""}${n.id === focusedId ? " [focused]" : ""}`,
     )
     .join("\n");
 }

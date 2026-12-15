@@ -463,7 +463,9 @@ export class LiveTreeExtractor {
    * map is the extractor's own: copy it to hold it across a refresh.
    */
   domResult(): ExtractionResult {
-    return { ...this.currentResult(), nodes: this.domNodes };
+    const focusedId = this.resolveFocused();
+    const result = { ...this.currentResult(), nodes: this.domNodes };
+    return focusedId ? { ...result, focusedId } : result;
   }
 
   private currentResult(): ExtractionResult {

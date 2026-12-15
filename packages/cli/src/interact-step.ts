@@ -107,14 +107,18 @@ function readQuoted(
 }
 
 /**
- * Skip what a line pasted from the tree carries after the name and a step
- * ignores: its `{…}` states block, then its `[focused]` marker.
+ * Skip what a line pasted from the tree or the tab list carries after the
+ * name and a step ignores: its `{…}` states block, then its `[aria-hidden]`
+ * and `[focused]` markers.
  */
 function skipPastedMarkers(rest: string): string {
-  const after = leadingStatesBlock(rest).rest.trimStart();
-  return after.startsWith("[focused]")
-    ? after.slice("[focused]".length).trimStart()
-    : after;
+  let after = leadingStatesBlock(rest).rest.trimStart();
+  for (const marker of ["[aria-hidden]", "[focused]"]) {
+    if (after.startsWith(marker)) {
+      after = after.slice(marker.length).trimStart();
+    }
+  }
+  return after;
 }
 
 /** Only `type` takes an `= value`, and it needs a non-empty one. */

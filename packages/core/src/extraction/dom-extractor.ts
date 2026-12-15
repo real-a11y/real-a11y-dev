@@ -59,7 +59,6 @@ import {
 } from "./name-spacing.js";
 import { PANEL_HOST_ATTRIBUTE } from "./overlay-reach.js";
 import { resolveEffectiveRoot } from "./overlay-scope.js";
-import { radioGroupKey } from "./radio-group.js";
 import {
   getCachedComputedStyle,
   getImplicitRole,
@@ -71,6 +70,7 @@ import {
 import { markScrollerStop } from "./scroller-stop.js";
 import { warnSkippedElement } from "./skipped-element.js";
 import { isVisuallyHidden } from "./sr-only.js";
+import { stopFacets } from "./stop-facets.js";
 import {
   choiceFacet,
   nameText,
@@ -730,7 +730,7 @@ function buildNode(
           (focusable || hostsNestedDocument(element, style)) &&
           // An `<area>` takes no style of its own (its image's decides).
           (tag === "area" || !isOwnVisibilityHidden(element, style)),
-        ...radioGroupFacet(element),
+        ...stopFacets(element, focusable),
         isEditable:
           (tag === "input" &&
             TEXT_INPUT_TYPES.has(
@@ -754,12 +754,6 @@ function buildNode(
     warnSkippedElement(element, error);
     return null;
   }
-}
-
-/** `interaction.radioGroup` for a named native radio, else nothing. */
-function radioGroupFacet(element: Element): { radioGroup?: string } {
-  const radioGroup = radioGroupKey(element);
-  return radioGroup === undefined ? {} : { radioGroup };
 }
 
 /**

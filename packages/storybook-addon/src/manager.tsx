@@ -88,7 +88,11 @@ function Panel() {
   // subscription; seeded from the store, so this panel's first REQUEST_TREE
   // already carries the kept mode and the preview never extracts an A11Y tree
   // under a DOM toggle.
-  const extractionModeRef = useRef(extractionMode);
+  // The TAB view reads the DOM view, which keeps a focusable control inside
+  // `aria-hidden`, so a panel that comes back in it asks for that.
+  const extractionModeRef = useRef<Exclude<TreeViewMode, "tab">>(
+    viewMode === "tab" ? "dom" : extractionMode,
+  );
   // "Show full names", from the panel's Settings. In the manager's store, as
   // the modes are, for the same reason: the panel Storybook mounts on the way
   // back from a docs page (Storybook 9: another addon tab) would otherwise
@@ -107,8 +111,15 @@ function Panel() {
   const handleViewModeChange = useCallback(
     (mode: TreeViewMode) => {
       setViewMode(mode);
-      // "tab" is a client-side transform of the current a11y tree — no re-extraction.
-      if (mode !== "tab") {
+      // "tab" is a view of the DOM tree, which keeps what the a11y tree drops
+      // (a focusable control inside `aria-hidden`): the preview extracts that,
+      // and the mode picked before it is the one a later "a11y" restores.
+      if (mode === "tab") {
+        if (extractionModeRef.current !== "dom") {
+          extractionModeRef.current = "dom";
+          addons.getChannel().emit(EVENTS.SET_MODE, "dom");
+        }
+      } else {
         extractionModeRef.current = mode;
         setExtractionMode(mode);
         addons.getChannel().emit(EVENTS.SET_MODE, mode);

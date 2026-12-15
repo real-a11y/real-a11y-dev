@@ -116,6 +116,7 @@ describe("TabSequenceView", () => {
     wrapper.childIds = ["ghost"];
     const ghost = makeFocusable("ghost", { name: "Close" });
     ghost.parentId = "w";
+    ghost.interaction.ariaHidden = true;
     const ok = makeFocusable("ok", { name: "End" });
     const nodes = new Map<string, SemanticNode>([
       ["root", makeRoot(["w", "ok"])],

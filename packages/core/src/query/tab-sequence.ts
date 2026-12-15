@@ -40,8 +40,8 @@ import { nodesOf, type QueryInput } from "./types.js";
  * radio, and the sequence lists the first.
  *
  * A focusable control inside `aria-hidden="true"` is a stop too, as in
- * Chromium, and stays in a DOM-view tree with `a11y.isExposedToAT === false`:
- * a ghost stop, which keyboard focus reaches and a screen reader does not
+ * Chromium, and stays in a DOM-view tree, flagged `interaction.ariaHidden`:
+ * a ghost stop (see {@link isGhostStop}), which keyboard focus reaches and a screen reader does not
  * announce. Take the sequence from a DOM-view tree to see it; an a11y-view
  * tree has already dropped such a node.
  *
@@ -126,26 +126,15 @@ function isChecked(stop: { node: SemanticNode }): boolean {
 
 /**
  * Whether a stop of the sequence is a ghost stop: keyboard focus reaches it
- * and a screen reader does not announce it, because it or an ancestor in
- * `input` is hidden from AT (`aria-hidden="true"`). The DOM view keeps such a
- * node, and `a11y.isExposedToAT` is false on the element that carries the
- * attribute, not on its descendants, hence the walk up. Only a DOM-view tree
- * holds one; the a11y view has dropped it. A `visibility: visible` stop under
- * a `visibility: hidden` ancestor, which is exposed, is read as a ghost too:
- * the tree does not say which of the two hid the ancestor.
+ * and a screen reader does not announce it, because it or an ancestor is
+ * `aria-hidden="true"` (`interaction.ariaHidden`), or it is an `<area>` of a
+ * hidden image (itself unexposed). Only a DOM-view tree holds one; the a11y
+ * view has dropped it.
  */
-export function isGhostStop(node: SemanticNode, input: QueryInput): boolean {
-  const nodes = nodesOf(input);
-  const seen = new Set<string>();
-  for (
-    let current: SemanticNode | undefined = node;
-    current && !seen.has(current.id);
-    current = current.parentId ? nodes.get(current.parentId) : undefined
-  ) {
-    if (current.a11y.isExposedToAT === false) return true;
-    seen.add(current.id);
-  }
-  return false;
+export function isGhostStop(node: SemanticNode): boolean {
+  return (
+    node.interaction?.ariaHidden === true || node.a11y.isExposedToAT === false
+  );
 }
 
 /** An `<iframe>` node: the one a merged tree hangs a frame's content under. */

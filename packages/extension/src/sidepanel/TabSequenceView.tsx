@@ -270,7 +270,7 @@ export function TabSequenceView({
               <span class="sn-filtered-name sn-tab-name" title={label}>
                 {label}
               </span>
-              {isGhostStop(node, { nodes, rootId }) && (
+              {isGhostStop(node) && (
                 <span
                   class="sn-tab-tabindex-badge"
                   title="Hidden from assistive technology (aria-hidden) but reachable by keyboard"

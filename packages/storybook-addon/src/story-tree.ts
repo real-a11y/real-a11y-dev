@@ -140,7 +140,8 @@ export function StoryTree({
 
   // The other mode picked: its tree is on its way, and what was marked on
   // this one goes now rather than when it comes.
-  const picked = panel.viewMode === "dom" ? "dom" : "a11y";
+  const picked =
+    panel.viewMode === "dom" || panel.viewMode === "tab" ? "dom" : "a11y";
   useLayoutEffect(() => {
     if (onScreen.current && picked !== onScreen.current.extraction) reset();
   }, [picked, reset]);

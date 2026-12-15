@@ -99,13 +99,8 @@ export function TabSequenceView({
 
   // The stops keyboard focus reaches and a screen reader does not announce.
   const ghosts = useMemo(
-    () =>
-      new Set(
-        sequence
-          .filter((n) => isGhostStop(n, { nodes, rootId }))
-          .map((n) => n.id),
-      ),
-    [sequence, nodes, rootId],
+    () => new Set(sequence.filter(isGhostStop).map((n) => n.id)),
+    [sequence],
   );
 
   // …then optionally filtered by the search query. Kept in its own memo so a

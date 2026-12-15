@@ -104,6 +104,13 @@ export interface InteractionInfo {
    * only; the format is not a promise.
    */
   radioGroup?: string;
+  /**
+   * DOM producer only: set on a focusable node that is itself, or sits inside,
+   * an element with `aria-hidden="true"`. Keyboard focus reaches it and a
+   * screen reader announces nothing: a ghost stop. The a11y view drops such a
+   * node, so only a DOM-view tree holds one.
+   */
+  ariaHidden?: true;
 }
 
 /** UI state for the tree view (not serialized) */

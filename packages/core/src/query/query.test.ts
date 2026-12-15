@@ -1042,13 +1042,24 @@ describe("getTabSequence: radio groups and aria-hidden stops", () => {
       "hidden but tabbable",
       "end",
     ]);
-    expect(stops.map((n) => isGhostStop(n, tree))).toEqual([true, false]);
+    expect(stops.map((n) => isGhostStop(n))).toEqual([true, false]);
     // The a11y view has dropped it, as the tree view still should.
     expect(
       getTabSequence(extractA11yTree(createPage(PAGE2))).map(
         (n) => n.a11y.name,
       ),
     ).toEqual(["end"]);
+  });
+
+  it("does not call a visible child of a visibility:hidden parent a ghost stop", () => {
+    const tree = extractDomTree(
+      createPage(
+        `<div style="visibility:hidden"><button style="visibility:visible">Menu</button></div><div aria-hidden="false"><button>ok</button></div>`,
+      ),
+    );
+    const stops = getTabSequence(tree);
+    expect(stops.map((n) => n.a11y.name)).toEqual(["Menu", "ok"]);
+    expect(stops.map((n) => isGhostStop(n))).toEqual([false, false]);
   });
 
   it("keeps out what Chromium never tabs to", () => {

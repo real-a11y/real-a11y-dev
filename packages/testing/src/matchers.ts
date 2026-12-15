@@ -149,7 +149,7 @@ function tabTokens(root: Element): string[] {
   const tree = extract(root, "dom");
   return getTabSequence(tree).map((n) => {
     const name = n.a11y.name ? ` "${n.a11y.name}"` : "";
-    const ghost = isGhostStop(n, tree) ? " [aria-hidden]" : "";
+    const ghost = isGhostStop(n) ? " [aria-hidden]" : "";
     return `${n.a11y.role}${name}${ghost}`;
   });
 }
