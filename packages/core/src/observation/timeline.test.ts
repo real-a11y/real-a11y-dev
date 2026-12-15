@@ -6,6 +6,8 @@ import {
   type TimelineEvent,
 } from "../index.js";
 
+import { heardAt } from "./timeline-regions.js";
+
 // The recorder's events. What they record, and in what order, is pinned line
 // by line in `testing`'s timeline suite through `serializeTimeline`; these
 // pin the shape a caller outside the page reads, and the gates on it.
@@ -970,5 +972,14 @@ describe("startTimeline({ redactInput }) and live regions", () => {
     byId("s").textContent = "Saved.";
     await tick();
     expect(recording.stop()).toMatchObject([{ text: "Saved." }]);
+  });
+});
+
+describe("heardAt", () => {
+  it("places a region among more positions than an engine takes as arguments", () => {
+    const region = document.createElement("p");
+    const positions = Array.from({ length: 300_000 }, (_, i) => 2 * i + 1);
+    expect(heardAt(region, positions, [])).toBe(599_999);
+    expect(heardAt(region, positions, [{ at: 10 }])).toBe(599_999);
   });
 });

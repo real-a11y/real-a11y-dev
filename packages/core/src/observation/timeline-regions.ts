@@ -360,8 +360,15 @@ export function heardAt(
     first--;
   }
   const before = first < marks.length ? marks[first]!.at : Infinity;
-  const earlier = positions.filter((at) => at < before);
-  return Math.max(after, ...(earlier.length ? earlier : positions));
+  // A loop, not a spread: a block of many changes gives a region shown by
+  // one around it a position for each, past an engine's argument limit.
+  let latest = -Infinity;
+  let earlier = -Infinity;
+  for (const at of positions) {
+    if (at > latest) latest = at;
+    if (at < before && at > earlier) earlier = at;
+  }
+  return Math.max(after, earlier > -Infinity ? earlier : latest);
 }
 
 /**
