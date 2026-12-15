@@ -1233,6 +1233,49 @@ describe("recordTimeline announcements", () => {
       );
     });
 
+    it("flags a region a sibling's change hid, then showed with new text", async () => {
+      document.body.innerHTML = `<style>[aria-expanded="false"] + .msg { display: none }</style>
+        <main><button id="b" aria-expanded="true">More</button><p role="status" id="s" class="msg"></p></main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!, {
+        focus: false,
+      });
+      byId("b").setAttribute("aria-expanded", "false");
+      await tick();
+      byId("b").setAttribute("aria-expanded", "true");
+      byId("s").textContent = "Saved.";
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved." {revealed}`,
+      );
+    });
+
+    it("announces a region a sibling's change alone shows holding its text, flagged", async () => {
+      document.body.innerHTML = `<style>[aria-expanded="false"] + .msg { display: none }</style>
+        <main><button id="b" aria-expanded="false">More</button><p role="status" class="msg">Saved.</p></main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!, {
+        focus: false,
+      });
+      byId("b").setAttribute("aria-expanded", "true");
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved." {revealed}`,
+      );
+    });
+
+    it("flags a region that shows through a live container still hidden by visibility, which says nothing for it", async () => {
+      document.body.innerHTML = `<main><div role="log" style="visibility: hidden"><p role="status" id="s" style="visibility: hidden"></p></div></main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!);
+      byId("s").textContent = "Saved.";
+      byId("s").style.visibility = "visible";
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved." {revealed}`,
+      );
+    });
+
     it("flags a region inserted in a live container above the root the same step revealed", async () => {
       document.body.innerHTML = `<div role="log" id="log" hidden><main id="app"></main></div>`;
       await tick();

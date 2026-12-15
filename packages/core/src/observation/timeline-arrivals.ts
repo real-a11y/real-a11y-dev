@@ -5,7 +5,27 @@
 import { renderingParent } from "../extraction/flat-tree.js";
 import { getImplicitRole } from "../extraction/role-map.js";
 
-import { outOfTree, regionLevel } from "./timeline-regions.js";
+import { holds, outOfTree, regionLevel } from "./timeline-regions.js";
+
+/** What a block put on the page: the regions it inserted in the root, and
+ *  any node it added that holds the root, above it. */
+export interface Inserted {
+  regions: Set<Element>;
+  above: Element[];
+}
+
+/** Did the block insert `el`: a region it put in the root, or anything in
+ *  a node it added that holds the root? */
+export function insertedBy(
+  el: Element,
+  inserted: Inserted,
+  inRoot: (el: Element) => boolean,
+): boolean {
+  return (
+    inserted.regions.has(el) ||
+    (!inRoot(el) && inserted.above.some((node) => holds(node, el)))
+  );
+}
 
 /** How a region came to assistive tech in a block, holding its text. */
 export type Arrival = "inserted" | "revealed";
@@ -27,7 +47,9 @@ export function arrivedAlone(
   for (let el = renderingParent(region); el; el = renderingParent(el)) {
     const level = regionLevel(el);
     if (level === "off") return true;
-    if (!level) continue;
+    // One out of the tree, though its child shows (`visibility`), says
+    // nothing for it.
+    if (!level || outOfTree(el)) continue;
     if (!arrived(el)) return false;
     if (getImplicitRole(el) === "alert") return false;
   }
@@ -53,11 +75,10 @@ export function arrivalOf(
 /**
  * Which regions were out of the accessibility tree when last read
  * ({@link outOfTree}), so that one a block shows holding text was revealed
- * with it. Those inside the root are read whenever a block changes them,
- * and every one still out of the tree once each block settles
- * ({@link refresh}), so a region a block showed without changing it (a
- * sibling's state, `:checked + .message`) is known to be shown before it
- * is written into. The live regions above the root are read then too.
+ * with it. Every region in the root, and every live region above it, is
+ * read again once each block settles ({@link refresh}), so a region a
+ * block hid or showed without changing it or anything around it (a
+ * sibling's state, `[aria-expanded="true"] + .message`) is known as it is.
  * Per recorder, never module scope: `core` runs as more than one copy.
  */
 export class Exposure {
@@ -65,12 +86,16 @@ export class Exposure {
   /** The live regions around the root, outside it. */
   private readonly above: Element[] = [];
 
-  /** Start with `root`'s regions as `regions` and its live ancestors read. */
-  constructor(root: Element, regions: Iterable<Element>) {
+  /** Start with the regions `regionsOf` gives, and `root`'s live
+   *  ancestors, read. */
+  constructor(
+    root: Element,
+    private readonly regionsOf: () => Iterable<Element>,
+  ) {
     for (let el = renderingParent(root); el; el = renderingParent(el)) {
       if (regionLevel(el) !== null) this.above.push(el);
     }
-    for (const region of [...regions, ...this.above]) this.read(region);
+    this.refresh();
   }
 
   /** Note whether `region` is out of the tree now. */
@@ -85,23 +110,40 @@ export class Exposure {
     this.unexposed.delete(region);
   }
 
-  /** The regions out of the tree when last read and in it now. Read for
-   *  every region before any is read again: one shown in the block counts
-   *  as arriving for the regions inside it. */
-  revealed(): Set<Element> {
+  /**
+   * The regions out of the tree when last read and in it now. Read for
+   * every region before any is read again: one shown in the block counts as
+   * arriving for the regions inside it. One in the root that the block
+   * didn't change goes in `changed` too, at `end`, after every change: a
+   * change around it, such as a sibling's, showed it.
+   */
+  revealed(
+    changed: Map<Element, number[]>,
+    end: number,
+    inRoot: (el: Element) => boolean,
+  ): Set<Element> {
     const shown = new Set<Element>();
     for (const region of this.unexposed) {
-      if (!outOfTree(region)) shown.add(region);
+      if (outOfTree(region)) continue;
+      shown.add(region);
+      if (!changed.has(region) && inRoot(region)) changed.set(region, [end]);
     }
     return shown;
   }
 
-  /** Read again every region out of the tree when last read, and those
-   *  above the root, once a block has settled. */
-  refresh(): void {
-    for (const region of [...this.unexposed, ...this.above]) {
-      if (region.isConnected) this.read(region);
-      else this.forget(region);
+  /** Read every region again, once a block has settled, and forget those
+   *  no longer there. Returns the ones newly out of the tree. */
+  refresh(): Element[] {
+    const all = new Set([...this.regionsOf(), ...this.above]);
+    for (const region of this.unexposed) {
+      if (!all.has(region)) this.unexposed.delete(region);
     }
+    const hidden: Element[] = [];
+    for (const region of all) {
+      const was = this.unexposed.has(region);
+      this.read(region);
+      if (!was && this.unexposed.has(region)) hidden.push(region);
+    }
+    return hidden;
   }
 }

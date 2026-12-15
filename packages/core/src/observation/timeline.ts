@@ -12,7 +12,13 @@ import {
 } from "../extraction/clobber-safe.js";
 import { getImplicitRole } from "../extraction/role-map.js";
 
-import { type Arrival, arrivalOf, Exposure } from "./timeline-arrivals.js";
+import {
+  type Arrival,
+  arrivalOf,
+  Exposure,
+  type Inserted,
+  insertedBy,
+} from "./timeline-arrivals.js";
 import {
   freeze,
   timelineProblem,
@@ -51,13 +57,6 @@ import {
   focusedIn,
 } from "./timeline-regions.js";
 import { RootScope } from "./timeline-scope.js";
-
-/** What a block put on the page: the regions it inserted in the root, and
- *  any node it added that holds the root, above it. */
-interface Inserted {
-  regions: Set<Element>;
-  above: Element[];
-}
 
 /** Note a change to the regions at a point in their block; `inserted` when
  *  the change put them on the page. */
@@ -456,7 +455,10 @@ class TimelineRecorder {
     const pending = this.options.announcements
       ? this.announcements(records, marks)
       : [];
-    this.exposure?.refresh();
+    // A region hidden around it, untouched: forgotten as one hidden itself.
+    for (const region of this.exposure?.refresh() ?? []) {
+      if (heldFrom(region).size === 0) this.forgetRegion(region);
+    }
     if (change) pending.push(change);
     for (const p of placed) pending.push(p);
     // Stable, so events from one record keep the order they were read in.
@@ -534,9 +536,11 @@ class TimelineRecorder {
     const pending: Pending[] = [];
     const inserted: Inserted = { regions: new Set(), above: [] };
     const changed = this.collect(records, inserted);
-    const revealed = this.exposure!.revealed();
+    const inRoot = (el: Element) => this.scope.inRoot(el);
+    const end = 2 * records.length + 1;
+    const revealed = this.exposure!.revealed(changed, end, inRoot);
     const arrived = (el: Element) =>
-      this.isInserted(el, inserted) || revealed.has(el);
+      insertedBy(el, inserted, inRoot) || revealed.has(el);
     for (const [region, positions] of changed) {
       const arrival = arrivalOf(region, arrived, inserted.regions);
       const event = this.announcement(region, arrival);
@@ -545,15 +549,6 @@ class TimelineRecorder {
       }
     }
     return pending;
-  }
-
-  /** Did the block insert `el`: a region it put in the root, or anything
-   *  in a node it added that holds the root? */
-  private isInserted(el: Element, inserted: Inserted): boolean {
-    return (
-      inserted.regions.has(el) ||
-      (!this.scope.inRoot(el) && inserted.above.some((node) => holds(node, el)))
-    );
   }
 
   /**
@@ -604,7 +599,7 @@ class TimelineRecorder {
    * The regions a child added or removed changes beyond its parent's: those
    * inside an added child, and, for a shadow host's child, which shows
    * through a slot if anywhere, the regions around the slot. An added child
-   * that holds the root goes in `above` ({@link isInserted}).
+   * that holds the root goes in `above` ({@link insertedBy}).
    */
   private childList(
     record: MutationRecord,
@@ -647,13 +642,14 @@ class TimelineRecorder {
    * text all the same.
    */
   private readBaseline(): void {
-    const regions = [...this.scope.regionsWithin(this.root)];
-    for (const region of regions) {
+    for (const region of this.scope.regionsWithin(this.root)) {
       const now = announcedRead(region);
       if (now.text) this.lastText.set(region, now.text);
       this.lastFrom.set(region, now.text ? now.from : heldFrom(region));
     }
-    this.exposure = new Exposure(this.root, regions);
+    this.exposure = new Exposure(this.root, () =>
+      this.scope.regionsWithin(this.root),
+    );
   }
 
   /**
