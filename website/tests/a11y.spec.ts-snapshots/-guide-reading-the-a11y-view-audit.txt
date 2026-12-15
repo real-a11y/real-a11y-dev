@@ -135,14 +135,15 @@ main
         cell "dom"
           code "dom"
         cell "This project's own in-page walk, with its own ARIA role and accessible-name rules"
-        cell "the inspector, react, the Storybook addon, @real-a11y-dev/testing, and every surface's tab order, the Chrome extension's TAB view included"
+        cell "the inspector, react, the Storybook addon, @real-a11y-dev/testing in jsdom and its Playwright adapter's tree: "dom", and every surface's tab order, the Chrome extension's TAB view included"
           code "react"
           code "@real-a11y-dev/testing"
+          code "tree: "dom""
       row
         cell "native"
           code "native"
         cell "Chromium's own accessibility tree, read over the DevTools protocol"
-        cell "the CLI, the MCP server, and the Chrome extension's tree"
+        cell "the CLI, the MCP server, the Chrome extension's tree, and the Playwright adapter's default tree"
   paragraph
     text "They agree on most of a page, but never byte for byte, by design. Chromium names some controls differently (a file input is a"
     code "button"

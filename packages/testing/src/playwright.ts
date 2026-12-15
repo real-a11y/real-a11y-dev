@@ -4,17 +4,22 @@
  * Separate entrypoint so bundlers don't pull `playwright` into consumers
  * that only use the jsdom/Vitest helpers.
  *
- * Architecture:
- *   1. `attach()` carries the pre-built IIFE page-bundle as inlined source
- *      text from `@real-a11y-dev/browser` (the single home for the bundle).
- *   2. Injects it into the Playwright page by evaluating its source, which
- *      sets `window.__realA11y__` inside the browser. Evaluating rather than
- *      appending a `<script>` keeps injection working on pages that ship a
- *      strict Content-Security-Policy (see `attach`).
- *   3. Returns a `SemanticNavigatorPageHandle` whose methods call
- *      `page.evaluate()`, routing each call through the injected bundle.
+ * Architecture: two producers behind one handle shape.
+ *   - By default (`tree: "native"`), `attach()` reads Chromium's own
+ *     accessibility tree over CDP (`@real-a11y-dev/browser`'s `nativeTree`) and
+ *     runs the serialize/audit helpers in Node. The views that exist only in
+ *     the page, the tab sequence and the DOM view, run the page bundle there,
+ *     injected on first use.
+ *   - With `tree: "dom"`, `attach()` carries the pre-built IIFE page-bundle as
+ *     inlined source text from `@real-a11y-dev/browser` (the single home for
+ *     the bundle) and injects it by evaluating its source, which sets
+ *     `window.__realA11y__` inside the browser. Evaluating rather than
+ *     appending a `<script>` keeps injection working on pages that ship a
+ *     strict Content-Security-Policy (see `attach`). Each method then calls
+ *     `page.evaluate()`, routing the call through the injected bundle.
  *
- * Error propagation: when an assertion function throws inside the page,
+ * Error propagation: with the native tree the assertions throw in Node. With
+ * `tree: "dom"`, when an assertion function throws inside the page,
  * Playwright re-throws it in Node with the original message preserved.
  */
 
@@ -35,6 +40,9 @@ import type { RecordTimelineOptions } from "./timeline.js";
 export type { PlaywrightTimeline } from "./playwright-timeline.js";
 export type { RecordTimelineOptions } from "./timeline.js";
 
+/** What every message this module raises in Node begins with. */
+const PREFIX = "@real-a11y-dev/testing/playwright:";
+
 // ---------------------------------------------------------------------------
 // Bundle source — the injected IIFE page-bundle lives in @real-a11y-dev/browser,
 // which is private and inlined into this package. It arrives as SOURCE TEXT, not
@@ -52,8 +60,8 @@ function readBundle(): string {
 
 /**
  * Minimal structural type for a Playwright audit target. Accepts a real `Page`
- * — and also a `Frame`, which is how you audit iframe content (extraction never
- * descends into iframes; see `attach`).
+ * — and, with `tree: "dom"`, also a `Frame`, which is how that tree audits
+ * iframe content (its extraction never descends into iframes; see `attach`).
  */
 export type PlaywrightPage = {
   /**
@@ -82,20 +90,27 @@ export interface AttachOptions {
    * One that matches nothing rejects on the first read.
    * Defaults to `"body"`.
    *
-   * With `tree: "native"` the scope is exactly the element's subtree in
-   * Chromium's tree. It doesn't widen to the page for an overlay mounted
-   * outside the root, as the DOM tree does, and behind an open modal dialog
-   * it is empty, because Chromium's tree is.
+   * With the native tree (the default) the scope is exactly the element's
+   * subtree in Chromium's tree. It doesn't widen to the page for an overlay
+   * mounted outside the root, as the DOM tree does, and behind an open modal
+   * dialog it is empty, because Chromium's tree is. The tab sequence and
+   * `treeSnapshot({ mode: "dom" })` walk the page from the element, with
+   * either tree.
    */
   rootSelector?: string;
   /**
    * Which producer builds the tree:
-   * - `"dom"` (default) — the injected page-bundle walks the light DOM.
-   * - `"native"` — Chromium's own accessibility tree over CDP
-   *   (`@real-a11y-dev/browser`'s `nativeTree`). Read-only: snapshot +
-   *   assertion methods work, `rootSelector` scopes them, and
-   *   `tabSequenceSnapshot()` throws (tab order needs interaction data a
-   *   native tree doesn't carry).
+   * - `"native"` (default) — Chromium's own accessibility tree, the one it
+   *   gives assistive technology, read over CDP (`@real-a11y-dev/browser`'s
+   *   `nativeTree`). Every method works. The two views that exist only in the
+   *   page run there, as the DOM tree's do: `tabSequenceSnapshot()` (a native
+   *   tree knows what can take focus, not the order Tab visits it in) and
+   *   `treeSnapshot({ mode: "dom" })`. Chromium only, and a `Page` only:
+   *   `attach()` rejects in Firefox or WebKit, and on a `Frame`.
+   * - `"dom"` — the tree this package builds in the page, by walking the
+   *   DOM there: the injected page-bundle. Any browser, and a `Frame`. It
+   *   was the default before the native tree; pass it to keep comparing with
+   *   a snapshot committed then.
    */
   tree?: "dom" | "native";
   /**
@@ -112,7 +127,11 @@ export interface AttachOptions {
 }
 
 export interface TreeSnapshotOptions {
-  /** `"a11y"` (default) or `"dom"` tree extraction mode. */
+  /**
+   * `"a11y"` (default) prints the handle's accessibility tree. `"dom"` prints
+   * the page's DOM as this package walks it in the page, with either tree:
+   * Chromium's accessibility tree has no view of the DOM.
+   */
   mode?: "a11y" | "dom";
   /**
    * Regex patterns whose matches are replaced with `[REDACTED]` in accessible
@@ -155,7 +174,11 @@ export interface SemanticNavigatorPageHandle {
   treeSnapshot(options?: TreeSnapshotOptions): Promise<string>;
   /** Indented heading outline (h1..h6) in document order. */
   outlineSnapshot(): Promise<string>;
-  /** Focusable elements in computed tab order, numbered. */
+  /**
+   * Focusable elements in the order Tab visits them, one per line. Walked in
+   * the page with either tree: the order exists only there, as for the CLI's
+   * `tabs`. With the native tree the page bundle is injected on first use.
+   */
   tabSequenceSnapshot(options?: TabSequenceSnapshotOptions): Promise<string>;
   /** Throws if any interactive element, treeitem, tooltip, meter or progressbar has an empty accessible name. */
   assertNoUnlabeledInteractive(): Promise<void>;
@@ -229,8 +252,13 @@ function timelineFor(
 // ---------------------------------------------------------------------------
 
 /**
- * Inject the Real A11y audit helpers into a Playwright page and return a
- * handle that wraps each helper in a `page.evaluate()` call.
+ * Return a handle that snapshots and audits a Playwright page. By default it
+ * reads Chromium's own accessibility tree over CDP; `{ tree: "dom" }` injects
+ * the Real A11y audit helpers into the page instead and wraps each one in a
+ * `page.evaluate()` call.
+ *
+ * The native tree needs a `Page` in Chromium: in Firefox or WebKit, or on a
+ * `Frame`, `attach()` rejects and names `{ tree: "dom" }`, which reads there.
  *
  * @example
  * ```ts
@@ -250,28 +278,32 @@ function timelineFor(
  * await sn.assertNoUnlabeledInteractive();
  * ```
  *
- * ## iframes are not traversed (DOM producer)
+ * ## iframes
  *
- * Extraction walks one document. It never descends into an `<iframe>` — the
- * frame is a single `group` node and its contents are absent from every
- * snapshot and assertion. So a page embedding a checkout or payment iframe
- * audits **clean while that content is never checked**. The native producer
- * (`{ tree: "native" }`) reads every frame, under its `html-iframe` row. With the
- * DOM producer, audit a frame by attaching to it directly:
+ * The native tree reads every frame, under its `html-iframe` row, so the
+ * default handle on a `Page` covers an embedded checkout or payment frame.
+ *
+ * The DOM producer (`{ tree: "dom" }`) walks one document. It never descends
+ * into an `<iframe>` — the frame is a single `group` node and its contents are
+ * absent from every snapshot and assertion. So a page embedding a checkout or
+ * payment iframe audits **clean while that content is never checked**. With
+ * that tree, audit a frame by attaching to it directly:
  *
  * ```ts
- * const outer = await attach(page);                  // host document only
+ * const outer = await attach(page, { tree: "dom" }); // host document only
  * const frame = page.frame({ name: "checkout" })!;   // or page.frames()[1]
- * const inner = await attach(frame);                 // the iframe's document
+ * const inner = await attach(frame, { tree: "dom" }); // the iframe's document
  * await inner.assertNoUnlabeledInteractive();
  * ```
  *
  * ## Navigation
  *
- * The bundle lives on `window`, so a navigation wipes it. When the target is a
- * `Page`, `attach` registers an init script so every subsequent document
- * re-injects it automatically and the handle keeps working across `goto()`.
- * A `Frame` has no `addInitScript`; re-`attach` after it navigates.
+ * The native tree is read again on every call, so the handle follows the page
+ * across `goto()`. With `{ tree: "dom" }` the bundle lives on `window`, and a
+ * navigation wipes it. When the target is a `Page`, `attach` registers an init
+ * script so every subsequent document re-injects it automatically and the
+ * handle keeps working across `goto()`. A `Frame` has no `addInitScript`;
+ * re-`attach` after it navigates.
  */
 export async function attach(
   page: PlaywrightPage,
@@ -279,11 +311,19 @@ export async function attach(
 ): Promise<SemanticNavigatorPageHandle> {
   const rootSelector = options.rootSelector ?? "body";
 
-  // Native producer: no page-bundle injection — read Chromium's own tree over
-  // CDP and run the same serialize/audit helpers in Node. Same handle shape.
   // Any truthy value: a plain-JS `redactInput: 1` must not fail open.
   const redactInput = Boolean(options.redactInput);
-  if (options.tree === "native") {
+  // A value neither producer answers to is refused rather than read as one of
+  // them: a plain-JS `tree: "Native"` must not quietly pick a tree.
+  const tree: unknown = options.tree ?? "native";
+  if (tree !== "native" && tree !== "dom") {
+    throw new TypeError(
+      `${PREFIX} tree must be "native" or "dom" (received ${typeof tree === "string" ? `"${tree}"` : String(tree)}).`,
+    );
+  }
+  // Native producer: no page-bundle injection — read Chromium's own tree over
+  // CDP and run the same serialize/audit helpers in Node. Same handle shape.
+  if (tree === "native") {
     return attachNative(page, rootSelector, { redactInput });
   }
 
@@ -502,28 +542,172 @@ const NATIVE_ROOT_REFUSALS: Record<NativeRootError["reason"], string> = {
     "named a different element by the end of each read: the page is still changing. Wait for it to settle, then read again.",
 };
 
+function rootRefusal(
+  selector: string,
+  reason: NativeRootError["reason"],
+  cause?: unknown,
+): Error {
+  return new Error(
+    `${PREFIX} rootSelector "${selector}" ${NATIVE_ROOT_REFUSALS[reason]}`,
+    cause === undefined ? undefined : { cause },
+  );
+}
+
+/** What a native read needs, as the refusals below begin it. */
+const NATIVE_NEEDS = `${PREFIX} the native tree, attach()'s default, is Chromium's own accessibility tree, read from a Page over a CDP session`;
+
+function engineRefusal(engine: string | undefined): string {
+  return `${NATIVE_NEEDS}, which Playwright opens only in Chromium, and this page runs in ${engine ?? "another browser"}. Pass { tree: "dom" } to read the tree this package builds in the page, which works in every browser.`;
+}
+
+/** Playwright's own refusal of a CDP session outside Chromium. A read meets
+ *  it only where {@link engineOf} couldn't name the engine. */
+const CDP_CHROMIUM_ONLY = /CDP session is only available in Chromium/;
+
+/** The engine Playwright launched `page` in (`"chromium"`, `"firefox"`,
+ *  `"webkit"`), or `undefined` where its context names no browser, as a
+ *  persistent context's doesn't. */
+function engineOf(page: PlaywrightPage): string | undefined {
+  type Launched = {
+    context(): { browser(): { browserType(): { name(): string } } | null };
+  };
+  return (page as unknown as Launched)
+    .context()
+    .browser()
+    ?.browserType()
+    .name();
+}
+
 /**
- * Native-producer variant of {@link attach}: reads Chromium's own accessibility
- * tree over CDP (`nativeTree`) and runs the same serialize/audit helpers in
- * Node, so `attach(page, { tree: "native" })` returns the same handle shape.
- *
- * The native tree is read-only: snapshot + assertion methods work;
- * `tabSequenceSnapshot()` throws (tab order needs interaction data the
- * native tree doesn't carry). Each call re-reads the tree so the handle
+ * Why a native read can't run on `page`, or `undefined` when it can or this
+ * can't tell. A persistent context's page names no browser, so outside
+ * Chromium its first read refuses instead (see `CDP_CHROMIUM_ONLY`).
+ */
+function nativeUnavailable(page: PlaywrightPage): string | undefined {
+  // A `Frame` has no `context()`, which a CDP session is opened on, and nor
+  // does a stand-in that only `PlaywrightPage`'s shape asks for.
+  if (typeof (page as { context?: unknown }).context !== "function") {
+    return `${NATIVE_NEEDS}, and this target has no context() to open one on, as a Frame hasn't. Attach to its page instead: the page's tree holds each frame's document under the frame's html-iframe row. Or pass { tree: "dom" } to read this frame's document alone.`;
+  }
+  const engine = engineOf(page);
+  return engine === undefined || engine === "chromium"
+    ? undefined
+    : engineRefusal(engine);
+}
+
+/** The page bundle's two views a native handle reads in the page. */
+type PageView = "tabSequenceSnapshot" | "treeSnapshot";
+
+/** One read {@link readInPage} makes: which view, from which root. */
+type PageViewRequest = {
+  view: PageView;
+  selector: string;
+  options: Record<string, unknown>;
+  redact?: RegExp[];
+};
+
+/** What the in-page half of {@link readInPage} answers. */
+type PageViewResult =
+  { text: string } | { missing: true } | { refused: "no-match" | "invalid" };
+
+/**
+ * Print `view` from the page bundle, in the page, starting at `selector`'s
+ * element: what a native handle reads there, because only the page holds it.
+ * The bundle is injected on first use, and again after a navigation wipes
+ * it, never ahead of a call and never into later documents: a native handle
+ * that asks for neither view leaves the page as it found it. A root the page
+ * can't start at is refused as the native reads refuse it.
+ */
+async function readInPage(
+  page: PlaywrightPage,
+  request: PageViewRequest,
+): Promise<string> {
+  type ViewArg = Omit<PageViewRequest, "redact"> & {
+    redact?: { source: string; flags: string }[];
+  };
+  const { view, selector, redact } = request;
+  const arg: ViewArg = {
+    view,
+    selector,
+    options: request.options,
+    // A `RegExp` arrives in the page as `{}`, so each crosses as its parts.
+    redact: redact?.map((re) => ({ source: re.source, flags: re.flags })),
+  };
+  const run = () =>
+    page.evaluate((input) => {
+      const a = input as ViewArg;
+      const ra = (globalThis as Record<string, unknown>).__realA11y__ as
+        Partial<Record<PageView, unknown>> | undefined;
+      // Only the bundle counts: a `<form name="__realA11y__">` is an object
+      // on `window` too, with no views, and injecting replaces it.
+      const print = ra?.[a.view];
+      if (typeof print !== "function") {
+        return { missing: true } satisfies PageViewResult;
+      }
+      let root: Element | null;
+      try {
+        // Through the prototype, as the DOM handle reads it: a page can
+        // shadow `document.querySelector` with a named element.
+        root = Document.prototype.querySelector.call(document, a.selector);
+      } catch (error) {
+        if ((error as { name?: unknown }).name !== "SyntaxError") throw error;
+        return { refused: "invalid" } satisfies PageViewResult;
+      }
+      if (!root) return { refused: "no-match" } satisfies PageViewResult;
+      const options = { ...a.options };
+      if (a.redact)
+        options.redact = a.redact.map((r) => new RegExp(r.source, r.flags));
+      const text = (print as (root: Element, options: unknown) => string).call(
+        ra,
+        root,
+        options,
+      );
+      return { text } satisfies PageViewResult;
+    }, arg) as Promise<PageViewResult>;
+
+  let result = await run();
+  if ("missing" in result) {
+    // At global scope, so the bundle's `var __realA11y__` lands on `window`.
+    await page.evaluate(readBundle());
+    result = await run();
+  }
+  if ("refused" in result) throw rootRefusal(selector, result.refused);
+  if ("missing" in result) {
+    throw new Error(
+      `${PREFIX} injection failed — \`__realA11y__.${view}\` is not a function after injecting the page bundle.`,
+    );
+  }
+  return result.text;
+}
+
+/**
+ * Native-producer variant of {@link attach}, and its default: reads
+ * Chromium's own accessibility tree over CDP (`nativeTree`) and runs the same
+ * serialize/audit helpers in Node, so it returns the same handle shape as
+ * `attach(page, { tree: "dom" })`. Each call re-reads the tree so the handle
  * reflects the live page, matching the DOM handle's per-call re-extraction —
  * in strict mode when `redactInput` is set, on every read.
  *
+ * Two views exist only in the page, and are read there with the page bundle
+ * as the DOM handle reads them (`readInPage`): the tab sequence, since a
+ * native tree knows what can take focus but not the order Tab visits it in,
+ * and `treeSnapshot({ mode: "dom" })`, the page's DOM.
+ *
  * A `rootSelector` other than the default scopes every read to that element:
  * the whole document is still read and classified, then cut at the element
- * (`nativeTree`'s `rootSelector`). It is resolved again on each read, as the
- * DOM handle resolves it, so a selector that matches nothing rejects there,
- * with the DOM handle's wording, and never widens to the whole page.
+ * (`nativeTree`'s `rootSelector`). The two in-page views start their walk at
+ * it instead, as the CLI's `tabs --root` does. It is resolved again on each
+ * read, as the DOM handle resolves it, so a selector that matches nothing
+ * rejects there, with the DOM handle's wording, and never widens to the whole
+ * page.
  */
 async function attachNative(
   page: PlaywrightPage,
   rootSelector: string,
   treeOptions: { redactInput: boolean },
 ): Promise<SemanticNavigatorPageHandle> {
+  const unavailable = nativeUnavailable(page);
+  if (unavailable) throw new Error(unavailable);
   // `nativeTree` needs a full Playwright `Page` (it opens a CDP session). Derive
   // its exact parameter type from the function so this file needs no direct
   // `playwright` import (keeping the DOM path's structural-typing contract).
@@ -536,39 +720,59 @@ async function attachNative(
     try {
       return await nativeTree(nativePage, readOptions);
     } catch (error) {
-      if (!(error instanceof NativeRootError)) throw error;
-      throw new Error(
-        `@real-a11y-dev/testing/playwright: rootSelector "${error.selector}" ${NATIVE_ROOT_REFUSALS[error.reason]}`,
-        { cause: error },
-      );
+      if (error instanceof NativeRootError) {
+        throw rootRefusal(error.selector, error.reason, error);
+      }
+      if (error instanceof Error && CDP_CHROMIUM_ONLY.test(error.message)) {
+        throw new Error(engineRefusal(undefined), { cause: error });
+      }
+      throw error;
     }
   };
+  // The in-page views keep the handle's root and strict mode.
+  const inPage = (
+    view: PageView,
+    options: Record<string, unknown>,
+    redact?: RegExp[],
+  ) =>
+    readInPage(page, {
+      view,
+      selector: rootSelector,
+      options: treeOptions.redactInput
+        ? { ...options, redactInput: true }
+        : options,
+      redact,
+    });
 
   return {
     async treeSnapshot(opts: TreeSnapshotOptions = {}) {
-      // `mode` is a DOM-producer concept (a11y vs raw-tag view); the native tree
-      // is Chromium's own a11y tree, so it is ignored here.
+      const { mode, redact, includeGeneric, values, states } = opts;
+      // The DOM view is the page's DOM, which Chromium's accessibility tree
+      // has no view of: walk it in the page, as the DOM handle does.
+      if (mode === "dom") {
+        return inPage(
+          "treeSnapshot",
+          { mode, includeGeneric, values, states },
+          redact,
+        );
+      }
       return serializeTree(await getTree(), {
-        redact: opts.redact,
-        includeGeneric: opts.includeGeneric,
-        values: opts.values,
-        states: opts.states,
+        redact,
+        includeGeneric,
+        values,
+        states,
       });
     },
     async outlineSnapshot() {
       return serializeOutline(await getTree());
     },
-    tabSequenceSnapshot(): Promise<string> {
-      // A native tree carries no interaction facet, so tab order can't be
-      // computed. Reject rather than return a misleading "(nothing focusable)".
-      // Don't read the tree first — the rejection is unconditional, so an
-      // unrelated CDP read failure must not mask this read-only explanation.
-      return Promise.reject(
-        new Error(
-          "@real-a11y-dev/testing/playwright: tabSequenceSnapshot() is not " +
-            'available with { tree: "native" } — a native tree is read-only and ' +
-            'carries no focusability/interaction data. Use { tree: "dom" }.',
-        ),
+    tabSequenceSnapshot(opts: TabSequenceSnapshotOptions = {}) {
+      // In the page, as the CLI's `tabs` and the MCP's `get_tab_order` read
+      // it: `tabindex` never reaches a native node, so Chromium's tree knows
+      // what can take focus but not the order Tab visits it in.
+      return inPage(
+        "tabSequenceSnapshot",
+        opts.states === undefined ? {} : { states: opts.states },
       );
     },
     async assertNoUnlabeledInteractive() {

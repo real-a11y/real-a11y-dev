@@ -33,11 +33,11 @@ one whose changes reach furthest — reason about consumer impact, not about
 This is the most important thing to know before changing anything about trees,
 and it cuts across packages rather than along them.
 
-|            | **`dom`**                                                                                   | **`native`**                                                                  |
-| ---------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| What it is | in-page walk, this project's own ARIA/AccName implementation                                | Chromium's own accessibility tree, read over CDP                              |
-| Lives in   | `core/src/extraction/`                                                                      | `browser/src/native-tree.ts`, `extension/src/native/`                         |
-| Reached by | `inspector`, `react`, the injected page bundle, the extension's TAB view, the timeline view | `cli`, `mcp` over Playwright CDP; the extension's tree over `chrome.debugger` |
+|            | **`dom`**                                                                                   | **`native`**                                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| What it is | in-page walk, this project's own ARIA/AccName implementation                                | Chromium's own accessibility tree, read over CDP                                                                                  |
+| Lives in   | `core/src/extraction/`                                                                      | `browser/src/native-tree.ts`, `extension/src/native/`                                                                             |
+| Reached by | `inspector`, `react`, the injected page bundle, the extension's TAB view, the timeline view | `cli`, `mcp` and `testing`'s Playwright `attach()` (its default) over Playwright CDP; the extension's tree over `chrome.debugger` |
 
 Both stamp `source.producer` on every `ExtractionResult`. The intent recorded on
 `TreeSource` in `core/src/types.ts` is that serializers render it into their
@@ -69,7 +69,9 @@ Five consequences that are easy to get wrong:
   starts that walk at an element. The native reads take `--root` too, but
   there it cuts the finished whole-document tree at the element (`rootSelector`
   in `browser`'s `nativeTree`): same flag, two mechanisms. The extension's TAB
-  view is the same holdout, for the same reason. Do not "unify" either.
+  view is the same holdout, for the same reason, and so is
+  `tabSequenceSnapshot()` on the Playwright adapter's native handle, which
+  walks the page for it. Do not "unify" any of them.
 - **The timeline view is the second, by
   [ADR-0002](https://app.notion.com/p/4251c354b0b581a4b080c4a3943ec5b5).** It
   lists focus moves and live-region announcements in the order the page made

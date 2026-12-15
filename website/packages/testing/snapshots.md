@@ -65,7 +65,7 @@ Nothing else prints: not `focusable`, `editable`, `busy` or `modal`, and not `le
 
 **Where the producers differ.** The two producers read most states alike: checked, pressed, expanded, selected and disabled on checkboxes, radios, switches, toggle buttons, selects, list boxes, menus, trees and tabs, and required and invalid on text fields. Where they differ, a DOM snapshot and a native one of the same page differ by those tokens:
 
-| Key or case | DOM producer (jsdom, `treeSnapshot`, `real-a11y tabs`) | Native producer (Chromium's own tree: the [Playwright adapter's](/packages/testing/playwright) `tree: "native"`, `real-a11y tree`, MCP) |
+| Key or case | DOM producer (jsdom, `treeSnapshot`, `real-a11y tabs`) | Native producer (Chromium's own tree: the [Playwright adapter's](/packages/testing/playwright) default tree, `real-a11y tree`, MCP) |
 |---|---|---|
 | `haspopup` on a `<select>` | `listbox`, its combobox default | `menu`, as Chromium reports it |
 | `current` | read | not read |

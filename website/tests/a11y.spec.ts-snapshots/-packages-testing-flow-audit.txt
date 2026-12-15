@@ -1075,9 +1075,7 @@ main
       text "."
     listitem
       strong "Either tree."
-      text "With"
-      code "{ tree: "native" }"
-      text "the timeline is still recorded in the page: the order a page moved focus and announced in exists only there, so the names on its lines come from this project's tree, as with the DOM tree."
+      text "With the native tree, the adapter's default, the timeline is still recorded in the page: the order a page moved focus and announced in exists only there, so the names on its lines come from this project's tree, as with the DOM tree."
     listitem
       strong "A navigation ends it."
       text "The lines leave the page as each step settles, so following a link keeps what came before, and"

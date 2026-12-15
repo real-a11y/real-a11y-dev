@@ -22,8 +22,7 @@ button "Copy Code"
 generic
 button "Copy Code"
 generic
-button "Copy Code"
-generic
+link "How it works"
 link "@real-a11y-dev/cli"
 link "@real-a11y-dev/mcp"
 link "Edit this page on GitHub"

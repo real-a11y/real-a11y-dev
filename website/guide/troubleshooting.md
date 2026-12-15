@@ -56,7 +56,7 @@ The same option is on the Playwright adapter: `sn.treeSnapshot({ redact: [...] }
 
 ## Heading outline has no `h1`
 
-`assertHeadingOrder()` throws if there is not exactly one `h1`. That's correct for top-level pages. For **embedded content** — a portaled dialog, a docs widget, an email preview iframe — scope the assertion to the subtree that should have its own hierarchy, or skip it. (A native tree, `attach(page, { tree: "native" })`, already leaves an iframe's headings out: the frame is a document of its own.)
+`assertHeadingOrder()` throws if there is not exactly one `h1`. That's correct for top-level pages. For **embedded content** — a portaled dialog, a docs widget, an email preview iframe — scope the assertion to the subtree that should have its own hierarchy, or skip it. (A native tree, which `attach(page)` reads by default, already leaves an iframe's headings out: the frame is a document of its own.)
 
 On an element that is not the page and holds no `h1`, the message is `Not checked: Missing <h1> — the tree was read from one element, not the whole page, …`: one element can't say whether the page has an `h1`, and a check that didn't run never passes. To check only what the element holds (no skipped level, no second `h1`), read the findings: `expect(collectFindings(el, ["heading-order"])).toEqual([])`.
 
@@ -205,7 +205,7 @@ jsdom implements most of the accessibility tree, but a few areas diverge from re
 - **`inert` attribute** — support landed in jsdom later than in browsers. Upgrade to `jsdom ≥ 23`.
 - **`element.focus()` inside `requestAnimationFrame`** — jsdom's rAF queue differs from browsers; focus traps can look flaky.
 - **Shadow DOM event retargeting** — jsdom is mostly correct but has been known to drop `composed: true` listeners in edge cases.
-- **Form validity** — `a11y.states.invalid` follows WAI-ARIA and HTML-AAM in the DOM producer, which jsdom and the Playwright helpers' default tree use, and Chromium's own reading in `tree: "native"`. They differ on an empty required field: the DOM producer marks it invalid only once the user has interacted with it or tried to submit its form, which jsdom never sees, while Chromium never marks an empty text field invalid and marks an empty required `<select>`, checkbox or radio invalid from the start. `aria-invalid="spelling"` or `"grammar"` stays that token in a DOM tree, where Chromium reads `true` on a textbox and nothing on other roles. And Chromium gives every valid form control `invalid: false`, which a DOM tree leaves unset.
+- **Form validity** — `a11y.states.invalid` follows WAI-ARIA and HTML-AAM in the DOM producer, which jsdom and the Playwright helpers' `tree: "dom"` use, and Chromium's own reading in the Playwright helpers' default tree. They differ on an empty required field: the DOM producer marks it invalid only once the user has interacted with it or tried to submit its form, which jsdom never sees, while Chromium never marks an empty text field invalid and marks an empty required `<select>`, checkbox or radio invalid from the start. `aria-invalid="spelling"` or `"grammar"` stays that token in a DOM tree, where Chromium reads `true` on a textbox and nothing on other roles. And Chromium gives every valid form control `invalid: false`, which a DOM tree leaves unset.
 
 The rule: jsdom covers ~95% of cases at jsdom speed. When it diverges, the truth is in Playwright. Use `@real-a11y-dev/testing/playwright` for the remaining 5%.
 

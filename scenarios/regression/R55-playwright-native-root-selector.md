@@ -6,7 +6,7 @@ area: Testing
 type: Automated
 priority: P1
 status: Active
-validFrom: "testing ≥ 0.1.0-beta.27. On 0.1.0-beta.26 or earlier every step but 7 throws up front (`does not support rootSelector scoping yet`), which is the old behaviour, not a fail. The read and the cut are `browser`'s, which is PRIVATE and bundled into `/playwright`, so assert against the published package only."
+validFrom: "testing ≥ 0.1.0-beta.27. On 0.1.0-beta.26 or earlier every step but 7 throws up front (`does not support rootSelector scoping yet`), which is the old behaviour, not a fail, and step 10 prints the DOM tree, the default then. The read and the cut are `browser`'s, which is PRIVATE and bundled into `/playwright`, so assert against the published package only."
 validUntil: ""
 expected: "a native handle with a rootSelector prints the element's own row and what it holds, Chromium's own controls and frames included; a bare <div> root prints what it holds from the left margin, as the DOM tree does; an overlay appended to <body> stays out; behind an open modal the scope is empty; a hidden root is empty while a role=presentation wrapper gives its content; a sensitive value stays [redacted]; body is the whole document; a selector that matches nothing, or is not one, rejects and never reads the whole page"
 covers:
@@ -40,7 +40,7 @@ load this page with `page.setContent`:
 1. `const sn = await attach(page, { tree: "native", rootSelector: "main" })`,
    then `await sn.treeSnapshot()`
 2. `treeSnapshot()` from `attach(page, { tree: "native", rootSelector: "#app" })`,
-   and from `attach(page, { rootSelector: "#app" })`, the DOM tree
+   and from `attach(page, { tree: "dom", rootSelector: "#app" })`, the DOM tree
 3. Append `<div role="status"><button>Open dev tools</button></div>` to
    `<body>`, then step 1's `treeSnapshot()` again, and one from
    `attach(page, { tree: "native" })`
@@ -53,6 +53,8 @@ load this page with `page.setContent`:
    and with `rootSelector: "iframe button"`
 9. Click "Edit", then `treeSnapshot()` with `rootSelector: "main"` and with
    `rootSelector: "#dlg"`
+10. Reload, then `treeSnapshot()` from `attach(page, { rootSelector: "main" })`,
+    with no `tree` option
 
 ## Expected
 
@@ -83,6 +85,8 @@ load this page with `page.setContent`:
 - **9** — the `main` snapshot is the empty string: Chromium takes the page
   behind a modal out of its tree, and the scope does not move to the
   dialog. The `#dlg` one prints `dialog "Edit order"` with `button "Save"`
+- **10** — step 1's snapshot, byte for byte: the native tree is `attach()`'s
+  default
 
 ## Why this exists
 
