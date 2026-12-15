@@ -1313,6 +1313,25 @@ describe("recordTimeline announcements", () => {
       `);
     });
 
+    it("keeps a region a sibling's change shows ahead of a status written after it in the same step", async () => {
+      document.body.innerHTML = `<style>[aria-expanded="false"] + .msg { display: none }</style>
+        <main>
+          <p role="status" id="s"></p>
+          <button id="b" aria-expanded="false">More</button><p role="status" class="msg">Preferences saved.</p>
+        </main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!, {
+        focus: false,
+      });
+      byId("b").setAttribute("aria-expanded", "true");
+      byId("s").textContent = "Synced.";
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(`
+        announce  status "Preferences saved." {revealed}
+        announce  status "Synced."
+      `);
+    });
+
     it("flags a region that shows through a live container still hidden by visibility, which says nothing for it", async () => {
       document.body.innerHTML = `<main><div role="log" style="visibility: hidden"><p role="status" id="s" style="visibility: hidden"></p></div></main>`;
       await tick();

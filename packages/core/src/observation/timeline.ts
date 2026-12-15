@@ -537,7 +537,7 @@ class TimelineRecorder {
     const inserted: Inserted = { regions: new Set(), above: [] };
     const changed = this.collect(records, inserted);
     const inRoot = (el: Element) => this.scope.inRoot(el);
-    const revealed = this.exposure!.revealed(changed, records.length, inRoot);
+    const revealed = this.exposure!.revealed(changed, records, this.scope);
     const arrived = (el: Element) =>
       insertedBy(el, inserted, inRoot) || revealed.has(el);
     for (const [region, positions] of changed) {

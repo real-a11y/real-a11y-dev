@@ -6,6 +6,7 @@ import { renderingParent } from "../extraction/flat-tree.js";
 import { getImplicitRole } from "../extraction/role-map.js";
 
 import { holds, outOfTree, regionLevel } from "./timeline-regions.js";
+import type { RootScope } from "./timeline-scope.js";
 
 /** What a block put on the page: the regions it inserted in the root, and
  *  any node it added that holds the root, above it. */
@@ -114,22 +115,28 @@ export class Exposure {
    * The regions out of the tree when last read and in it now. Read for
    * every region before any is read again: one shown in the block counts as
    * arriving for the regions inside it. One in the root that the block
-   * didn't change goes in `changed` too, at every point of the block, its
-   * start and each of its `count` changes: some change around it, such as
-   * a sibling's, showed it, and `heardAt` takes the latest that the reads
-   * at its focus moves and interactions allow.
+   * didn't change goes in `changed` too, at the block's start and at each
+   * of its `records` that could have shown it: one outside every live
+   * region, such as a sibling's attribute, not text written into another
+   * region. `heardAt` takes the latest of those that the reads at its
+   * focus moves and interactions allow.
    */
   revealed(
     changed: Map<Element, number[]>,
-    count: number,
-    inRoot: (el: Element) => boolean,
+    records: readonly MutationRecord[],
+    scope: Pick<RootScope, "inRoot" | "regionsHolding">,
   ): Set<Element> {
-    const spots = [0, ...Array.from({ length: count }, (_, i) => 2 * i + 1)];
+    const spots = [0];
+    for (const [i, { target }] of records.entries()) {
+      if (scope.regionsHolding(target).length === 0) spots.push(2 * i + 1);
+    }
     const shown = new Set<Element>();
     for (const region of this.unexposed) {
       if (outOfTree(region)) continue;
       shown.add(region);
-      if (!changed.has(region) && inRoot(region)) changed.set(region, spots);
+      if (!changed.has(region) && scope.inRoot(region)) {
+        changed.set(region, spots);
+      }
     }
     return shown;
   }
