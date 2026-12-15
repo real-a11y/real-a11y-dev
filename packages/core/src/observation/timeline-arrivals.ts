@@ -114,19 +114,22 @@ export class Exposure {
    * The regions out of the tree when last read and in it now. Read for
    * every region before any is read again: one shown in the block counts as
    * arriving for the regions inside it. One in the root that the block
-   * didn't change goes in `changed` too, at the block's start: a change
-   * around it, such as a sibling's, showed it, and `heardAt` places it
-   * after each focus move or interaction at which it didn't say it yet.
+   * didn't change goes in `changed` too, at every point of the block, its
+   * start and each of its `count` changes: some change around it, such as
+   * a sibling's, showed it, and `heardAt` takes the latest that the reads
+   * at its focus moves and interactions allow.
    */
   revealed(
     changed: Map<Element, number[]>,
+    count: number,
     inRoot: (el: Element) => boolean,
   ): Set<Element> {
+    const spots = [0, ...Array.from({ length: count }, (_, i) => 2 * i + 1)];
     const shown = new Set<Element>();
     for (const region of this.unexposed) {
       if (outOfTree(region)) continue;
       shown.add(region);
-      if (!changed.has(region) && inRoot(region)) changed.set(region, [0]);
+      if (!changed.has(region) && inRoot(region)) changed.set(region, spots);
     }
     return shown;
   }
