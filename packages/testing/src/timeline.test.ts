@@ -1264,6 +1264,36 @@ describe("recordTimeline announcements", () => {
       );
     });
 
+    it("places a region a sibling's change shows where it showed, before or after a focus move", async () => {
+      document.body.innerHTML = `<style>[aria-expanded="false"] + .msg { display: none }</style>
+        <main>
+          <button id="b" aria-expanded="false">More</button><p role="status" class="msg">Saved.</p>
+          <button id="c">Close</button>
+        </main>`;
+      await tick();
+      const main = document.querySelector("main")!;
+      const first = recordTimeline(main, { interactions: false });
+      byId("b").setAttribute("aria-expanded", "true");
+      byId("c").focus();
+      await tick();
+      expect(first.stop()).toMatchInlineSnapshot(`
+        announce  status "Saved." {revealed}
+        focus     button "Close"
+      `);
+      byId("b").setAttribute("aria-expanded", "false");
+      byId("b").focus();
+      await tick();
+      const second = recordTimeline(main, { interactions: false });
+      byId("c").focus();
+      byId("b").setAttribute("aria-expanded", "true");
+      await tick();
+      expect(second.stop()).toMatchInlineSnapshot(`
+        focus     button "More" {expanded=false}
+        focus     button "Close"
+        announce  status "Saved." {revealed}
+      `);
+    });
+
     it("flags a region that shows through a live container still hidden by visibility, which says nothing for it", async () => {
       document.body.innerHTML = `<main><div role="log" style="visibility: hidden"><p role="status" id="s" style="visibility: hidden"></p></div></main>`;
       await tick();

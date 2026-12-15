@@ -345,7 +345,12 @@ export function heardAt(
   let after = -Infinity;
   while (first > 0) {
     const then = marks[first - 1]!.said?.get(region);
-    if (!then) break;
+    if (!then) {
+      // Not read there, so the block had changed nothing around it yet:
+      // what it says now came after.
+      after = marks[first - 1]!.at + 0.5;
+      break;
+    }
     now ??= audibleRead(region);
     if (!alreadySaid(then, now)) {
       // Just after that mark, ahead of the next record.
