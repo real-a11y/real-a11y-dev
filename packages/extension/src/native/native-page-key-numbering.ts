@@ -1,5 +1,5 @@
 /**
- * The two ends of `keyPageRows` in `native-core.ts`: numbering each session's
+ * The two ends of `keyPageRows` in `native-key-page-rows.ts`: numbering each session's
  * documents over CDP, and writing the numbers of the documents matched to a
  * frame onto the rows. The matching between them stays in `keyPageRows`.
  */
