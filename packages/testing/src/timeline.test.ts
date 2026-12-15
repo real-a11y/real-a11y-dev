@@ -1205,6 +1205,49 @@ describe("recordTimeline announcements", () => {
       `);
     });
 
+    it("flags a region a stylesheet hides while empty, which jsdom applies too", async () => {
+      document.body.innerHTML = `<style>.live:empty { display: none }</style>
+        <main><p role="status" id="s" class="live"></p></main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!);
+      byId("s").textContent = "Saved.";
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved." {revealed}`,
+      );
+    });
+
+    it("doesn't flag a region a sibling's change showed empty, written into a step later", async () => {
+      document.body.innerHTML = `<style>[aria-expanded="false"] + .msg { display: none }</style>
+        <main><button id="b" aria-expanded="false">More</button><p role="status" id="s" class="msg"></p></main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!, {
+        focus: false,
+      });
+      byId("b").setAttribute("aria-expanded", "true");
+      await tick();
+      byId("s").textContent = "Saved.";
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved."`,
+      );
+    });
+
+    it("flags a region inserted in a live container above the root the same step revealed", async () => {
+      document.body.innerHTML = `<div role="log" id="log" hidden><main id="app"></main></div>`;
+      await tick();
+      const timeline = recordTimeline(byId("app"));
+      byId("log").hidden = false;
+      byId("app").insertAdjacentHTML(
+        "beforeend",
+        `<p role="status">Saved.</p>`,
+      );
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved." {inserted}`,
+      );
+    });
+
     it("doesn't flag a region shown empty and written into a step later", async () => {
       document.body.innerHTML = `<main><p role="status" id="s" hidden></p></main>`;
       await tick();

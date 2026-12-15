@@ -14,7 +14,7 @@ announce  status "Saved." {revealed}
 announce  generic "3 results" {live=polite, revealed}
 ```
 
-The common case is a status hidden while it is empty, with `.message:empty { display: none }` (Tailwind's `empty:hidden`) or a `hidden` attribute the script removes as it writes the message. Assistive tech meets such a region and its message at once, as it meets one inserted with its text, and most screen readers announce neither. Keep the empty region in the accessibility tree, visually hidden if it must take no space, and write the message into it. Only a real browser applies the stylesheet, so the CSS form shows in the Playwright adapter's `recordTimeline`, the CLI and MCP, and not in jsdom.
+The common case is a status hidden while it is empty, with `.message:empty { display: none }` (Tailwind's `empty:hidden`) or a `hidden` attribute the script removes as it writes the message. Assistive tech meets such a region and its message at once, as it meets one inserted with its text, and most screen readers announce neither. Keep the empty region in the accessibility tree, visually hidden if it must take no space, and write the message into it. The CSS form shows in jsdom too, which applies a page's `<style>` rules, as well as in the Playwright adapter's `recordTimeline`, the CLI and MCP.
 
 It follows `{inserted}`'s rules: an `alert`, and a region inside one, prints no flag, nor does a region shown inside a live container that was already showing, which announces it. A region inserted and shown in one step prints `{inserted}`. A region added to a container the same step revealed now prints `{inserted}`, where the container used to count as one already on the page.
 

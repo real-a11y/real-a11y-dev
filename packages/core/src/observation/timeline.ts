@@ -112,7 +112,7 @@ class TimelineRecorder {
   /** The text nodes that text came from, which count as said ({@link gains}). */
   private readonly lastFrom = new WeakMap<Element, Map<Text, string>>();
   /** Which regions were out of the accessibility tree when last read. */
-  private readonly exposure = new Exposure();
+  private exposure: Exposure | undefined;
   private readonly doc: Document;
   private readonly scope: RootScope;
   private readonly observer: MutationObserver;
@@ -456,6 +456,7 @@ class TimelineRecorder {
     const pending = this.options.announcements
       ? this.announcements(records, marks)
       : [];
+    this.exposure?.refresh();
     if (change) pending.push(change);
     for (const p of placed) pending.push(p);
     // Stable, so events from one record keep the order they were read in.
@@ -533,7 +534,7 @@ class TimelineRecorder {
     const pending: Pending[] = [];
     const inserted: Inserted = { regions: new Set(), above: [] };
     const changed = this.collect(records, inserted);
-    const revealed = this.exposure.revealed(changed.keys());
+    const revealed = this.exposure!.revealed();
     const arrived = (el: Element) =>
       this.isInserted(el, inserted) || revealed.has(el);
     for (const [region, positions] of changed) {
@@ -646,12 +647,13 @@ class TimelineRecorder {
    * text all the same.
    */
   private readBaseline(): void {
-    for (const region of this.scope.regionsWithin(this.root)) {
+    const regions = [...this.scope.regionsWithin(this.root)];
+    for (const region of regions) {
       const now = announcedRead(region);
       if (now.text) this.lastText.set(region, now.text);
       this.lastFrom.set(region, now.text ? now.from : heldFrom(region));
-      this.exposure.read(region);
     }
+    this.exposure = new Exposure(this.root, regions);
   }
 
   /**
@@ -681,7 +683,7 @@ class TimelineRecorder {
       this.forgetRegion(region, true);
       return null;
     }
-    this.exposure.read(region);
+    this.exposure!.read(region);
     const now = announcedRead(region);
     if (!now.text) {
       if (heldFrom(region).size === 0) this.forgetRegion(region);
@@ -710,7 +712,7 @@ class TimelineRecorder {
   private forgetRegion(region: Element, gone = false): void {
     this.lastText.delete(region);
     this.lastFrom.delete(region);
-    if (gone) this.exposure.forget(region);
+    if (gone) this.exposure?.forget(region);
   }
 }
 

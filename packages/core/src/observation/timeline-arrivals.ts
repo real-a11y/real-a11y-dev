@@ -53,11 +53,25 @@ export function arrivalOf(
 /**
  * Which regions were out of the accessibility tree when last read
  * ({@link outOfTree}), so that one a block shows holding text was revealed
- * with it. Per recorder, never module scope: `core` runs as more than one
- * copy.
+ * with it. Those inside the root are read whenever a block changes them,
+ * and every one still out of the tree once each block settles
+ * ({@link refresh}), so a region a block showed without changing it (a
+ * sibling's state, `:checked + .message`) is known to be shown before it
+ * is written into. The live regions above the root are read then too.
+ * Per recorder, never module scope: `core` runs as more than one copy.
  */
 export class Exposure {
-  private readonly unexposed = new WeakSet<Element>();
+  private readonly unexposed = new Set<Element>();
+  /** The live regions around the root, outside it. */
+  private readonly above: Element[] = [];
+
+  /** Start with `root`'s regions as `regions` and its live ancestors read. */
+  constructor(root: Element, regions: Iterable<Element>) {
+    for (let el = renderingParent(root); el; el = renderingParent(el)) {
+      if (regionLevel(el) !== null) this.above.push(el);
+    }
+    for (const region of [...regions, ...this.above]) this.read(region);
+  }
 
   /** Note whether `region` is out of the tree now. */
   read(region: Element): void {
@@ -71,14 +85,23 @@ export class Exposure {
     this.unexposed.delete(region);
   }
 
-  /** The `regions` out of the tree when last read and in it now. Read for
+  /** The regions out of the tree when last read and in it now. Read for
    *  every region before any is read again: one shown in the block counts
    *  as arriving for the regions inside it. */
-  revealed(regions: Iterable<Element>): Set<Element> {
+  revealed(): Set<Element> {
     const shown = new Set<Element>();
-    for (const region of regions) {
-      if (this.unexposed.has(region) && !outOfTree(region)) shown.add(region);
+    for (const region of this.unexposed) {
+      if (!outOfTree(region)) shown.add(region);
     }
     return shown;
+  }
+
+  /** Read again every region out of the tree when last read, and those
+   *  above the root, once a block has settled. */
+  refresh(): void {
+    for (const region of [...this.unexposed, ...this.above]) {
+      if (region.isConnected) this.read(region);
+      else this.forget(region);
+    }
   }
 }
