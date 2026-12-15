@@ -116,10 +116,11 @@ export class Exposure {
    * every region before any is read again: one shown in the block counts as
    * arriving for the regions inside it. One in the root that the block
    * didn't change goes in `changed` too, at the block's start and at each
-   * of its `records` that could have shown it: one outside every live
-   * region, such as a sibling's attribute, not text written into another
-   * region. `heardAt` takes the latest of those that the reads at its
-   * focus moves and interactions allow.
+   * of its `records` that could have shown it: any attribute change, such
+   * as a sibling's or another region's class, and any change outside every
+   * live region, but not text written into another region. `heardAt` takes
+   * the latest of those that the reads at its focus moves and interactions
+   * allow.
    */
   revealed(
     changed: Map<Element, number[]>,
@@ -127,8 +128,9 @@ export class Exposure {
     scope: Pick<RootScope, "inRoot" | "regionsHolding">,
   ): Set<Element> {
     const spots = [0];
-    for (const [i, { target }] of records.entries()) {
-      if (scope.regionsHolding(target).length === 0) spots.push(2 * i + 1);
+    for (const [i, { type, target }] of records.entries()) {
+      const text = scope.regionsHolding(target).length > 0;
+      if (type === "attributes" || !text) spots.push(2 * i + 1);
     }
     const shown = new Set<Element>();
     for (const region of this.unexposed) {

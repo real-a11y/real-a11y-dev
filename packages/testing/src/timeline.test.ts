@@ -1313,6 +1313,25 @@ describe("recordTimeline announcements", () => {
       `);
     });
 
+    it("places a region another region's class change shows at that change", async () => {
+      document.body.innerHTML = `<style>.msg { display: none } .done + .msg { display: block }</style>
+        <main>
+          <p role="status" id="a"></p>
+          <p role="status" id="s"></p><p role="status" class="msg">Preferences saved.</p>
+        </main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!, {
+        focus: false,
+      });
+      byId("a").textContent = "Saving preferences.";
+      byId("s").classList.add("done");
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(`
+        announce  status "Saving preferences."
+        announce  status "Preferences saved." {revealed}
+      `);
+    });
+
     it("keeps a region a sibling's change shows ahead of a status written after it in the same step", async () => {
       document.body.innerHTML = `<style>[aria-expanded="false"] + .msg { display: none }</style>
         <main>
