@@ -65,6 +65,35 @@ describe("TreeToolbar (smoke)", () => {
     expect(filterButtons?.length ?? 0).toBeGreaterThan(0);
   });
 
+  it("titles the picker by whether pick mode is on", () => {
+    const picker = (pickModeOn: boolean) => {
+      render(
+        <TreeToolbar
+          viewMode="a11y"
+          onViewModeChange={noop}
+          query=""
+          onQueryChange={noop}
+          matchCount={0}
+          onExpandAll={noop}
+          onCollapseAll={noop}
+          roleFilter={null}
+          onRoleFilterChange={noop}
+          enablePicker
+          pickModeOn={pickModeOn}
+        />,
+        container,
+      );
+      return container.querySelector<HTMLButtonElement>(".sn-pick-btn")!;
+    };
+
+    expect(picker(false).title).toBe(
+      "Pick an element in the page (Ctrl/Cmd+Shift+C)",
+    );
+    expect(picker(true).title).toBe(
+      "Pick mode ON — click an element in the page to select it in the tree (Esc to cancel)",
+    );
+  });
+
   it("shows a match count only when a query or filter is active", () => {
     // No query, no filter → no count element.
     render(

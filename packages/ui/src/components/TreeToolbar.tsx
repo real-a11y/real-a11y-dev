@@ -68,6 +68,22 @@ export function TreeToolbar({
   useDismissible(settingsOpen, closeSettings, settingsRef, settingsButtonRef);
   // Per panel, since two panels can share a document (light-DOM mounts).
   const settingsId = `sn-settings-${useInstanceId("set")}`;
+  /** The picker's button, pressed while pick mode is on. */
+  const pickButton = () => (
+    <button
+      class="sn-pick-btn"
+      aria-pressed={pickModeOn}
+      onClick={() => onTogglePickMode?.()}
+      title={
+        pickModeOn
+          ? "Pick mode ON — click an element in the page to select it in the tree (Esc to cancel)"
+          : "Pick an element in the page (Ctrl/Cmd+Shift+C)"
+      }
+      aria-label="Pick element in page"
+    >
+      {"⦿"}
+    </button>
+  );
 
   return (
     <>
@@ -76,21 +92,7 @@ export function TreeToolbar({
             actual click capture + cursor swap live in createPicker (in
             @real-a11y-dev/core). Same .sn-pick-btn class as the
             extension uses, so it picks up the shared toolbar style. */}
-        {enablePicker && (
-          <button
-            class="sn-pick-btn"
-            aria-pressed={pickModeOn}
-            onClick={() => onTogglePickMode?.()}
-            title={
-              pickModeOn
-                ? "Pick mode ON — click an element in the page to select it in the tree (Esc to cancel)"
-                : "Pick an element in the page (Ctrl/Cmd+Shift+C)"
-            }
-            aria-label="Pick element in page"
-          >
-            {"⦿"}
-          </button>
-        )}
+        {enablePicker && pickButton()}
 
         {/* Checkpoint the tree, then interact: everything that changed since
             is marked, as the change marks mark it (`TreePanel`'s `changes`).
