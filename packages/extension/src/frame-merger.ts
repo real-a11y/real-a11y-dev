@@ -455,6 +455,16 @@ export function mergeFrameTrees(opts: {
         childIds: node.childIds.map((cid) => prefixNodeId(prefix, cid)),
         depth: node.depth + depthOffset,
         ui: { ...node.ui!, expanded: node.depth + depthOffset < 3 },
+        // A radio group never spans documents, and every frame mints its keys
+        // alike, so a child frame's are namespaced as its node ids are.
+        ...(node.interaction?.radioGroup !== undefined
+          ? {
+              interaction: {
+                ...node.interaction,
+                radioGroup: `${prefix}:${node.interaction.radioGroup}`,
+              },
+            }
+          : {}),
       };
 
       nodes.set(prefId, adjustedNode);

@@ -109,6 +109,29 @@ describe("TabSequenceView", () => {
     Element.prototype.scrollIntoView = originalScrollIntoView;
   });
 
+  it("marks a stop inside an aria-hidden ancestor, and only that one", () => {
+    const wrapper = makeFocusable("w", { name: "", role: "generic" });
+    wrapper.a11y.isExposedToAT = false;
+    wrapper.interaction.isFocusable = false;
+    wrapper.childIds = ["ghost"];
+    const ghost = makeFocusable("ghost", { name: "Close" });
+    ghost.parentId = "w";
+    const ok = makeFocusable("ok", { name: "End" });
+    const nodes = new Map<string, SemanticNode>([
+      ["root", makeRoot(["w", "ok"])],
+      ["w", wrapper],
+      ["ghost", ghost],
+      ["ok", ok],
+    ]);
+    mount(nodes);
+    const rows = [...container.querySelectorAll(".sn-tab-item")].map(
+      (r) => r.textContent ?? "",
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain("[aria-hidden]");
+    expect(rows[1]).not.toContain("[aria-hidden]");
+  });
+
   function mount(
     nodes: Map<string, SemanticNode>,
     props: {

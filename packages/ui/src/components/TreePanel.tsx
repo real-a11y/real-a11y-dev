@@ -96,6 +96,12 @@ function makeLinkLabel(node: SemanticNode): string {
 export interface TreePanelProps {
   /** Pre-extracted tree — updated externally (e.g. from a Storybook channel). */
   treeData: ExtractionResult;
+  /**
+   * The DOM view of the same read, for the TAB view: it holds a focusable
+   * control inside `aria-hidden`, which `treeData` (the a11y view) has
+   * dropped. Defaults to `treeData`, which is the DOM view in `dom` mode.
+   */
+  tabData?: ExtractionResult;
   /** Current view mode — controlled by the caller. */
   viewMode: TreeViewMode;
   /** Called when the user clicks a mode button. */
@@ -191,6 +197,7 @@ export interface TreePanelProps {
 
 export function TreePanel({
   treeData,
+  tabData,
   viewMode,
   onViewModeChange,
   theme = "auto",
@@ -629,8 +636,8 @@ export function TreePanel({
       >
         {viewMode === "tab" ? (
           <TabSequenceView
-            nodes={treeData.nodes}
-            rootId={treeData.rootId}
+            nodes={(tabData ?? treeData).nodes}
+            rootId={(tabData ?? treeData).rootId}
             query={query}
             onSelect={handleSelect}
             onActivate={handleActivate}

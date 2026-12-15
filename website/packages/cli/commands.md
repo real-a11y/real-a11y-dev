@@ -374,7 +374,7 @@ knows whether a node is focusable, but not the *sequence* — `tabindex` never
 reaches a native node — so tab order is DOM work by nature, not a fallback.
 [`--root`](#root-selector) starts that walk at one element.
 
-The stops are the ones Chromium tabs to. A frame (an `<iframe>`, or an `<object>` showing a document) is one stop where Tab enters it, whatever it holds. A scroll container whose content overflows and that holds no stop is one stop too, as in Chromium. An `<a>` without an `href` is not one,
+The stops are the ones Chromium tabs to. A radio group is one stop, on its checked radio, else its first (`Tab` forward; `Shift+Tab` enters a group with nothing checked at its last radio, which the list does not model). A focusable control inside `aria-hidden="true"` is a stop too, as in Chromium: it is listed at its own place and marked `[aria-hidden]`, since keyboard focus lands there and a screen reader announces nothing. A frame (an `<iframe>`, or an `<object>` showing a document) is one stop where Tab enters it, whatever it holds. A scroll container whose content overflows and that holds no stop is one stop too, as in Chromium. An `<a>` without an `href` is not one,
 not even with `role="button"`, which is the keyboard bug worth catching. Nor is
 a control disabled directly or by its `<fieldset>`, or an element whose
 `tabindex` is not an integer, such as `""`. An `aria-disabled` control is a

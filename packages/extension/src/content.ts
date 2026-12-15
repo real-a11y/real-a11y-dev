@@ -76,7 +76,10 @@ function takeTreeRequest(tree: TreeRequest): boolean {
  *  written to yet. */
 function getLiveExtractor(): LiveTreeExtractor | null {
   if (!liveExtractor && boundRoot) {
-    liveExtractor = new LiveTreeExtractor(boundRoot, { mode: "a11y" });
+    // The DOM view: this tree feeds the TAB view and the key bar's Tab, and
+    // the a11y view has dropped a focusable control inside `aria-hidden`,
+    // which real Tab still reaches.
+    liveExtractor = new LiveTreeExtractor(boundRoot, { mode: "dom" });
   }
   return liveExtractor;
 }

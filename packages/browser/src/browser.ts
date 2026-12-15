@@ -507,7 +507,7 @@ export class BrowserSession implements A11ySession {
   }
 
   /**
-   * Extract the a11y tree **once** and derive all four views from it inside a
+   * Extract the DOM tree **once** and derive all four views from it inside a
    * single `page.evaluate`, so findings / tree / outline / tab order always
    * describe the same instant — no cross-call drift on a moving page.
    */
@@ -522,7 +522,7 @@ export class BrowserSession implements A11ySession {
         ({ selector, rules, includeGeneric, values, states, redactInput }) => {
           const ra = (globalThis as Record<string, unknown>).__realA11y__ as
             Record<string, (...a: unknown[]) => unknown> | undefined;
-          if (!ra || typeof ra.extractA11yTree !== "function") {
+          if (!ra || typeof ra.extractDomTree !== "function") {
             throw new Error(
               "Real A11y bundle missing/too old — upgrade @real-a11y-dev/browser.",
             );
@@ -547,7 +547,8 @@ export class BrowserSession implements A11ySession {
               );
             }
           }
-          const tree = ra.extractA11yTree(el, { redactInput }); // ← the single extraction
+          // One DOM extraction; the tab order reads it, as aria-hidden is in it.
+          const [dom, tree] = ra.extractViews(el, { redactInput }) as unknown[];
           return {
             findings: ra.collectFindings(
               tree,
@@ -555,7 +556,7 @@ export class BrowserSession implements A11ySession {
             ),
             tree: ra.treeSnapshot(tree, { includeGeneric, values, states }),
             outline: ra.outlineSnapshot(tree),
-            tabOrder: ra.tabSequenceSnapshot(tree, { values, states }),
+            tabOrder: ra.tabSequenceSnapshot(dom, { values, states }),
           };
         },
         {

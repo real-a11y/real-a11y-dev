@@ -31,6 +31,20 @@ import { nodesOf, type QueryInput } from "./types.js";
  * inside it. An approximation there: the inner stops do not follow the
  * frame's own `tabindex`.
  *
+ * Tab stops once per radio button group (`interaction.radioGroup`, set by the
+ * DOM producer from HTML's definition): on the group's checked radio, else its
+ * first. Where a sensitive field withholds `checked` (ADR-0001) the stop falls
+ * back to the group's first radio, which does not reveal the choice; Chromium
+ * would stop on the checked one, and the divergence is deliberate. This is the
+ * forward path: Shift+Tab enters a group with nothing checked at its last
+ * radio, and the sequence lists the first.
+ *
+ * A focusable control inside `aria-hidden="true"` is a stop too, as in
+ * Chromium, and stays in a DOM-view tree with `a11y.isExposedToAT === false`:
+ * a ghost stop, which keyboard focus reaches and a screen reader does not
+ * announce. Take the sequence from a DOM-view tree to see it; an a11y-view
+ * tree has already dropped such a node.
+ *
  * A scroll container that overflows and holds no stop is one too, as in
  * Chromium 130+. The walk reads it at extraction time (scroller-stop.ts), so
  * an overflow that changes with no DOM mutation is stale until the next one.
@@ -77,7 +91,61 @@ export function getTabSequence(input: QueryInput): SemanticNode[] {
     .filter((f) => f.tabindex <= 0)
     .sort((a, b) => a.order - b.order);
 
-  return [...positives, ...zeros].map((f) => asStop(f.node));
+  return oneStopPerRadioGroup([...positives, ...zeros]).map((f) =>
+    asStop(f.node),
+  );
+}
+
+/**
+ * Keep one stop per radio button group, as Tab does: the group's checked radio
+ * when it is in the sequence, else the group's first radio in sequence order.
+ * The kept stop stays at its own place. Radios with no
+ * `interaction.radioGroup` are never grouped.
+ */
+function oneStopPerRadioGroup<T extends { node: SemanticNode }>(
+  stops: T[],
+): T[] {
+  const kept = new Map<string, T>();
+  for (const stop of stops) {
+    const key = stop.node.interaction?.radioGroup;
+    if (key === undefined) continue;
+    const held = kept.get(key);
+    if (!held || (stop.node.a11y.states.checked === true && !isChecked(held))) {
+      kept.set(key, stop);
+    }
+  }
+  return stops.filter((stop) => {
+    const key = stop.node.interaction?.radioGroup;
+    return key === undefined || kept.get(key) === stop;
+  });
+}
+
+function isChecked(stop: { node: SemanticNode }): boolean {
+  return stop.node.a11y.states.checked === true;
+}
+
+/**
+ * Whether a stop of the sequence is a ghost stop: keyboard focus reaches it
+ * and a screen reader does not announce it, because it or an ancestor in
+ * `input` is hidden from AT (`aria-hidden="true"`). The DOM view keeps such a
+ * node, and `a11y.isExposedToAT` is false on the element that carries the
+ * attribute, not on its descendants, hence the walk up. Only a DOM-view tree
+ * holds one; the a11y view has dropped it. A `visibility: visible` stop under
+ * a `visibility: hidden` ancestor, which is exposed, is read as a ghost too:
+ * the tree does not say which of the two hid the ancestor.
+ */
+export function isGhostStop(node: SemanticNode, input: QueryInput): boolean {
+  const nodes = nodesOf(input);
+  const seen = new Set<string>();
+  for (
+    let current: SemanticNode | undefined = node;
+    current && !seen.has(current.id);
+    current = current.parentId ? nodes.get(current.parentId) : undefined
+  ) {
+    if (current.a11y.isExposedToAT === false) return true;
+    seen.add(current.id);
+  }
+  return false;
 }
 
 /** An `<iframe>` node: the one a merged tree hangs a frame's content under. */

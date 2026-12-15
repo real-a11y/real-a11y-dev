@@ -128,7 +128,8 @@ ${SHARED_FLAG_HELP_READ_ROOT}
 
 export const HELP_TABS = `Usage: real-a11y tabs <url> [flags]
 
-Print every focusable element in Tab order.
+Print every focusable element in Tab order, one stop per radio group. A
+focusable control inside aria-hidden is listed, marked [aria-hidden].
 
 Built from the in-page DOM walk, as timeline is. Chromium's accessibility
 tree knows whether a node is focusable, but not the SEQUENCE — tabindex never

@@ -59,6 +59,7 @@ import {
 } from "./name-spacing.js";
 import { PANEL_HOST_ATTRIBUTE } from "./overlay-reach.js";
 import { resolveEffectiveRoot } from "./overlay-scope.js";
+import { radioGroupKey } from "./radio-group.js";
 import {
   getCachedComputedStyle,
   getImplicitRole,
@@ -78,6 +79,7 @@ import {
   type RedactInputOption,
 } from "./strict-mode.js";
 import { getOwnText, readsTextRuns } from "./text-runs.js";
+import { isOwnVisibilityHidden } from "./visibility.js";
 
 // The text-run reads live in text-runs.ts; this stays importable from here,
 // where the live extractor already finds it.
@@ -721,7 +723,14 @@ function buildNode(
         isInteractive: actions.length > 0,
         actions,
         // A frame is a tab stop, but not `focusable` for states and roles.
-        isFocusable: focusable || hostsNestedDocument(element, style),
+        // Chromium cannot focus a `visibility: hidden` element at all, from
+        // Tab or from script; `isFocusable()` reads markup only, so the facet
+        // says it here. A `visible` child of a hidden parent stays focusable.
+        isFocusable:
+          (focusable || hostsNestedDocument(element, style)) &&
+          // An `<area>` takes no style of its own (its image's decides).
+          (tag === "area" || !isOwnVisibilityHidden(element, style)),
+        ...radioGroupFacet(element),
         isEditable:
           (tag === "input" &&
             TEXT_INPUT_TYPES.has(
@@ -745,6 +754,12 @@ function buildNode(
     warnSkippedElement(element, error);
     return null;
   }
+}
+
+/** `interaction.radioGroup` for a named native radio, else nothing. */
+function radioGroupFacet(element: Element): { radioGroup?: string } {
+  const radioGroup = radioGroupKey(element);
+  return radioGroup === undefined ? {} : { radioGroup };
 }
 
 /**

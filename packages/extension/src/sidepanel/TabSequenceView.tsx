@@ -3,7 +3,11 @@ import type {
   SemanticNode,
   DomSemanticNode,
 } from "@real-a11y-dev/core";
-import { getTabSequence, getPrimaryAction } from "@real-a11y-dev/core";
+import {
+  getTabSequence,
+  getPrimaryAction,
+  isGhostStop,
+} from "@real-a11y-dev/core";
 import {
   createTypeAheadBuffer,
   findTypeAheadIndex,
@@ -266,6 +270,14 @@ export function TabSequenceView({
               <span class="sn-filtered-name sn-tab-name" title={label}>
                 {label}
               </span>
+              {isGhostStop(node, { nodes, rootId }) && (
+                <span
+                  class="sn-tab-tabindex-badge"
+                  title="Hidden from assistive technology (aria-hidden) but reachable by keyboard"
+                >
+                  [aria-hidden]
+                </span>
+              )}
               {isPositiveTabindex && (
                 <span
                   class="sn-tab-tabindex-badge"

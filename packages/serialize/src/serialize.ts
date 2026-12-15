@@ -7,6 +7,7 @@ import type {
 import {
   getOutline,
   getTabSequence,
+  isGhostStop,
   isExtractionResult,
   linearize,
   treeInputError,
@@ -305,6 +306,12 @@ export function serializeOutline(
  * in the order a user encounters while pressing Tab. Accepts a DOM root or a
  * pre-extracted tree.
  *
+ * Given an element, the sequence is read from the DOM view, so a focusable
+ * control inside `aria-hidden="true"` is listed, marked `[aria-hidden]` before
+ * any `[focused]`: keyboard focus lands there and a screen reader announces
+ * nothing. A tree handed in is used as given, so an a11y-view tree still prints,
+ * without ghost stops.
+ *
  * Lines are NOT prefixed with a sequence number. Line order already conveys the
  * sequence, and a hard-coded `NN.` prefix renumbered every following line the
  * moment one focusable element was inserted near the top — turning a committed
@@ -322,9 +329,11 @@ export function serializeTabSequence(
 ): string {
   const { markFocus = true, values = false, states = true } = options;
   const redact = ensureGlobalFlags(options.redact);
+  // The DOM view, which keeps a focusable control inside `aria-hidden`; the
+  // a11y view drops it, so a ghost stop could never show.
   const tree = toTree(
     input,
-    "a11y",
+    "dom",
     "serializeTabSequence",
     options.redactInput,
   );
@@ -333,7 +342,10 @@ export function serializeTabSequence(
   const seq = getTabSequence(tree);
   if (seq.length === 0) return "(nothing focusable)";
   return seq
-    .map((n) => `${line(n)}${n.id === focusedId ? " [focused]" : ""}`)
+    .map(
+      (n) =>
+        `${line(n)}${isGhostStop(n, tree) ? " [aria-hidden]" : ""}${n.id === focusedId ? " [focused]" : ""}`,
+    )
     .join("\n");
 }
 

@@ -95,6 +95,15 @@ export interface InteractionInfo {
   actions: ActionType[];
   isFocusable: boolean;
   isEditable: boolean;
+  /**
+   * DOM producer only: an opaque key shared by exactly the native
+   * `<input type="radio">` elements of one HTML radio button group (same tree,
+   * same form owner, same non-empty `name`, case-sensitive). Absent on an
+   * unnamed radio, a `role="radio"` element and every other node. Tab stops
+   * once per group, which `getTabSequence` applies. Compare keys for equality
+   * only; the format is not a promise.
+   */
+  radioGroup?: string;
 }
 
 /** UI state for the tree view (not serialized) */
