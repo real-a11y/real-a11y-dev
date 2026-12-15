@@ -289,6 +289,25 @@ describe("snapshot --update-baseline", () => {
     expect(existsSync(join(run, "b.json"))).toBe(true);
     expect(existsSync(envOut)).toBe(false);
   });
+
+  it("replaces a baseline it can't read, warning that its notes are lost", async () => {
+    const run = mkdtempSync(join(tmpdir(), "real-a11y-ub-"));
+    writeFileSync(join(run, "b.json"), "not json");
+    const { code, stderr } = await runCli(
+      ["snapshot", "--update-baseline", "--baseline", "b.json"],
+      { A11Y_PAGES: pages(html) },
+      run,
+    );
+    expect(code, stderr).toBe(0);
+    expect(stderr).toContain(
+      "real-a11y: warning: the existing baseline could not be read",
+    );
+    expect(stderr).toContain("baseline is not valid JSON");
+    expect(stderr).toMatch(/^baseline .*b\.json: \+1 new, -0 stale$/m);
+    expect(
+      JSON.parse(readFileSync(join(run, "b.json"), "utf8")).entries,
+    ).toHaveLength(1);
+  });
 });
 
 describe("a modal dialog open on load", () => {

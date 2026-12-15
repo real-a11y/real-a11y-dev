@@ -33,6 +33,7 @@ import {
   serializeBaseline,
   SnapshotFormatError,
   type Baseline,
+  type BaselinePage,
   type SnapshotPage,
 } from "@real-a11y-dev/snapshot";
 
@@ -114,6 +115,63 @@ function refuseBaselineOfFailedRun(pages: readonly SnapshotPage[]): void {
       `finding accepted there, notes included${lines.join("")}`,
     "fix what failed, or take the page out of the run, then update the baseline again",
   );
+}
+
+/**
+ * `--update-baseline`: accept the current state as the new baseline and stop.
+ * It writes the baseline file (not the artifact) and never gates. A run that
+ * could not read a page accepts nothing.
+ */
+function writeUpdatedBaseline(
+  snapshotPages: readonly SnapshotPage[],
+  baselinePages: readonly BaselinePage[],
+  {
+    baselinePath,
+    output,
+  }: { baselinePath: string | undefined; output: string | undefined },
+): number {
+  refuseBaselineOfFailedRun(snapshotPages);
+  const writePath = baselinePath ?? DEFAULT_BASELINE_PATH;
+  // `-o` is rejected up front (validateSnapshot). The environment variable
+  // is often set once for a whole CI job, so it only earns a warning: failing
+  // every baseline refresh in that job would cost more than it tells.
+  if (output !== undefined) {
+    process.stderr.write(
+      `real-a11y: warning: A11Y_SNAPSHOT_OUT is not used by --update-baseline, which writes only the baseline (pass --baseline <file> to choose where)\n`,
+    );
+  }
+  let old: Baseline | undefined;
+  if (existsSync(resolve(writePath))) {
+    // A prior baseline this build can't read is NOT fatal here — this command
+    // exists to replace it, and the old entries are only ever consulted for
+    // the +new/-stale counts. Refusing would be a dead end: the error on the
+    // gating path sends you to `--update-baseline`, and if that also refused
+    // there'd be no way out but deleting the file by hand.
+    //
+    // It is still reported. Those counts are how you review what changed, and
+    // "+41 new" means something quite different when nothing was carried over.
+    try {
+      old = loadBaseline(writePath);
+    } catch (err) {
+      if (!(err instanceof SnapshotFormatError)) throw err;
+      process.stderr.write(
+        `real-a11y: warning: the existing baseline could not be read, so it is being ` +
+          `replaced wholesale rather than updated — every entry below counts as new, ` +
+          `and any "note" you wrote on an entry is NOT carried over. Recover them from ` +
+          `version control before committing: a note is the only part of a baseline ` +
+          `nothing can regenerate.\n` +
+          `  ${err.message}\n`,
+      );
+    }
+  }
+  const { baseline, added, removed } = buildBaseline(baselinePages, old);
+  // One line names the file and the counts. `writeReport` would add a
+  // "report written to" line, and a baseline isn't a report.
+  const written = writeFileAtomic(writePath, serializeBaseline(baseline));
+  process.stderr.write(
+    `baseline ${written}: +${added} new, -${removed} stale\n`,
+  );
+  return EXIT.OK;
 }
 
 export function resolveSnapshotTargets(
@@ -361,52 +419,12 @@ export async function runSnapshotOnSession(
     ...(p.skipped ? { skipped: p.skipped } : {}),
   }));
 
-  // --update-baseline: accept the current state as the new baseline and stop —
-  // it writes the baseline file (not the artifact) and never gates. A run
-  // that could not read a page accepts nothing.
+  // --update-baseline writes the baseline, not the artifact, and stops.
   if (updateBaseline) {
-    refuseBaselineOfFailedRun(snapshotPages);
-    const writePath = baselinePath ?? DEFAULT_BASELINE_PATH;
-    // `-o` is rejected up front (validateSnapshot). The environment variable
-    // is often set once for a whole CI job, so it only earns a warning: failing
-    // every baseline refresh in that job would cost more than it tells.
-    if (output !== undefined) {
-      process.stderr.write(
-        `real-a11y: warning: A11Y_SNAPSHOT_OUT is not used by --update-baseline, which writes only the baseline (pass --baseline <file> to choose where)\n`,
-      );
-    }
-    let old: Baseline | undefined;
-    if (existsSync(resolve(writePath))) {
-      // A prior baseline this build can't read is NOT fatal here — this command
-      // exists to replace it, and the old entries are only ever consulted for
-      // the +new/-stale counts. Refusing would be a dead end: the error on the
-      // gating path sends you to `--update-baseline`, and if that also refused
-      // there'd be no way out but deleting the file by hand.
-      //
-      // It is still reported. Those counts are how you review what changed, and
-      // "+41 new" means something quite different when nothing was carried over.
-      try {
-        old = loadBaseline(writePath);
-      } catch (err) {
-        if (!(err instanceof SnapshotFormatError)) throw err;
-        process.stderr.write(
-          `real-a11y: warning: the existing baseline could not be read, so it is being ` +
-            `replaced wholesale rather than updated — every entry below counts as new, ` +
-            `and any "note" you wrote on an entry is NOT carried over. Recover them from ` +
-            `version control before committing: a note is the only part of a baseline ` +
-            `nothing can regenerate.\n` +
-            `  ${err.message}\n`,
-        );
-      }
-    }
-    const { baseline, added, removed } = buildBaseline(baselinePages, old);
-    // One line names the file and the counts. `writeReport` would add a
-    // "report written to" line, and a baseline isn't a report.
-    const written = writeFileAtomic(writePath, serializeBaseline(baseline));
-    process.stderr.write(
-      `baseline ${written}: +${added} new, -${removed} stale\n`,
-    );
-    return EXIT.OK;
+    return writeUpdatedBaseline(snapshotPages, baselinePages, {
+      baselinePath,
+      output,
+    });
   }
 
   // --baseline: suppress accepted findings (kept in the artifact, out of the
