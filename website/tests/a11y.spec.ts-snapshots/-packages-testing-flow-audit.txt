@@ -629,7 +629,11 @@ main
         code "[aria-expanded="true"] + .message"
         text ") is known as it is: shown empty and written into later, it prints no flag, and shown already holding its text, it prints a line with the flag, though nothing touched it. A region a stylesheet's own change hides or shows with no step around it, such as a media query, a hover or a"
         code "<style>"
-        text "edited, is read as it was at the last step."
+        text "edited, is read as it was at the last step. A region shown by a change around it, rather than its own, is placed at the latest point of its step that the reads at its focus moves and clicks allow. Those reads see focus already moved, so a region that"
+        code ":focus"
+        text "shows ("
+        code "#email:focus + .hint"
+        text ") in a step that also changed something else before the move prints ahead of that focus line: read its order with doubt."
     listitem
       paragraph
         strong "Lines follow the order the page made its changes"
