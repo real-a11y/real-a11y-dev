@@ -37,6 +37,8 @@ export interface DomChoiceNode {
   shadowRoots?: DomChoiceNode[];
   contentDocument?: DomChoiceNode;
   assignedSlot?: { backendNodeId?: number };
+  /** On a `<slot>`: what is slotted into it, bar whitespace. */
+  distributedNodes?: unknown[];
   /** On a shadow root: `open`, `closed` or `user-agent`. */
   shadowRootType?: string;
 }

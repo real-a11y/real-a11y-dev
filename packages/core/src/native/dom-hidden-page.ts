@@ -28,7 +28,12 @@ import {
  *
  * "In" is the flat tree's, as Chromium lays the page out: a slotted element is
  * in its `<slot>`, so an inert one hides it. One that no slot takes is in
- * nothing and one in a frame is in the frame's page, so neither counts.
+ * nothing, one a slot holds for want of anything slotted gives way to what is,
+ * and one in a frame is in the frame's page, so none of them counts.
+ *
+ * One the page doesn't render for another reason (`display: none`, whitespace
+ * slotted over it) does: this walk can't tell, and a check said not to have
+ * run is a smaller miss than an absence claimed wrongly.
  */
 export function domHidesPage(
   root: DomChoiceNode,
@@ -45,7 +50,11 @@ export function domHidesPage(
       at = above.get(at)
     ) {
       if (skip(at)) return false;
-      hidden ||= hidesContent(elements.get(at)?.node);
+      const node = elements.get(at)?.node;
+      if (isReplaced(node, elements.get(above.get(at) ?? -1)?.node)) {
+        return false;
+      }
+      hidden ||= hidesContent(node);
       top = at;
     }
     return hidden && top === page?.backendNodeId;
@@ -53,6 +62,17 @@ export function domHidesPage(
   return [...elements].some(
     ([id, { node }]) => isH1OrMain(node) && isHidden(id),
   );
+}
+
+/** `node` is what `holder`, a `<slot>`, shows when nothing is slotted into it,
+ *  and something is. */
+function isReplaced(
+  node: DomChoiceNode | undefined,
+  holder: DomChoiceNode | undefined,
+): boolean {
+  if (!holder?.distributedNodes?.length) return false;
+  // eslint-disable-next-line no-restricted-properties -- a field of CDP's plain object, not the element's: nothing on the page shadows it
+  return node?.assignedSlot?.backendNodeId !== holder.backendNodeId;
 }
 
 /** The element takes all it holds out of the accessibility tree. */
@@ -67,7 +87,7 @@ function hidesContent(node: DomChoiceNode | undefined): boolean {
 /** The element's markup makes it a level 1 heading or a main landmark. */
 function isH1OrMain(node: DomChoiceNode): boolean {
   const tag = (node.localName ?? node.nodeName ?? "").toLowerCase();
-  const role = roleSettledByMarkup(attributeOf(node, "role"));
+  const role = roleSettledByMarkup((name) => attributeOf(node, name));
   if ((role ?? tag) === "main") return true;
   return (
     (role ?? "heading") === "heading" &&

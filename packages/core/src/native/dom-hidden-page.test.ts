@@ -76,6 +76,9 @@ describe("domHidesPage", () => {
       // Chromium skips an unnamed region and an orphaned list item.
       ["main", { role: "region" }],
       ["h1", { role: "listitem" }],
+      // A label or a tabindex voids a presentational role.
+      ["h1", { role: "presentation", "aria-label": "Orders" }],
+      ["main", { role: "none", tabindex: "-1" }],
     ];
     for (const [tag, attributes] of page) {
       const name = JSON.stringify([tag, attributes]);
@@ -123,6 +126,25 @@ describe("domHidesPage", () => {
     expect(hides([inert(shell({}))])).toBe(true);
     // Chromium never renders this one, whatever hides its host.
     expect(hides([inert(shell({}, { slotted: false }))])).toBe(false);
+  });
+
+  it("takes a slot's fallback only while nothing is slotted over it", () => {
+    const card = (light: DomChoiceNode[], distributedNodes: unknown[]) => {
+      const slot = el("slot", {}, [el("h1")], { distributedNodes });
+      for (const node of light) {
+        node.assignedSlot = { backendNodeId: slot.backendNodeId };
+      }
+      return el("my-card", {}, light, {
+        shadowRoots: [
+          { nodeType: 11, shadowRootType: "open", children: [slot] },
+        ],
+      });
+    };
+    expect(hides([inert(card([], []))])).toBe(true);
+    // Replaced by an element, or by text, which the walk has no element for.
+    expect(hides([inert(card([el("span")], [{}]))])).toBe(false);
+    expect(hides([inert(card([], [{}]))])).toBe(false);
+    expect(hides([inert(card([el("h1")], [{}]))])).toBe(true);
   });
 
   it("leaves out what is in an element to skip, and in a frame", () => {

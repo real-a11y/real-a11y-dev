@@ -242,6 +242,7 @@ describe("an aria-modal dialog and what it stood beside", () => {
       skipped: [],
     };
     const skipped = { missing: [], skipped: ["modal", "modal"] };
+    const FALLBACK = "<slot><h1>Fallback</h1></slot>";
     const shell = (shadow: string, light: string) =>
       `<app-shell id="shell">${light}</app-shell><script>document.getElementById("shell")
         .attachShadow({ mode: "closed" }).innerHTML = ${JSON.stringify(shadow)};</script>`;
@@ -252,6 +253,13 @@ describe("an aria-modal dialog and what it stood beside", () => {
       // `aria-level` is the level of an implicit heading too.
       [`<div inert><h2 aria-level="1">Orders</h2></div>`, skipped],
       [`<div inert><h1 aria-level="2">Orders</h1></div>`, missing],
+      // A slot's fallback shows only while nothing is slotted over it.
+      [`<div inert>${shell(FALLBACK, "")}</div>`, skipped],
+      [`<div inert>${shell(FALLBACK, "<span>Notice</span>")}</div>`, missing],
+      [`<div inert>${shell(FALLBACK, "Notice")}</div>`, missing],
+      // A label voids a presentational role.
+      [`<div inert><h1 role="none" aria-label="Orders">x</h1></div>`, skipped],
+      [`<div inert><h1 role="none">Orders</h1></div>`, missing],
     ] as const) {
       expect(await checks(hidden + STAGING + COOKIES, ["#staging"])).toEqual(
         expected,
