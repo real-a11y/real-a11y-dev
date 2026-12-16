@@ -219,6 +219,23 @@ describe("an aria-modal dialog and what it stood beside", () => {
     ).toEqual({ missing: ["Missing <h1>"], skipped: [] });
   });
 
+  it("isn't taken in by a hidden icon or backdrop beside the dialog", async () => {
+    const reported = {
+      missing: ["Missing <h1>", "Missing <main>"],
+      skipped: [],
+    };
+    for (const decoration of [
+      `<svg aria-hidden="true"><path d="M0 0"/></svg>`,
+      `<div class="backdrop" aria-hidden="true"></div>`,
+      `<span aria-hidden="true">★</span>`,
+    ]) {
+      const body = decoration + STAGING + COOKIES;
+      for (const exclude of [["#staging"], ["#staging", "[role=dialog]"]]) {
+        expect(await checks(body, exclude)).toEqual(reported);
+      }
+    }
+  });
+
   it("can't say it of an app made inert behind the dialog", async () => {
     const skipped = { missing: [], skipped: ["modal", "modal"] };
     for (const hide of ["inert", 'aria-hidden="true"']) {

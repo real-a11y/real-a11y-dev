@@ -327,19 +327,40 @@ describe("buildNativeTree — with exclude", () => {
           children: [hidden(90 + id, ["aria-hidden", "true"])],
         }));
         expect(said([10, 11], icons)).toBe(false);
-        expect(said([10, 11], [hidden(50, ["aria-hidden", "false"])])).toBe(
-          false,
-        );
+      });
+
+      it("is not taken in by something hidden that is no page", () => {
+        const h1 = { nodeName: "H1" };
+        for (const beside of [
+          // An icon, and the empty backdrop of a dialog.
+          { ...hidden(50, ["aria-hidden", "true"]), nodeName: "svg" },
+          { ...hidden(50), nodeName: "DIV", children: [{ nodeName: "P" }] },
+          // Nothing hides this one.
+          { ...hidden(50, ["aria-hidden", "false"]), children: [h1] },
+          // Nor is it the page's: it went with what was left out.
+          { ...hidden(10), children: [h1] },
+        ]) {
+          expect(said([10, 11], [beside])).toBe(false);
+          expect(said([10, 11, 21], [beside])).toBeUndefined();
+        }
       });
 
       it("leaves it to the dialog when the app behind it is hidden", () => {
         // A dev overlay an app's `inert` doesn't reach: without it, the rows
         // are the ones a page behind a dialog has, as they should be.
-        for (const attributes of [
-          ["inert", ""],
-          ["aria-hidden", "true"],
-        ]) {
-          const app = { children: [hidden(50, attributes)] };
+        for (const [attributes, page] of [
+          [["inert", ""], { nodeName: "H1" }],
+          [["aria-hidden", "true"], { nodeName: "MAIN" }],
+          [["inert", ""], { attributes: ["role", "main"] }],
+          [
+            ["inert", ""],
+            { attributes: ["role", "heading", "aria-level", "1"] },
+          ],
+        ] as [string[], DomNode][]) {
+          const inner = { nodeName: "DIV", children: [page] };
+          const app = {
+            children: [{ ...hidden(50, attributes), children: [inner] }],
+          };
           expect(said([10, 11], [app])).toBeUndefined();
           expect(said([10, 11], [{ shadowRoots: [app] }])).toBeUndefined();
           // With the dialog gone too, nothing in the rows says it.
