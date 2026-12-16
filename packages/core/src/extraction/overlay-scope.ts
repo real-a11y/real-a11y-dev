@@ -157,7 +157,11 @@ function hasOverlayContent(element: Element): boolean {
  * renders in place, in the same top-level container as `root`, is not
  * portal-mounted ({@link isInFlowLiveRegion}).
  */
-function findPortalOverlay(doc: Document, root: Element): Element | null {
+function findPortalOverlay(
+  doc: Document,
+  root: Element,
+  excluded?: ReadonlySet<Element>,
+): Element | null {
   const body = doc.body;
   if (!body || body === root || safeContains(root, body)) return null;
   const shell = bodyChildHolding(root);
@@ -192,8 +196,9 @@ function findPortalOverlay(doc: Document, root: Element): Element | null {
       // translated off-screen, so the CSS check passes) turned every component
       // root on the page into a whole-page snapshot. Nor is a panel's own
       // live region, where it says what changed: a panel mounted in the
-      // light DOM would widen every tree once it spoke.
-      if (isOutOfReach(el)) continue;
+      // light DOM would widen every tree once it spoke. Nor is one the caller
+      // asked to leave out.
+      if (isOutOfReach(el, excluded)) continue;
       if (isActuallyVisible(el) && hasOverlayContent(el)) return body;
     } catch {
       // Unreadable: not an overlay this scan can pivot to.
@@ -423,8 +428,15 @@ export function containsOverlaySignal(el: Element): boolean {
  * lists above. Scope is a property of the whole document (overlay shape AND
  * the full ancestor visibility chain), so it cannot be inferred from a single
  * mutated element; the incremental path has to re-derive it.
+ *
+ * `excluded` is what the caller asked to leave out. An overlay in it never
+ * widens the root. A modal dialog in it still takes the scope: the page
+ * behind it is inert all the same.
  */
-export function resolveEffectiveRoot(root: Element): Element {
+export function resolveEffectiveRoot(
+  root: Element,
+  excluded?: ReadonlySet<Element>,
+): Element {
   const doc = safeOwnerDocument(root);
   if (!doc) return root;
 
@@ -460,6 +472,6 @@ export function resolveEffectiveRoot(root: Element): Element {
   const activeModal = findActiveModal(doc);
   if (activeModal && safeContains(doc, root)) return activeModal;
 
-  const overlayScope = findPortalOverlay(doc, root);
+  const overlayScope = findPortalOverlay(doc, root, excluded);
   return overlayScope?.contains(root) ? overlayScope : root;
 }

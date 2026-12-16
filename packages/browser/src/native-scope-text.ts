@@ -187,12 +187,14 @@ function cutRun(
   const texts = run.filter((fragment) => fragment.isText);
   const kept = texts.filter((fragment) => inside.has(idOf(fragment.raw)));
   if (kept.length === 0 || kept.length === texts.length) return undefined;
-  // One element's text is one stretch of the run: first piece to last.
+  // One element's text is one stretch of the run, first piece to last. What
+  // is left around an excluded element (`native-exclude.ts`) has a gap in it.
   const from = run.indexOf(kept[0]);
   const to = run.indexOf(kept[kept.length - 1]);
   const name = collapse(
     run
       .slice(from, to + 1)
+      .filter((fragment) => !fragment.isText || kept.includes(fragment))
       .map((fragment) => fragment.text)
       .join(""),
   );

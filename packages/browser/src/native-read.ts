@@ -25,6 +25,11 @@ import type { DomNode } from "./dom-document.js";
 import { enrichFromDom } from "./native-dom.js";
 import { editableRootBackendIds } from "./native-editable.js";
 import {
+  matchExcluded,
+  nativeExclude,
+  type NativeExclude,
+} from "./native-exclude.js";
+import {
   frameFromPinnedOrigin,
   iframeRowIds,
   MAX_FRAMES_PER_READ,
@@ -49,6 +54,16 @@ export interface NativeRead {
   enrichment: Map<number, NativeDomInfo>;
   /** The element the read is scoped to, when a root selector named one. */
   root?: NativeRoot;
+  /** What the read's `exclude` selectors matched: nothing, for none. */
+  exclude: NativeExclude;
+}
+
+/** Which part of the page a read is of, by CSS selector. */
+export interface NativeReadPart {
+  /** The element to scope the tree to. */
+  rootSelector?: string;
+  /** What to leave out of it. */
+  exclude?: readonly string[];
 }
 
 /** A renderer process the read went through: the page's, or an
@@ -109,19 +124,24 @@ function depthOf(frame: Frame): number {
  * there throughout, so its having no node is the page's own doing. One that
  * differs throws a {@link NativeRootError} (`changed`), which
  * {@link readNativeSettled} answers by reading again.
+ *
+ * `exclude` is matched at the same two moments, and the matches are put
+ * together rather than compared (`nativeExclude`): an overlay that comes and
+ * goes is left out either way.
  */
 export async function readNative(
   page: Page,
   client: CDPSession,
   options: NativeTreeOptions,
-  rootSelector?: string,
+  { rootSelector, exclude: selectors = [] }: NativeReadPart = {},
 ): Promise<NativeRead> {
-  // A selector that names nothing fails the read here, before anything
-  // is read for it.
+  // A selector that names nothing, or isn't one, fails the read here, before
+  // anything is read for it.
   const first =
     rootSelector === undefined
       ? undefined
       : await matchNativeRoot(client, rootSelector);
+  const excludedBefore = await matchExcluded(client, selectors);
   await client.send("Accessibility.enable");
   const { nodes: rawNodes } = (await client.send(
     "Accessibility.getFullAXTree",
@@ -142,9 +162,21 @@ export async function readNative(
           rawNodes,
           document: dom.document,
         });
+  const exclude = nativeExclude(
+    selectors,
+    excludedBefore,
+    await matchExcluded(client, selectors, dom.document),
+    dom.document,
+  );
+  if (root && exclude.ids.has(root.backendNodeId)) {
+    throw new NativeRootError("excluded", root.selector);
+  }
   const rows = new Set<string>();
   for (const nodes of [rawNodes, ...frames.map((f) => f.rawNodes)]) {
-    for (const id of iframeRowIds(nodes)) rows.add(`ax-dom-${id}`);
+    for (const id of iframeRowIds(nodes)) {
+      // A frame that is left out is not read for nothing.
+      if (!exclude.ids.has(id)) rows.add(`ax-dom-${id}`);
+    }
   }
   const pageProcess: ProcessRead = {
     client,
@@ -162,6 +194,7 @@ export async function readNative(
     frames: [...frames, ...remote],
     enrichment: dom.info,
     ...(root ? { root } : {}),
+    exclude,
   };
 }
 
@@ -214,11 +247,11 @@ export async function readNativeSettled(
   page: Page,
   client: CDPSession,
   options: NativeTreeOptions,
-  rootSelector?: string,
+  part: NativeReadPart,
 ): Promise<NativeRead> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await readNative(page, client, options, rootSelector);
+      return await readNative(page, client, options, part);
     } catch (error) {
       const changed =
         error instanceof NativeRootError && error.reason === "changed";

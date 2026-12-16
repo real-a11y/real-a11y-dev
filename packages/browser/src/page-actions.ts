@@ -74,13 +74,20 @@ export interface PageActionMarker {
  * redirects a click on a composite-widget wrapper to the interactive descendant
  * that actually carries the handler — a delegated `event.target.closest(…)`
  * walk goes *upward*, so dispatching on the wrapper misses it.
+ *
+ * `exclude` is what the caller left out of the tree it picked the target from
+ * (`NativeReadOptions.exclude`). A control in there is none to redirect to:
+ * the next one takes the click, or the wrapper does.
  */
-export function pageClick(this: Element): PageActionMarker {
+export function pageClick(
+  this: Element,
+  exclude: readonly string[] = [],
+): PageActionMarker {
   const el = this;
   if (!el || !el.tagName) return { ok: false, reason: "not-element" };
 
   // Composite-widget children are commonly containers wrapping the real
-  // control. querySelector returns document order — the row's primary
+  // control. querySelectorAll returns document order — the row's primary
   // action, not an inner chevron. Well-formed ARIA matches nothing and the
   // wrapper is used unchanged.
   let target: Element = el;
@@ -97,9 +104,17 @@ export function pageClick(this: Element): PageActionMarker {
     "cell",
   ];
   if (composite.indexOf(role) !== -1) {
-    const inner = el.querySelector(
-      '[role="link"], [role="button"], a[href], button',
-    );
+    // Found as the read found them: in the page's own document, so never in a
+    // frame, and `contains` stops at a shadow root. Off the prototype, as a
+    // form named after the method shadows it on `document`.
+    const find = Document.prototype.querySelectorAll;
+    const out =
+      window === window.top
+        ? exclude.flatMap((s) => Array.from(find.call(document, s)))
+        : [];
+    const inner = Array.from(
+      el.querySelectorAll('[role="link"], [role="button"], a[href], button'),
+    ).find((control) => !out.some((left) => left.contains(control)));
     if (inner) target = inner;
   }
 

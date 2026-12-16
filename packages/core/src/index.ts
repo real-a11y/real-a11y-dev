@@ -23,6 +23,7 @@ export type {
   DomSemanticNode,
   TreeProducerKind,
   TreeSource,
+  ExcludedSelector,
   ExtractionResult,
   ActionRequest,
   ActionResult,

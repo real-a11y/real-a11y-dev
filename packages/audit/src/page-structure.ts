@@ -172,11 +172,16 @@ function frameContent(tree: ExtractionResult): Set<string> {
  *   `showModal()` dialog is open. An audit scoped to one component (an
  *   `aria-modal` banner, say) never saw the rest of the page, so the tree
  *   can't tell whether it is hidden.
+ *
+ * A read that was asked to leave the dialog out (`exclude`) has no node to
+ * tell by, and says so itself (`source.behindModal`). Anything else left out
+ * changes nothing here: the tree is still the page's, without it.
  */
 function modalOpen(
   tree: ExtractionResult,
   inFrame: ReadonlySet<string>,
 ): boolean {
+  if (tree.source?.behindModal) return true;
   const exposed = linearize(tree, { includeNotExposed: false });
   const modals = exposed.filter(
     (node) =>

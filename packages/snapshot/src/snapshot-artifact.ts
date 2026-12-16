@@ -10,6 +10,7 @@
  */
 
 import type { SkippedCheck } from "@real-a11y-dev/audit";
+import type { ExcludedSelector } from "@real-a11y-dev/core";
 
 import { SnapshotFormatError } from "./errors.js";
 import {
@@ -17,7 +18,7 @@ import {
   type FingerprintedFinding,
 } from "./fingerprint.js";
 import { pageIdOf, scopeId } from "./page-id.js";
-import { projectSkipped } from "./sanitize.js";
+import { projectExclude, projectSkipped } from "./sanitize.js";
 
 /**
  * Bumped to 2 when the fingerprint's page component became the page **id**
@@ -77,6 +78,13 @@ export interface SnapshotPage {
    * artifact without it is valid.
    */
   skipped?: SkippedCheck[];
+  /**
+   * What the capture left out of the page: each `exclude` selector, and how
+   * many elements it matched (`0` when none). Absent when it left nothing
+   * out. `diff` reads the selectors, and says when the two sides differ.
+   * Additive: an artifact without it is valid.
+   */
+  exclude?: ExcludedSelector[];
   tree: string;
   outline: string;
   /**
@@ -357,6 +365,9 @@ function normalizePage(
   const skipped = projectSkipped(p.skipped);
   if (skipped.length > 0) p.skipped = skipped;
   else delete p.skipped;
+  const exclude = projectExclude(p.exclude);
+  if (exclude.length > 0) p.exclude = exclude;
+  else delete p.exclude;
   if (typeof p.tree !== "string") p.tree = "";
   if (typeof p.outline !== "string") p.outline = "";
   if (!measured.has("tabs")) delete p.tabs;

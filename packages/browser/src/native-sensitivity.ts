@@ -117,6 +117,12 @@ export interface NativeDomInfo {
    * node in the tree counts as seen, and gives it no `dom` facet.
    */
   pseudo?: boolean;
+  /**
+   * Set at or under an element that hosts one of this project's own panels
+   * (core's `PANEL_HOST_ATTRIBUTE`). The tree leaves it out, as the in-page
+   * walk does: the panel is not the page's content.
+   */
+  panel?: true;
 }
 
 // ── Field values (ADR-0001) ─────────────────────────────────────────────────

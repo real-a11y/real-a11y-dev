@@ -156,8 +156,14 @@ export function documentWasReplaced(
   return true;
 }
 
-/** The node focused in `tree` — the serializer renders the focus move from it. */
+/**
+ * The node focused in `tree` — the serializer renders the focus move from it.
+ * `null` is nothing focused. `undefined` is focus on something the tree
+ * leaves out (`source.focusLeftOut`): neither lost nor anywhere the tree can
+ * name, so the serializer prints no move at all.
+ */
 function focusNode(tree: ExtractionResult) {
+  if (tree.source?.focusLeftOut) return undefined;
   return tree.focusedId ? (tree.nodes.get(tree.focusedId) ?? null) : null;
 }
 

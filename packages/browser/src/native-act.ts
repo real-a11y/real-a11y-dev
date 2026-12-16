@@ -26,6 +26,16 @@ import { CdpActionBackend } from "./cdp-action-backend.js";
 import { frameFromPinnedOrigin, sessionFrame } from "./native-frames.js";
 import type { NativeTreeOptions } from "./native-sensitivity.js";
 
+/** How an action is dispatched, besides its request. */
+export interface ActOptions {
+  /**
+   * The `exclude` the node's tree was read with (`NativeReadOptions`). A click
+   * on a row or a menu item goes to the control inside it, and never to one
+   * that was left out.
+   */
+  exclude?: readonly string[];
+}
+
 /** What became of the frame a node was read from. */
 type FrameCheck = "current" | "stale" | "not-allowed";
 
@@ -96,9 +106,13 @@ async function dispatchOver(
   session: CDPSession,
   request: ActionRequest,
   frame: NativeFrameRef | null,
+  exclude?: readonly string[],
 ): Promise<ActionResult> {
   try {
-    return await new CdpActionBackend(session, frame).dispatch(request);
+    return await new CdpActionBackend(session, frame).dispatch(
+      request,
+      exclude,
+    );
   } finally {
     await session.detach().catch(() => {});
   }
@@ -107,17 +121,21 @@ async function dispatchOver(
 /**
  * Dispatch `request` against its node, over the session of the process the node
  * lives in. A node whose frame navigated or is gone, or a frame a pinned session
- * doesn't read, is refused without touching the page.
+ * doesn't read, is refused without touching the page. `exclude` is what the
+ * read that gave the node left out; it names nothing inside a frame.
  */
 export async function actOnNativeNode(
   page: Page,
   request: ActionRequest,
-  { frameOrigins }: Pick<NativeTreeOptions, "frameOrigins"> = {},
+  {
+    frameOrigins,
+    exclude,
+  }: Pick<NativeTreeOptions, "frameOrigins"> & ActOptions = {},
 ): Promise<ActionResult> {
   const { frame } = splitNativeNodeId(request.nodeId);
   if (!frame) {
     const session = await page.context().newCDPSession(page);
-    return dispatchOver(session, request, null);
+    return dispatchOver(session, request, null, exclude);
   }
   const pinned = frameOrigins ? new Set(frameOrigins) : null;
   const session = await openFrameSession(page, frame, pinned);

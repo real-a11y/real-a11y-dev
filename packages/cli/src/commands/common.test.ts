@@ -134,19 +134,33 @@ describe("the root a read is scoped to", () => {
   });
 
   it("inspectTip: suggests the inspect that reads the same root", () => {
-    expect(inspectTip("https://example.com/shop", undefined)).toBe(
+    expect(inspectTip("https://example.com/shop", {})).toBe(
       "tip: run 'real-a11y inspect https://example.com/shop' to see the semantic tree",
     );
-    expect(inspectTip("https://example.com/shop", "body")).not.toContain(
-      "--root",
-    );
-    expect(inspectTip("https://example.com/shop", "main")).toBe(
+    expect(
+      inspectTip("https://example.com/shop", { root: "body" }),
+    ).not.toContain("--root");
+    expect(inspectTip("https://example.com/shop", { root: "main" })).toBe(
       "tip: run 'real-a11y inspect https://example.com/shop --root \"main\"' to see the semantic tree",
+    );
+    expect(
+      inspectTip("https://example.com/shop", {
+        root: "main",
+        exclude: [
+          { selector: "#dev-overlay", elements: 1 },
+          { selector: ".chat", elements: 0 },
+        ],
+      }),
+    ).toContain(
+      '/shop --root "main" --exclude "#dev-overlay" --exclude ".chat"',
     );
     // One line, and a URL's credentials stay out of it.
     const tip = inspectTip(
       "https://user:secret@example.com/shop?token=abc123",
-      "#a\n::error::forged",
+      {
+        root: "#a\n::error::forged",
+        exclude: [{ selector: "#b\n::error::forged", elements: 1 }],
+      },
     );
     expect(tip.split("\n")).toHaveLength(1);
     expect(tip).not.toContain("secret");
@@ -411,6 +425,22 @@ describe("resolveAuditTargets", () => {
       expect(pages.map((p) => p.rootSelector)).toEqual([undefined, "main"]);
       expect(pageRootOf(pages[1], {})).toBe("main");
       expect(pageRootFrom(pages[1], {})).toBe("page");
+    });
+
+    it("passes a page's exclude through, and refuses one that is no list", () => {
+      const read = (exclude: unknown) => {
+        process.env.A11Y_PAGES = JSON.stringify([
+          { name: "A", url: "http://a.test/", exclude },
+        ]);
+        return resolvePageList([], { "no-config": true }).pages;
+      };
+      expect(read([".chat"])[0].exclude).toEqual([".chat"]);
+      expect(read(undefined)[0]).not.toHaveProperty("exclude");
+      for (const bad of [".chat", [1], null]) {
+        expect(() => read(bad)).toThrow(
+          "A11Y_PAGES[0].exclude must be an array of strings",
+        );
+      }
     });
 
     it("rejects a non-string or empty rootSelector at the edge", () => {

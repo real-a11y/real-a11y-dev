@@ -54,8 +54,8 @@ import {
 /**
  * A parsed flag value.
  *
- * `string[]` is not optional decoration: `audit-origin`, `step` and
- * `ignore-view-line` are declared `multiple: true`, so `node:util.parseArgs`
+ * `string[]` is not optional decoration: `audit-origin`, `exclude`, `step`
+ * and `ignore-view-line` are declared `multiple: true`, so `node:util.parseArgs`
  * hands back an array for them and always has. The type said otherwise, which
  * made every `Array.isArray(flags[…])` guard in the commands look like dead
  * code to a reader and to the compiler — while being the branch that actually

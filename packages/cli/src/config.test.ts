@@ -50,6 +50,25 @@ describe("loadConfig", () => {
     expect(config.dir).toBe(file.replace(/[/\\]a11y\.config\.json$/, ""));
   });
 
+  it("accepts exclude under defaults and on a page, as a list of selectors", () => {
+    const config = loadConfig(
+      writeConfig({
+        defaults: { exclude: ["#dev-overlay"] },
+        urls: [{ url: "http://x/", exclude: [".chat", "#promo"] }],
+      }),
+    );
+    expect(config.defaults.exclude).toEqual(["#dev-overlay"]);
+    expect(config.urls[0].exclude).toEqual([".chat", "#promo"]);
+    for (const bad of ["#dev-overlay", [1], { a: 1 }, null]) {
+      expect(() =>
+        loadConfig(writeConfig({ defaults: { exclude: bad } })),
+      ).toThrow("defaults.exclude must be an array of strings");
+      expect(() =>
+        loadConfig(writeConfig({ urls: [{ url: "http://x/", exclude: bad }] })),
+      ).toThrow("urls[0].exclude must be an array of strings");
+    }
+  });
+
   it("accepts bare-string urls and an object; name defaults to the url", () => {
     const { urls } = loadConfig(
       writeConfig({

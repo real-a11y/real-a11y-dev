@@ -27,6 +27,7 @@ import {
   type CommandFn,
   type FlagValues,
 } from "../args.js";
+import { excludeField, excludeOf } from "../exclude.js";
 import { EXIT, exceedsThreshold } from "../exit.js";
 import { progress, writeReport } from "../output.js";
 import {
@@ -77,6 +78,7 @@ export async function runInspectOnSession(
     states: printsStates(flags),
     redactInput,
     root: rootOf(flags),
+    exclude: excludeOf(flags),
   });
   const page: PageReport = {
     name: target.name,
@@ -88,6 +90,7 @@ export async function runInspectOnSession(
     // cut at, as `audit`'s is.
     url: redactUrl(finalUrl),
     ...rootField(snapshot.root),
+    ...excludeField(snapshot.exclude),
     findings: fingerprintFindings(
       pageIdentityOf(target, undefined, snapshot.root),
       snapshot.findings,

@@ -6,7 +6,7 @@ import {
 } from "@real-a11y-dev/snapshot";
 import { describe, expect, it } from "vitest";
 
-import { rootMismatchNotes } from "./diff.js";
+import { excludeMismatchNote, rootMismatchNotes } from "./diff.js";
 
 function page(id: string, root: string, name = id): SnapshotPage {
   return {
@@ -185,5 +185,60 @@ describe("rootMismatchNotes", () => {
     );
     expect(notes).toHaveLength(2);
     for (const note of notes) expect(note.split("\n")).toHaveLength(1);
+  });
+});
+
+describe("excludeMismatchNote", () => {
+  /** A page that left out `selectors`, each matching `elements`. */
+  const leaving = (
+    name: string,
+    selectors: string[],
+    elements = 1,
+  ): SnapshotPage => ({
+    ...page(name, "body"),
+    ...(selectors.length > 0
+      ? { exclude: selectors.map((selector) => ({ selector, elements })) }
+      : {}),
+  });
+
+  it("says nothing when both sides left out the same selectors", () => {
+    expect(
+      excludeMismatchNote(
+        artifact(leaving("home", []), leaving("shop", ["#a", "#b"], 1)),
+        // In another order, matching more: the page changed, not the capture.
+        artifact(leaving("home", []), leaving("shop", ["#b", "#a"], 3)),
+      ),
+    ).toBeUndefined();
+  });
+
+  it("names a page whose captures left out different things", () => {
+    const note = excludeMismatchNote(
+      artifact(leaving("home", []), leaving("shop", ["#a"])),
+      artifact(leaving("home", ["#dev-overlay"]), leaving("shop", ["#b"])),
+    );
+    expect(note).toMatch(
+      /^2 pages were captured with different content excluded on each side: /,
+    );
+    expect(note).toContain("home (nothing → #dev-overlay), shop (#a → #b)");
+    expect(note).toMatch(/findings included/);
+  });
+
+  it("is silent for a page either side could not read", () => {
+    const failed: SnapshotPage = { ...leaving("home", []), status: "error" };
+    const read = leaving("home", ["#dev-overlay"]);
+    for (const [base, pr] of [
+      [failed, read],
+      [read, failed],
+    ]) {
+      expect(excludeMismatchNote(artifact(base), artifact(pr))).toBeUndefined();
+    }
+  });
+
+  it("stays on one line whatever the artifact says", () => {
+    const note = excludeMismatchNote(
+      artifact(leaving("home", [])),
+      artifact(leaving("home", ["#a\n::error::forged"])),
+    );
+    expect(note?.split("\n")).toHaveLength(1);
   });
 });

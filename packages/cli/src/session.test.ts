@@ -13,7 +13,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CliError } from "./exit.js";
 import { cliPackageRoot, installCommand } from "./playwright-resolve.js";
-import { createSession, openPage, proxyFromEnv } from "./session.js";
+import {
+  createSession,
+  nativeTree,
+  openPage,
+  proxyFromEnv,
+  snapshotPage,
+} from "./session.js";
 
 function fakeSessionThatThrows(message: string): BrowserSession {
   return {
@@ -337,5 +343,95 @@ describe("proxyFromEnv", () => {
   it("returns nothing without a proxy in the environment", () => {
     stubProxyEnv({ NO_PROXY: "localhost" });
     expect(proxyFromEnv()).toBeUndefined();
+  });
+});
+
+describe("what a read leaves out", () => {
+  const refusal = (read: Promise<unknown>) =>
+    read.then(
+      () => {
+        throw new Error("expected the read to reject, but it resolved");
+      },
+      (err: unknown) => err as CliError,
+    );
+  const views = { findings: [], tree: "", outline: "", tabOrder: "" };
+  const reporting = (exclude: unknown) =>
+    ({
+      snapshot: async () => ({ ...views, exclude }),
+    }) as unknown as BrowserSession;
+
+  it("is named in an in-page read by our own selectors, never the page's", async () => {
+    // The in-page walk reports from the page's own realm, which could put
+    // anything there. Only the counts are read, against what was asked.
+    const read = (reported: unknown, exclude?: string[]) =>
+      snapshotPage(reporting(reported), "body", { exclude }).then(
+        (snapshot) => snapshot.exclude,
+      );
+    expect(
+      await read(
+        [
+          { selector: "#a", elements: 2 },
+          { selector: "::error::forged", elements: 9 },
+        ],
+        ["#a", "#b"],
+      ),
+    ).toEqual([
+      { selector: "#a", elements: 2 },
+      { selector: "#b", elements: 0 },
+    ]);
+    const long = `#a${", #b".repeat(400)}`;
+    expect(await read([{ selector: long, elements: 3 }], [long])).toEqual([
+      { selector: long, elements: 3 },
+    ]);
+    expect(
+      await read([null, { selector: "#a", elements: -1 }], ["#a"]),
+    ).toEqual([{ selector: "#a", elements: 0 }]);
+    expect(await read("nonsense", ["#a"])).toEqual([
+      { selector: "#a", elements: 0 },
+    ]);
+    expect(await read([{ selector: "#a", elements: 2 }])).toBeUndefined();
+  });
+
+  it("is refused the same way by either producer when it is no selector", async () => {
+    const native = Object.assign(new Error('Invalid exclude: "((".'), {
+      name: "NativeExcludeError",
+    });
+    const inPage = new Error(
+      'page.evaluate: Error: Invalid exclude: "((".\n    at <anonymous>:1:1',
+    );
+    const throwing = (err: Error) =>
+      ({
+        nativeTree: async () => Promise.reject(err),
+        snapshot: async () => Promise.reject(err),
+      }) as unknown as BrowserSession;
+    for (const err of [
+      await refusal(nativeTree(throwing(native), { exclude: ["(("] })),
+      await refusal(snapshotPage(throwing(inPage), "body", {})),
+    ]) {
+      expect(err).toBeInstanceOf(CliError);
+      expect(err.message).toBe('exclude "((" is not a valid CSS selector');
+      expect(err.hint).toContain("--exclude");
+    }
+  });
+
+  it("refuses a root inside it, by the name the root was given", async () => {
+    const inside = Object.assign(new Error("refused"), {
+      name: "NativeRootError",
+      reason: "excluded",
+    });
+    const session = {
+      nativeTree: async () => Promise.reject(inside),
+    } as unknown as BrowserSession;
+    const err = await refusal(
+      nativeTree(session, {
+        root: "#panel h2",
+        rootFrom: "page",
+        exclude: ["#panel"],
+      }),
+    );
+    expect(err.message).toContain(
+      'rootSelector "#panel h2" names an element inside what exclude leaves out',
+    );
+    expect(err.hint).toContain("typed --exclude replaces `defaults.exclude`");
   });
 });

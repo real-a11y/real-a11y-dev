@@ -48,7 +48,7 @@ Three keys: [`urls`](#urls) (what to audit), [`defaults`](#defaults) (how to aud
 
 ### `urls`
 
-**`urls: (string | { url, id?, name?, rootSelector?, sourcePath? })[]`** — optional · non-empty · max 100 entries
+**`urls: (string | { url, id?, name?, rootSelector?, exclude?, sourcePath? })[]`** — optional · non-empty · max 100 entries
 
 The project's audit targets. Each entry is a **bare URL string**, or an **object** with a required `url` plus optional fields. A bare string's [`name`](#urls) defaults to the URL itself.
 
@@ -60,6 +60,7 @@ Entry fields:
 - **`id`** — the page's **identity**: the join key for diffs, baselines and fingerprints. Defaults to the URL's path, query **and fragment** (`http://localhost:3000/pricing` → `/pricing`), so it is stable across hosts, ports and schemes — base and PR on different servers pair automatically, and renaming a page for readability changes nothing. Set it explicitly only to collapse routes the path separates, or to separate two sites that share one (two homepages both at `/` collide, and that is a hard error naming the fix rather than a silent merge).
 - **`name`** — the **display label**, and nothing more. Free to change without changing what page this is. Defaults to `url`, canonicalized (`http://localhost:3000` is recorded as `http://localhost:3000/`) and stripped of userinfo and secret-looking parameters — in the query **and in the fragment**, which is where OAuth's implicit flow puts its tokens — so a credential in a URL never lands in an artifact. A fragment the redactor cannot read as parameters is truncated from the last separator before the suspect key, which keeps a hash route identifiable while printing none of what follows it.
 - **`rootSelector`** — the element `audit` and `snapshot` read this route at, instead of the whole page (per-page [`root`](#root); a route with none takes `defaults.root`). The first match of the selector in the page's own document; one that matches nothing fails that page. The root is recorded on the page in a snapshot artifact and is **part of the route's identity**: a derived `id` carries it (`/checkout#⟨form⟩`), so a route read at a root never joins the whole page at the same URL in a diff or a baseline, and one URL listed at two roots is two pages. [`diff`](/packages/cli/commands#diff-base-json-pr-json) says so when a root change is why a page stopped matching. A selector that names the document's own `<body>` or `<html>` is the whole page, with the whole page's `id`. An explicit `id` is kept as written. See [`--root`](/packages/cli/commands#root-selector) for what a scoped read holds.
+- **`exclude`** — a list of CSS selectors to leave out of this route in `audit` and `snapshot`: every match, with everything under it. It adds to [`defaults.exclude`](#exclude), and to a typed `audit --exclude`. Not part of the route's identity, so changing it keeps the page's `id`; [`diff`](/packages/cli/commands#diff-base-json-pr-json) says when the two captures left out different things. See [`--exclude`](/packages/cli/commands#exclude-selector).
 - **`sourcePath`** — repo-relative file the route's findings anchor to in [SARIF](/packages/cli/commands#f-format-fmt). GitHub code scanning only displays results tied to a file path; without it, results anchor to the config file.
 
 ```json
@@ -71,7 +72,7 @@ Entry fields:
 }
 ```
 
-Precedence for the audited list: positional URLs → the `A11Y_PAGES` env var (JSON `[{name,url}]`, each entry also taking an optional `id` and `rootSelector`) → this `urls` list. Positionals are gated as `arg`; env and config go through the stricter `config` URL gate.
+Precedence for the audited list: positional URLs → the `A11Y_PAGES` env var (JSON `[{name,url}]`, each entry also taking an optional `id`, `rootSelector` and `exclude`) → this `urls` list. Positionals are gated as `arg`; env and config go through the stricter `config` URL gate.
 
 `id` is accepted on both `urls` entries and `A11Y_PAGES` entries, because two pages resolving to one identity is a hard error and the fix has to be reachable from whichever list you actually use. Positional URLs carry no `id`; if two of them collide, switch that run to `A11Y_PAGES` or a config file.
 
@@ -121,6 +122,26 @@ the run; `snapshot` takes no `--root`.
 
 The act commands (`interact`, `click`, `type`, `focus`) act on the whole page
 and don't read this key.
+
+### `exclude`
+
+**`exclude: string[]`** — flag `--exclude` (repeatable) · default: none · applies to `audit`, `inspect`, the view commands, `interact`, `click`, `type`, `focus`, `snapshot`
+
+CSS selectors for what every page leaves out: each match, with everything under
+it. For what is on your pages but isn't your app, such as a dev overlay or a
+chat widget. A selector that matches nothing on a page is reported as
+`(0 elements)`, never an error, so one list can serve every route. See
+[`--exclude`](/packages/cli/commands#exclude-selector) for what that does to a
+read.
+
+```json
+{ "defaults": { "exclude": ["#dev-overlay", ".chat-widget"] } }
+```
+
+A route's own [`exclude`](#urls) adds to this list. A typed `--exclude`
+replaces it for the run, and the route's own list still applies. `snapshot`
+takes no `--exclude`: it reads this key and the route's. `timeline` doesn't
+read this key: it records what a screen reader user heard, the overlay included.
 
 ### `device`
 

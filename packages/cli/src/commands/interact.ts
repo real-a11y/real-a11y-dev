@@ -37,6 +37,12 @@ import {
   type CommandFn,
   type FlagValues,
 } from "../args.js";
+import {
+  excludedAcross,
+  excludedHeader,
+  excludeField,
+  excludeOf,
+} from "../exclude.js";
 import { CliError, EXIT } from "../exit.js";
 import {
   describeStep,
@@ -46,7 +52,7 @@ import {
 } from "../interact-step.js";
 import { progress, writeReport } from "../output.js";
 import { renderJson, type PageReport } from "../render/json.js";
-import { createSession } from "../session.js";
+import { createSession, nativeTree } from "../session.js";
 
 import {
   ensurePageOpen,
@@ -94,26 +100,49 @@ export function stepsFromFlags(flags: FlagValues): InteractStep[] {
 async function runStep(
   session: Session,
   step: InteractStep,
-  redactInput: boolean,
+  read: ActRead,
 ): Promise<void> {
   const { resolveTarget } = await import("@real-a11y-dev/browser");
-  // Targeting reads the same tree the report is written in — strict mode
-  // included, so a step aims at a node by the name the user can see.
-  const tree = await session.nativeTree({ redactInput });
-  const resolved = resolveTarget(tree, {
+  // Targeting reads the same tree the report is written in — strict mode and
+  // what `--exclude` leaves out included, so a step aims at a node by the
+  // name the user can see.
+  const tree = await nativeTree(session, read);
+  const query = {
     role: step.role,
     ...(step.name === undefined ? {} : { name: step.name }),
     ...(step.nth === undefined ? {} : { nth: step.nth }),
-  });
+  };
+  const resolved = resolveTarget(tree, query);
 
   const label = stepLabel(step);
+  if (
+    read.exclude.length > 0 &&
+    (resolved.kind === "not-found" || resolved.kind === "nth-out-of-range")
+  ) {
+    // Not in the tree this run reads. Is it in the page? Only to say why: a
+    // control that is there, refused as missing, sends the reader looking for
+    // a bug in the page.
+    const whole = resolveTarget(
+      await nativeTree(session, { ...read, exclude: [] }),
+      query,
+    );
+    if (isLeftOut(whole, tree)) {
+      throw new CliError(
+        `${label} is inside what --exclude leaves out, so this run can't ${step.verb} it`,
+        "drop the selector that holds it; a typed --exclude replaces `defaults.exclude` for one run",
+      );
+    }
+  }
   const nodeId = actionableTarget(resolved, step);
 
-  const result = await session.act({
-    nodeId,
-    action: step.verb,
-    ...(step.text === undefined ? {} : { payload: { value: step.text } }),
-  });
+  const result = await session.act(
+    {
+      nodeId,
+      action: step.verb,
+      ...(step.text === undefined ? {} : { payload: { value: step.text } }),
+    },
+    { exclude: read.exclude },
+  );
 
   if (!result.success) {
     // The backend's "re-read the tree and retry" remedy presumes a caller
@@ -132,6 +161,20 @@ async function runStep(
       `could not ${step.verb} ${label}: ${result.error ?? "the action failed"}`,
     );
   }
+}
+
+/**
+ * Whether the target the whole page resolves is one `tree` left out. `whole`
+ * is asked only when `tree` had no match, or fewer than `nth`: the nth match
+ * of the whole page can still be one that `tree` holds, when it is an earlier
+ * one that went.
+ */
+export function isLeftOut(
+  whole: ResolveTargetResult,
+  tree: { nodes: ReadonlyMap<string, unknown> },
+): boolean {
+  if (whole.kind === "resolved") return !tree.nodes.has(whole.nodeId);
+  return whole.kind === "ambiguous" || whole.kind === "no-dom-node";
 }
 
 /**
@@ -194,7 +237,15 @@ export function actionableTarget(
   return resolved.nodeId;
 }
 
+/** How every read of one run is made: targeting, and both sides of the diff. */
+interface ActRead {
+  redactInput: boolean;
+  exclude: readonly string[];
+}
+
 interface InteractOutcome {
+  /** What the diffed reads left out. Empty when asked to leave nothing. */
+  exclude: ReturnType<typeof excludedAcross>;
   steps: string[];
   diff: string;
   navigated: boolean;
@@ -228,18 +279,20 @@ async function interactOnPage(
     stepSettleMs: number;
     quiet: boolean;
     policy: ReturnType<typeof inputPolicy>;
+    exclude: readonly string[];
   },
 ): Promise<InteractOutcome> {
-  const { steps, stepSettleMs, quiet, policy } = options;
+  const { steps, stepSettleMs, quiet, policy, exclude } = options;
   const { redactInput, liveValues } = policy;
+  const read: ActRead = { redactInput, exclude };
   const before = captureNativeCheckpoint(
-    await session.nativeTree({ redactInput }),
+    await nativeTree(session, read),
     session.currentUrl() ?? "",
   );
 
   const done: string[] = [];
   for (const step of steps) {
-    await runStep(session, step, redactInput);
+    await runStep(session, step, read);
     await settle(stepSettleMs);
     const rendered = describeStep(step);
     done.push(rendered);
@@ -249,11 +302,16 @@ async function interactOnPage(
   // A live report: what a field now holds is part of what changed for a
   // screen reader (ADR-0001) — `a11y.value (unset) → "…"`, a password field
   // as "[redacted]". The step echo above never carries the typed text.
+  const after = await nativeTree(session, read);
   const outcome = diffNativeCheckpoint(
     before,
-    await session.nativeTree({ redactInput }),
+    after,
     session.currentUrl() ?? "",
     { values: liveValues },
+  );
+  const left = excludedAcross(
+    before.tree.source?.exclude,
+    after.source.exclude,
   );
 
   // A step that navigates is an expected outcome of a real click, not a failure
@@ -262,6 +320,7 @@ async function interactOnPage(
   // identity it was written in, so there is nothing left to compare against.
   if (outcome.kind === "replaced") {
     return {
+      exclude: left,
       steps: done,
       diff:
         "A step navigated (or reloaded) the page, so the tree captured before the steps describes a document that no longer exists — no diff available.\n" +
@@ -271,6 +330,7 @@ async function interactOnPage(
   }
 
   return {
+    exclude: left,
     steps: done,
     diff: outcome.changed
       ? outcome.rendered
@@ -307,6 +367,7 @@ export async function runInteractStepsOnSession(
     stepSettleMs,
     quiet,
     policy: inputPolicy(flags),
+    exclude: excludeOf(flags),
   });
   // Re-read AFTER the steps: a click can navigate, and `url` is contracted
   // as the final address. Reading it before acting reports where the run
@@ -318,6 +379,7 @@ export async function runInteractStepsOnSession(
     const page: PageReport = {
       name: target.name,
       url: finalUrl,
+      ...excludeField(outcome.exclude),
       findings: [],
       // R1: `steps` carries the rendered form, which never includes typed text.
       steps: outcome.steps,
@@ -332,7 +394,7 @@ export async function runInteractStepsOnSession(
     const body = outcome.diff.endsWith("\n")
       ? outcome.diff
       : `${outcome.diff}\n`;
-    writeReport(output, body);
+    writeReport(output, excludedHeader(outcome.exclude) + body);
   }
   return EXIT.OK;
 }

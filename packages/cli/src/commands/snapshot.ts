@@ -49,6 +49,7 @@ import {
   type FlagValues,
 } from "../args.js";
 import { type ConfigPage } from "../config.js";
+import { excludeList } from "../exclude.js";
 import { CliError, EXIT, exceedsThreshold } from "../exit.js";
 
 import { progress, writeFileAtomic, writeReport } from "../output.js";
@@ -178,10 +179,11 @@ export function resolveSnapshotTargets(
   positionals: readonly string[],
   flags: FlagValues,
 ): { targets: (Target & { page: ConfigPage })[]; configPath?: string } {
-  const { pages: configPages, configPath } = resolvePageList(
-    positionals,
-    flags,
-  );
+  const {
+    pages: configPages,
+    configPath,
+    defaultExclude,
+  } = resolvePageList(positionals, flags);
   if (configPages.length === 0) {
     throw new CliError(
       "snapshot needs URLs to audit",
@@ -197,7 +199,10 @@ export function resolveSnapshotTargets(
       source: "config",
       allowFile: flags["allow-file"] === true,
     });
-    return { url, name: page.name, fileApproved, page };
+    // What this page leaves out is settled here, from the config alone: no
+    // flag adds to it (`assertExcludeApplies`).
+    const exclude = excludeList(defaultExclude, page.exclude);
+    return { url, name: page.name, fileApproved, page: { ...page, exclude } };
   });
   if (targets.some((t) => t.fileApproved)) {
     process.env.REAL_A11Y_MCP_ALLOW_FILE = "1";
@@ -340,6 +345,7 @@ async function captureSnapshotPage(
       redactInput,
       root,
       rootFrom: "page",
+      exclude: target.page.exclude,
     });
     return {
       carriesStates: snap.states === true,
