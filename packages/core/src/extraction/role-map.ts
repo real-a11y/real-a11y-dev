@@ -17,11 +17,7 @@ import {
   isRenderedInFlatTree,
   renderingParent,
 } from "./flat-tree.js";
-import {
-  isFocusable,
-  parseHtmlInteger,
-  parseTabindex,
-} from "./focusability.js";
+import { isFocusable, parseHtmlInteger } from "./focusability.js";
 import { imageUsingMap } from "./image-map.js";
 import { NO_ARIA_ROLE_INPUT_TYPE_ROLES } from "./input-type-roles.js";
 import { hasLinkHref } from "./link-href.js";
@@ -556,16 +552,9 @@ function hasMeaningfulAttribute(element: Element, attr: string): boolean {
 function voidsPresentation(element: Element): boolean {
   return (
     isFocusable(element) ||
-    hasGlobalAria((attr) => safeGetAttribute(element, attr))
+    GLOBAL_ARIA_ATTRIBUTES.some((attr) => hasMeaningfulAttribute(element, attr))
   );
 }
-
-/** Reads one attribute of an element. */
-type AttributeReader = (name: string) => string | null | undefined;
-
-/** A global ARIA attribute that says something, as `voidsPresentation` asks. */
-const hasGlobalAria = (read: AttributeReader): boolean =>
-  GLOBAL_ARIA_ATTRIBUTES.some((attr) => !!trimAscii(read(attr) ?? ""));
 
 /**
  * Whether `<img alt="">` is exposed after all.
@@ -697,7 +686,7 @@ interface RequiredContext {
 
 const PRESENTATIONAL_TOKENS = ["none", "presentation"];
 
-const REQUIRED_CONTEXT: ReadonlyMap<string, RequiredContext> = new Map([
+export const REQUIRED_CONTEXT: ReadonlyMap<string, RequiredContext> = new Map([
   [
     "listitem",
     {
@@ -856,23 +845,4 @@ export function isHiddenFromAT(
   // fallback `isVisuallyHidden` uses, or a "not visible but exposed" node
   // reads as sr-only content AT would see.
   return isOwnVisibilityHidden(element, computed);
-}
-
-/**
- * The role an element's markup gives it whatever is around it, or `undefined`
- * when that is its own: no token is a role, each is one Chromium takes only
- * with a name or in a context, or it is a presentational role the rest of the
- * markup voids. For a reader that has the markup and no element, as CDP's walk
- * of a document.
- */
-export function roleSettledByMarkup(read: AttributeReader): string | undefined {
-  const role = roleFromAttribute(
-    read("role") ?? "",
-    (token) =>
-      token !== "region" && token !== "form" && !REQUIRED_CONTEXT.has(token),
-  );
-  const voided =
-    (role === "presentation" || role === "none") &&
-    (parseTabindex(read("tabindex")) !== null || hasGlobalAria(read));
-  return voided ? undefined : role;
 }

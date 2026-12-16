@@ -9,13 +9,13 @@
 
 import { isAriaHiddenValue } from "../extraction/aria-tokens.js";
 import { headingLevel } from "../extraction/heading-level.js";
-import { roleSettledByMarkup } from "../extraction/role-map.js";
 
 import {
   attributeOf,
   walkDocument,
   type DomChoiceNode,
 } from "./dom-choice-targets.js";
+import { markupRole } from "./markup-role.js";
 
 /**
  * Whether the document under `root` has an `<h1>` or a `<main>` that `inert`
@@ -32,8 +32,9 @@ import {
  * and one in a frame is in the frame's page, so none of them counts.
  *
  * One the page doesn't render for another reason (`display: none`, whitespace
- * slotted over it) does: this walk can't tell, and a check said not to have
- * run is a smaller miss than an absence claimed wrongly.
+ * slotted over it) does, and so does an `<h1>` that a list around it makes a
+ * list item: this walk can't tell, and a check said not to have run is a
+ * smaller miss than an absence claimed wrongly.
  */
 export function domHidesPage(
   root: DomChoiceNode,
@@ -60,7 +61,8 @@ export function domHidesPage(
     return hidden && top === page?.backendNodeId;
   };
   return [...elements].some(
-    ([id, { node }]) => isH1OrMain(node) && isHidden(id),
+    ([id, { node, scope }]) =>
+      isH1OrMain(node, (ref) => scope.has(ref)) && isHidden(id),
   );
 }
 
@@ -85,9 +87,12 @@ function hidesContent(node: DomChoiceNode | undefined): boolean {
 }
 
 /** The element's markup makes it a level 1 heading or a main landmark. */
-function isH1OrMain(node: DomChoiceNode): boolean {
+function isH1OrMain(
+  node: DomChoiceNode,
+  hasId: (id: string) => boolean,
+): boolean {
   const tag = (node.localName ?? node.nodeName ?? "").toLowerCase();
-  const role = roleSettledByMarkup((name) => attributeOf(node, name));
+  const role = markupRole((name) => attributeOf(node, name), hasId);
   if ((role ?? tag) === "main") return true;
   return (
     (role ?? "heading") === "heading" &&

@@ -76,9 +76,13 @@ describe("domHidesPage", () => {
       // Chromium skips an unnamed region and an orphaned list item.
       ["main", { role: "region" }],
       ["h1", { role: "listitem" }],
-      // A label or a tabindex voids a presentational role.
+      ["main", { role: "region", "aria-labelledby": "nowhere" }],
+      // What can take focus, or has a global ARIA attribute, empty or not,
+      // keeps its role over a presentational one.
       ["h1", { role: "presentation", "aria-label": "Orders" }],
+      ["h1", { role: "none", "aria-describedby": "" }],
       ["main", { role: "none", tabindex: "-1" }],
+      ["h1", { role: "none", contenteditable: "" }],
     ];
     for (const [tag, attributes] of page) {
       const name = JSON.stringify([tag, attributes]);
@@ -89,6 +93,12 @@ describe("domHidesPage", () => {
       ["h1", { role: "none" }],
       ["h1", { role: "paragraph" }],
       ["main", { role: "presentation" }],
+      ["h1", { role: "none", "aria-disabled": "true" }],
+      ["h1", { role: "none", contenteditable: "false" }],
+      // A named region is one, and an unnamed one leaves `none` unvoided.
+      ["h1", { role: "region none", "aria-label": "Orders" }],
+      ["main", { role: "region", title: "" }],
+      ["h1", { role: "form none", tabindex: "0" }],
       ["h2", { role: "tab", "aria-level": "1" }],
       ["p", { "aria-level": "1" }],
     ];

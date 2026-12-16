@@ -260,6 +260,12 @@ describe("an aria-modal dialog and what it stood beside", () => {
       // A label voids a presentational role.
       [`<div inert><h1 role="none" aria-label="Orders">x</h1></div>`, skipped],
       [`<div inert><h1 role="none">Orders</h1></div>`, missing],
+      // `aria-disabled` doesn't, and a named region is no heading.
+      [`<div inert><h1 role="none" aria-disabled="true">x</h1></div>`, missing],
+      [
+        `<div inert><h1 role="region none" aria-label="Orders">x</h1></div>`,
+        missing,
+      ],
     ] as const) {
       expect(await checks(hidden + STAGING + COOKIES, ["#staging"])).toEqual(
         expected,
