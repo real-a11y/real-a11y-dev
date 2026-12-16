@@ -191,6 +191,42 @@ describe("--exclude on the reads (built bin)", () => {
     }
   });
 
+  it("matches from the document in both producers, when it checks the root too", async () => {
+    // `:scope` is `<html>` here, never the root.
+    for (const command of ["tree", "tabs"]) {
+      const kept = await runCli([
+        ...[command, PAGE, "--root", "main"],
+        ...["--exclude", ":scope:has(> main)", "-q"],
+      ]);
+      expect(kept.code, command).toBe(0);
+      expect(kept.stdout, command).toContain("(0 elements)");
+      expect(kept.stdout, command).toContain('button "New order"');
+      const refused = await runCli([
+        ...[command, PAGE, "--root", "#dev-overlay h2"],
+        ...["--exclude", ":scope > body > #dev-overlay", "-q"],
+      ]);
+      expect(refused.code, command).toBe(2);
+      expect(refused.stderr, command).toContain("names an element inside");
+    }
+  });
+
+  it("gives a radio group no other stop when the one Tab lands on is out", async () => {
+    const radios = dataUrl(
+      `<!doctype html><html lang="en"><title>T</title><body><main>
+        <label id="standard"><input type="radio" name="d" checked>Standard</label>
+        <label id="express"><input type="radio" name="d">Express</label>
+        <button>Go</button></main></body></html>`,
+    );
+    const without = async (selector: string) =>
+      (await runCli(["tabs", radios, "--exclude", selector, "-q"])).stdout
+        .split("\n\n")[1]
+        .trimEnd();
+    expect(await without("#standard")).toBe('01. button "Go"');
+    expect(await without("#express")).toBe(
+      '01. radio "Standard" {checked}\n02. button "Go"',
+    );
+  });
+
   it("refuses a selector that is not one, from either producer", async () => {
     for (const command of ["tree", "tabs"]) {
       const { code, stderr } = await runCli([
@@ -257,6 +293,30 @@ describe("--exclude on the act commands (built bin)", () => {
       { selector: "#dev-overlay", elements: 1 },
     ]);
     expect(json.pages[0].diff).not.toContain("listitem");
+  });
+
+  it("says a step navigated when all the next page shows is left out", async () => {
+    writeFileSync(
+      join(dir, "help.html"),
+      `<!doctype html><html lang="en"><title>Help</title><body><div id="help"><p>Help</p></div></body></html>`,
+    );
+    writeFileSync(
+      join(dir, "start.html"),
+      `<!doctype html><html lang="en"><title>Start</title><body><main><h1>Start</h1><a href="help.html">Help</a>
+        <button onclick="document.querySelector('main').id='help'">Hide</button></main></body></html>`,
+    );
+    const act = (...args: string[]) =>
+      runCli([
+        ...["click", "./start.html", ...args],
+        ...["--exclude", "#help", "--settle", "500", "-q"],
+      ]);
+    const away = await act("--role", "link");
+    expect(away.code).toBe(0);
+    expect(away.stdout).toContain("A step navigated");
+    // The same document, with nothing left to show, is still a diff.
+    const here = await act("--role", "button");
+    expect(here.stdout).not.toContain("A step navigated");
+    expect(here.stdout).toContain('- heading "Start"');
   });
 
   it("doesn't hand a click on a row to a control inside it", async () => {

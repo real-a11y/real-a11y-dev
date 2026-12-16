@@ -7,8 +7,10 @@
  * does to the rest of the page stays true whether or not it is shown: a
  * scroller holding its only tab stop is no stop itself, and a name computed
  * from it through `aria-labelledby` is the name assistive technology reads.
+ * A radio group whose one tab stop went has none among the radios that stay.
  */
 
+import { inTabOrder, radioStops } from "../query/tab-stops.js";
 import type { ExcludedSelector, SemanticNode, TreeSource } from "../types.js";
 import type { ElementRefMap } from "../utils/element-ref.js";
 
@@ -56,6 +58,23 @@ function isExcluded(element: Element, excluded: ReadonlySet<Element>): boolean {
   return false;
 }
 
+/** Take `node` out of `nodes`, with everything under it. */
+function cutNode(nodes: Map<string, SemanticNode>, node: SemanticNode): void {
+  const parent = node.parentId === null ? null : nodes.get(node.parentId);
+  if (parent) {
+    parent.childIds = parent.childIds.filter((child) => child !== node.id);
+  }
+  const stack = [node];
+  while (stack.length > 0) {
+    const gone = stack.pop()!;
+    nodes.delete(gone.id);
+    for (const child of gone.childIds) {
+      const below = nodes.get(child);
+      if (below) stack.push(below);
+    }
+  }
+}
+
 /**
  * Take every excluded element's node out of `nodes`, with everything under
  * it. Nothing is left when `root`, where the walk started, is one or sits
@@ -76,23 +95,16 @@ export function cutExcluded(
       ...(isModal(root) ? { behindModal: true } : {}),
     };
   }
+  // Where Tab enters each radio group, settled before any of it goes.
+  const held = radioStops(inTabOrder([...nodes.values()]));
   for (const element of elements) {
     const id = refs.findId(element);
     const node = id === undefined ? undefined : nodes.get(id);
-    if (!node) continue;
-    const parent = node.parentId === null ? null : nodes.get(node.parentId);
-    if (parent) {
-      parent.childIds = parent.childIds.filter((child) => child !== node.id);
-    }
-    const stack = [node];
-    while (stack.length > 0) {
-      const gone = stack.pop()!;
-      nodes.delete(gone.id);
-      for (const child of gone.childIds) {
-        const below = nodes.get(child);
-        if (below) stack.push(below);
-      }
-    }
+    if (node) cutNode(nodes, node);
+  }
+  for (const { interaction } of nodes.values()) {
+    const stop = held.get(interaction?.radioGroup ?? "");
+    if (stop && !nodes.has(stop.id)) interaction!.radioStopLeftOut = true;
   }
   return { exclude: matched };
 }

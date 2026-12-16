@@ -105,6 +105,12 @@ export interface InteractionInfo {
    */
   radioGroup?: string;
   /**
+   * DOM producer only: set on a radio whose group's one tab stop is a radio
+   * that `exclude` left out. Tab still goes to that one, so none of the
+   * group's radios in this tree is a stop.
+   */
+  radioStopLeftOut?: true;
+  /**
    * DOM producer only: set on a focusable node that is itself, or sits inside,
    * an element with `aria-hidden="true"`. Keyboard focus reaches it and a
    * screen reader announces nothing: a ghost stop. The a11y view drops such a
@@ -178,12 +184,15 @@ export interface TreeSource {
    */
   exclude?: readonly ExcludedSelector[];
   /**
-   * What `exclude` left out was an open modal dialog that had taken the rest
-   * of the page out of the accessibility tree. Nothing in the tree shows it
-   * any more, and without it a missing `<h1>` would read as the page's when
-   * the page was never there to look at.
+   * Whether an open modal dialog had taken the rest of the page out of the
+   * accessibility tree, where what `exclude` left out is why the tree would
+   * say otherwise. `true`: it had, and the dialog is what went, so a missing
+   * `<h1>` would read as the page's when the page was never there to look at.
+   * `false`: it hadn't, and what went was all there was beside the dialog, so
+   * the page that was there would read as hidden. Absent when the tree itself
+   * shows which. The DOM producer says only `true`.
    */
-  behindModal?: true;
+  behindModal?: boolean;
   /**
    * Focus is on something the tree leaves out, so a tree with no
    * `focusedId` doesn't mean nothing is focused, and a diff can't call it

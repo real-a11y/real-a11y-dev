@@ -130,6 +130,49 @@ describe("extractDomTree({ exclude })", () => {
     );
   });
 
+  describe("with a radio group", () => {
+    const group = (first: string, second: string) =>
+      `<button>Before</button>
+       <label id="a"><input type="radio" name="d" ${first}>Standard</label>
+       <label id="b"><input type="radio" name="d" ${second}>Express</label>
+       <input type="radio" name="other" aria-label="Other">`;
+
+    it("has no stop in it when Tab enters on a radio it left out", () => {
+      // Tab still goes to the checked radio on the page, or with none checked
+      // to the first, so no other radio takes its place.
+      expect(stops(read(group("checked", ""), ["#a"]))).toEqual([
+        "Before",
+        "Other",
+      ]);
+      expect(stops(read(group("", ""), ["#a"]))).toEqual(["Before", "Other"]);
+    });
+
+    it("reads the group's stop as the tab sequence does, tabindex and all", () => {
+      const group = (a: number, b: number) =>
+        `<input id="a" type="radio" name="d" aria-label="A" tabindex="${a}">
+         <input id="b" type="radio" name="d" aria-label="B" tabindex="${b}">`;
+      // A positive tabindex comes first, and a negative one is no stop.
+      for (const html of [group(0, 1), group(-1, 0)]) {
+        expect(stops(read(html, []))).toEqual(["B"]);
+        expect(stops(read(html, ["#a"]))).toEqual(["B"]);
+        expect(stops(read(html, ["#b"]))).toEqual([]);
+      }
+    });
+
+    it("keeps the stop when another radio is what it left out", () => {
+      expect(stops(read(group("checked", ""), ["#b"]))).toEqual([
+        "Before",
+        "Standard",
+        "Other",
+      ]);
+      expect(stops(read(group("", "checked"), ["#a"]))).toEqual([
+        "Before",
+        "Express",
+        "Other",
+      ]);
+    });
+  });
+
   it("resolves selectors in the document, never inside a shadow root", () => {
     document.body.innerHTML = `<div id="host"></div><p class="x">light</p>`;
     const shadow = document

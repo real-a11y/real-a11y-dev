@@ -304,6 +304,7 @@ export {
   findByRole,
   findAllByRole,
   linearize,
+  withinOrAbove,
   getOutline,
   getTabSequence,
   isGhostStop,

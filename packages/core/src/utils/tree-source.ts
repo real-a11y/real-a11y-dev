@@ -39,7 +39,7 @@ export function treeSource(
     ...(document ? { document } : {}),
     ...(root ? { root } : {}),
     ...(exclude?.length ? { exclude } : {}),
-    ...(behindModal ? { behindModal: true } : {}),
+    ...(behindModal !== undefined ? { behindModal } : {}),
     ...(focusLeftOut ? { focusLeftOut: true } : {}),
   };
 }

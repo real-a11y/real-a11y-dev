@@ -1,8 +1,8 @@
-import { parseTabindex } from "../extraction/focusability.js";
 import { REDACTED_VALUE } from "../extraction/sensitivity.js";
 import type { SemanticNode } from "../types.js";
 
 import { linearize } from "./linearize.js";
+import { inTabOrder, isStop, radioStops } from "./tab-stops.js";
 import { nodesOf, type QueryInput } from "./types.js";
 
 /**
@@ -37,7 +37,8 @@ import { nodesOf, type QueryInput } from "./types.js";
  * back to the group's first radio, which does not reveal the choice; Chromium
  * would stop on the checked one, and the divergence is deliberate. This is the
  * forward path: Shift+Tab enters a group with nothing checked at its last
- * radio, and the sequence lists the first.
+ * radio, and the sequence lists the first. Where `exclude` left that one
+ * radio out, the group has no stop here (`interaction.radioStopLeftOut`).
  *
  * A focusable control inside `aria-hidden="true"` is a stop too, as in
  * Chromium, and stays in a DOM-view tree, flagged `interaction.ariaHidden`:
@@ -55,12 +56,6 @@ import { nodesOf, type QueryInput } from "./types.js";
  * tree.
  */
 export function getTabSequence(input: QueryInput): SemanticNode[] {
-  const focusable: Array<{
-    node: SemanticNode;
-    tabindex: number;
-    order: number;
-  }> = [];
-  let order = 0;
   const nodes = nodesOf(input);
 
   // Whether a stop of the sequence lies under `node`.
@@ -73,55 +68,18 @@ export function getTabSequence(input: QueryInput): SemanticNode[] {
       return isStop(child) || hasStopBelow(child);
     });
 
-  for (const node of linearize(input)) {
-    if (!isStop(node) || (isFrame(node) && hasStopBelow(node))) {
-      order++;
-      continue;
-    }
-    const ti = parseTabindex(node.dom?.attributes?.tabindex);
-    focusable.push({ node, tabindex: ti ?? 0, order: order++ });
-  }
-
-  const positives = focusable
-    .filter((f) => f.tabindex > 0)
-    .sort((a, b) =>
-      a.tabindex === b.tabindex ? a.order - b.order : a.tabindex - b.tabindex,
-    );
-  const zeros = focusable
-    .filter((f) => f.tabindex <= 0)
-    .sort((a, b) => a.order - b.order);
-
-  return oneStopPerRadioGroup([...positives, ...zeros]).map((f) =>
-    asStop(f.node),
+  const stops = inTabOrder(
+    linearize(input).filter((node) => !isFrame(node) || !hasStopBelow(node)),
   );
-}
-
-/**
- * Keep one stop per radio button group, as Tab does: the group's checked radio
- * when it is in the sequence, else the group's first radio in sequence order.
- * The kept stop stays at its own place. Radios with no
- * `interaction.radioGroup` are never grouped.
- */
-function oneStopPerRadioGroup<T extends { node: SemanticNode }>(
-  stops: T[],
-): T[] {
-  const kept = new Map<string, T>();
-  for (const stop of stops) {
-    const key = stop.node.interaction?.radioGroup;
-    if (key === undefined) continue;
-    const held = kept.get(key);
-    if (!held || (stop.node.a11y.states.checked === true && !isChecked(held))) {
-      kept.set(key, stop);
-    }
-  }
-  return stops.filter((stop) => {
-    const key = stop.node.interaction?.radioGroup;
-    return key === undefined || kept.get(key) === stop;
-  });
-}
-
-function isChecked(stop: { node: SemanticNode }): boolean {
-  return stop.node.a11y.states.checked === true;
+  // One stop per radio group, at its own place. Radios with no
+  // `interaction.radioGroup` are never grouped.
+  const held = radioStops(stops);
+  return stops
+    .filter((stop) => {
+      const group = stop.interaction?.radioGroup;
+      return group === undefined || held.get(group) === stop;
+    })
+    .map(asStop);
 }
 
 /**
@@ -140,17 +98,6 @@ export function isGhostStop(node: SemanticNode): boolean {
 /** An `<iframe>` node: the one a merged tree hangs a frame's content under. */
 function isFrame(node: SemanticNode): boolean {
   return node.dom?.tagName === "iframe";
-}
-
-/**
- * Whether `node` is a tab stop of its own. A node with no `interaction` facet
- * (native read-only) is not known focusable, and a negative tabindex takes a
- * focusable node out of the sequence.
- */
-function isStop(node: SemanticNode): boolean {
-  if (!node.interaction?.isFocusable) return false;
-  const ti = parseTabindex(node.dom?.attributes?.tabindex);
-  return ti === null || ti >= 0;
 }
 
 /** `a11y` without its `value`, which can say the choice as its name does. */

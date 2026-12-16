@@ -1513,6 +1513,25 @@ describe("a tree read with part of the page left out", () => {
       ["modal", "modal"],
     );
   });
+
+  it("says what the page lacks when the read says the dialog left didn't hide it", () => {
+    const tree = read(
+      `<div id="x"><p>Staging</p></div>` +
+        `<div role="dialog" aria-modal="true" aria-label="Cookies"><button>OK</button></div>`,
+      ["#x"],
+    );
+    const beside = {
+      ...tree,
+      source: { producer: "native", behindModal: false } as const,
+    };
+    expect(
+      collectFindings(beside, [...PAGE_RULES]).map((f) => f.message),
+    ).toEqual([
+      "Missing <h1>: every document should have exactly one top-level heading.",
+      "Missing <main>: a page should have one main landmark.",
+    ]);
+    expect(skippedChecks(beside, [...PAGE_RULES])).toEqual([]);
+  });
 });
 
 describe("a tree scoped to one element: the absence checks are skipped, not failed", () => {

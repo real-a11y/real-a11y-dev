@@ -16,14 +16,16 @@
  */
 
 import {
+  isAriaHiddenValue,
   nativeAncestry,
+  withinOrAbove,
   type ExcludedSelector,
   type RawAXNameNode as RawAXNode,
   type SemanticNode,
 } from "@real-a11y-dev/core";
 import type { CDPSession } from "playwright";
 
-import type { DomNode } from "./dom-document.js";
+import { attributeOf, type DomNode } from "./dom-document.js";
 import { SELECTOR_ERROR } from "./native-root.js";
 import { cutTextRuns } from "./native-scope-text.js";
 import type { NativeDomInfo } from "./native-sensitivity.js";
@@ -35,6 +37,9 @@ export interface NativeExclude {
   /** The backend ids of every DOM node at or inside a match, in the page's
    *  own document. */
   ids: ReadonlySet<number>;
+  /** The DOM walk it was matched in, which says what the accessibility tree
+   *  leaves out (see {@link hidesContent}). */
+  document: DomNode;
 }
 
 /** An `exclude` entry Chromium can't parse as a CSS selector. Worded as the
@@ -130,6 +135,7 @@ export function nativeExclude(
       elements: Math.max(before[i].length, after[i].length),
     })),
     ids: new Set([...roots, ...nodesUnder(document, roots)]),
+    document,
   };
 }
 
@@ -186,16 +192,16 @@ export interface LeaveOutInput<D extends TreeDocument> {
  * ones left out. What is left keeps its order. A row whose parent went hangs
  * from the nearest one still there, or is a root.
  *
- * `behindModal` is core's `TreeSource.behindModal`: before the cut, the whole
- * tree was an open modal dialog, and no such dialog is left after it.
- * `focusLeftOut` is its namesake: the focused row went.
+ * `behindModal` and `focusLeftOut` are core's `TreeSource` fields: whether a
+ * modal dialog hid the page, where the rows left would say otherwise, and
+ * that the focused row went.
  */
 export function leaveOutRows<D extends TreeDocument>(
   nodes: Map<string, SemanticNode>,
   input: LeaveOutInput<D>,
 ): LeftOut {
   const isOut = leftOutTest(input);
-  if (!isOut) return { nodes, behindModal: false, focusLeftOut: false };
+  if (!isOut) return { nodes, focusLeftOut: false };
   const { sourceOf, documents, idOf } = input;
   const roots = [...nodes.values()].filter((node) => node.parentId === null);
   const isModal = (row: SemanticNode): boolean =>
@@ -203,15 +209,8 @@ export function leaveOutRows<D extends TreeDocument>(
     row.a11y.states["modal"] === true &&
     // A dialog in a frame hides that frame's page, not this one.
     sourceOf(row.id)?.document === documents[0];
-  // Every row is a modal dialog's, or above one.
-  const onlyModal = (row: SemanticNode): boolean =>
-    isModal(row) ||
-    (row.childIds.length > 0 &&
-      row.childIds.every((id) => {
-        const child = nodes.get(id);
-        return child === undefined || onlyModal(child);
-      }));
-  const modalAlone = roots.length > 0 && roots.every(onlyModal);
+  const modals = [...nodes.values()].filter(isModal);
+  const ofModals = withinOrAbove(nodes, modals);
 
   const page = documents[0];
   const runs = cutTextRuns({
@@ -255,9 +254,14 @@ export function leaveOutRows<D extends TreeDocument>(
   }
   const isFocused = (row: SemanticNode) => row.a11y.states.focused === true;
   const left = [...kept.values()];
+  // The page's own rows show that no dialog hides it, while one of them stays.
+  const unsaid = modals.length > 0 && left.every((row) => ofModals.has(row.id));
+  const beside = [...nodes.values()].filter((row) => !ofModals.has(row.id));
+  const behindModal = unsaid && hidBehind(modals, beside, input);
   return {
     nodes: kept,
-    behindModal: modalAlone && !left.some(isModal),
+    // What is left shows the dialog alone, or no dialog: say what it doesn't.
+    ...(unsaid && behindModal !== left.some(isModal) ? { behindModal } : {}),
     focusLeftOut: [...nodes.values()].some(isFocused) && !left.some(isFocused),
   };
 }
@@ -265,8 +269,57 @@ export function leaveOutRows<D extends TreeDocument>(
 /** What {@link leaveOutRows} left, and what the tree's `source` says of it. */
 interface LeftOut {
   nodes: Map<string, SemanticNode>;
-  behindModal: boolean;
+  behindModal?: boolean;
   focusLeftOut: boolean;
+}
+
+/**
+ * Whether the page was hidden behind the open `modals`, when every row
+ * `beside` them was left out.
+ *
+ * It was if there was no such row. With one, the rows can't say: a dev overlay
+ * beside an app made inert gives the same ones as a page that had nothing but
+ * what was left out. The DOM can, since an app hides its page behind a dialog
+ * with `inert` or `aria-hidden`. This project's own panel is no part of the
+ * page, so it changes nothing.
+ */
+function hidBehind<D extends TreeDocument>(
+  modals: readonly SemanticNode[],
+  beside: readonly SemanticNode[],
+  { exclude, documents, sourceOf }: LeaveOutInput<D>,
+): boolean {
+  const { enrichment } = documents[0];
+  const isPanel = (id: number | undefined): boolean =>
+    id !== undefined && enrichment.get(id)?.panel === true;
+  const idOf = (row: SemanticNode): number | undefined =>
+    sourceOf(row.id)?.raw.backendDOMNodeId;
+  if (!exclude || beside.every((row) => isPanel(idOf(row)))) return true;
+  const dialogs = new Set(modals.map(idOf));
+  return hidesContent(
+    exclude.document,
+    (id) => exclude.ids.has(id) || dialogs.has(id) || isPanel(id),
+  );
+}
+
+/** Whether `document` hides an element from assistive technology with `inert`
+ *  or `aria-hidden`, outside the elements to `skip`. */
+function hidesContent(
+  document: DomNode,
+  skip: (backendNodeId: number) => boolean,
+): boolean {
+  const stack = [document];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (node.backendNodeId !== undefined && skip(node.backendNodeId)) continue;
+    if (
+      attributeOf(node, "inert") !== null ||
+      isAriaHiddenValue(attributeOf(node, "aria-hidden"))
+    ) {
+      return true;
+    }
+    stack.push(...(node.children ?? []), ...(node.shadowRoots ?? []));
+  }
+  return false;
 }
 
 /** What a row's parent says about it, for {@link leaveOutRows}. */

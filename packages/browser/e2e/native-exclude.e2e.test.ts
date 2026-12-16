@@ -192,6 +192,45 @@ describe("a native tree with exclude", () => {
   });
 });
 
+describe("an aria-modal dialog and what it stood beside", () => {
+  const COOKIES = `<div role="dialog" aria-modal="true" aria-label="Cookies"><svg aria-hidden="true"></svg><button>OK</button></div>`;
+  const STAGING = `<div id="staging"><p>Staging</p></div>`;
+  const PAGE_LEVEL = ["heading-order", "landmark-structure"] as const;
+  const checks = async (body: string, exclude: string[]) => {
+    const tree = await read(body, { exclude });
+    return {
+      missing: collectFindings(tree, [...PAGE_LEVEL]).map(
+        (f) => /Missing <\w+>/.exec(f.message)?.[0],
+      ),
+      skipped: skippedChecks(tree, [...PAGE_LEVEL]).map((s) => s.reason),
+    };
+  };
+
+  it("still reports what the page lacks once all it showed is left out", async () => {
+    const reported = {
+      missing: ["Missing <h1>", "Missing <main>"],
+      skipped: [],
+    };
+    expect(await checks(STAGING + COOKIES, [])).toEqual(reported);
+    expect(await checks(STAGING + COOKIES, ["#staging"])).toEqual(reported);
+    // The dialog inside `<main>`, with only the heading left out.
+    expect(
+      await checks(`<main><h1 class="x">Orders</h1>${COOKIES}</main>`, [".x"]),
+    ).toEqual({ missing: ["Missing <h1>"], skipped: [] });
+  });
+
+  it("can't say it of an app made inert behind the dialog", async () => {
+    const skipped = { missing: [], skipped: ["modal", "modal"] };
+    for (const hide of ["inert", 'aria-hidden="true"']) {
+      const body = `<div id="root" ${hide}>${APP}</div>${STAGING}${COOKIES}`;
+      expect(await checks(body, ["#staging"])).toEqual(skipped);
+      expect(await checks(body, ["#staging", "[role=dialog]"])).toEqual(
+        skipped,
+      );
+    }
+  });
+});
+
 describe("this project's own panel", () => {
   it("is in neither producer's tree, without being asked", async () => {
     expect(await text(APP + PANEL)).toBe(await text(APP));

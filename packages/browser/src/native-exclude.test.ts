@@ -90,6 +90,7 @@ const excluding = (...ids: number[]): NativeBuildOptions => ({
   exclude: {
     matched: [{ selector: "#x", elements: 1 }],
     ids: new Set(ids),
+    document: { children: [] },
   },
 });
 
@@ -291,15 +292,66 @@ describe("buildNativeTree — with exclude", () => {
       expect(tree.source).not.toHaveProperty("behindModal");
     });
 
-    it("says nothing of a dialog beside the page", () => {
+    describe("with the page beside it", () => {
       const beside = linked([
         ax(1, "RootWebArea", "Page", [10, 21]),
         ax(10, "main", "", [11]),
         ax(11, "heading", "Orders"),
         ax(21, "dialog", "Cookies", [], modal),
       ]);
-      const tree = buildNativeTree(beside, walked(ALL), "159", excluding(21));
-      expect(tree.source).not.toHaveProperty("behindModal");
+      /** What the read says with `ids` left out, and `elements` in the DOM. */
+      const said = (
+        ids: number[],
+        elements: DomNode[] = [],
+        panels: number[] = [],
+      ) => {
+        const { exclude } = excluding(...ids);
+        return buildNativeTree(beside, walked(ALL, panels), "159", {
+          exclude: { ...exclude!, document: { children: elements } },
+        }).source?.behindModal;
+      };
+      const hidden = (
+        backendNodeId: number,
+        attributes = ["inert", ""],
+      ): DomNode => ({ backendNodeId, attributes });
+
+      it("says nothing while a row of the page's shows it", () => {
+        for (const id of [21, 11, 99]) expect(said([id])).toBeUndefined();
+      });
+
+      it("says the page wasn't hidden when that is what it left out", () => {
+        expect(said([10, 11])).toBe(false);
+        // The dialog's own hidden icon, and one in what went, say nothing.
+        const icons = [10, 21].map((id) => ({
+          backendNodeId: id,
+          children: [hidden(90 + id, ["aria-hidden", "true"])],
+        }));
+        expect(said([10, 11], icons)).toBe(false);
+        expect(said([10, 11], [hidden(50, ["aria-hidden", "false"])])).toBe(
+          false,
+        );
+      });
+
+      it("leaves it to the dialog when the app behind it is hidden", () => {
+        // A dev overlay an app's `inert` doesn't reach: without it, the rows
+        // are the ones a page behind a dialog has, as they should be.
+        for (const attributes of [
+          ["inert", ""],
+          ["aria-hidden", "true"],
+        ]) {
+          const app = { children: [hidden(50, attributes)] };
+          expect(said([10, 11], [app])).toBeUndefined();
+          expect(said([10, 11], [{ shadowRoots: [app] }])).toBeUndefined();
+          // With the dialog gone too, nothing in the rows says it.
+          expect(said([10, 11, 21], [app])).toBe(true);
+        }
+        expect(said([10, 11, 21])).toBeUndefined();
+      });
+
+      it("takes no account of this project's own panel", () => {
+        expect(said([99], [], [10, 11])).toBeUndefined();
+        expect(said([21], [], [10, 11])).toBe(true);
+      });
     });
   });
 });

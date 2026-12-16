@@ -133,19 +133,25 @@ function backendIds(tree: ExtractionResult): Set<string> {
  * for, while wrongly diffing shows them something visibly odd they can judge.
  * It is also right for the case that actually produces it — stepping off
  * `about:blank`, where "everything was added" IS the honest report.
+ *
+ * A side that is empty because of what it left out (`exclude`) is a page like
+ * any other, so there the documents' ids do answer.
  */
 export function documentWasReplaced(
   before: ExtractionResult,
   after: ExtractionResult,
 ): boolean {
   const beforeIds = backendIds(before);
-  if (beforeIds.size === 0) return false;
   const afterIds = backendIds(after);
-  if (afterIds.size === 0) return false;
+  const told = (ids: Set<string>, tree: ExtractionResult): boolean =>
+    ids.size > 0 ||
+    (tree.source?.exclude?.some(({ elements }) => elements > 0) ?? false);
+  if (!told(beforeIds, before) || !told(afterIds, after)) return false;
 
   const beforeDocument = before.source?.document;
   const afterDocument = after.source?.document;
   if (beforeDocument && afterDocument) return beforeDocument !== afterDocument;
+  if (beforeIds.size === 0 || afterIds.size === 0) return false;
 
   // Iterate the smaller set; membership costs the same either way.
   const [small, large] =

@@ -107,12 +107,17 @@ export function pageSnapshot(
         redactInput,
         exclude,
       }) as [ExtractionResult, ExtractionResult];
-      // A root inside what is left out is no page with nothing on it.
-      // Asked after the extraction, which names a selector that isn't one.
-      const { closest, matches } = Element.prototype;
+      // A root inside what is left out is no page with nothing on it. Matched
+      // as the extraction matched, in the document: `closest` reads `:scope`
+      // as the root. Asked after it, as it names a selector that isn't one.
+      const root = el;
+      const isOut = (left: string): boolean =>
+        Array.from(docProto.querySelectorAll.call(document, left)).some(
+          (match) => Node.prototype.contains.call(match, root),
+        );
       if (
-        !matches.call(el, "html, body") &&
-        exclude.some((left) => closest.call(el, left))
+        !Element.prototype.matches.call(root, "html, body") &&
+        exclude.some(isOut)
       ) {
         throw new Error(
           `rootSelector "${selector}" names an element inside what exclude leaves out.`,
