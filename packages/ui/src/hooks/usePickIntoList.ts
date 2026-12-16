@@ -90,10 +90,13 @@ function nearest(
  * option is chosen, which the TAB view's own row withholds (`asStop`).
  */
 function pickInTabView(
-  node: DomSemanticNode,
+  picked: DomSemanticNode,
   treeData: ExtractionResult,
   query: string,
 ): ListPick {
+  // The tree searched may be another read than the one the pick came from
+  // (the a11y tree's nodes and parent links differ from the DOM tree's).
+  const node = asDom(treeData.nodes.get(picked.id)) ?? picked;
   const withheld = nearest(
     node,
     treeData.nodes,

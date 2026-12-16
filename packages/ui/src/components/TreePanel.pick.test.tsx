@@ -126,6 +126,34 @@ describe("TreePanel pick in the list views", () => {
     );
   });
 
+  it("selects a picked tab stop plainly when the tab data is a separate read", () => {
+    const tree = extractA11yTree(host);
+    const dom = extractDomTree(host);
+    panel(tree, { viewMode: "tab", tabData: dom });
+    panel(tree, {
+      viewMode: "tab",
+      tabData: dom,
+      pickedNodeId: idOf(tree, "open-native"),
+    });
+
+    expect(selectedOption()).toContain("Delete order (native dialog)");
+    expect(status()).toBe("");
+  });
+
+  it("climbs from an icon to its link through the tab data's own parents", () => {
+    const tree = extractA11yTree(host);
+    const dom = extractDomTree(host);
+    panel(tree, { viewMode: "tab", tabData: dom });
+    panel(tree, {
+      viewMode: "tab",
+      tabData: dom,
+      pickedNodeId: idOf(tree, "logo"),
+    });
+
+    expect(selectedOption()).toMatch(/link/);
+    expect(status()).toContain("is inside tab stop");
+  });
+
   it("selects the row of a ghost stop the a11y tree dropped", () => {
     host.innerHTML = `<main><div aria-hidden="true"><button id="ghost">Close</button></div><button id="end">End</button></main>`;
     const tree = extractA11yTree(host);

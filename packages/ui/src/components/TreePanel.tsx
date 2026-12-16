@@ -451,7 +451,8 @@ export function TreePanel({
       if (listFocused) treeRef.current?.focus({ preventScroll: true });
     });
     onPickedNodeHandled?.();
-    // `pickIntoList` is stable, so it isn't a dependency.
+    // `pickIntoList` and `pickedNode` are stable, so they aren't dependencies;
+    // `tabData` is set in the same update as `treeData`, so it needn't be.
   }, [pickedNodeId, treeData, forceRender, onPickedNodeHandled, scrollToIndex]);
 
   // ── Handlers ────────────────────────────────────────────────────────────────
