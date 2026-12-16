@@ -403,9 +403,10 @@ export function TreePanel({
   //
   // The TAB view and the role-filter list keep their own selected row, so a
   // pick there goes through `listReveal` instead (`usePickIntoList`).
-  const { pickIntoList, listReveal, pickNotice, clearPickNotice } =
+  const { pickIntoList, pickedNode, listReveal, pickNotice, clearPickNotice } =
     usePickIntoList({
       treeData,
+      tabData,
       viewMode,
       roleFilter,
       query,
@@ -416,7 +417,7 @@ export function TreePanel({
 
   useEffect(() => {
     if (!pickedNodeId) return;
-    const node = treeData.nodes.get(pickedNodeId);
+    const node = pickedNode(pickedNodeId);
     if (!node) {
       onPickedNodeHandled?.();
       return;

@@ -21,6 +21,8 @@ export interface PickNotice {
 
 interface PickIntoListOptions {
   treeData: ExtractionResult;
+  /** The DOM view the TAB view reads: it holds a ghost stop `treeData` lacks. */
+  tabData?: ExtractionResult;
   viewMode: TreeViewMode;
   roleFilter: RoleFilter;
   query: string;
@@ -30,6 +32,11 @@ interface PickIntoListOptions {
 }
 
 interface PickIntoList {
+  /**
+   * The node a pick names. A ghost stop (inside `aria-hidden`) is in the TAB
+   * view's DOM read alone, so that view looks there when the tree lacks it.
+   */
+  pickedNode: (id: string) => SemanticNode | undefined;
   /** Apply a pick; `false` when the tree should show it instead. */
   pickIntoList: (node: DomSemanticNode) => boolean;
   /** The row the TAB view or the role-filter list should select. */
@@ -174,14 +181,15 @@ export function usePickIntoList(options: PickIntoListOptions): PickIntoList {
   ]);
 
   const pickIntoList = useCallback((node: DomSemanticNode): boolean => {
-    const { treeData, viewMode, roleFilter, query, ...set } = latest.current;
+    const { treeData, tabData, viewMode, roleFilter, query, ...set } =
+      latest.current;
     const nonce = ++pickCount.current;
     setPickNotice(null);
     if (viewMode !== "tab" && !roleFilter) return false;
 
     const pick =
       viewMode === "tab"
-        ? pickInTabView(node, treeData, query)
+        ? pickInTabView(node, tabData ?? treeData, query)
         : pickInRoleList(node, treeData, roleFilter!, query);
     if (pick.notice) setPickNotice({ text: pick.notice, key: nonce });
     if (pick.rowId) {
@@ -206,7 +214,13 @@ export function usePickIntoList(options: PickIntoListOptions): PickIntoList {
     return false;
   }, []);
 
-  return { pickIntoList, listReveal, pickNotice, clearPickNotice };
+  const pickedNode = useCallback((id: string) => {
+    const { treeData, tabData, viewMode } = latest.current;
+    const node = treeData.nodes.get(id);
+    return node ?? (viewMode === "tab" ? tabData?.nodes.get(id) : undefined);
+  }, []);
+
+  return { pickIntoList, pickedNode, listReveal, pickNotice, clearPickNotice };
 }
 
 /**

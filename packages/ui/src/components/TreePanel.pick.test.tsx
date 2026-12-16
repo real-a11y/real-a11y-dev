@@ -1,4 +1,8 @@
-import { extractA11yTree, type ExtractionResult } from "@real-a11y-dev/core";
+import {
+  extractA11yTree,
+  extractDomTree,
+  type ExtractionResult,
+} from "@real-a11y-dev/core";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -120,6 +124,22 @@ describe("TreePanel pick in the list views", () => {
     expect(status()).toBe(
       'The picked img "Home" is inside tab stop 4, link "Home".',
     );
+  });
+
+  it("selects the row of a ghost stop the a11y tree dropped", () => {
+    host.innerHTML = `<main><div aria-hidden="true"><button id="ghost">Close</button></div><button id="end">End</button></main>`;
+    const tree = extractA11yTree(host);
+    const dom = extractDomTree(host);
+    expect(tree.nodes.has(idOf(dom, "ghost"))).toBe(false);
+    panel(tree, { viewMode: "tab", tabData: dom });
+    panel(tree, {
+      viewMode: "tab",
+      tabData: dom,
+      pickedNodeId: idOf(dom, "ghost"),
+    });
+
+    expect(selectedOption()).toContain("Close");
+    expect(status()).toBe("");
   });
 
   it("clears a search that hides the picked tab stop", () => {
