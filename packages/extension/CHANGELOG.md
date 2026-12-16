@@ -28,6 +28,9 @@
 - Internal: the page-key matching moved out of `native-core.ts` into its own
   module. No behaviour change
   ([#876](https://github.com/real-a11y/real-a11y-dev/pull/876)).
+- Internal: `withheldFields`' markup pass in the native read is simpler, to meet the
+  complexity budget; no behaviour change
+  ([#877](https://github.com/real-a11y/real-a11y-dev/pull/877)).
 - Internal: the bundled engine's tree `source` can record the selector a
   native read was scoped to (`root`), for the Playwright adapter. The side
   panel reads the whole document, so nothing it shows changes
