@@ -30,7 +30,7 @@ export interface TabState {
   /**
    * Whether this worker has already checked for frames the page has but we
    * hold no tree for. Worker-scoped on purpose — see {@link clearTabFrames}
-   * and the background's `recoverMissingFrames`.
+   * and `recoverMissingFrames` in `frame-recovery.ts`.
    */
   recoveryChecked: boolean;
   /**
