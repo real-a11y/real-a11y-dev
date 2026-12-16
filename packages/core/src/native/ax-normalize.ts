@@ -287,6 +287,16 @@ function promoteNameFromDroppedDescendants(
   return collapseWhitespace(promotionSource(node, byId)?.name?.value ?? "");
 }
 
+/** Whether `node` is a text run with text in it: a role a name is read from
+ *  ({@link NATIVE_AX_NAME_SOURCE_ROLES}) whose own name is more than
+ *  whitespace. */
+function isNamedTextRun(node: RawNativeAXNode): boolean {
+  return (
+    NATIVE_AX_NAME_SOURCE_ROLES.has(node.role?.value ?? "") &&
+    collapseWhitespace(node.name?.value ?? "") !== ""
+  );
+}
+
 /** The text run {@link promoteNameFromDroppedDescendants} names `node` after,
  *  if any. */
 function promotionSource(
@@ -304,12 +314,7 @@ function promotionSource(
     // loose text (a byline) must not name the ancestor it flattened into —
     // the DOM producer never names anything from it either.
     if (NATIVE_AX_DROP_WHEN_BARE.has(child.role?.value ?? "")) continue;
-    if (
-      NATIVE_AX_NAME_SOURCE_ROLES.has(child.role?.value ?? "") &&
-      collapseWhitespace(child.name?.value ?? "") !== ""
-    ) {
-      return child;
-    }
+    if (isNamedTextRun(child)) return child;
     const fromDescendants = promotionSource(child, byId);
     if (fromDescendants) return fromDescendants;
   }
