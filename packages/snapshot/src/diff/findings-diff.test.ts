@@ -151,6 +151,84 @@ describe("diffFindings — tier 2 (fuzzy)", () => {
     );
     expect(summarize(entries)).toMatchObject({ new: 1, removed: 1 });
   });
+
+  // Inside a shadow root or a frame a locator starts with its host's, then
+  // ` >>> `. Two ids behind one long host path must still compare as ids:
+  // the shared host segments are no evidence they are the same control.
+  it("doesn't pair two different ids behind the same shadow host", () => {
+    const host = "#app > section > article > ul > li > div > x-card";
+    const entries = diff(
+      [button({ locator: `${host} >>> #old` })],
+      [button({ locator: `${host} >>> #new` })],
+    );
+    expect(summarize(entries)).toMatchObject({ new: 1, removed: 1 });
+  });
+
+  it("pairs one id behind one host, and not the same id behind another", () => {
+    const same = diff(
+      [button({ locator: "#card >>> #go", severity: "warning" })],
+      [button({ locator: "#card >>> #go" })],
+    );
+    expect(summarize(same)).toMatchObject({ changed: 1 });
+    const moved = diff(
+      [button({ locator: "#card >>> #go", context: undefined })],
+      [button({ locator: "#other >>> #go", context: undefined })],
+    );
+    expect(summarize(moved)).toMatchObject({ new: 1, removed: 1 });
+  });
+
+  it("still pairs one id when a wrapper moves its host", () => {
+    const entries = diff(
+      [
+        button({
+          locator: "body > main > section > article > iframe >>> #save",
+          context: undefined,
+        }),
+      ],
+      [
+        button({
+          locator: "body > main > section > article > div > iframe >>> #save",
+          context: undefined,
+        }),
+      ],
+    );
+    expect(summarize(entries)).toMatchObject({ unchanged: 1 });
+  });
+
+  // Ids are local to their frame or shadow root, so the host each scope is
+  // reached through tells two `#save`s apart: matching outer hosts never
+  // outvote one that differs.
+  it("doesn't pair one id behind a different nested host", () => {
+    const entries = diff(
+      [
+        button({
+          locator: "#app >>> #layout >>> #workspace >>> #billing >>> #save",
+          context: undefined,
+        }),
+      ],
+      [
+        button({
+          locator: "#app >>> #layout >>> #workspace >>> #profile >>> #save",
+          context: undefined,
+        }),
+      ],
+    );
+    expect(summarize(entries)).toMatchObject({ new: 1, removed: 1 });
+  });
+
+  it("doesn't pair one id behind a frame and behind a shadow host in its place", () => {
+    const slot = "body > main > section > article > aside > div";
+    const entries = diff(
+      [button({ locator: `${slot} > iframe >>> #save`, context: undefined })],
+      [
+        button({
+          locator: `${slot} > x-profile >>> #save`,
+          context: undefined,
+        }),
+      ],
+    );
+    expect(summarize(entries)).toMatchObject({ new: 1, removed: 1 });
+  });
 });
 
 describe("diffFindings — doc-scoped findings", () => {

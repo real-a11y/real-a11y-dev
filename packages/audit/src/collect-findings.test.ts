@@ -891,6 +891,32 @@ describe("collectFindings — locators, context & severity", () => {
     expect(f?.locator).toMatch(/button/);
   });
 
+  // A path stops at the top of its shadow root, so on its own `a` matched
+  // the page's named link in the <nav>, not the unnamed one in #logo's root.
+  it("locates a finding inside a shadow root from its host, across ' >>> '", () => {
+    const root = mount(`<nav aria-label="Site"><a href="/help">Help</a></nav>
+      <site-logo id="logo"></site-logo>
+      <div><x-card></x-card></div>`);
+    root.querySelector("#logo")!.attachShadow({ mode: "open" }).innerHTML =
+      `<a href="/"><img src="x.gif"></a>`;
+    const card = root.querySelector("x-card")!.attachShadow({ mode: "open" });
+    card.innerHTML = `<button></button><button></button>`;
+
+    const located = collectFindings(root, [
+      "no-unlabeled-interactive",
+      "image-alt",
+    ]).map((f) => `${f.rule} @ ${f.locator}`);
+    expect(located).toEqual(
+      expect.arrayContaining([
+        "no-unlabeled-interactive @ #logo >>> a",
+        "image-alt @ #logo >>> a > img",
+        "no-unlabeled-interactive @ body > div > div > x-card >>> button:nth-of-type(1)",
+        "no-unlabeled-interactive @ body > div > div > x-card >>> button:nth-of-type(2)",
+      ]),
+    );
+    expect(located).toHaveLength(4);
+  });
+
   it("includes href context for links", () => {
     const root = mount(`<a href="/help/faq"></a>`);
     const [f] = collectFindings(root, ["no-unlabeled-interactive"]);

@@ -37,7 +37,7 @@ reaching structure no in-page walk can — except
 
 | Tool | Purpose |
 | --- | --- |
-| `audit_page` | **Flagship.** Findings — empty-name controls, `label-title-only` (form `title`/`aria-describedby` only), missing alt, heading gaps, unlabeled dialogs, broken landmarks — grouped, each with a CSS locator + severity. While a modal dialog is open, or when the read is one element (`rootSelector`), the missing-`<h1>`/`<main>` checks are skipped and listed on `Skipped:` lines. |
+| `audit_page` | **Flagship.** Findings — empty-name controls, `label-title-only` (form `title`/`aria-describedby` only), missing alt, heading gaps, unlabeled dialogs, broken landmarks — grouped, each with a CSS locator + severity (inside an `<iframe>` or a shadow root, the `<iframe>`'s or host's locator, then ` >>> `). While a modal dialog is open, or when the read is one element (`rootSelector`), the missing-`<h1>`/`<main>` checks are skipped and listed on `Skipped:` lines. |
 | `inspect_page` | Findings **plus** semantic tree and heading outline — all from **one** read, so they can't disagree. Prefer on dynamic pages. |
 
 **Views**

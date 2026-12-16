@@ -30,7 +30,7 @@ Each `Finding` carries:
 | `severity` | `"error"` blocks use (unlabeled controls, unnamed tree items, tooltips, meters and progress bars, unlabeled dialogs); `"warning"` is triage-later (heading order, a missing main landmark, duplicate landmarks, images missing alt, form controls labeled only by `title`, controls that share a name). |
 | `message` | Self-contained description of the problem. |
 | `role` / `name` / `tagName` | The offending node, when the finding is node-scoped. |
-| `locator` | Best-effort CSS selector path, so the element is findable. |
+| `locator` | Best-effort CSS selector path, so the element is findable. Inside a shadow root it starts from the host, then ` >>> ` (`#logo >>> a > img`). |
 | `context` | Disambiguating `href` / nearest landmark, when available. |
 
 ### `ALL_RULES`

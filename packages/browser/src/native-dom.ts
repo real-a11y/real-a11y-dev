@@ -10,6 +10,7 @@ import {
   buildCssPath,
   domChoiceReads,
   domLabels,
+  LOCATOR_BOUNDARY,
   opensFieldInternals,
 } from "@real-a11y-dev/core";
 import type { CDPSession } from "playwright";
@@ -53,15 +54,6 @@ const DOM_ATTR_ALLOWLIST = new Set([
 ]);
 
 /**
- * What joins a frame's locator to the locator of the `<iframe>` that shows
- * it: `body > iframe:nth-of-type(2) >>> form > input`. No single
- * `querySelector` can cross a frame, so a node inside one has no selector of
- * its own; the prefix keeps it from reading as a top-document path (and, in
- * a finding's fingerprint, from sharing an identity with one).
- */
-export const FRAME_LOCATOR_SEPARATOR = " >>> ";
-
-/**
  * Filter a CDP flat attribute list (`[name, value, name, value, …]`) down to
  * {@link DOM_ATTR_ALLOWLIST}. This is the R1 redaction gate: any attribute not
  * on the allowlist — most importantly `value` — is dropped, so no field value
@@ -89,6 +81,22 @@ function shadowHost(
   return opensFieldInternals(node.nodeName, sub.shadowRootType)
     ? node.backendNodeId
     : undefined;
+}
+
+/** The prefix a path inside `node`'s shadow root `sub` starts after: the
+ *  host's locator (`hostLocator`), for an author root, open or closed, and
+ *  for a user-agent one such as a `<video controls>`'s media controls. The
+ *  one exception is where a form control draws what it holds (core's
+ *  `opensFieldInternals`): those nodes belong to the control, through
+ *  `fieldHost`, and keep the host's own `prefix`. */
+function shadowPrefix(
+  node: DomNode,
+  sub: DomNode,
+  hostLocator: string | undefined,
+  prefix: string | undefined,
+): string | undefined {
+  if (opensFieldInternals(node.nodeName, sub.shadowRootType)) return prefix;
+  return hostLocator || prefix;
 }
 
 /** What {@link enrichFromDom} records: each backend node's info, and (in
@@ -121,8 +129,13 @@ export interface NativeDom {
  * passes any.
  *
  * The walk enters every same-process frame's document (`contentDocument`),
- * where a path stops at the frame's own `<html>`; such a locator starts with
- * its `<iframe>`'s and {@link FRAME_LOCATOR_SEPARATOR}.
+ * where a path stops at the frame's own `<html>`, and every shadow root, where
+ * a path stops at the root. A locator inside either starts with its
+ * `<iframe>`'s or its shadow host's and core's `LOCATOR_BOUNDARY` (` >>> `),
+ * chained through every frame and author shadow root on the way down
+ * (`#frame >>> x-card >>> button`), and through a user-agent root such as a
+ * `<video controls>`'s. The user-agent root where a form control draws its
+ * value takes no prefix: its nodes belong to the control (`fieldHost`).
  *
  * A frame in another process is walked in its own session, from `start`: the
  * locator of its `<iframe>` in the parent document (`frame`), and whether
@@ -141,25 +154,25 @@ export async function enrichFromDom(
   const locators = createLocatorIndex();
 
   // Record `node` (an element, a document, a shadow root), backend id `id`,
-  // and return its locator: its path, after its frame's `<iframe>` locator if
-  // it has one. The node itself, never a copy: the locator index knows nodes
+  // and return its locator: its path, after `prefix` (the locator of the
+  // `<iframe>` or shadow host whose tree holds it) if it has one. The node itself, never a copy: the locator index knows nodes
   // by identity.
   const record = (
     node: DomNode,
     id: number,
     host: number | undefined,
-    frame: string | undefined,
+    prefix: string | undefined,
   ): string | undefined => {
     if (!node.nodeName) return undefined;
     const ariaValueText = attributeOf(node, "aria-valuetext");
     const labels = labelsOf(id) ?? [];
     const path = buildCssPath(node, locators.adapter);
     const locator =
-      frame === undefined
+      prefix === undefined
         ? path
         : path
-          ? `${frame}${FRAME_LOCATOR_SEPARATOR}${path}`
-          : frame;
+          ? `${prefix}${LOCATOR_BOUNDARY}${path}`
+          : prefix;
     out.set(id, {
       tagName: node.nodeName.toLowerCase(),
       attributes: allowlistAttributes(node.attributes ?? []),
@@ -184,26 +197,32 @@ export async function enrichFromDom(
   };
 
   // `host`: the form control whose user-agent shadow root, where it draws its
-  // value, holds this node (`NativeDomInfo.fieldHost`). `frame`: the locator
-  // of the `<iframe>` whose document holds it, if any.
+  // value, holds this node (`NativeDomInfo.fieldHost`). `prefix`: the
+  // locator of the `<iframe>` or author shadow host whose tree holds it, if
+  // any.
   const walk = (
     node: DomNode,
     inside: boolean,
     host: number | undefined,
-    frame: string | undefined,
+    prefix: string | undefined,
   ): void => {
     locators.link(node, inside);
     const id = node.backendNodeId;
     if (inside && id !== undefined) inEditable.add(id);
     const locator =
-      id === undefined ? undefined : record(node, id, host, frame);
+      id === undefined ? undefined : record(node, id, host, prefix);
     const below = inside || (id !== undefined && editableRoots.has(id));
-    for (const child of node.children ?? []) walk(child, below, host, frame);
+    for (const child of node.children ?? []) walk(child, below, host, prefix);
     if (node.contentDocument) {
-      walk(node.contentDocument, below, undefined, locator || frame);
+      walk(node.contentDocument, below, undefined, locator || prefix);
     }
     for (const sub of node.shadowRoots ?? []) {
-      walk(sub, below, shadowHost(node, sub, host), frame);
+      walk(
+        sub,
+        below,
+        shadowHost(node, sub, host),
+        shadowPrefix(node, sub, locator, prefix),
+      );
     }
     for (const pseudo of node.pseudoElements ?? []) recordPseudo(pseudo, host);
   };

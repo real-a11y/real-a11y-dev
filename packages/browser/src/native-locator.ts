@@ -39,11 +39,10 @@ export function createLocatorIndex(): {
     // Two kinds of stop. `<html>` is the document element — the path stops
     // before including it, matching the DOM producer. Anything that isn't an
     // element (`#document`, and a `#document-fragment` shadow root) is a
-    // boundary a CSS path cannot cross: this walk pierces shadow roots and the
-    // in-page one does not, so native alone reaches nodes with no whole-document
-    // selector. Those stop too, yielding a partial path anchored inside the
-    // shadow root rather than a `#document-fragment > …` selector that would
-    // look queryable and match nothing.
+    // boundary a CSS path cannot cross, so the path stops there too, rather
+    // than print a `#document-fragment > …` selector that would look
+    // queryable and match nothing. `enrichFromDom` puts the frame's or the
+    // shadow host's locator and ` >>> ` in front of it.
     isRoot: (n) => n.nodeType !== ELEMENT_NODE || tagOf(n) === "html",
   };
 

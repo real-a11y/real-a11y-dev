@@ -6,9 +6,9 @@ area: MCP
 type: Automated
 priority: P1
 status: Active
-validFrom: "browser ≥ 0.1.0-beta.12 · cli ≥ 0.1.0-beta.2 (locators + focusedId). The native producer itself: browser ≥ 0.1.0-beta.11. Steps 6 / 6b as written (field values shown, sensitive ones redacted, --redact-input): cli ≥ 0.1.0-beta.7. Step 6c (a field with no node of its own): cli ≥ 0.1.0-beta.9. Step 6b's `tabs` check: cli ≥ 0.1.0-beta.13. Step 6d (a field in its own aria-labelledby): cli ≥ 0.1.0-beta.13. Steps 9 / 9b (iframe content, a frame in another process included): cli ≥ 0.1.0-beta.14. Step 6e (a sensitive combobox's popup) ships in cli 0.1.0-beta.14: against cli 0.1.0-beta.13 or earlier no line prints a states block, so no option shows `{selected}` either way, and the combobox reads `"Expiry month 03"`, which is the old behaviour, not a fail. Step 6f (a sensitive combobox's menu) ships in the same release: against 0.1.0-beta.13 no line prints a states block, so no item shows `{checked}` either way, which is the old behaviour, not a fail. Step 7 as written (a scoped audit): cli ≥ 0.1.0-beta.17; 0.1.0-beta.3 to 0.1.0-beta.16 refuse `--root` there (`nothing for --root to scope`), which is the old behaviour, not a fail"
+validFrom: "browser ≥ 0.1.0-beta.12 · cli ≥ 0.1.0-beta.2 (locators + focusedId). The native producer itself: browser ≥ 0.1.0-beta.11. Steps 6 / 6b as written (field values shown, sensitive ones redacted, --redact-input): cli ≥ 0.1.0-beta.7. Step 6c (a field with no node of its own): cli ≥ 0.1.0-beta.9. Step 6b's `tabs` check: cli ≥ 0.1.0-beta.13. Step 6d (a field in its own aria-labelledby): cli ≥ 0.1.0-beta.13. Steps 9 / 9b (iframe content, a frame in another process included): cli ≥ 0.1.0-beta.14. Step 6e (a sensitive combobox's popup) ships in cli 0.1.0-beta.14: against cli 0.1.0-beta.13 or earlier no line prints a states block, so no option shows `{selected}` either way, and the combobox reads `"Expiry month 03"`, which is the old behaviour, not a fail. Step 6f (a sensitive combobox's menu) ships in the same release: against 0.1.0-beta.13 no line prints a states block, so no item shows `{checked}` either way, which is the old behaviour, not a fail. The shadow-root locator in step 2 as written (`<host> >>> …`): the first cli release with #865's fix; earlier releases print the bare path inside the root (`button:nth-of-type(2)`), which is the old behaviour, not a fail. Step 7 as written (a scoped audit): cli ≥ 0.1.0-beta.17; 0.1.0-beta.3 to 0.1.0-beta.16 refuse `--root` there (`nothing for --root to scope`), which is the old behaviour, not a fail"
 validUntil: ""
-expected: "native tree returns a document tree reaching UA-shadow media controls the in-page walk misses; every native FINDING carries a CSS locator identical to the DOM producer's for the same element (a shadow-root element stops its path at the boundary rather than faking a selector); the tree sets focusedId so [focused] renders; a field shows what it holds the way a screen reader announces it, while a sensitive field (password, one-time code, payment) only ever reads [redacted]; --redact-input withholds every value and all rich-text editor content; no option in the popup a sensitive combobox controls says it is selected, no menu item there says it is checked, and no name built around that popup carries the choice."
+expected: "native tree returns a document tree reaching UA-shadow media controls the in-page walk misses; every native FINDING carries a CSS locator identical to the DOM producer's for the same element (a shadow-root element is located from its host, then ` >>> `, then its path inside the root, never as a bare path that reads as the document's); the tree sets focusedId so [focused] renders; a field shows what it holds the way a screen reader announces it, while a sensitive field (password, one-time code, payment) only ever reads [redacted]; --redact-input withholds every value and all rich-text editor content; no option in the popup a sensitive combobox controls says it is selected, no menu item there says it is checked, and no name built around that popup carries the choice."
 covers:
   - packages.@real-a11y-dev/browser
   - cli.commands.tree.flags.--redact-input
@@ -87,9 +87,11 @@ is native now — so these are plain invocations. An earlier version of this row
 - **2** — **every** finding carries a `locator`. None is `(none)`
 - **2, cont.** — the locators are the queryable, DOM-shaped ones:
   `#go`, `body > main > img`, `#panel > div > img`, `…img:nth-of-type(1)` / `(2)`
-- **shadow root** — the path stops at the boundary (`button:nth-of-type(2)`), never
-  `#document-fragment > button`, which would look queryable and match nothing. No
-  locator contains `#document`
+- **shadow root** — located from its host: the host's locator, then ` >>> `, then
+  the path inside the root (`#host >>> button:nth-of-type(2)` for a host with
+  `id="host"`). Never the bare `button:nth-of-type(2)`, which reads as a path from
+  the document and can match another element, and never
+  `#document-fragment > button`. No locator contains `#document`
 - **3** — nothing to run. Kept as a step so the loss is visible rather than quietly
   dropped: cross-producer locator agreement was this row's original headline
   assertion, and step 8's parity harness is now its only home

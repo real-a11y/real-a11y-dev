@@ -101,7 +101,9 @@ main
       row
         cell "locator"
           code "locator"
-        cell "Best-effort CSS selector path, so the element is findable."
+        cell "Best-effort CSS selector path, so the element is findable. Inside a shadow root it starts from the host, then >>> (#logo >>> a > img)."
+          code ">>>"
+          code "#logo >>> a > img"
       row
         cell "context"
           code "context"
