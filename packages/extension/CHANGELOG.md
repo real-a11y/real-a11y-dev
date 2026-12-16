@@ -19,6 +19,9 @@
 
 ## Unreleased
 
+- Internal refactor, no behaviour change: the background worker's frame
+  recovery moved to its own module
+  ([#896](https://github.com/real-a11y/real-a11y-dev/pull/896)).
 - The TAB view and the key bar's Tab follow the keys Chromium presses: a radio
   group is one stop, on its checked radio or its first, and a focusable control
   inside `aria-hidden` is a stop, marked `[aria-hidden]`. The content script
