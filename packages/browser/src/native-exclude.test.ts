@@ -299,21 +299,31 @@ describe("buildNativeTree — with exclude", () => {
         ax(11, "heading", "Orders"),
         ax(21, "dialog", "Cookies", [], modal),
       ]);
+      /** An element of the DOM walk. */
+      const el = (
+        backendNodeId: number,
+        nodeName: string,
+        attributes: string[] = [],
+        children: DomNode[] = [],
+      ): DomNode => ({
+        backendNodeId,
+        nodeType: 1,
+        nodeName,
+        attributes,
+        children,
+      });
       /** What the read says with `ids` left out, and `elements` in the DOM. */
       const said = (
         ids: number[],
         elements: DomNode[] = [],
         panels: number[] = [],
       ) => {
+        const document = { children: [el(2, "HTML", [], elements)] };
         const { exclude } = excluding(...ids);
         return buildNativeTree(beside, walked(ALL, panels), "159", {
-          exclude: { ...exclude!, document: { children: elements } },
+          exclude: { ...exclude!, document },
         }).source?.behindModal;
       };
-      const hidden = (
-        backendNodeId: number,
-        attributes = ["inert", ""],
-      ): DomNode => ({ backendNodeId, attributes });
 
       it("says nothing while a row of the page's shows it", () => {
         for (const id of [21, 11, 99]) expect(said([id])).toBeUndefined();
@@ -321,24 +331,11 @@ describe("buildNativeTree — with exclude", () => {
 
       it("says the page wasn't hidden when that is what it left out", () => {
         expect(said([10, 11])).toBe(false);
-        // The dialog's own hidden icon, and one in what went, say nothing.
-        const icons = [10, 21].map((id) => ({
-          backendNodeId: id,
-          children: [hidden(90 + id, ["aria-hidden", "true"])],
-        }));
-        expect(said([10, 11], icons)).toBe(false);
-      });
-
-      it("is not taken in by something hidden that is no page", () => {
-        const h1 = { nodeName: "H1" };
         for (const beside of [
-          // An icon, and the empty backdrop of a dialog.
-          { ...hidden(50, ["aria-hidden", "true"]), nodeName: "svg" },
-          { ...hidden(50), nodeName: "DIV", children: [{ nodeName: "P" }] },
-          // Nothing hides this one.
-          { ...hidden(50, ["aria-hidden", "false"]), children: [h1] },
-          // Nor is it the page's: it went with what was left out.
-          { ...hidden(10), children: [h1] },
+          el(50, "svg", ["aria-hidden", "true"]),
+          // Hidden, but in the dialog, and in what was left out.
+          el(21, "DIV", [], [el(51, "H1", ["aria-hidden", "true"])]),
+          el(10, "DIV", ["inert", ""], [el(11, "H1")]),
         ]) {
           expect(said([10, 11], [beside])).toBe(false);
           expect(said([10, 11, 21], [beside])).toBeUndefined();
@@ -348,24 +345,10 @@ describe("buildNativeTree — with exclude", () => {
       it("leaves it to the dialog when the app behind it is hidden", () => {
         // A dev overlay an app's `inert` doesn't reach: without it, the rows
         // are the ones a page behind a dialog has, as they should be.
-        for (const [attributes, page] of [
-          [["inert", ""], { nodeName: "H1" }],
-          [["aria-hidden", "true"], { nodeName: "MAIN" }],
-          [["inert", ""], { attributes: ["role", "main"] }],
-          [
-            ["inert", ""],
-            { attributes: ["role", "heading", "aria-level", "1"] },
-          ],
-        ] as [string[], DomNode][]) {
-          const inner = { nodeName: "DIV", children: [page] };
-          const app = {
-            children: [{ ...hidden(50, attributes), children: [inner] }],
-          };
-          expect(said([10, 11], [app])).toBeUndefined();
-          expect(said([10, 11], [{ shadowRoots: [app] }])).toBeUndefined();
-          // With the dialog gone too, nothing in the rows says it.
-          expect(said([10, 11, 21], [app])).toBe(true);
-        }
+        const app = el(50, "DIV", ["inert", ""], [el(51, "H1")]);
+        expect(said([10, 11], [app])).toBeUndefined();
+        // With the dialog gone too, nothing in the rows says it.
+        expect(said([10, 11, 21], [app])).toBe(true);
         expect(said([10, 11, 21])).toBeUndefined();
       });
 

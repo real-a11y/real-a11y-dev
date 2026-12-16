@@ -232,7 +232,7 @@ function scopedToAnElement(tree: ExtractionResult): boolean {
  * The level `heading-order` compares a heading with no usable level at. It is
  * the level Chromium computes, and the implicit default WAI-ARIA 1.1 gave the
  * heading role. ARIA 1.2 has none, and the DOM producer deliberately emits no
- * `level` there (see `getHeadingLevel` in core's `role-map.ts`). The missing
+ * `level` there (see `getHeadingLevel` in core's `heading-level.ts`). The missing
  * attribute itself is `toBeValidA11yTree`'s to report, not this rule's.
  */
 const UNLEVELLED_HEADING_LEVEL = 2;

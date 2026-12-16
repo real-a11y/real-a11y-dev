@@ -16,7 +16,7 @@
  */
 
 import {
-  isAriaHiddenValue,
+  domHidesPage,
   nativeAncestry,
   withinOrAbove,
   type ExcludedSelector,
@@ -25,7 +25,7 @@ import {
 } from "@real-a11y-dev/core";
 import type { CDPSession } from "playwright";
 
-import { attributeOf, type DomNode } from "./dom-document.js";
+import type { DomNode } from "./dom-document.js";
 import { SELECTOR_ERROR } from "./native-root.js";
 import { cutTextRuns } from "./native-scope-text.js";
 import type { NativeDomInfo } from "./native-sensitivity.js";
@@ -38,7 +38,7 @@ export interface NativeExclude {
    *  own document. */
   ids: ReadonlySet<number>;
   /** The DOM walk it was matched in, which says what the accessibility tree
-   *  leaves out (see {@link hidesPage}). */
+   *  leaves out (see core's `domHidesPage`). */
   document: DomNode;
 }
 
@@ -279,7 +279,7 @@ interface LeftOut {
  *
  * It was if there was no such row. With one, the rows can't say: a dev overlay
  * beside an app made inert gives the same ones as a page that had nothing but
- * what was left out. The DOM can: see {@link hidesPage}. This project's own
+ * what was left out. The DOM can: see {@link domHidesPage}. This project's own
  * panel is no part of the page, so it changes nothing.
  */
 function hidBehind<D extends TreeDocument>(
@@ -294,48 +294,9 @@ function hidBehind<D extends TreeDocument>(
     sourceOf(row.id)?.raw.backendDOMNodeId;
   if (!exclude || beside.every((row) => isPanel(idOf(row)))) return true;
   const dialogs = new Set(modals.map(idOf));
-  return hidesPage(
+  return domHidesPage(
     exclude.document,
     (id) => exclude.ids.has(id) || dialogs.has(id) || isPanel(id),
-  );
-}
-
-/**
- * Whether `document` holds a page that `inert` or `aria-hidden` hides, as an
- * app does behind its own dialog, outside the elements to `skip`.
- *
- * The attribute alone says nothing: an icon has it, and so does the backdrop
- * beside a dialog. What counts is an `<h1>` or a `<main>` under one, as those
- * are what a read of a hidden page can't say it lacks. A page that hides
- * neither has neither, dialog or not.
- */
-function hidesPage(
-  document: DomNode,
-  skip: (backendNodeId: number) => boolean,
-): boolean {
-  const stack = [{ node: document, hidden: false }];
-  while (stack.length > 0) {
-    const { node, hidden: above } = stack.pop()!;
-    if (node.backendNodeId !== undefined && skip(node.backendNodeId)) continue;
-    const hidden =
-      above ||
-      attributeOf(node, "inert") !== null ||
-      isAriaHiddenValue(attributeOf(node, "aria-hidden"));
-    if (hidden && isH1OrMain(node)) return true;
-    for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])])
-      stack.push({ node: child, hidden });
-  }
-  return false;
-}
-
-/** Whether `node` is marked up as a level 1 heading or a main landmark. */
-function isH1OrMain(node: DomNode): boolean {
-  const name = node.nodeName?.toLowerCase();
-  if (name === "h1" || name === "main") return true;
-  const roles = attributeOf(node, "role")?.toLowerCase().split(/\s+/) ?? [];
-  return (
-    roles.includes("main") ||
-    (roles.includes("heading") && attributeOf(node, "aria-level") === "1")
   );
 }
 

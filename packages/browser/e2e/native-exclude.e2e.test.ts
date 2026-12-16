@@ -236,6 +236,29 @@ describe("an aria-modal dialog and what it stood beside", () => {
     }
   });
 
+  it("reads what is hidden as Chromium lays it out and names it", async () => {
+    const missing = {
+      missing: ["Missing <h1>", "Missing <main>"],
+      skipped: [],
+    };
+    const skipped = { missing: [], skipped: ["modal", "modal"] };
+    const shell = (shadow: string, light: string) =>
+      `<app-shell id="shell">${light}</app-shell><script>document.getElementById("shell")
+        .attachShadow({ mode: "closed" }).innerHTML = ${JSON.stringify(shadow)};</script>`;
+    for (const [hidden, expected] of [
+      // Slotted into an inert wrapper, and never slotted at all.
+      [shell(`<div inert><slot></slot></div>`, APP), skipped],
+      [shell(`<div inert></div>`, APP), missing],
+      // `aria-level` is the level of an implicit heading too.
+      [`<div inert><h2 aria-level="1">Orders</h2></div>`, skipped],
+      [`<div inert><h1 aria-level="2">Orders</h1></div>`, missing],
+    ] as const) {
+      expect(await checks(hidden + STAGING + COOKIES, ["#staging"])).toEqual(
+        expected,
+      );
+    }
+  });
+
   it("can't say it of an app made inert behind the dialog", async () => {
     const skipped = { missing: [], skipped: ["modal", "modal"] };
     for (const hide of ["inert", 'aria-hidden="true"']) {

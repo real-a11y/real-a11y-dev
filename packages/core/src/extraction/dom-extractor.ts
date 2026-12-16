@@ -45,6 +45,7 @@ import {
 import { flatChildNodes, flatChildren } from "./flat-tree.js";
 import { hostsNestedDocument, isFocusable } from "./focusability.js";
 import { readGeneratedText } from "./generated-content.js";
+import { getHeadingLevel } from "./heading-level.js";
 import * as host from "./host-names.js";
 import { getKeyAttributes } from "./key-attributes.js";
 import { hasCaptionsTrack } from "./media-tracks.js";
@@ -63,7 +64,6 @@ import { resolveEffectiveRoot } from "./overlay-scope.js";
 import {
   getCachedComputedStyle,
   getImplicitRole,
-  getHeadingLevel,
   isHiddenFromAT,
   isSubtreeHidden,
   type StyleCache,
