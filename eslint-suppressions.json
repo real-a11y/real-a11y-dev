@@ -70,9 +70,6 @@
     }
   },
   "packages/core/src/observation/dom-observer.ts": {
-    "max-depth": {
-      "count": 1
-    },
     "max-params": {
       "count": 1
     }
@@ -191,10 +188,10 @@
   },
   "packages/extension/src/native/native-core.ts": {
     "complexity": {
-      "count": 4
+      "count": 3
     },
     "max-lines-per-function": {
-      "count": 4
+      "count": 3
     },
     "max-params": {
       "count": 3
@@ -346,9 +343,6 @@
     }
   },
   "packages/ui/src/components/TreeToolbar.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }

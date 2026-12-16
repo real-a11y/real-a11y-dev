@@ -32,7 +32,7 @@ main
   paragraph
     text "The TAB view answers one question:"
     strong "can a keyboard user reach everything they need to, in the right order?"
-  paragraph "It shows every focusable element on the page as a flat, numbered list — the exact sequence a user would encounter them by pressing Tab, from first to last. No nesting, no hierarchy. Just the order of keyboard focus."
+  paragraph "It shows every focusable element on the page — one stop per radio group, as Tab visits it — as a flat, numbered list — the exact sequence a user would encounter them by pressing Tab, from first to last. No nesting, no hierarchy. Just the order of keyboard focus."
   img "Tab order view: focusable elements shown as numbered bars in sequence — sky-blue links from banner, nav, aside, and footer, rose inputs and a green button from main — each labeled with which landmark it belongs to."
   button "Enlarge image: Tab order view" {haspopup=dialog}
   paragraph "The color tells you the element type. The badge on the right tells you which section it came from. The number is the tab position."
@@ -161,11 +161,14 @@ main
     listitem
       text "It has"
       code "display: none"
-      text ","
+      text "or"
       code "visibility: hidden"
-      text ", or"
+      text ". ("
       code "aria-hidden="true""
-      text "."
+      text "does not remove it: see"
+      link "Hidden from screen readers but still tabbable"
+      text ".)"
+    listitem "It is a radio of a group whose checked radio, or first radio, is the stop. Tab stops once per group."
     listitem
       text "It sits in the body of a closed"
       code "<details>"
@@ -174,6 +177,23 @@ main
       text "It has the"
       code "disabled"
       text "attribute (disabled elements are correctly excluded from tab order)."
+  heading "Hidden from screen readers but still tabbable" (level 3)
+  paragraph
+    text "A focusable control inside"
+    code "aria-hidden="true""
+    text "is still reached by Tab, so it is listed, marked"
+    code "[aria-hidden]"
+    text ":"
+  button "Copy Code"
+  code "button "Close" [aria-hidden] button "End""
+  paragraph
+    text "Keyboard focus lands on it and a screen reader announces nothing. WAI-ARIA 1.2 requires equivalent meaning and functionality for content hidden this way, so treat the marker as a defect: remove"
+    code "aria-hidden"
+    text ", or take the control out of the tab order ("
+    code "tabindex="-1""
+    text ", or"
+    code "inert"
+    text ")."
   heading "Nothing unreachable appears in the list" (level 3)
   paragraph "The opposite problem: elements that show focus but shouldn't. A visually hidden element that's still in tab order means keyboard focus will land somewhere invisible — and the user will have no idea where they are."
   paragraph "This often happens with off-screen drawers or modals that haven't been properly hidden from the accessibility tree while closed."

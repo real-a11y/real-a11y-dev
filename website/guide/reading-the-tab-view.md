@@ -9,7 +9,7 @@ description: How to read the tab-sequence view — a flat numbered list of every
 
 The TAB view answers one question: **can a keyboard user reach everything they need to, in the right order?**
 
-It shows every focusable element on the page as a flat, numbered list — the exact sequence a user would encounter them by pressing Tab, from first to last. No nesting, no hierarchy. Just the order of keyboard focus.
+It shows every focusable element on the page — one stop per radio group, as Tab visits it — as a flat, numbered list — the exact sequence a user would encounter them by pressing Tab, from first to last. No nesting, no hierarchy. Just the order of keyboard focus.
 
 <ZoomImage label="Tab order view" style="max-width: 540px; margin: 1.5rem auto;">
   <img src="../public/tab-order-view.svg" alt="Tab order view: focusable elements shown as numbered bars in sequence — sky-blue links from banner, nav, aside, and footer, rose inputs and a green button from main — each labeled with which landmark it belongs to." />
@@ -63,9 +63,21 @@ Scan the list. Does every button, link, input, select, and interactive control a
 Common reasons an element is absent:
 - It's a `<div>` or `<span>` with a click handler but no `tabindex` or `role`. It's mouse-only.
 - It has `tabindex="-1"` — reachable by script, but not by Tab.
-- It has `display: none`, `visibility: hidden`, or `aria-hidden="true"`.
+- It has `display: none` or `visibility: hidden`. (`aria-hidden="true"` does not remove it: see [Hidden from screen readers but still tabbable](#hidden-from-screen-readers-but-still-tabbable).)
+- It is a radio of a group whose checked radio, or first radio, is the stop. Tab stops once per group.
 - It sits in the body of a closed `<details>`. The browser renders a closed disclosure as its summary alone, so the rest is out of the tab order until it opens.
 - It has the `disabled` attribute (disabled elements are correctly excluded from tab order).
+
+### Hidden from screen readers but still tabbable
+
+A focusable control inside `aria-hidden="true"` is still reached by Tab, so it is listed, marked `[aria-hidden]`:
+
+```
+button "Close" [aria-hidden]
+button "End"
+```
+
+Keyboard focus lands on it and a screen reader announces nothing. WAI-ARIA 1.2 requires equivalent meaning and functionality for content hidden this way, so treat the marker as a defect: remove `aria-hidden`, or take the control out of the tab order (`tabindex="-1"`, or `inert`).
 
 ### Nothing unreachable appears in the list
 

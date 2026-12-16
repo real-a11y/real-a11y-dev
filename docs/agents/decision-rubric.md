@@ -108,9 +108,11 @@ those, all four answers have to hold:
   the name the others will use, and open a follow-up issue for each surface left.
 - A surface that can't support an option rejects it out loud, with a thrown error
   or a non-zero exit that says why. It never ignores it. Precedent: with the
-  native tree, the Playwright adapter's `tabSequenceSnapshot()` throws rather
-  than returning an empty sequence, and `rootSelector` threw, rather than
-  quietly auditing the whole document, until the tree could be scoped to it.
+  native tree, the Playwright adapter's `tabSequenceSnapshot()` threw rather
+  than returning an empty sequence, until it walked the page for the order,
+  and `rootSelector` threw, rather than quietly auditing the whole document,
+  until the tree could be scoped to it. Where a native read can't run, in
+  Firefox or WebKit, `attach()` rejects rather than reading the DOM tree.
 
 ### 6. Agents are users too
 

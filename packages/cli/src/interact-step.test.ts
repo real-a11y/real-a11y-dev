@@ -22,6 +22,17 @@ describe("parseStep", () => {
     ).toEqual({ verb: "type", role: "textbox", name: "Note", text: "hello" });
   });
 
+  it("refuses a ghost stop's [aria-hidden] marker pasted from `tabs`", () => {
+    expect(() => parseStep('click button "Close" [aria-hidden]')).toThrow(
+      /cannot target an \[aria-hidden\] stop/,
+    );
+    expect(() =>
+      parseStep(
+        'click button "Close" {expanded=false} [aria-hidden] [focused]',
+      ),
+    ).toThrow(/cannot target an \[aria-hidden\] stop/);
+  });
+
   it("still rejects braces that are not a states block", () => {
     expect(() => parseStep('click button "Menu" {not a block}')).toThrow(
       /unexpected trailing input/,

@@ -8,7 +8,7 @@ priority: P1
 status: Active
 validFrom: "testing ≥ 0.1.0-beta.25. The recorder is `browser`'s timeline bundle, which is PRIVATE and bundled into `/playwright`, so assert against the published package only."
 validUntil: ""
-expected: "the delete-draft flow prints focus / click / announce / focus (none) / focus / announce, the jsdom twin's lines (no click line before testing 0.1.0-beta.26); `{ tree: 'native' }` records the same lines in the page; a link that navigates keeps the lines before it and ends with the navigation note; `redactInput: true` on attach withholds a name built from typed text, and nothing typed reaches a line; a root that matches nothing rejects"
+expected: "the delete-draft flow prints focus / click / announce / focus (none) / focus / announce, the jsdom twin's lines (no click line before testing 0.1.0-beta.26); `{ tree: 'dom' }` records the same lines in the page; a link that navigates keeps the lines before it and ends with the navigation note; `redactInput: true` on attach withholds a name built from typed text, and nothing typed reaches a line; a root that matches nothing rejects"
 covers:
   - packages.@real-a11y-dev/testing
 notion: "https://app.notion.com/p/4241c354b0b5811ebbecf60e58e1166e"
@@ -46,7 +46,8 @@ holding `<main><h1>Next</h1></main>`:
 
 1. `const a11y = await attach(page)`, `const t = await a11y.recordTimeline("main")`,
    click "Delete draft", wait for "Draft deleted.", then `(await t.stop()).text`
-2. Step 1 with `attach(page, { tree: "native" })`
+2. Step 1 with `attach(page, { tree: "dom" })` (with `{ tree: "native" }`
+   before testing 0.1.0-beta.27, when step 1 read the DOM tree)
 3. `recordTimeline("main")`, click "Next page", wait for `/next`, then `stop()`
 4. `attach(page, { redactInput: true })`, `recordTimeline()` (with
    `{ interactions: true }` before testing 0.1.0-beta.26), type `hunter2`

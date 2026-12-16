@@ -8,7 +8,7 @@ import { diffTrees } from "./diff.js";
 import { findByRole, findAllByRole } from "./find-by-role.js";
 import { linearize } from "./linearize.js";
 import { getOutline } from "./outline.js";
-import { getTabSequence } from "./tab-sequence.js";
+import { getTabSequence, isGhostStop } from "./tab-sequence.js";
 
 beforeEach(() => {
   resetIdCounter();
@@ -520,8 +520,9 @@ describe("getTabSequence", () => {
       <fieldset disabled><details><summary>Warranty</summary></details></fieldset>
       <details><summary tabindex="-1">Scripted only</summary></details>
     `);
-    // Every shipped reader takes the sequence from the a11y view, where a
-    // summary's text names its details, so the stop has to survive that too.
+    // Every stop that is not a ghost comes out the same from both views, and
+    // a summary's text names its details in the a11y view, so the stop has to
+    // survive that too.
     for (const tree of [extractDomTree(root), extractA11yTree(root)]) {
       const names = getTabSequence(tree).map((n) => n.a11y.name);
       expect(names).toEqual(["Shipping", "Returns", "Warranty"]);
@@ -548,8 +549,8 @@ describe("getTabSequence", () => {
 
       function stops(html: string): string[][] {
         document.body.innerHTML = `<main>${html}</main>`;
-        // Every shipped reader takes the sequence from the a11y view, so the
-        // area has to come through that as well as the DOM view.
+        // Every stop that is not a ghost comes out the same from both views,
+        // so the area has to come through the a11y view as well as the DOM one.
         return [
           extractDomTree(document.body),
           extractA11yTree(document.body),
@@ -912,5 +913,184 @@ describe("diffTrees", () => {
     ];
     expect(diffTrees(facetless, full).changed[0].changes).toEqual(facetPaths);
     expect(diffTrees(full, facetless).changed[0].changes).toEqual(facetPaths);
+  });
+});
+
+describe("getTabSequence: radio groups and aria-hidden stops", () => {
+  const names = (html: string): string[] =>
+    getTabSequence(extractDomTree(createPage(html))).map(
+      (n) => n.a11y.name || n.a11y.role,
+    );
+
+  const PAGE1 = `
+    <input type="radio" name="r" aria-label="r1"><input type="radio" name="r" aria-label="r2" checked><input type="radio" name="r" aria-label="r3">
+    <input type="radio" name="q" aria-label="q1"><input type="radio" name="q" aria-label="q2"><button>end</button>`;
+  const PAGE2 = `<div aria-hidden="true"><button>hidden but tabbable</button></div><button>end</button>`;
+
+  it("stops once per group: the checked radio, else the first (Repro page 1)", () => {
+    expect(names(PAGE1)).toEqual(["r2", "q1", "end"]);
+  });
+
+  it("agrees over the a11y view for every stop that is not a ghost", () => {
+    const root = createPage(PAGE1);
+    expect(
+      getTabSequence(extractA11yTree(root)).map((n) => n.a11y.name),
+    ).toEqual(["r2", "q1", "end"]);
+  });
+
+  it("keeps the first radio when none is checked and the first is disabled", () => {
+    expect(
+      names(
+        `<input type="radio" name="r" aria-label="r1" disabled><input type="radio" name="r" aria-label="r2"><button>end</button>`,
+      ),
+    ).toEqual(["r2", "end"]);
+  });
+
+  it("falls to the first radio when the checked one is not a stop", () => {
+    const radio = (extra: string) =>
+      `<input type="radio" name="r" aria-label="r1"><input type="radio" name="r" aria-label="r2" checked ${extra}><input type="radio" name="r" aria-label="r3"><button>end</button>`;
+    for (const extra of ["disabled", 'tabindex="-1"']) {
+      expect(names(radio(extra))).toEqual(["r1", "end"]);
+    }
+  });
+
+  it("keeps a group per form, and joins a radio to a form by its form attribute", () => {
+    expect(
+      names(`
+        <form><input type="radio" name="n" aria-label="a1"><input type="radio" name="n" aria-label="a2"></form>
+        <form><input type="radio" name="n" aria-label="b1"><input type="radio" name="n" aria-label="b2"></form>
+        <button>end</button>`),
+    ).toEqual(["a1", "b1", "end"]);
+    expect(
+      names(`
+        <form id="f"><input type="radio" name="n" aria-label="a1"></form>
+        <input type="radio" name="n" form="f" aria-label="x">
+        <input type="radio" name="n" aria-label="loose"><button>end</button>`),
+    ).toEqual(["a1", "loose", "end"]);
+  });
+
+  it("compares names case-sensitively and ignores unnamed radios", () => {
+    expect(
+      names(
+        `<input type="radio" name="Size" aria-label="c1"><input type="radio" name="size" aria-label="c2"><button>end</button>`,
+      ),
+    ).toEqual(["c1", "c2", "end"]);
+    expect(
+      names(
+        `<input type="radio" aria-label="u1"><input type="radio" aria-label="u2"><input type="radio" name="" aria-label="e1"><input type="radio" name="" aria-label="e2">`,
+      ),
+    ).toEqual(["u1", "u2", "e1", "e2"]);
+  });
+
+  it("never groups role=radio elements", () => {
+    expect(
+      names(
+        `<div role="radiogroup"><div role="radio" tabindex="0" aria-label="a1"></div><div role="radio" tabindex="0" aria-label="a2"></div></div>`,
+      ),
+    ).toEqual(["a1", "a2"]);
+  });
+
+  it("groups by shadow root: one stop per root", () => {
+    const root = createPage(`<button>end</button>`);
+    for (const label of ["h1", "h2"]) {
+      const host = document.createElement("div");
+      host.attachShadow({ mode: "open" }).innerHTML =
+        `<input type="radio" name="n" aria-label="${label}:s1"><input type="radio" name="n" aria-label="${label}:s2">`;
+      root.prepend(host);
+    }
+    expect(
+      getTabSequence(extractDomTree(root)).map((n) => n.a11y.name),
+    ).toEqual(["h2:s1", "h1:s1", "end"]);
+  });
+
+  it("orders a group's stop by the kept radio's tabindex", () => {
+    expect(
+      names(
+        `<button>b0</button><input type="radio" name="r" aria-label="r1"><input type="radio" name="r" aria-label="r2" tabindex="1"><button>end</button>`,
+      ),
+    ).toEqual(["r2", "b0", "end"]);
+    expect(
+      names(
+        `<button>b0</button><input type="radio" name="r" aria-label="r1" tabindex="1"><input type="radio" name="r" aria-label="r2" checked tabindex="2"><button>end</button>`,
+      ),
+    ).toEqual(["r2", "b0", "end"]);
+  });
+
+  it("falls back to the first radio when the checked state is withheld", () => {
+    const tree = extractDomTree(
+      createPage(
+        `<input type="radio" name="r" aria-label="r1"><input type="radio" name="r" aria-label="r2" checked>`,
+      ),
+    );
+    for (const node of tree.nodes.values()) delete node.a11y.states.checked;
+    expect(getTabSequence(tree).map((n) => n.a11y.name)).toEqual(["r1"]);
+  });
+
+  it("leaves isFocusable true for every radio", () => {
+    const tree = extractDomTree(createPage(PAGE1));
+    const radios = [...tree.nodes.values()].filter(
+      (n) => n.a11y.role === "radio",
+    );
+    expect(radios).toHaveLength(5);
+    expect(radios.every((n) => n.interaction?.isFocusable)).toBe(true);
+  });
+
+  it("lists a focusable control inside aria-hidden as a ghost stop (Repro page 2)", () => {
+    const tree = extractDomTree(createPage(PAGE2));
+    const stops = getTabSequence(tree);
+    expect(stops.map((n) => n.a11y.name)).toEqual([
+      "hidden but tabbable",
+      "end",
+    ]);
+    expect(stops.map((n) => isGhostStop(n))).toEqual([true, false]);
+    // The a11y view has dropped it, as the tree view still should.
+    expect(
+      getTabSequence(extractA11yTree(createPage(PAGE2))).map(
+        (n) => n.a11y.name,
+      ),
+    ).toEqual(["end"]);
+  });
+
+  it("does not call a visible child of a visibility:hidden parent a ghost stop", () => {
+    const tree = extractDomTree(
+      createPage(
+        `<div style="visibility:hidden"><button style="visibility:visible">Menu</button></div><div aria-hidden="false"><button>ok</button></div>`,
+      ),
+    );
+    const stops = getTabSequence(tree);
+    expect(stops.map((n) => n.a11y.name)).toEqual(["Menu", "ok"]);
+    expect(stops.map((n) => isGhostStop(n))).toEqual([false, false]);
+  });
+
+  it("keeps out what Chromium never tabs to", () => {
+    expect(
+      names(`
+        <div aria-hidden="true"><button tabindex="-1">neg</button></div>
+        <div aria-hidden="true"><button disabled>dis</button></div>
+        <div aria-hidden="true" style="visibility:hidden"><button>vis</button></div>
+        <div aria-hidden="true" inert><button>inert</button></div>
+        <div style="display:none"><button>none</button></div>
+        <details><summary>sum</summary><button>closed</button></details>
+        <button>end</button>`),
+    ).toEqual(["sum", "end"]);
+  });
+
+  it("says a visibility:hidden element is no focusable facet, with isFocusable() unchanged", () => {
+    const tree = extractDomTree(
+      createPage(
+        `<button style="visibility:hidden">h</button><div style="visibility:hidden"><button style="visibility:visible">v</button></div>`,
+      ),
+    );
+    const facet = Object.fromEntries(
+      [...tree.nodes.values()]
+        .filter((n) => n.a11y.role === "button")
+        .map((n) => [n.a11y.name || "", n.interaction?.isFocusable]),
+    );
+    expect(facet).toMatchObject({ v: true });
+    expect(
+      [...tree.nodes.values()].some(
+        (n) => n.a11y.name === "h" && n.interaction?.isFocusable,
+      ),
+    ).toBe(false);
   });
 });

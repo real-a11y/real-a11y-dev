@@ -72,6 +72,19 @@ function ownerDocument(target: EventTarget): Document {
   return document;
 }
 
+/** Whether `el` is a radio of the same button group as the radio `active`. */
+function inRadioGroupOf(active: HTMLInputElement, el: Element): boolean {
+  return (
+    active.type === "radio" &&
+    active.name !== "" &&
+    el instanceof HTMLInputElement &&
+    el.type === "radio" &&
+    el.name === active.name &&
+    el.form === active.form &&
+    el.getRootNode() === active.getRootNode()
+  );
+}
+
 /**
  * Move focus to the next (or previous) element in `seq`. When focus is
  * inside an open `<dialog>`, the sequence is scoped to that dialog (focus
@@ -90,6 +103,11 @@ export function moveFocusAlongTabSequence(
   if (scoped.length === 0) return;
 
   let idx = active instanceof HTMLElement ? scoped.indexOf(active) : -1;
+  // Tab stops once per radio group, so a focused radio that is not the
+  // group's stop stands where the stop does.
+  if (idx === -1 && active instanceof HTMLInputElement) {
+    idx = scoped.findIndex((el) => inRadioGroupOf(active, el));
+  }
   if (idx === -1 && active instanceof Element) {
     for (let i = 0; i < scoped.length; i++) {
       if (scoped[i].contains(active)) {

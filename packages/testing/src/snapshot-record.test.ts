@@ -118,6 +118,15 @@ describe("snapshot recorder", () => {
     );
   });
 
+  it("prints a ghost stop with the recorder on, as it does with it off", () => {
+    const root = mount(
+      `<div aria-hidden="true"><button>Close</button></div><button>end</button>`,
+    );
+    const box = boxedTabSequenceSnapshot(root);
+    expect(box.text).toBe(tabSequenceSnapshot(root));
+    expect(box.text).toBe('button "Close" [aria-hidden]\nbutton "end"');
+  });
+
   it("writes the whole tree behind an outline, to open on the headings", () => {
     const root = mount(`<h1>Hi</h1><h2>More</h2><button>Go</button>`);
     const box = boxedOutlineSnapshot(root);

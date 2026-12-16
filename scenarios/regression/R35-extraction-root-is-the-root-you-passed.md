@@ -58,7 +58,7 @@ form status, a save confirmation — as a **sibling** of the element under test:
    by a portal while its trigger sits inside the root
 9. The same root, audited twice: once with the live region present, once with it
    removed
-10. `attach(page, { rootSelector: "main" })` on a page with a toast viewport
+10. `attach(page, { tree: "dom", rootSelector: "main" })` on a page with a toast viewport
 11. The live region moved **into the root's own container** — the same child
     of `<body>` as the root, which is where an app renders its own statuses:
 

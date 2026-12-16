@@ -35,7 +35,9 @@ main
   list
     listitem
       code "attach(page)"
-      text "injecting the audit engine into a real browser page"
+      text "reading a real browser page's accessibility tree: Chromium's own by default, or with"
+      code "{ tree: "dom" }"
+      text "the one the injected audit engine builds in the page"
     listitem
       code "treeSnapshot()"
       text "producing a stable string for snapshot tests"
@@ -140,12 +142,16 @@ main
   button "Copy Code"
   code "test("page a11y tree matches snapshot", async ({ page }) => { await page.goto("/dashboard"); const sn = await attach(page, { rootSelector: "main" }); expect(await sn.treeSnapshot()).toMatchSnapshot(); // Playwright stores snapshot in: e2e/snapshots/test-name-chromium.txt });"
   heading "How the adapter works" (level 2)
-  button "Copy Code"
-  code "Test (Node) Browser page ────────── ──────────── attach(page) → readBundle() (cached) → page.addScriptTag(bundle) ──▶ window.__realA11y__ = { treeSnapshot, … } → returns handle sn.assertHeadingOrder() → page.evaluate( ──▶ __realA11y__.assertHeadingOrder(root) __realA11y__.fn(root) ) ◀── throws A11yAssertionError (message preserved)"
   paragraph
-    text "The bundle (30 KB) is read from disk once and cached in the Node process — subsequent"
-    code "attach()"
-    text "calls add no I/O overhead."
+    text "By default"
+    code "attach(page)"
+    text "injects nothing: each method reads Chromium's accessibility tree over CDP and runs the helper in Node. The tab sequence and the DOM view exist only in the page, so those two run the audit bundle there, injected the first time one is asked for."
+    code "attach(page, { tree: "dom" })"
+    text "injects the bundle up front and runs every helper in the page through"
+    code "page.evaluate()"
+    text ". See"
+    link "How it works"
+    text "for the full picture."
   heading "See also" (level 2)
   list
     listitem

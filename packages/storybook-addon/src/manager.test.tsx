@@ -439,6 +439,17 @@ describe("extraction mode", () => {
     expect(ui.props?.viewMode).toBe("tab");
   });
 
+  it("reads the DOM tree for the tab view, and the picked mode again after it", async () => {
+    await openWithTree();
+    clear();
+    // The a11y tree has dropped a focusable control inside aria-hidden.
+    await act(async () => ui.props!.onViewModeChange("tab"));
+    expect(requests()).toEqual(["set-mode:dom"]);
+    clear();
+    await act(async () => ui.props!.onViewModeChange("a11y"));
+    expect(requests()).toEqual(["set-mode:a11y"]);
+  });
+
   it("re-requests in its mode when a reloaded preview announces itself", async () => {
     await openWithTree();
     await act(async () => ui.props!.onViewModeChange("dom"));

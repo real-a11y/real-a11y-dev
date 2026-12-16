@@ -5,6 +5,7 @@ h1 Reading the TAB View
   h2 What to check
     h3 Order matches the visual flow
     h3 Every interactive element is reachable
+    h3 Hidden from screen readers but still tabbable
     h3 Nothing unreachable appears in the list
     h3 Amber badges — positive tabindex
     h3 Focus traps inside modals and dialogs

@@ -31,6 +31,7 @@ import {
   buildA11yTree,
   getElementRefs,
   getTabSequence,
+  isGhostStop,
   isDatalistCombobox,
   resolveRoleToken,
   selectRoleFromAttributes,
@@ -139,12 +140,17 @@ function runAssertion(
 
 // ─── tab-sequence matcher ────────────────────────────────────────────────────
 
-/** `role "name"` token per focusable node, in Tab order. */
+/**
+ * `role "name"` token per focusable node, in Tab order, read from the DOM view
+ * so a focusable control inside `aria-hidden` is listed, its token ending in
+ * ` [aria-hidden]`: keyboard focus lands there and a screen reader says nothing.
+ */
 function tabTokens(root: Element): string[] {
-  const tree = extract(root, "a11y");
+  const tree = extract(root, "dom");
   return getTabSequence(tree).map((n) => {
     const name = n.a11y.name ? ` "${n.a11y.name}"` : "";
-    return `${n.a11y.role}${name}`;
+    const ghost = isGhostStop(n) ? " [aria-hidden]" : "";
+    return `${n.a11y.role}${name}${ghost}`;
   });
 }
 
@@ -568,7 +574,8 @@ export function boxedTabSequenceSnapshot(
 ): A11ySnapshotBox {
   return boxPrinted(root, options, {
     print: serializeTabSequence,
-    mode: "a11y",
+    // The DOM view, which keeps an `aria-hidden` stop, as the plain print reads.
+    mode: "dom",
     view: "tab",
   });
 }

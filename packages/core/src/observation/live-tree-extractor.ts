@@ -457,6 +457,17 @@ export class LiveTreeExtractor {
     }
   }
 
+  /**
+   * The DOM view of the last read, whichever `mode` runs: the tab sequence
+   * reads it, since the a11y view drops a control inside `aria-hidden`. The
+   * map is the extractor's own: copy it to hold it across a refresh.
+   */
+  domResult(): ExtractionResult {
+    const focusedId = this.resolveFocused();
+    const result = { ...this.currentResult(), nodes: this.domNodes };
+    return focusedId ? { ...result, focusedId } : result;
+  }
+
   private currentResult(): ExtractionResult {
     const nodes = this.mode === "a11y" ? this.a11yNodes : this.domNodes;
     return {

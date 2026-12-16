@@ -234,9 +234,8 @@ main
         columnheader "DOM producer (jsdom, treeSnapshot, real-a11y tabs)"
           code "treeSnapshot"
           code "real-a11y tabs"
-        columnheader "Native producer (Chromium's own tree: the Playwright adapter's tree: "native", real-a11y tree, MCP)"
+        columnheader "Native producer (Chromium's own tree: the Playwright adapter's default tree, real-a11y tree, MCP)"
           link "Playwright adapter's"
-          code "tree: "native""
           code "real-a11y tree"
     rowgroup
       row
@@ -542,7 +541,15 @@ main
     code "tabSequenceSnapshot(root, options?)"
   paragraph "Returns the tab sequence, one stop per line in Tab order."
   paragraph
-    text "The stops are the ones Chromium tabs to. An"
+    text "The stops are the ones Chromium tabs to. A radio group is one stop, on its checked radio, else its first ("
+    code "Tab"
+    text "forward;"
+    code "Shift+Tab"
+    text "enters a group with nothing checked at its last radio, which the list does not model). A focusable control inside"
+    code "aria-hidden="true""
+    text "is a stop too, as in Chromium: it is listed at its own place and marked"
+    code "[aria-hidden]"
+    text ", since keyboard focus lands there and a screen reader announces nothing. An"
     code "<a>"
     text "without an"
     code "href"

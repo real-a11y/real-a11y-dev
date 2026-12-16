@@ -74,7 +74,6 @@ link "redact"
 link "markFocus: false"
 link "a short list of states"
 radio "Vitest" {checked}
-radio "Jest" {checked=false}
 button "Copy Code"
 generic
 button "Copy Code"

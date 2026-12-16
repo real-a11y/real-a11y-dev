@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { fileURLToPath } from "node:url";
 
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { pageBundleSource } from "@real-a11y-dev/browser";
 
 import { attach } from "../src/playwright.js";
@@ -15,20 +15,38 @@ function fixtureUrl(name: string) {
 
 // ─── Good fixture ────────────────────────────────────────────────────────────
 
+test.describe("ghost stops in the tab sequence", () => {
+  const HTML = `<div aria-hidden="true"><button>Close</button></div><button>end</button>`;
+
+  for (const tree of ["dom", "native"] as const) {
+    for (const redactInput of [false, true]) {
+      test(`${tree} handle, redactInput: ${redactInput}, marks the stop`, async ({
+        page,
+      }) => {
+        await page.setContent(HTML);
+        const sn = await attach(page, { tree, redactInput });
+        expect(await sn.tabSequenceSnapshot({ states: false })).toBe(
+          'button "Close" [aria-hidden]\nbutton "end"',
+        );
+      });
+    }
+  }
+});
+
 test.describe("good fixture", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(fixtureUrl("fixture.html"));
   });
 
   test("attach() injects the bundle and returns a handle", async ({ page }) => {
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     expect(sn).toBeDefined();
     expect(typeof sn.treeSnapshot).toBe("function");
     expect(typeof sn.assertHeadingOrder).toBe("function");
   });
 
   test("treeSnapshot returns a non-empty string", async ({ page }) => {
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     const snapshot = await sn.treeSnapshot();
     expect(typeof snapshot).toBe("string");
     expect(snapshot.length).toBeGreaterThan(0);
@@ -39,7 +57,7 @@ test.describe("good fixture", () => {
   test("treeSnapshot in dom mode uses role names for semantic elements", async ({
     page,
   }) => {
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     const snapshot = await sn.treeSnapshot({ mode: "dom" });
     // DOM mode still serializes using ARIA role names (banner, main, contentinfo)
     // derived from the element's implicit role — not raw tag names.
@@ -49,7 +67,7 @@ test.describe("good fixture", () => {
   });
 
   test("outlineSnapshot captures heading structure", async ({ page }) => {
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     const outline = await sn.outlineSnapshot();
     expect(outline).toContain("Test fixture"); // h1
     expect(outline).toContain("Contact form"); // h2
@@ -59,7 +77,7 @@ test.describe("good fixture", () => {
   test("tabSequenceSnapshot lists focusable elements in order", async ({
     page,
   }) => {
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     const seq = await sn.tabSequenceSnapshot();
     expect(seq).toContain("Home");
     expect(seq).toContain("About");
@@ -73,7 +91,7 @@ test.describe("good fixture", () => {
     await page.setContent(
       `<button aria-expanded="false">Menu</button><input type="checkbox" checked aria-label="Subscribe">`,
     );
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     const expected = [
       'button "Menu" {expanded=false}',
       'checkbox "Subscribe" {checked}',
@@ -117,7 +135,7 @@ test.describe("good fixture", () => {
         ) +
         "</main>",
     );
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     const tree = await sn.treeSnapshot();
     expect(tree).toContain('option "03"');
     expect(tree).toContain('option "2031"');
@@ -138,7 +156,7 @@ test.describe("good fixture", () => {
         labelled("Color", "") +
         "</main>",
     );
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     const tree = await sn.treeSnapshot();
     expect(tree).toContain('combobox "[redacted]"');
     expect(tree).not.toContain("Month 03");
@@ -146,19 +164,19 @@ test.describe("good fixture", () => {
   });
 
   test("assertHeadingOrder passes for correct structure", async ({ page }) => {
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     await expect(sn.assertHeadingOrder()).resolves.toBeUndefined();
   });
 
   test("assertNoUnlabeledInteractive passes for fully labeled form", async ({
     page,
   }) => {
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     await expect(sn.assertNoUnlabeledInteractive()).resolves.toBeUndefined();
   });
 
   test("assertLandmarkStructure passes", async ({ page }) => {
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     await expect(sn.assertLandmarkStructure()).resolves.toBeUndefined();
   });
 
@@ -176,7 +194,7 @@ test.describe("good fixture", () => {
         <div role="listbox" aria-label="Spare"><div role="option" id="a" tabindex="-1">None</div></div>
         <button>Send</button><button>Send</button>
       </form></main>`);
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     await expect(sn.assertUniqueInteractiveNames()).rejects.toThrow(
       /another button is also named "Send"/,
     );
@@ -185,7 +203,7 @@ test.describe("good fixture", () => {
   test("assertUniqueInteractiveNames passes, and throws on two of one name", async ({
     page,
   }) => {
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     await expect(sn.assertUniqueInteractiveNames()).resolves.toBeUndefined();
     await page.setContent(
       `<main><h1>t</h1><button>Accept</button><button>Accept</button></main>`,
@@ -200,12 +218,12 @@ test.describe("good fixture", () => {
   }) => {
     // The dialog is not open by default — assertDialogsLabeled should still
     // inspect it (dialog elements are in the DOM even when closed)
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     await expect(sn.assertDialogsLabeled()).resolves.toBeUndefined();
   });
 
   test("rootSelector narrows the audit to a subtree", async ({ page }) => {
-    const sn = await attach(page, { rootSelector: "form" });
+    const sn = await attach(page, { tree: "dom", rootSelector: "form" });
     const snapshot = await sn.treeSnapshot();
     // Form contents visible
     expect(snapshot).toContain("Send message");
@@ -214,7 +232,7 @@ test.describe("good fixture", () => {
   });
 
   test("treeSnapshot is stable across multiple calls", async ({ page }) => {
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     const snap1 = await sn.treeSnapshot();
     const snap2 = await sn.treeSnapshot();
     expect(snap1).toBe(snap2);
@@ -223,7 +241,7 @@ test.describe("good fixture", () => {
   test("treeSnapshot redacts matching accessible names", async ({ page }) => {
     // Proves a RegExp survives the marshalling across the page.evaluate()
     // boundary and redaction runs inside the page.
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     const snapshot = await sn.treeSnapshot({ redact: [/Test fixture/g] });
     expect(snapshot).not.toContain("Test fixture");
     expect(snapshot).toContain("[REDACTED]");
@@ -235,7 +253,7 @@ test.describe("good fixture", () => {
     // Proves `values` survives the page.evaluate() marshalling — the adapter
     // picks option keys one by one, so a key it forgets is silently dropped.
     await page.fill("#name", "Ada Lovelace");
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     expect(await sn.treeSnapshot()).not.toContain("Ada Lovelace");
     expect(await sn.treeSnapshot({ values: true })).toContain(
       'textbox "Full name" = "Ada Lovelace"',
@@ -243,12 +261,206 @@ test.describe("good fixture", () => {
   });
 });
 
-// ─── Native producer (attach with { tree: "native" }) ───────────────────────
-// `attach(page, { tree: "native" })` skips page-bundle injection and reads
-// Chromium's own accessibility tree over CDP, then runs the same serialize/
-// audit helpers in Node. Same handle shape, one telling difference: the native
-// tree reaches a <video controls>'s play/scrubber/mute controls, which live in
-// a CLOSED user-agent shadow root the DOM producer's in-page walk can't see.
+// ─── Native producer (attach's default, or { tree: "native" }) ──────────────
+// `attach(page)` skips page-bundle injection and reads Chromium's own
+// accessibility tree over CDP, then runs the same serialize/audit helpers in
+// Node. Same handle shape, one telling difference: the native tree reaches a
+// <video controls>'s play/scrubber/mute controls, which live in a CLOSED
+// user-agent shadow root the DOM producer's in-page walk can't see. The tab
+// sequence and the DOM view exist only in the page, so a native handle walks
+// them there, injecting the page bundle the first time one is asked for.
+
+/** Whether the page bundle is on the page's `window`. */
+function bundleInjected(page: Page): Promise<boolean> {
+  return page.evaluate(
+    () =>
+      typeof (globalThis as Record<string, unknown>).__realA11y__ === "object",
+  );
+}
+
+test.describe("the default tree", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto(fixtureUrl("fixture-native.html"));
+  });
+
+  test('attach(page) reads Chromium\'s tree, as { tree: "native" } does, and injects nothing', async ({
+    page,
+  }) => {
+    const sn = await attach(page);
+    const snapshot = await sn.treeSnapshot();
+    expect(snapshot).toBe(
+      await (await attach(page, { tree: "native" })).treeSnapshot(),
+    );
+    // A <video controls>'s scrubber: only Chromium's tree has it.
+    expect(snapshot).toContain("video time scrubber");
+    expect(snapshot).not.toBe(
+      await (await attach(page, { tree: "dom" })).treeSnapshot(),
+    );
+  });
+
+  test("leaves the page as it found it until an in-page view is asked for", async ({
+    page,
+  }) => {
+    const sn = await attach(page);
+    await sn.treeSnapshot();
+    await sn.outlineSnapshot();
+    await sn.assertNoUnlabeledInteractive();
+    expect(await bundleInjected(page)).toBe(false);
+    await sn.tabSequenceSnapshot();
+    expect(await bundleInjected(page)).toBe(true);
+  });
+
+  test("a tree it doesn't know is refused, not read as either", async ({
+    page,
+  }) => {
+    await expect(
+      attach(page, { tree: "Native" as unknown as "native" }),
+    ).rejects.toThrow(
+      '@real-a11y-dev/testing/playwright: tree must be "native" or "dom" (received "Native").',
+    );
+  });
+
+  test("a Frame is refused, naming both ways to read it", async ({ page }) => {
+    await page.goto(fixtureUrl("fixture-iframe-host.html"));
+    const frame = page.frame({ name: "checkout" })!;
+    await expect(attach(frame)).rejects.toThrow(
+      /, and this target has no context\(\) to open one on, as a Frame hasn't\. Attach to its page instead: .* Or pass \{ tree: "dom" \} to read this frame's document alone\.$/,
+    );
+    // The page's own tree holds the frame's document.
+    expect(await (await attach(page)).treeSnapshot()).toContain(
+      "Payment details",
+    );
+    expect(
+      await (await attach(frame, { tree: "dom" })).treeSnapshot(),
+    ).toContain("Payment details");
+  });
+});
+
+test.describe("the native handle's in-page views", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto(fixtureUrl("fixture.html"));
+  });
+
+  test("tabSequenceSnapshot walks the page, as the DOM handle's does", async ({
+    page,
+  }) => {
+    const native = await attach(page);
+    const tabs = await native.tabSequenceSnapshot();
+    const plain = await native.tabSequenceSnapshot({ states: false });
+    const scoped = await (
+      await attach(page, { rootSelector: "form" })
+    ).tabSequenceSnapshot();
+    // Read before the DOM handle attaches, so that its injection didn't
+    // make these pass.
+    const dom = await attach(page, { tree: "dom" });
+    expect(tabs).toBe(await dom.tabSequenceSnapshot());
+    expect(plain).toBe(await dom.tabSequenceSnapshot({ states: false }));
+    expect(tabs).toContain('link "Home"');
+    expect(tabs).toContain('button "Send message"');
+    // `rootSelector` starts the walk at the element, as the CLI's tabs --root.
+    expect(scoped).toBe(
+      await (
+        await attach(page, { tree: "dom", rootSelector: "form" })
+      ).tabSequenceSnapshot(),
+    );
+    expect(scoped).not.toContain('link "Home"');
+  });
+
+  test("treeSnapshot({ mode: \"dom\" }) prints the page's DOM, as the DOM handle's does", async ({
+    page,
+  }) => {
+    const native = await attach(page);
+    const view = await native.treeSnapshot({ mode: "dom" });
+    const redacted = await native.treeSnapshot({
+      mode: "dom",
+      redact: [/Test fixture/g],
+    });
+    const dom = await attach(page, { tree: "dom" });
+    expect(view).toBe(await dom.treeSnapshot({ mode: "dom" }));
+    expect(view).toContain("contentinfo");
+    // A `RegExp` crosses into the page as its parts.
+    expect(redacted).not.toContain("Test fixture");
+    expect(redacted).toContain("[REDACTED]");
+    // `mode: "a11y"` is the handle's own tree.
+    expect(await native.treeSnapshot({ mode: "a11y" })).toBe(
+      await native.treeSnapshot(),
+    );
+  });
+
+  test("keeps the handle's strict mode", async ({ page }) => {
+    await page.setContent(`<main>
+      <h2>Draft: <span id="ed" contenteditable="true"></span></h2>
+      <button aria-labelledby="ed">Send</button>
+    </main>`);
+    // Written at runtime, so the markup above holds no sentinel.
+    await page.evaluate(() => {
+      document.getElementById("ed")!.textContent = "EDITOR-" + "SECRET";
+    });
+    expect(await (await attach(page)).tabSequenceSnapshot()).toContain(
+      'button "EDITOR-SECRET"',
+    );
+    const strict = await attach(page, { redactInput: true });
+    const tabs = await strict.tabSequenceSnapshot();
+    const view = await strict.treeSnapshot({ mode: "dom", values: true });
+    expect(tabs).toContain('button "[redacted]"');
+    for (const text of [tabs, view])
+      expect(text).not.toContain("EDITOR-SECRET");
+  });
+
+  test("a root it can't start at is refused as the native reads refuse it", async ({
+    page,
+  }) => {
+    const prefix = "@real-a11y-dev/testing/playwright: rootSelector";
+    const nope = await attach(page, { rootSelector: "#nope" });
+    for (const read of [
+      () => nope.treeSnapshot(),
+      () => nope.tabSequenceSnapshot(),
+      () => nope.treeSnapshot({ mode: "dom" }),
+    ]) {
+      await expect(read()).rejects.toThrow(
+        new RegExp(`^${prefix} "#nope" matched no element\\.$`),
+      );
+    }
+    const bad = await attach(page, { rootSelector: "!!bad" });
+    for (const read of [
+      () => bad.treeSnapshot(),
+      () => bad.tabSequenceSnapshot(),
+      () => bad.treeSnapshot({ mode: "dom" }),
+    ]) {
+      await expect(read()).rejects.toThrow(
+        new RegExp(`^${prefix} "!!bad" is not a valid CSS selector\\.$`),
+      );
+    }
+  });
+
+  test("injects the bundle past an element named __realA11y__", async ({
+    page,
+  }) => {
+    // The form is `window.__realA11y__` by named access, an object with no
+    // views: only the bundle may pass for the bundle.
+    await page.setContent(`<main>
+      <form name="__realA11y__"><label>Email <input></label><button>Join</button></form>
+      <a href="#top">Top</a>
+    </main>`);
+    const native = await attach(page);
+    const tabs = await native.tabSequenceSnapshot();
+    const view = await native.treeSnapshot({ mode: "dom" });
+    const dom = await attach(page, { tree: "dom" });
+    expect(tabs).toBe(await dom.tabSequenceSnapshot());
+    expect(tabs).toContain('button "Join"');
+    expect(view).toBe(await dom.treeSnapshot({ mode: "dom" }));
+  });
+
+  test("survive a navigation, injecting the bundle again", async ({ page }) => {
+    const sn = await attach(page);
+    expect(await sn.tabSequenceSnapshot()).toContain('link "Home"');
+    await page.goto(fixtureUrl("fixture-iframe-host.html"));
+    expect(await bundleInjected(page)).toBe(false);
+    const after = await sn.tabSequenceSnapshot();
+    expect(after).not.toContain('link "Home"');
+    expect(after).toContain("View cart");
+  });
+});
 
 test.describe("native tree", () => {
   test.beforeEach(async ({ page }) => {
@@ -274,7 +486,7 @@ test.describe("native tree", () => {
     const nativeSnap = await (
       await attach(page, { tree: "native" })
     ).treeSnapshot();
-    const domSnap = await (await attach(page)).treeSnapshot();
+    const domSnap = await (await attach(page, { tree: "dom" })).treeSnapshot();
 
     // The <video controls>' scrubber lives in a closed UA shadow root. Native
     // sees it; the DOM walk stops at the <video> element.
@@ -361,13 +573,6 @@ test.describe("native tree", () => {
     await expect(sn.assertNoUnlabeledInteractive()).resolves.toBeUndefined();
   });
 
-  test("tabSequenceSnapshot throws — a native tree carries no interaction data", async ({
-    page,
-  }) => {
-    const sn = await attach(page, { tree: "native" });
-    await expect(sn.tabSequenceSnapshot()).rejects.toThrow(/read-only/);
-  });
-
   test("rootSelector scopes the snapshot to the element and what it holds", async ({
     page,
   }) => {
@@ -401,7 +606,9 @@ test.describe("native tree", () => {
       ['heading "Orders" (level 1)', 'button "New order"'].join("\n"),
     );
     expect(native).toBe(
-      await (await attach(page, { rootSelector: "#app" })).treeSnapshot(),
+      await (
+        await attach(page, { tree: "dom", rootSelector: "#app" })
+      ).treeSnapshot(),
     );
   });
 
@@ -477,7 +684,7 @@ test.describe("native tree", () => {
     });
     await expect(native.treeSnapshot()).rejects.toThrow(message);
     await expect(native.assertHeadingOrder()).rejects.toThrow(message);
-    const dom = await attach(page, { rootSelector: "#nope" });
+    const dom = await attach(page, { tree: "dom", rootSelector: "#nope" });
     await expect(dom.treeSnapshot()).rejects.toThrow(message);
   });
 
@@ -544,33 +751,33 @@ test.describe("bad fixture — assertions should throw", () => {
   });
 
   test("assertHeadingOrder throws on missing h1", async ({ page }) => {
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     await expect(sn.assertHeadingOrder()).rejects.toThrow();
   });
 
   test("assertNoUnlabeledInteractive throws on unlabeled button", async ({
     page,
   }) => {
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     await expect(sn.assertNoUnlabeledInteractive()).rejects.toThrow();
   });
 
   test("assertLandmarkStructure throws on missing main", async ({ page }) => {
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     await expect(sn.assertLandmarkStructure()).rejects.toThrow();
   });
 
   test("assertDialogsLabeled throws on unlabeled open dialog", async ({
     page,
   }) => {
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     await expect(sn.assertDialogsLabeled()).rejects.toThrow();
   });
 
   test("the assertions still run in strict mode, over the strict tree", async ({
     page,
   }) => {
-    const sn = await attach(page, { redactInput: true });
+    const sn = await attach(page, { tree: "dom", redactInput: true });
     await expect(sn.assertHeadingOrder()).rejects.toThrow(/h1/i);
     await expect(sn.assertNoUnlabeledInteractive()).rejects.toThrow();
     await expect(sn.assertLandmarkStructure()).rejects.toThrow();
@@ -591,7 +798,7 @@ test.describe("contenteditable rich-text widgets", () => {
   test("a contenteditable role=textbox serializes as a textbox (Slack message box)", async ({
     page,
   }) => {
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     const snapshot = await sn.treeSnapshot();
     expect(snapshot).toContain('textbox "Message to general"');
   });
@@ -599,7 +806,7 @@ test.describe("contenteditable rich-text widgets", () => {
   test("an editable (contenteditable) combobox serializes as a combobox (Slack search)", async ({
     page,
   }) => {
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     const snapshot = await sn.treeSnapshot();
     expect(snapshot).toContain('combobox "Search"');
   });
@@ -633,10 +840,10 @@ test.describe("contenteditable rich-text widgets", () => {
 
     // The DOM tree shows it too, by default, and withholds it in strict mode:
     // in every view the handle has, not only the tree.
-    expect(await (await attach(page)).treeSnapshot()).toContain(
-      "EDITOR-SECRET",
-    );
-    const domStrict = await attach(page, { redactInput: true });
+    expect(
+      await (await attach(page, { tree: "dom" })).treeSnapshot(),
+    ).toContain("EDITOR-SECRET");
+    const domStrict = await attach(page, { tree: "dom", redactInput: true });
     const views = [
       await domStrict.treeSnapshot({ values: true }),
       await domStrict.treeSnapshot({ mode: "dom", values: true }),
@@ -659,7 +866,7 @@ test.describe("contenteditable rich-text widgets", () => {
       document.getElementById("ed")!.textContent = "EDITOR-" + "SECRET";
     });
 
-    const loose = await attach(page);
+    const loose = await attach(page, { tree: "dom" });
     expect(await loose.treeSnapshot()).toContain(
       'heading "Draft: EDITOR-SECRET" (level 2)',
     );
@@ -667,7 +874,7 @@ test.describe("contenteditable rich-text widgets", () => {
       'button "EDITOR-SECRET"',
     );
 
-    const strict = await attach(page, { redactInput: true });
+    const strict = await attach(page, { tree: "dom", redactInput: true });
     const tree = await strict.treeSnapshot({ values: true });
     const tabs = await strict.tabSequenceSnapshot();
     expect(tree).toContain('heading "[redacted]" (level 2)');
@@ -711,13 +918,15 @@ test.describe("contenteditable rich-text widgets", () => {
         ),
       );
 
-    const [looseOrder, looseLink] = await messages(await attach(page));
+    const [looseOrder, looseLink] = await messages(
+      await attach(page, { tree: "dom" }),
+    );
     // The checks bite: by default both messages carry the sentinel.
     expect(looseOrder).toContain('"EDITOR-SECRET plan" is h3');
     expect(looseLink).toContain("EDITOR-SECRET");
 
     const [order, link] = await messages(
-      await attach(page, { redactInput: true }),
+      await attach(page, { tree: "dom", redactInput: true }),
     );
     expect(order).toContain('"[redacted]" is h3');
     expect(link).toMatch(/Unlabeled interactive element: link <a>/);
@@ -734,11 +943,11 @@ test.describe("contenteditable rich-text widgets", () => {
       document.getElementById("b")!.textContent = "DESIGN-" + "SECRET";
       document.designMode = "on";
     });
-    expect(await (await attach(page)).treeSnapshot()).toContain(
-      'button "DESIGN-SECRET"',
-    );
+    expect(
+      await (await attach(page, { tree: "dom" })).treeSnapshot(),
+    ).toContain('button "DESIGN-SECRET"');
     const strict = await (
-      await attach(page, { redactInput: true })
+      await attach(page, { tree: "dom", redactInput: true })
     ).treeSnapshot();
     expect(strict).toContain('button "[redacted]"');
     expect(strict).not.toContain("DESIGN-SECRET");
@@ -747,7 +956,7 @@ test.describe("contenteditable rich-text widgets", () => {
   test("a native <input role=combobox> serializes as a combobox (W3C APG example shape)", async ({
     page,
   }) => {
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     const snapshot = await sn.treeSnapshot();
     expect(snapshot).toContain('combobox "State"');
   });
@@ -764,7 +973,7 @@ test.describe("strict CSP page", () => {
     // Evaluating the bundle source instead is not subject to page CSP, which is
     // what makes auditing a production-like deployment possible at all.
     await page.goto(fixtureUrl("fixture-csp.html"));
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     const snapshot = await sn.treeSnapshot();
     expect(snapshot).toContain("CSP page");
   });
@@ -785,7 +994,7 @@ test.describe("a page whose named elements shadow DOM methods", () => {
       <span id="lbl">Save draft</span>
       <button aria-labelledby="lbl">x</button>
     </main>`);
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     expect(await sn.treeSnapshot()).toContain('button "Save draft"');
   });
 
@@ -795,7 +1004,7 @@ test.describe("a page whose named elements shadow DOM methods", () => {
     await page.setContent(
       `<main><img name="querySelectorAll" alt=""><button>Go</button></main>`,
     );
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     expect(await sn.treeSnapshot()).toContain('button "Go"');
   });
 
@@ -807,7 +1016,7 @@ test.describe("a page whose named elements shadow DOM methods", () => {
     await page.setContent(`
       <form role="search"><input name="getAttribute" aria-label="Query"></form>
       <main id="app"><button>Go</button></main>`);
-    const sn = await attach(page, { rootSelector: "#app" });
+    const sn = await attach(page, { tree: "dom", rootSelector: "#app" });
     expect(await sn.treeSnapshot()).toContain('button "Go"');
   });
 
@@ -824,7 +1033,7 @@ test.describe("a page whose named elements shadow DOM methods", () => {
     page,
   }) => {
     await page.setContent(SHADOWED_QUERY_SELECTOR);
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     expect(await sn.treeSnapshot()).toContain('textbox "Email"');
   });
 
@@ -833,7 +1042,7 @@ test.describe("a page whose named elements shadow DOM methods", () => {
   }) => {
     // Every helper but treeSnapshot shares one in-page lookup.
     await page.setContent(SHADOWED_QUERY_SELECTOR);
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     expect(await sn.tabSequenceSnapshot()).toContain('textbox "Email"');
     await sn.assertNoUnlabeledInteractive();
   });
@@ -854,7 +1063,7 @@ test.describe("a page whose named elements shadow DOM methods", () => {
         </div>
       </form>
     </main>`);
-    const sn = await attach(page, { rootSelector: "#panel" });
+    const sn = await attach(page, { tree: "dom", rootSelector: "#panel" });
     expect(await sn.treeSnapshot()).not.toContain("banner");
     const tabs = await sn.tabSequenceSnapshot();
     expect(tabs).toContain('button "Save"');
@@ -881,7 +1090,7 @@ test.describe("a form whose control is named nodeType", () => {
     page,
   }) => {
     await page.setContent(PAY_FORM);
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     const snapshot = await sn.treeSnapshot();
     expect(snapshot).toContain('form "Pay"');
     expect(snapshot).toContain('textbox "Card"');
@@ -890,7 +1099,7 @@ test.describe("a form whose control is named nodeType", () => {
 
   test("tabSequenceSnapshot lists the controls inside it", async ({ page }) => {
     await page.setContent(PAY_FORM);
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     const tabs = await sn.tabSequenceSnapshot();
     expect(tabs).toContain('textbox "Card"');
     expect(tabs).toContain('button "Pay"');
@@ -900,7 +1109,7 @@ test.describe("a form whose control is named nodeType", () => {
     await page.setContent(
       `<main><h2>Checkout <form><input type="hidden" name="nodeType"><span>now</span></form></h2></main>`,
     );
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     expect(await sn.treeSnapshot()).toContain('heading "Checkout now"');
   });
 
@@ -912,7 +1121,7 @@ test.describe("a form whose control is named nodeType", () => {
     await page.setContent(
       `<main><h2>Checkout <form><input type="hidden" name="nodeType"><input type="hidden" name="getAttribute"><span>now</span></form></h2></main>`,
     );
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     expect(await sn.treeSnapshot()).toContain('heading "Checkout now"');
   });
 });
@@ -925,7 +1134,10 @@ test.describe("rootSelector that matches nothing", () => {
   test("treeSnapshot rejects instead of silently auditing the whole body", async ({
     page,
   }) => {
-    const sn = await attach(page, { rootSelector: "#does-not-exist" });
+    const sn = await attach(page, {
+      tree: "dom",
+      rootSelector: "#does-not-exist",
+    });
     await expect(sn.treeSnapshot()).rejects.toThrow(/#does-not-exist/);
   });
 
@@ -934,7 +1146,10 @@ test.describe("rootSelector that matches nothing", () => {
   }) => {
     // Same contract on the evalFn path that every assertion helper routes
     // through — a typo'd selector must not quietly pass by auditing everything.
-    const sn = await attach(page, { rootSelector: "#does-not-exist" });
+    const sn = await attach(page, {
+      tree: "dom",
+      rootSelector: "#does-not-exist",
+    });
     await expect(sn.assertHeadingOrder()).rejects.toThrow(/matched no element/);
   });
 });
@@ -950,7 +1165,7 @@ test.describe("iframe content", () => {
     // The frame's unlabeled button would fail assertNoUnlabeledInteractive if it
     // were traversed — it isn't, so the host audit passes and the snapshot omits
     // the frame's content. This is the documented false-pass risk.
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     await sn.assertNoUnlabeledInteractive(); // clean at the host level
     const snapshot = await sn.treeSnapshot();
     expect(snapshot).toContain("View cart");
@@ -963,7 +1178,7 @@ test.describe("iframe content", () => {
   }) => {
     const frame = page.frame({ name: "checkout" });
     expect(frame).not.toBeNull();
-    const inner = await attach(frame!);
+    const inner = await attach(frame!, { tree: "dom" });
     // Now the frame's unlabeled button is in scope and gets caught.
     await expect(inner.assertNoUnlabeledInteractive()).rejects.toThrow(
       /unlabeled/i,
@@ -979,7 +1194,7 @@ test.describe("navigation", () => {
     page,
   }) => {
     await page.goto(fixtureUrl("fixture.html"));
-    const sn = await attach(page);
+    const sn = await attach(page, { tree: "dom" });
     expect(await sn.treeSnapshot()).toContain("Test fixture");
 
     // The bundle lives on window and a navigation wipes it. attach() registered

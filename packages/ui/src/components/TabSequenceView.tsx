@@ -3,7 +3,11 @@ import type {
   SemanticNode,
   DomSemanticNode,
 } from "@real-a11y-dev/core";
-import { getTabSequence, getPrimaryAction } from "@real-a11y-dev/core";
+import {
+  getTabSequence,
+  getPrimaryAction,
+  isGhostStop,
+} from "@real-a11y-dev/core";
 import {
   useMemo,
   useState,
@@ -91,6 +95,12 @@ export function TabSequenceView({
   const sequence = useMemo(
     () => getTabSequence({ nodes, rootId }) as DomSemanticNode[],
     [nodes, rootId],
+  );
+
+  // The stops keyboard focus reaches and a screen reader does not announce.
+  const ghosts = useMemo(
+    () => new Set(sequence.filter(isGhostStop).map((n) => n.id)),
+    [sequence],
   );
 
   // …then optionally filtered by the search query. Kept in its own memo so a
@@ -250,6 +260,16 @@ export function TabSequenceView({
               <span class="sn-filtered-name sn-tab-name">
                 {label.length > 60 ? label.slice(0, 57) + "…" : label}
               </span>
+
+              {/* A ghost stop: focus lands here, a screen reader says nothing */}
+              {ghosts.has(node.id) && (
+                <span
+                  class="sn-tab-tabindex-badge"
+                  title="Hidden from assistive technology (aria-hidden) but reachable by keyboard"
+                >
+                  [aria-hidden]
+                </span>
+              )}
 
               {/* Explicit positive tabindex warning badge */}
               {isPositiveTabindex && (

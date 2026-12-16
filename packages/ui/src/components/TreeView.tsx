@@ -53,6 +53,14 @@ function snapshotResult(result: ExtractionResult): ExtractionResult {
   };
 }
 
+/** The DOM view the TAB view reads (it keeps `aria-hidden` stops), else none. */
+function tabDataOf(
+  live: LiveTreeExtractor,
+  viewMode: TreeViewMode,
+): ExtractionResult | undefined {
+  return viewMode === "tab" ? snapshotResult(live.domResult()) : undefined;
+}
+
 export interface TreeViewProps {
   /** The root DOM element to extract the tree from */
   root: Element;
@@ -173,6 +181,9 @@ export function TreeView({
     setViewMode(initialViewMode);
   }, [initialViewMode]);
   const [treeData, setTreeData] = useState<ExtractionResult | null>(null);
+  // The DOM view, for the TAB view only: it keeps a focusable control inside
+  // `aria-hidden`, which the a11y view drops. Set in tab mode alone.
+  const [tabData, setTabData] = useState<ExtractionResult | undefined>();
 
   // What each update found changed, or all of it since the checkpoint
   // (`usePageChanges`). The checkpoint is comparable only with the same kind
@@ -256,6 +267,7 @@ export function TreeView({
         : null;
     const flush = (change?: TreeChange) => {
       const next = snapshotResult(live.refresh(change));
+      setTabData(tabDataOf(live, viewMode));
       // a11y mode rebuilds node wrappers on every refresh with
       // `expanded: depth < 3`, so without carrying the previous
       // ui.expanded forward a user's expand/collapse snaps back on any
@@ -417,6 +429,7 @@ export function TreeView({
   return (
     <TreePanel
       treeData={treeData}
+      tabData={tabData}
       viewMode={viewMode}
       onViewModeChange={setViewMode}
       theme={theme}

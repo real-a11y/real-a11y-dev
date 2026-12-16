@@ -18,6 +18,13 @@
  * so adding one is a decision rather than an import.
  */
 
+import {
+  buildA11yTree,
+  extractDomTree,
+  type ExtractionResult,
+  type RedactInputOption,
+} from "@real-a11y-dev/core";
+
 export {
   serializeTree as treeSnapshot,
   serializeOutline as outlineSnapshot,
@@ -41,12 +48,26 @@ export {
 
 export {
   extractA11yTree,
+  extractDomTree,
   findByRole,
   findAllByRole,
   getOutline,
   getTabSequence,
   linearize,
 } from "@real-a11y-dev/core";
+
+/**
+ * One DOM extraction and the a11y view built from it, for `snapshot()`: the
+ * tab order is read from the DOM view, which keeps an `aria-hidden` stop.
+ */
+export function extractViews(
+  root: Element,
+  options?: RedactInputOption,
+): [dom: ExtractionResult, a11y: ExtractionResult] {
+  const dom = extractDomTree(root, options);
+  const { nodes, rootId, focusedId, source } = dom;
+  return [dom, buildA11yTree(nodes, rootId, focusedId, source)];
+}
 
 // Axis-A tree checkpoints. The captured tree stays in the page (node ids are
 // realm-bound), so only the rendered diff crosses the evaluate() boundary.

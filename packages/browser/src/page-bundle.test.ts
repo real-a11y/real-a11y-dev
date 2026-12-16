@@ -28,7 +28,9 @@ import * as bundle from "./page-bundle.js";
  */
 const CONSUMERS: Record<string, string> = {
   // BrowserSession.snapshot() — one extraction, four views, in a single evaluate.
-  extractA11yTree: "browser.ts snapshot()",
+  extractViews: "browser.ts snapshot()",
+  extractDomTree: "direct __realA11y__ callers (the e2e suites)",
+  extractA11yTree: "direct __realA11y__ callers (the e2e suites)",
   collectFindings: "browser.ts snapshot()",
   treeSnapshot: "browser.ts snapshot() + testing/playwright treeSnapshot()",
   outlineSnapshot: "browser.ts snapshot() + testing/playwright evalFn()",

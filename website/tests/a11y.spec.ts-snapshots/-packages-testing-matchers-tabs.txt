@@ -49,6 +49,7 @@ link "tabSequenceSnapshot"
 button "Copy Code"
 generic
 link "tabSequenceSnapshot"
+link "tabSequenceSnapshot"
 button "Copy Code"
 generic
 button "Copy Code"

@@ -62,7 +62,6 @@ import {
   type NativeAXIndex,
 } from "@real-a11y-dev/core";
 
-import { isConnectionLost } from "./connection-lost.js";
 import { fieldsWithin, fieldWalks, type FieldInternals } from "./dom-fields.js";
 import {
   axFacets,
@@ -95,6 +94,7 @@ import {
   withholdInsideSensitive,
   type PageFieldRead,
 } from "./native-field-values.js";
+import { keyPageRows } from "./native-key-page-rows.js";
 import {
   pageClick,
   pageFocus,
@@ -104,7 +104,6 @@ import {
   pageStep,
   type Marker,
 } from "./native-page-actions.js";
-import { applyPageKeys, numberDocuments } from "./native-page-key-numbering.js";
 import {
   FRAME_ANNOUNCE_ROUNDS,
   FRAME_SETTLE_MS,
@@ -113,7 +112,6 @@ import {
   unfillableFrames,
   type FrameDocument,
   type FrameTreeNode,
-  type NumberedDocument,
   type ReadSession,
 } from "./native-read-shapes.js";
 import {
@@ -126,14 +124,6 @@ import {
   VALUE_BEARING_ROLES,
   type RawAXNode,
 } from "./native-withholding.js";
-import {
-  type CdpDomNode,
-  type FrameAnswers,
-  type FramePageKeyDigest,
-  type PageKeyDigest,
-  type PageKeysRead,
-  withoutFragment,
-} from "./page-keys.js";
 
 // The transport-free enrichment passes live in native-ax-enrichment.ts and
 // the read's types in native-core-types.ts; they stay importable from here,
@@ -352,226 +342,6 @@ export async function readNativeTree(
     ...(documentId !== undefined ? { documentId } : {}),
     ...(pageKeyed ? { pageKeyed } : {}),
   };
-}
-
-/** What a numbering the content scripts never answered comes to. */
-const NO_ANSWERS: FrameAnswers = { answered: [], unanswered: [] };
-
-/**
- * Give each row its element's number in its document's walk (`pageKey`, see
- * `page-keys.ts`), so the panel can find the row for an element a content
- * script reports focus on, with no debugger attached. Each document is
- * walked twice: over `DOM.getDocument` in the session it is read through,
- * and by the content script in its frame, over the live DOM. All the walks
- * start together, to leave the page as little time as possible to change
- * between them.
- *
- * The top document is the top frame's. Any other is its frame's by one of
- * two ways, and only when its two walks agree: a document whose walks
- * disagree changed between them, its numbers can't be trusted to name the
- * same elements, and none of its rows gets one.
- *
- * By the mark on the element holding it (`frame-owner.ts`). When that
- * element is in a document already matched to a frame, and that frame's
- * script found a mark on it, the document is the one of the frame that
- * answered with the mark: that frame's or nobody's. This is the only way a
- * frame with no URL of its own is matched (`blank`), as an `about:blank` or
- * `srcdoc` frame shares its URL with every other, and one a script wrote
- * into has the URL of the document that wrote it.
- *
- * Or else by URL: to the frame whose script numbered a document at the same
- * URL to the same digest, when that frame is the only one showing the URL.
- * Of two frames showing the same page, either could be showing a document
- * read at it, and neither is numbered this way. A frame's document that has
- * the URL of another document in its renderer may be one a script wrote: a
- * frame written into takes the URL of the document that wrote it, and is
- * listed at `about:blank`, whichever frame answered at that URL. Such a
- * document is matched by URL only to a frame the tab lists as a child of
- * the frame around it, and only when it is the one document at that URL
- * inside the document around it: a child at that URL shares the renderer,
- * so its own document is among those read, and of two neither is matched.
- *
- * A frame's numbers name elements of its own document only, so its rows
- * also carry the frame (`pageFrame`), and its `html-iframe` row the frame it
- * shows (`embedsPageFrame`). True when any document was numbered.
- *
- * Only a document's shape is used: which element sits where, its local
- * name, and whether its `id` marks it as one of the extension's own
- * (`isOwnElementId`), with its URL to match it by. `DOM.getDocument` sends
- * every attribute and text node as well; nothing else of it is read, and
- * none of it is kept, or leaves this function.
- */
-async function keyPageRows(
-  sessions: readonly ReadSession[],
-  nodes: EnrichedNativeNode[],
-  frameUrls: readonly string[],
-  contentWalk: (read: PageKeysRead) => Promise<FrameAnswers>,
-): Promise<boolean> {
-  const walks = Promise.all(
-    sessions.map((session, index) =>
-      session.transport
-        .send<{ root?: CdpDomNode }>("DOM.getDocument", {
-          depth: -1,
-          pierce: true,
-        })
-        .then(
-          (dom) => dom.root,
-          (err: unknown) => {
-            // A dropped connection fails the read, as it fails any other
-            // command: this is the read's last, so nothing after it would
-            // notice. The top frame's only: a frame's session drops when
-            // the frame goes away, which leaves that frame unnumbered and
-            // the rest as they are. A command that merely failed leaves its
-            // documents unnumbered.
-            const message = err instanceof Error ? err.message : String(err);
-            if (index === 0 && isConnectionLost(message)) throw err;
-            return undefined;
-          },
-        ),
-    ),
-  );
-  const [answers, roots] = await Promise.all([
-    contentWalk({ walked: walks, frameUrls }).catch(() => NO_ANSWERS),
-    walks,
-  ]);
-  const frames = answers.answered;
-  // The frames with a URL of their own, which a document can be matched by.
-  const withUrl = frames.filter((f) => f.frameId !== 0 && !f.blank);
-  // How many frames show each URL, answered or not.
-  const shownAt = new Map<string, number>();
-  for (const url of [...withUrl.map((f) => f.url), ...answers.unanswered]) {
-    const at = withoutFragment(url);
-    shownAt.set(at, (shownAt.get(at) ?? 0) + 1);
-  }
-
-  const documents = numberDocuments(roots, sessions);
-
-  const agree = (document: NumberedDocument, frame: FramePageKeyDigest) =>
-    document.digest.count === frame.count &&
-    document.digest.hash === frame.hash;
-  // Which frame numbered each document.
-  const frameOf = new Map<NumberedDocument, number>();
-  const top = documents.find((d) => d.session === 0 && d.ownerId === undefined);
-  const topFrame = frames.find((f) => f.frameId === 0);
-  if (top && topFrame && agree(top, topFrame)) frameOf.set(top, 0);
-
-  // By mark: the frames that answered with each, how many elements bear
-  // each over every walk, and each frame's marked elements by number.
-  const answeredWith = new Map<string, FramePageKeyDigest[]>();
-  const borneBy = new Map<string, number>();
-  const marksOf = new Map<number, Map<number, string>>();
-  for (const frame of frames) {
-    if (frame.frameId !== 0 && frame.owner !== undefined) {
-      answeredWith.set(frame.owner, [
-        ...(answeredWith.get(frame.owner) ?? []),
-        frame,
-      ]);
-    }
-    for (const [, mark] of frame.embeds ?? []) {
-      borneBy.set(mark, (borneBy.get(mark) ?? 0) + 1);
-    }
-    marksOf.set(frame.frameId, new Map(frame.embeds ?? []));
-  }
-  // By URL, without its fragment, as `shownAt` counts it: a frame whose hash
-  // moved between the two walks still shows the same document.
-  const matchKey = (url: string, digest: PageKeyDigest) =>
-    `${digest.count} ${digest.hash} ${withoutFragment(url)}`;
-  const framesByKey = new Map<string, FramePageKeyDigest[]>();
-  for (const frame of withUrl) {
-    const key = matchKey(frame.url, frame);
-    framesByKey.set(key, [...(framesByKey.get(key) ?? []), frame]);
-  }
-  const documentsByKey = new Map<string, NumberedDocument[]>();
-  for (const document of documents) {
-    if (document === top) continue;
-    const key = matchKey(document.url, document.digest);
-    documentsByKey.set(key, [...(documentsByKey.get(key) ?? []), document]);
-  }
-  // How many documents of each session are at each URL, the session's own
-  // root among them.
-  const urlInSession = (document: NumberedDocument) =>
-    `${document.session} ${withoutFragment(document.url)}`;
-  const documentsAt = new Map<string, number>();
-  // And how many frames' documents inside each document are at each URL.
-  const framedAt = new Map<NumberedDocument, Map<string, number>>();
-  for (const document of documents) {
-    const at = urlInSession(document);
-    documentsAt.set(at, (documentsAt.get(at) ?? 0) + 1);
-    if (!document.inside) continue;
-    const inside = framedAt.get(document.inside) ?? new Map<string, number>();
-    framedAt.set(document.inside, inside);
-    inside.set(at, (inside.get(at) ?? 0) + 1);
-  }
-
-  // A frame shows one document, so it is given no second one.
-  const given = new Set<number>();
-  for (const document of documents) {
-    if (document === top) continue;
-    const around =
-      document.within && frameOf.get(document.within.document) !== undefined
-        ? marksOf.get(frameOf.get(document.within.document)!)
-        : undefined;
-    const mark = around?.get(document.within!.key);
-    let frame: FramePageKeyDigest | undefined;
-    if (mark !== undefined) {
-      // Marked: its frame is the one that answered with the mark, when one
-      // alone did and one element alone bears it. Never by URL, which would
-      // hand it to another frame when its own kept silent.
-      const marked = answeredWith.get(mark);
-      if (marked?.length === 1 && borneBy.get(mark) === 1) {
-        if (agree(document, marked[0]!)) frame = marked[0];
-        // Its walks disagree: unnumbered, and still this frame's document,
-        // so the frame is given no other.
-        else given.add(marked[0]!.frameId);
-      }
-    } else if (!document.url.startsWith("about:")) {
-      // A document at an `about:` URL is the one of a frame with no URL of
-      // its own, which is matched by its mark alone: no frame is given it
-      // for answering that it shows that URL.
-      const key = matchKey(document.url, document.digest);
-      const answered = framesByKey.get(key);
-      if (
-        documentsByKey.get(key)?.length === 1 &&
-        answered?.length === 1 &&
-        shownAt.get(withoutFragment(document.url)) === 1
-      ) {
-        frame = answered[0];
-      }
-      // One that has the URL of another document in its renderer may be a
-      // frame's a script wrote into, listed at `about:blank`: it is a frame's
-      // at that URL only when the tab lists that frame under the frame
-      // around this document. The top document's frame is the top frame,
-      // whether its walks agree or not.
-      if (
-        frame &&
-        document.framed &&
-        documentsAt.get(urlInSession(document))! > 1
-      ) {
-        const around =
-          document.inside === undefined
-            ? undefined
-            : document.inside === top
-              ? 0
-              : frameOf.get(document.inside);
-        // And only when it is the one document there at that URL: of two,
-        // either could be the written one, whichever the frame answered as.
-        const alone =
-          document.inside !== undefined &&
-          framedAt.get(document.inside)?.get(urlInSession(document)) === 1;
-        if (around === undefined || frame.parent !== around || !alone) {
-          frame = undefined;
-        }
-      }
-    }
-    if (frame && !given.has(frame.frameId)) {
-      given.add(frame.frameId);
-      frameOf.set(document, frame.frameId);
-    }
-  }
-  if (frameOf.size === 0) return false;
-
-  applyPageKeys(frameOf, sessions, nodes);
-  return true;
 }
 
 /**

@@ -58,6 +58,11 @@ pnpm --filter @real-a11y-dev/example-react-app dev
     reach it? Drag it: does the tree stay put rather than re-read? Close the dialog
     with **Cancel**, then again with `Escape`: does the panel come back, working, each
     time?
+13. With `floating`, leave the mouse alone: Tab to **Move panel** and press the arrow
+    keys, Shift+arrows and Home; Tab to **Resize panel** and do the same; then click
+    each one a few times. In DevTools' device mode with touch, drag the title bar with a
+    finger. Does a screen reader name the landmark by the title bar's text, and read
+    **Panel contents** as expanded, then collapsed, when you toggle it?
 
 ## Expected
 
@@ -91,6 +96,14 @@ pnpm --filter @real-a11y-dev/example-react-app dev
   reader, and returns to `<body>` when the dialog closes, remounted. Earlier releases
   have no `container`: the dialog makes the panel inert, as the HTML Standard requires
   of everything outside a modal dialog
+- **13** — from react 0.1.0-beta.27, arrows move the panel 10px (50px with Shift) and
+  Home puts it back in the bottom-right corner; on **Resize panel** the arrows move its
+  top-left corner and Home restores the size; a click on **Move panel** sends it to the
+  next corner, and on **Resize panel** steps through the starting size, the largest that
+  fits and a compact one. A touch drag moves it, and the tree inside still scrolls by
+  touch. The landmark is named by `panelTitle`, and the three title-bar buttons are 24 ×
+  24 px. Earlier releases move and resize by mouse only, and name the toggle **Collapse
+  panel** / **Expand panel** with no expanded state
 
 ## Why this exists
 

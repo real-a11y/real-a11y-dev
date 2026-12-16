@@ -98,52 +98,57 @@ test.describe("recordTimeline on the Playwright handle", () => {
     );
   });
 
-  test("defaults the root to the handle's rootSelector", async ({ page }) => {
-    await serve(page, {
-      "/": `<nav><button id="out">Outside</button></nav>
+  // Both handles hand the recorder their own root and strict mode.
+  for (const tree of ["native", "dom"] as const) {
+    test(`defaults the root to the handle's rootSelector (${tree} tree)`, async ({
+      page,
+    }) => {
+      await serve(page, {
+        "/": `<nav><button id="out">Outside</button></nav>
         <main><button id="in">Inside</button></main>`,
+      });
+      const a11y = await attach(page, { tree, rootSelector: "main" });
+      const timeline = await a11y.recordTimeline();
+      await page.focus("#out");
+      await page.focus("#in");
+      // Focus outside the root reads as none, and none was where it started.
+      expect((await timeline.stop()).text).toBe(`focus     button "Inside"`);
     });
-    const a11y = await attach(page, { rootSelector: "main" });
-    const timeline = await a11y.recordTimeline();
-    await page.focus("#out");
-    await page.focus("#in");
-    // Focus outside the root reads as none, and none was where it started.
-    expect((await timeline.stop()).text).toBe(`focus     button "Inside"`);
-  });
 
-  test("never prints what was typed, and honours the handle's redactInput", async ({
-    page,
-  }) => {
-    await serve(page, {
-      "/": `<main>
+    test(`never prints what was typed, and honours the handle's redactInput (${tree} tree)`, async ({
+      page,
+    }) => {
+      await serve(page, {
+        "/": `<main>
         <label>Search <input id="q"></label>
         <button id="go" aria-labelledby="q">x</button>
       </main>`,
-    });
-    // Strict mode: a name built from a field's value reads [redacted].
-    const strict = await attach(page, { redactInput: true });
-    const timeline = await strict.recordTimeline({ interactions: true });
-    await page.getByLabel("Search").pressSequentially("hunter2");
-    await page.keyboard.press("Tab");
-    const text = (await timeline.stop()).text;
-    expect(text).not.toContain("hunter2");
-    expect(text).toBe(
-      [
-        `focus     textbox "Search"`,
-        `type      textbox "Search"`,
-        `press     Tab`,
-        `focus     button "[redacted]"`,
-      ].join("\n"),
-    );
+      });
+      // Strict mode: a name built from a field's value reads [redacted].
+      const strict = await attach(page, { tree, redactInput: true });
+      const timeline = await strict.recordTimeline({ interactions: true });
+      await page.getByLabel("Search").pressSequentially("hunter2");
+      await page.keyboard.press("Tab");
+      const text = (await timeline.stop()).text;
+      expect(text).not.toContain("hunter2");
+      expect(text).toBe(
+        [
+          `focus     textbox "Search"`,
+          `type      textbox "Search"`,
+          `press     Tab`,
+          `focus     button "[redacted]"`,
+        ].join("\n"),
+      );
 
-    // Without strict mode, the same name carries the value.
-    await page.goto(`${ORIGIN}/`);
-    const loose = await attach(page);
-    const again = await loose.recordTimeline();
-    await page.getByLabel("Search").fill("hunter2");
-    await page.keyboard.press("Tab");
-    expect((await again.stop()).text).toContain(`button "hunter2"`);
-  });
+      // Without strict mode, the same name carries the value.
+      await page.goto(`${ORIGIN}/`);
+      const loose = await attach(page, { tree });
+      const again = await loose.recordTimeline();
+      await page.getByLabel("Search").fill("hunter2");
+      await page.keyboard.press("Tab");
+      expect((await again.stop()).text).toContain(`button "hunter2"`);
+    });
+  }
 
   test("applies the caller's redact patterns to the lines", async ({
     page,
@@ -254,7 +259,7 @@ test.describe("recordTimeline on the Playwright handle", () => {
 
     const frame = page.frames()[1]!;
     await frame.waitForLoadState();
-    const inFrame = await attach(frame);
+    const inFrame = await attach(frame, { tree: "dom" });
     await expect(inFrame.recordTimeline()).rejects.toThrow(
       /attached to a Frame/,
     );

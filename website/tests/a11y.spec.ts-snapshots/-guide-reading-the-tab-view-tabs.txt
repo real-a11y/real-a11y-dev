@@ -7,6 +7,9 @@ link "tabSequenceSnapshot()"
 link "real-a11y tabs"
 link "get_tab_order"
 button "Enlarge image: Tab order view" {haspopup=dialog}
+link "Hidden from screen readers but still tabbable"
+button "Copy Code"
+generic
 button "Copy Code"
 generic
 button "Copy Code"

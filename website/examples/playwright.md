@@ -6,7 +6,7 @@ Demonstrates `@real-a11y-dev/testing/playwright` — the `attach()` adapter — 
 
 ## What it shows
 
-- `attach(page)` injecting the audit engine into a real browser page
+- `attach(page)` reading a real browser page's accessibility tree: Chromium's own by default, or with `{ tree: "dom" }` the one the injected audit engine builds in the page
 - `treeSnapshot()` producing a stable string for snapshot tests
 - `outlineSnapshot()` verifying heading structure
 - `tabSequenceSnapshot()` verifying tab order
@@ -120,21 +120,7 @@ test("page a11y tree matches snapshot", async ({ page }) => {
 
 ## How the adapter works
 
-```
-Test (Node)                          Browser page
-──────────                           ────────────
-attach(page)
-  → readBundle() (cached)
-  → page.addScriptTag(bundle)   ──▶  window.__realA11y__ = { treeSnapshot, … }
-  → returns handle
-
-sn.assertHeadingOrder()
-  → page.evaluate(               ──▶  __realA11y__.assertHeadingOrder(root)
-      __realA11y__.fn(root)
-    )                            ◀──  throws A11yAssertionError (message preserved)
-```
-
-The bundle (30 KB) is read from disk once and cached in the Node process — subsequent `attach()` calls add no I/O overhead.
+By default `attach(page)` injects nothing: each method reads Chromium's accessibility tree over CDP and runs the helper in Node. The tab sequence and the DOM view exist only in the page, so those two run the audit bundle there, injected the first time one is asked for. `attach(page, { tree: "dom" })` injects the bundle up front and runs every helper in the page through `page.evaluate()`. See [How it works](/packages/testing/playwright#how-it-works) for the full picture.
 
 ## See also
 

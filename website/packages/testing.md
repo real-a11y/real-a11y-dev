@@ -164,7 +164,7 @@ explains. A name that depends on it differs between the two.
 | **Assertions** | `assert*` functions that throw descriptive errors on broken structure. | [Assertions →](/packages/testing/assertions) |
 | **Matchers** | The same checks as ergonomic `expect` matchers, plus the boxed snapshots that reach the snapshot report: `boxedTreeSnapshot()`, `boxedTabSequenceSnapshot()` and `boxedOutlineSnapshot()`. Vitest + Jest. | [Matchers →](/packages/testing/matchers) |
 | **Flow API** | Fluent interaction chains that assert about the tree after each step. | [Flow API →](/packages/testing/flow) |
-| **Playwright adapter** | Run every helper against a real browser page via `attach(page)`. Its `treeSnapshot()` and `tabSequenceSnapshot()` (options: `TabSequenceSnapshotOptions`) take `states` like jsdom's. | [Playwright →](/packages/testing/playwright) |
+| **Playwright adapter** | Run every helper against a real browser page via `attach(page)`, over Chromium's own accessibility tree by default. Its `treeSnapshot()` and `tabSequenceSnapshot()` (options: `TabSequenceSnapshotOptions`) take `states` like jsdom's. | [Playwright →](/packages/testing/playwright) |
 
 New to the idea of snapshotting the accessibility tree? Start with the concept: [**Accessibility Snapshots**](/guide/accessibility-snapshots).
 
