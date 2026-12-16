@@ -15,6 +15,24 @@ function fixtureUrl(name: string) {
 
 // ─── Good fixture ────────────────────────────────────────────────────────────
 
+test.describe("ghost stops in the tab sequence", () => {
+  const HTML = `<div aria-hidden="true"><button>Close</button></div><button>end</button>`;
+
+  for (const tree of ["dom", "native"] as const) {
+    for (const redactInput of [false, true]) {
+      test(`${tree} handle, redactInput: ${redactInput}, marks the stop`, async ({
+        page,
+      }) => {
+        await page.setContent(HTML);
+        const sn = await attach(page, { tree, redactInput });
+        expect(await sn.tabSequenceSnapshot({ states: false })).toBe(
+          'button "Close" [aria-hidden]\nbutton "end"',
+        );
+      });
+    }
+  }
+});
+
 test.describe("good fixture", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(fixtureUrl("fixture.html"));

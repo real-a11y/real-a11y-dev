@@ -4,8 +4,9 @@
  * own walk's (`TabSequenceView`), as the CLI's `tabs` does, and its selection
  * and activation go through the content script. The order is
  * `getTabSequence`'s: a frame, or a scroller that overflows and holds no
- * stop, is one stop where Tab enters it, and shadow roots and focus traps are
- * not modelled. App holds which view shows.
+ * stop, is one stop where Tab enters it, a radio group is one stop, and a
+ * focusable control inside `aria-hidden` is a stop too, marked `[aria-hidden]`.
+ * Shadow-root ordering and focus traps are not modelled. App holds which view shows.
  */
 
 import type { ComponentProps } from "preact";

@@ -20,9 +20,9 @@
  * A re-read of a subtree does not revisit the scroller above it either, so a
  * stop added or removed inside one shows on the scroller at the next full read.
  *
- * A descendant counts when it is in the tab sequence: focusable, `tabindex` not
- * negative, and exposed to AT. A focusable `aria-hidden` control is outside the
- * sequence today (a separate known gap), so it does not count here either.
+ * A descendant counts when it is in the tab sequence: focusable and `tabindex`
+ * not negative. A focusable `aria-hidden` control is a stop too (a ghost stop),
+ * so it counts here as well, and a scroller holding only one is no stop.
  *
  * Like a frame, a scroller is a stop for the tab sequence only:
  * `isFocusable()` keeps its answer, and so do states and roles.
@@ -83,7 +83,7 @@ function isStopBelow(
 ): boolean {
   const node = nodes.get(id);
   if (!node) return false;
-  if (node.interaction?.isFocusable && node.a11y.isExposedToAT) {
+  if (node.interaction?.isFocusable) {
     const ti = parseTabindex(node.dom?.attributes?.tabindex);
     if ((ti === null || ti >= 0) && isReachable(id, styleCache, refs))
       return true;

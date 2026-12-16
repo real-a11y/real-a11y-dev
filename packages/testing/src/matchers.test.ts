@@ -323,6 +323,20 @@ describe("toHaveTabSequence", () => {
     expect(root).not.toHaveTabSequence(['button "Zero"', 'button "First"']);
   });
 
+  it("pins a ghost stop with its [aria-hidden] token, and one stop per radio group", () => {
+    const root = mount(`
+      <div aria-hidden="true"><button>Close</button></div>
+      <input type="radio" name="r" aria-label="a"><input type="radio" name="r" aria-label="b" checked>
+      <button>end</button>
+    `);
+    expect(root).toHaveTabSequence([
+      'button "Close" [aria-hidden]',
+      'radio "b"',
+      'button "end"',
+    ]);
+    expect(root).not.toHaveTabSequence(['button "Close"', 'button "end"']);
+  });
+
   it("fails with both sequences in the message", () => {
     const root = mount(`<a href="#">Home</a>`);
     expect(() => expect(root).toHaveTabSequence(['link "Away"'])).toThrow(

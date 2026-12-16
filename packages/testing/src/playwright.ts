@@ -418,9 +418,10 @@ export async function attach(
             `@real-a11y-dev/testing/playwright: rootSelector "${selector}" matched no element.`,
           );
         }
-        const input = strict
-          ? ra.extractA11yTree(root, { redactInput: true })
-          : root;
+        // The tab order reads the DOM view, which keeps an `aria-hidden` stop.
+        const extract =
+          fn === "tabSequenceSnapshot" ? ra.extractDomTree : ra.extractA11yTree;
+        const input = strict ? extract(root, { redactInput: true }) : root;
         return ra[fn](input, ...args) as T;
       },
       {

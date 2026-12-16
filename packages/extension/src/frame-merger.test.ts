@@ -141,6 +141,53 @@ describe("mergeFrameTrees", () => {
     expect(result!.nodeToFrame.get("f5-c-root")).toBe(5);
   });
 
+  it("keeps radios of the same name in two frames as two groups", () => {
+    const radio = (id: string, parentId: string): SemanticNode => {
+      const n = makeNode(id, { parentId, depth: 1, attrs: { tabindex: "0" } });
+      n.a11y.role = "radio";
+      n.interaction = {
+        isInteractive: true,
+        actions: ["click"],
+        isFocusable: true,
+        isEditable: false,
+        radioGroup: "||r",
+      };
+      return n;
+    };
+    const top = makeFrame(0, "https://top.test", [
+      ["root", makeNode("root", { childIds: ["a1", "a2", "ifr"] })],
+      ["a1", radio("a1", "root")],
+      ["a2", radio("a2", "root")],
+      [
+        "ifr",
+        makeNode("ifr", {
+          tagName: "iframe",
+          attrs: { src: "https://child.test/" },
+          parentId: "root",
+          depth: 1,
+        }),
+      ],
+    ]);
+    const child = makeFrame(5, "https://child.test/", [
+      ["c-root", makeNode("c-root", { childIds: ["b1", "b2"] })],
+      ["b1", radio("b1", "c-root")],
+      ["b2", radio("b2", "c-root")],
+    ]);
+    const result = mergeFrameTrees({
+      frames: new Map([
+        [0, top],
+        [5, child],
+      ]),
+      frameInfoMap: new Map<number, FrameInfo>([
+        [5, { parentFrameId: 0, url: "https://child.test/" }],
+      ]),
+    });
+    const stops = getTabSequence({ nodes: result!.nodes, rootId: "root" });
+    // One stop per group: the top frame's first radio, and the child's.
+    expect(stops.map((n) => n.id)).toEqual(["a1", "f5-b1"]);
+    expect(result!.nodes.get("a1")!.interaction!.radioGroup).toBe("||r");
+  });
+
   it("matches relative iframe `src` against the parent frame URL", () => {
     const iframeNode = makeNode("ifr", {
       tagName: "iframe",

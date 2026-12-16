@@ -303,6 +303,7 @@ export {
   linearize,
   getOutline,
   getTabSequence,
+  isGhostStop,
   diffTrees,
 } from "./query/index.js";
 export type {

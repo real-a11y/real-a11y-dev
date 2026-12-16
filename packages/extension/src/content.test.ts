@@ -1507,10 +1507,11 @@ describe("content: the marked frames inside a document", () => {
   });
 
   it("go with no node when the tree has none for their <iframe>", async () => {
-    // Hidden from assistive technology, so the a11y view leaves it out.
+    // Not rendered, so no view of the walk has a node for it. (An `aria-hidden`
+    // one has: the DOM view keeps it, as a ghost stop.)
     const hidden = document.createElement("iframe");
     hidden.id = "hidden";
-    hidden.setAttribute("aria-hidden", "true");
+    hidden.style.display = "none";
     document.querySelector("main")!.append(hidden);
     const { markFrameOwner } = await import("./frame-owner.js");
     markFrameOwner(

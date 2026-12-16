@@ -205,6 +205,39 @@ describe("serializeTabSequence", () => {
   });
 });
 
+describe("serializeTabSequence: ghost stops and radio groups", () => {
+  it("marks a focusable control inside aria-hidden, before [focused]", () => {
+    document.body.innerHTML = `<div aria-hidden="true"><button id="b">Close</button></div><button>end</button>`;
+    expect(serializeTabSequence(document.body)).toBe(
+      'button "Close" [aria-hidden]\nbutton "end"',
+    );
+    (document.getElementById("b") as HTMLElement).focus();
+    expect(serializeTabSequence(document.body)).toBe(
+      'button "Close" [aria-hidden] [focused]\nbutton "end"',
+    );
+  });
+
+  it("prints no ghost stop from an a11y-view tree handed in", () => {
+    document.body.innerHTML = `<div aria-hidden="true"><button>Close</button></div><button>end</button>`;
+    expect(serializeTabSequence(extractA11yTree(document.body))).toBe(
+      'button "end"',
+    );
+  });
+
+  it("stops once per radio group", () => {
+    document.body.innerHTML = `<input type="radio" name="r" aria-label="a"><input type="radio" name="r" aria-label="b" checked><button>end</button>`;
+    expect(serializeTabSequence(document.body)).toBe(
+      'radio "b" {checked}\nbutton "end"',
+    );
+  });
+
+  it("round-trips a marked line through numberTabStops", () => {
+    const marked = 'button "Close" [aria-hidden] [focused]';
+    expect(numberTabStops(marked)).toBe(`01. ${marked}`);
+    expect(numberTabStops(marked).replace(/^\d+\.\s*/, "")).toBe(marked);
+  });
+});
+
 describe("numberTabStops", () => {
   it("prefixes each line with a zero-padded NN. ordinal", () => {
     expect(numberTabStops('link "Home"\nbutton "Go"')).toBe(

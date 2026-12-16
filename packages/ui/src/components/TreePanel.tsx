@@ -96,6 +96,12 @@ function makeLinkLabel(node: SemanticNode): string {
 export interface TreePanelProps {
   /** Pre-extracted tree — updated externally (e.g. from a Storybook channel). */
   treeData: ExtractionResult;
+  /**
+   * The DOM view of the same read, for the TAB view: it holds a focusable
+   * control inside `aria-hidden`, which `treeData` (the a11y view) has
+   * dropped. Defaults to `treeData`, which is the DOM view in `dom` mode.
+   */
+  tabData?: ExtractionResult;
   /** Current view mode — controlled by the caller. */
   viewMode: TreeViewMode;
   /** Called when the user clicks a mode button. */
@@ -191,6 +197,7 @@ export interface TreePanelProps {
 
 export function TreePanel({
   treeData,
+  tabData,
   viewMode,
   onViewModeChange,
   theme = "auto",
@@ -452,13 +459,14 @@ export function TreePanel({
     (id: string) => {
       setSelectedId(id);
       clearPickNotice();
-      const node = treeData.nodes.get(id);
+      // A ghost stop is in the TAB view's DOM read alone.
+      const node = treeData.nodes.get(id) ?? tabData?.nodes.get(id);
       if (node) {
         onNodeSelect?.(node);
         onSelect?.(id, node);
       }
     },
-    [treeData, onNodeSelect, onSelect, clearPickNotice],
+    [treeData, tabData, onNodeSelect, onSelect, clearPickNotice],
   );
 
   const handleToggle = useCallback(
@@ -474,7 +482,7 @@ export function TreePanel({
 
   const handleActivate = useCallback(
     (id: string, explicitAction?: ActionType) => {
-      const node = treeData.nodes.get(id);
+      const node = treeData.nodes.get(id) ?? tabData?.nodes.get(id);
       if (!node) return;
       // The slider/spinbutton ▼/▲ pair passes its own action; everyone
       // else (Enter key, Activate button, action-button click) lets us
@@ -489,7 +497,7 @@ export function TreePanel({
       }
       onActivate?.(id, action);
     },
-    [treeData, handleToggle, onActivate],
+    [treeData, tabData, handleToggle, onActivate],
   );
 
   const handleJumpToNode = useCallback(
@@ -629,8 +637,8 @@ export function TreePanel({
       >
         {viewMode === "tab" ? (
           <TabSequenceView
-            nodes={treeData.nodes}
-            rootId={treeData.rootId}
+            nodes={(tabData ?? treeData).nodes}
+            rootId={(tabData ?? treeData).rootId}
             query={query}
             onSelect={handleSelect}
             onActivate={handleActivate}

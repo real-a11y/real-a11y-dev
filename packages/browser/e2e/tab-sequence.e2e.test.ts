@@ -41,10 +41,10 @@ async function domSequence(): Promise<string[]> {
   await page.addScriptTag({ content: pageBundleSource() });
   return page.evaluate(() => {
     const ra = (globalThis as Record<string, unknown>).__realA11y__ as {
-      extractA11yTree(root: Element): unknown;
+      extractDomTree(root: Element): unknown;
       getTabSequence(tree: unknown): Array<{ id: string }>;
     };
-    const tree = ra.extractA11yTree(document.body) as {
+    const tree = ra.extractDomTree(document.body) as {
       nodes: Map<string, { a11y: { name: string; role: string } }>;
     };
     return ra
@@ -64,11 +64,17 @@ async function chromiumSequence(): Promise<string[]> {
   const seen: string[] = [];
   for (let i = 0; i < 20; i++) {
     await page.keyboard.press("Tab");
-    const t = await page.evaluate(
-      () =>
-        document.activeElement?.getAttribute("data-t") ??
-        (document.activeElement === document.body ? "<body>" : "?"),
-    );
+    const t = await page.evaluate(() => {
+      // Down through open shadow roots, to the element that has focus; the
+      // nearest label on the way down names it.
+      let active = document.activeElement;
+      let label = active?.getAttribute("data-t") ?? null;
+      while (active?.shadowRoot?.activeElement) {
+        active = active.shadowRoot.activeElement;
+        label = active.getAttribute("data-t") ?? label;
+      }
+      return label ?? (active === document.body ? "<body>" : "?");
+    });
     if (t === "<body>") break;
     if (seen[seen.length - 1] === t) continue;
     // Some Chromium builds wrap to the first stop instead of leaving the page.
@@ -322,11 +328,11 @@ describe("keyboard-focusable scrollers in the tab sequence", () => {
     await page.addScriptTag({ content: pageBundleSource() });
     const names = await page.evaluate(() => {
       const ra = (globalThis as Record<string, unknown>).__realA11y__ as {
-        extractA11yTree(root: Element): unknown;
+        extractDomTree(root: Element): unknown;
         getTabSequence(tree: unknown): Array<{ id: string }>;
       };
       return ra
-        .getTabSequence(ra.extractA11yTree(document.getElementById("log")!))
+        .getTabSequence(ra.extractDomTree(document.getElementById("log")!))
         .map((n) => n.id);
     });
     expect(names).toEqual([]);
@@ -344,5 +350,265 @@ describe("keyboard-focusable scrollers in the tab sequence", () => {
     // showModal() focuses `start`, and Tab after the blur resumes from there.
     const real = await chromiumSequence();
     expect(real.slice(0, 2)).toEqual(["generic", "fin"]);
+  });
+});
+
+/** The `tabSequenceSnapshot()` the CLI's `tabs` prints, by name (else role). */
+async function snapshotSequence(): Promise<string[]> {
+  await page.addScriptTag({ content: pageBundleSource() });
+  const text = await page.evaluate(() => {
+    const ra = (globalThis as Record<string, unknown>).__realA11y__ as {
+      tabSequenceSnapshot(root: Element, o: { states: boolean }): string;
+    };
+    return ra.tabSequenceSnapshot(document.body, { states: false });
+  });
+  if (text === "(nothing focusable)") return [];
+  return text.split("\n").map((line) => {
+    const m = /^(\S+)(?: "(.*?)")?(?: \[aria-hidden\])?(?: \[focused\])?$/.exec(
+      line,
+    );
+    return m ? (m[2] ?? m[1]!) : line;
+  });
+}
+
+/** `both`, and the shipped snapshot says the same. */
+async function agree(html: string): Promise<string[]> {
+  const { dom } = await both(html);
+  expect(await snapshotSequence()).toEqual(dom);
+  return dom;
+}
+
+/** A radio whose accessible name is its `data-t`. */
+const R = (t: string, attrs = "") =>
+  `<input type="radio" aria-label="${t}" data-t="${t}" ${attrs}>`;
+const B = (t: string, attrs = "") =>
+  `<button data-t="${t}" ${attrs}>${t}</button>`;
+
+describe("radio groups in the tab sequence", () => {
+  it.each([
+    [
+      "two groups (Repro page 1)",
+      `${R("r1", 'name="r"')}${R("r2", 'name="r" checked')}${R("r3", 'name="r"')}${R("q1", 'name="q"')}${R("q2", 'name="q"')}${END}`,
+      ["r2", "q1", "end"],
+    ],
+    [
+      "unnamed radios",
+      `${R("u1")}${R("u2")}${R("u3")}${END}`,
+      ["u1", "u2", "u3", "end"],
+    ],
+    [
+      "unnamed radios, the middle one checked",
+      `${R("u1")}${R("u2", "checked")}${R("u3")}${END}`,
+      ["u1", "u2", "u3", "end"],
+    ],
+    [
+      'name=""',
+      `${R("e1", 'name=""')}${R("e2", 'name=""')}${END}`,
+      ["e1", "e2", "end"],
+    ],
+    [
+      "one name in two forms",
+      `<form>${R("a1", 'name="n"')}${R("a2", 'name="n"')}</form><form>${R("b1", 'name="n"')}${R("b2", 'name="n"')}</form>${END}`,
+      ["a1", "b1", "end"],
+    ],
+    [
+      "a form attribute joining a form",
+      `<form id="f">${R("a1", 'name="n"')}</form>${R("x", 'name="n" form="f"')}${R("loose", 'name="n"')}${END}`,
+      ["a1", "loose", "end"],
+    ],
+    [
+      "one radio in a form, one outside",
+      `<form>${R("f1", 'name="n"')}</form>${R("o1", 'name="n"')}${END}`,
+      ["f1", "o1", "end"],
+    ],
+    [
+      "names that differ in case",
+      `${R("c1", 'name="Size"')}${R("c2", 'name="size"')}${END}`,
+      ["c1", "c2", "end"],
+    ],
+    [
+      "a checked radio that is disabled",
+      `${R("r1", 'name="r"')}${R("r2", 'name="r" checked disabled')}${R("r3", 'name="r"')}${END}`,
+      ["r1", "end"],
+    ],
+    [
+      "a checked radio with display:none",
+      `${R("r1", 'name="r"')}${R("r2", 'name="r" checked style="display:none"')}${R("r3", 'name="r"')}${END}`,
+      ["r1", "end"],
+    ],
+    [
+      "a checked radio with visibility:hidden",
+      `${R("r1", 'name="r"')}${R("r2", 'name="r" checked style="visibility:hidden"')}${R("r3", 'name="r"')}${END}`,
+      ["r1", "end"],
+    ],
+    [
+      "a checked radio with tabindex=-1",
+      `${R("r1", 'name="r"')}${R("r2", 'name="r" checked tabindex="-1"')}${R("r3", 'name="r"')}${END}`,
+      ["r1", "end"],
+    ],
+    [
+      "a checked radio in a disabled fieldset",
+      `<fieldset disabled>${R("r1", 'name="r" checked')}</fieldset>${R("r2", 'name="r"')}${END}`,
+      ["r2", "end"],
+    ],
+    [
+      "nothing checked, the first disabled",
+      `${R("r1", 'name="r" disabled')}${R("r2", 'name="r"')}${END}`,
+      ["r2", "end"],
+    ],
+    [
+      "nothing checked, a button between",
+      `${R("r1", 'name="r"')}${B("mid")}${R("r2", 'name="r"')}${END}`,
+      ["r1", "mid", "end"],
+    ],
+    [
+      "nothing checked, a positive tabindex on the second",
+      `${B("b0")}${R("r1", 'name="r"')}${R("r2", 'name="r" tabindex="1"')}${END}`,
+      ["r2", "b0", "end"],
+    ],
+    [
+      "nothing checked, a positive tabindex on the third",
+      `${B("b0")}${R("r1", 'name="r"')}${R("r2", 'name="r"')}${R("r3", 'name="r" tabindex="1"')}${END}`,
+      ["r3", "b0", "end"],
+    ],
+    [
+      "a positive tabindex on each of a checked and an unchecked one",
+      `${B("b0")}${R("r1", 'name="r" tabindex="1"')}${R("r2", 'name="r" checked tabindex="2"')}${END}`,
+      ["r2", "b0", "end"],
+    ],
+    [
+      "a checked radio inside aria-hidden",
+      `${R("r1", 'name="r"')}${R("r2", 'name="r" checked aria-hidden="true"')}${R("r3", 'name="r"')}${END}`,
+      ["r2", "end"],
+    ],
+    [
+      "role=radio elements",
+      `<div role="radiogroup" aria-label="g"><div role="radio" tabindex="0" aria-checked="false" aria-label="a1" data-t="a1"></div><div role="radio" tabindex="0" aria-checked="false" aria-label="a2" data-t="a2"></div></div>${END}`,
+      ["a1", "a2", "end"],
+    ],
+  ])("%s", async (_name, html, expected) => {
+    expect(await agree(html)).toEqual(expected);
+  });
+
+  /** A shadow host named `t`, holding the radios `labels` of one name. */
+  async function shadowPage(parts: string): Promise<void> {
+    await page.setContent(`${parts}${END}`);
+    await page.evaluate(() => {
+      for (const host of document.querySelectorAll<HTMLElement>(
+        "[data-host]",
+      )) {
+        const labels = host.dataset.host!.split(",");
+        host.attachShadow({ mode: "open" }).innerHTML = labels
+          .map(
+            (l) =>
+              `<input type="radio" name="n" aria-label="${l}" data-t="${l}">`,
+          )
+          .join("");
+      }
+    });
+  }
+
+  it("groups the same name per shadow root", async () => {
+    await shadowPage(
+      `<div data-host="h1:s1,h1:s2"></div><div data-host="h2:s1,h2:s2"></div>`,
+    );
+    const expected = ["h1:s1", "h2:s1", "end"];
+    expect(await domSequence()).toEqual(expected);
+    expect(await chromiumSequence()).toEqual(expected);
+  });
+
+  it("keeps a light radio and a shadow one of one name apart", async () => {
+    await shadowPage(
+      `${R("L1", 'name="n"')}<div data-host="h1:s1"></div>${R("L2", 'name="n"')}`,
+    );
+    const expected = ["L1", "h1:s1", "end"];
+    expect(await domSequence()).toEqual(expected);
+    expect(await chromiumSequence()).toEqual(expected);
+  });
+});
+
+describe("a focusable control inside aria-hidden, in the tab sequence", () => {
+  const HIDDEN = (inner: string, attrs = "") =>
+    `<div aria-hidden="true" ${attrs}>${inner}</div>`;
+
+  it.each([
+    ["a button (Repro page 2)", `${HIDDEN(B("hb"))}${END}`, ["hb", "end"]],
+    [
+      "aria-hidden on the button itself",
+      `${B("hb", 'aria-hidden="true"')}${END}`,
+      ["hb", "end"],
+    ],
+    [
+      "a button with tabindex=-1",
+      `${HIDDEN(B("hb", 'tabindex="-1"'))}${END}`,
+      ["end"],
+    ],
+    [
+      "a wrapper with visibility:hidden",
+      `${HIDDEN(B("hb"), 'style="visibility:hidden"')}${END}`,
+      ["end"],
+    ],
+    ["a wrapper with inert", `${HIDDEN(B("hb"), "inert")}${END}`, ["end"]],
+    [
+      "a div with tabindex=0",
+      `<div aria-hidden="true" tabindex="0" aria-label="hd" data-t="hd"></div>${END}`,
+      ["hd", "end"],
+    ],
+    [
+      "radios of a group",
+      `${HIDDEN(`${R("r1", 'name="r"')}${R("r2", 'name="r"')}`)}${END}`,
+      ["r1", "end"],
+    ],
+    [
+      'aria-hidden="false" inside aria-hidden="true"',
+      `${HIDDEN(`<div aria-hidden="false">${B("hb")}</div>`)}${END}`,
+      ["hb", "end"],
+    ],
+    [
+      "a link with a positive tabindex",
+      `${B("b0")}${HIDDEN(`<a href="/" tabindex="1" aria-label="ha" data-t="ha"></a>`)}${END}`,
+      ["ha", "b0", "end"],
+    ],
+    [
+      "an overflowing scroller",
+      `<div aria-hidden="true" style="overflow:auto;height:40px" aria-label="sc" data-t="sc">${TALL}</div>${END}`,
+      ["sc", "end"],
+    ],
+    [
+      "an overflowing scroller holding only a hidden button",
+      `<div style="overflow:auto;height:40px" data-t="generic">${TALL}${HIDDEN(B("hb"))}</div>${END}`,
+      ["hb", "end"],
+    ],
+    [
+      "an iframe",
+      HIDDEN(
+        `<iframe srcdoc="<button>in</button>" title="if" data-t="if"></iframe>`,
+      ) + END,
+      ["if", "end"],
+    ],
+    [
+      "a display:none button, which stays out",
+      `<div style="display:none">${B("hb")}</div>${END}`,
+      ["end"],
+    ],
+    [
+      "a button in a closed <details>, which stays out",
+      `<details><summary data-t="sum">sum</summary>${B("hb")}</details>${END}`,
+      ["sum", "end"],
+    ],
+  ])("%s", async (_name, html, expected) => {
+    expect(await agree(html)).toEqual(expected);
+  });
+
+  it("prints the marker in the snapshot", async () => {
+    await page.setContent(`<div aria-hidden="true">${B("hb")}</div>${END}`);
+    await page.addScriptTag({ content: pageBundleSource() });
+    const text = await page.evaluate(() => {
+      const ra = (globalThis as Record<string, unknown>).__realA11y__ as {
+        tabSequenceSnapshot(root: Element, o: { states: boolean }): string;
+      };
+      return ra.tabSequenceSnapshot(document.body, { states: false });
+    });
+    expect(text).toBe('button "hb" [aria-hidden]\nbutton "end"');
   });
 });

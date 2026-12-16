@@ -36,6 +36,30 @@ describe("elementsFromTabSequence", () => {
     expect(resolveFromLive().map((el) => el.id)).toEqual(["d", "b", "a", "c"]);
   });
 
+  it("steps over unchecked radios of a group and stops on a hidden button", () => {
+    mount(`
+      <input id="r1" type="radio" name="r"><input id="r2" type="radio" name="r" checked><input id="r3" type="radio" name="r">
+      <div aria-hidden="true"><button id="hb">Hidden</button></div>
+      <button id="end">End</button>
+    `);
+    const seq = resolveFromLive();
+    expect(seq.map((el) => el.id)).toEqual(["r2", "hb", "end"]);
+    document.getElementById("r2")!.focus();
+    moveFocusAlongTabSequence(document, 1, seq);
+    expect(document.activeElement).toBe(document.getElementById("hb"));
+  });
+
+  it("moves on from a radio that is not its group's stop", () => {
+    mount(`
+      <input id="r1" type="radio" name="r"><input id="r2" type="radio" name="r" checked><input id="r3" type="radio" name="r">
+      <button id="end">End</button>
+    `);
+    const seq = resolveFromLive();
+    document.getElementById("r3")!.focus();
+    moveFocusAlongTabSequence(document, 1, seq);
+    expect(document.activeElement).toBe(document.getElementById("end"));
+  });
+
   it("returns an iframe element at its position, as one stop", () => {
     mount(`
       <button id="before">Before</button>

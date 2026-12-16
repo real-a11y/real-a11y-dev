@@ -5,11 +5,9 @@ link "Which do I reach for?"
 link "The semantic tree"
 link "See it running"
 radio "Vitest" {checked}
-radio "Jest" {checked=false}
 button "Copy Code"
 generic
 radio "vitest.config.ts" {checked}
-radio "a11y.test.ts" {checked=false}
 button "Copy Code"
 generic
 button "Copy Code"
