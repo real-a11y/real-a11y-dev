@@ -275,6 +275,242 @@ export function validateSnapshot(
   return resolved;
 }
 
+/** What one target's capture needs from the invocation around it. */
+interface CaptureContext {
+  session: BrowserSession;
+  flags: FlagValues;
+  rules: ReturnType<typeof parseRules>;
+  values: boolean;
+  redactInput: boolean;
+  openOptions: ReturnType<typeof parseOpenOptions>;
+  invocationAllowedOrigins: ReturnType<typeof sessionFlags>["allowedOrigins"];
+  quiet: boolean;
+}
+
+/**
+ * Open one target and read it into a page. A `CliError` (the page would not
+ * open, the root matched nothing) becomes an error page instead of aborting
+ * the run; anything else propagates.
+ */
+async function captureSnapshotPage(
+  ctx: CaptureContext,
+  target: Target & { page: ConfigPage },
+  reuseCurrentPage: boolean,
+): Promise<{ page: SnapshotPage; carriesStates: boolean }> {
+  const { session, flags, rules, values, redactInput, openOptions } = ctx;
+  progress(`snapshotting ${target.name} …`, { quiet: ctx.quiet });
+  // The page's own `rootSelector` (which `resolvePageList` defaulted to
+  // the config's `defaults.root`), else `body`: the root the read is cut
+  // at, the root the artifact records, and part of the page's derived id.
+  // `snapshot` takes no `--root`, so nothing overrides it.
+  const root = target.page.rootSelector ?? DEFAULT_ROOT;
+  // Redacted once, out here, because BOTH branches need it. The error branch
+  // builds its page by hand and has to derive its id from the same safe url
+  // `buildSnapshotPage` uses internally: an id built from the raw url carries
+  // `?token=…` straight into the artifact, every fingerprint tuple and the
+  // committed baseline — around `redactUrl`, into the files this tool posts
+  // into PR comments — and it wouldn't even join, since the healthy capture
+  // of that same page derives its id from the redacted url.
+  const safeUrl = redactUrl(target.url);
+  try {
+    // Only the first target in a snapshot run benefits from session reuse;
+    // later targets must be freshly navigated so redirects or duplicate URLs
+    // in the page list do not inherit a previous entry's DOM state.
+    if (reuseCurrentPage) {
+      await ensurePageOpen(
+        session,
+        target,
+        flags,
+        ctx.invocationAllowedOrigins,
+      );
+    } else {
+      openOptions.allowedOrigins = ctx.invocationAllowedOrigins;
+      await openPage(
+        session,
+        target.url,
+        openOptions,
+        target.fileApproved,
+        isAuthenticated(flags),
+      );
+    }
+    const snap = await nativeSnapshot(session, {
+      ...(rules ? { rules } : {}),
+      values,
+      states: printsStates(flags),
+      redactInput,
+      root,
+      rootFrom: "page",
+    });
+    return {
+      carriesStates: snap.states === true,
+      page: buildSnapshotPage(target.name, target.url, snap, {
+        // The root the read was cut at: `body` for a selector that named
+        // the document's own `<body>` or `<html>`, which is read whole.
+        root: snap.root,
+        tabOrder: false,
+        ...(target.page.id ? { id: target.page.id } : {}),
+        ...(target.page.sourcePath
+          ? { sourcePath: target.page.sourcePath }
+          : {}),
+      }),
+    };
+  } catch (err) {
+    if (!(err instanceof CliError)) throw err;
+    return {
+      carriesStates: false,
+      page: {
+        // A page that failed to open still needs an identity, or it can't be
+        // joined against its healthy self in the base artifact — which is
+        // exactly when you want the diff to say "this one broke". Derived from
+        // `safeUrl`, and scoped by the root as `buildSnapshotPage` scopes it,
+        // for that join to actually land (see above).
+        id: target.page.id ?? scopeId(pageIdOf(safeUrl) ?? target.name, root),
+        name: target.name,
+        url: safeUrl,
+        root,
+        status: "error",
+        error: err.message,
+        findings: [],
+        tree: "",
+        outline: "",
+      },
+    };
+  }
+}
+
+/**
+ * --baseline: suppress accepted findings (kept in the artifact, out of the
+ * gate) and warn about entries that no longer match.
+ */
+function applyBaselineAndWarn(
+  baselinePath: string,
+  baselinePages: BaselinePage[],
+  snapshotPages: readonly SnapshotPage[],
+  quiet: boolean,
+): void {
+  const { suppressed, stale } = applyBaseline(
+    baselinePages,
+    loadBaseline(baselinePath),
+  );
+  if (suppressed > 0 && !quiet) {
+    process.stderr.write(`baseline: ${suppressed} finding(s) suppressed\n`);
+  }
+  // A page that could not be read matched nothing because nothing was
+  // read. Its entries are not stale, and pruning them is the one thing
+  // `--update-baseline` refuses to do on a run like this.
+  const fixed = stale.filter(
+    (entry) => !belongsToUnreadPage(entry.pageId, snapshotPages),
+  );
+  if (fixed.length > 0) {
+    process.stderr.write(
+      `real-a11y: warning: ${fixed.length} baseline entr${
+        fixed.length === 1 ? "y no longer matches" : "ies no longer match"
+      } — run --update-baseline to prune\n`,
+    );
+  }
+}
+
+/** Everything the rendered report depends on beyond the pages themselves. */
+interface ReportOptions {
+  effectiveFormat: SnapshotFormat;
+  only: ReturnType<typeof parseOnly>;
+  failOn: ReturnType<typeof parseFailOn>;
+  configPath: string | undefined;
+  rules: ReturnType<typeof parseRules>;
+  device: string | undefined;
+  values: boolean;
+  treesCarryStates: boolean;
+}
+
+/**
+ * json + --only: a partial artifact — the filtered axis is stripped from
+ * the pages and `meta.only` marks it so `diff` can refuse it outright.
+ * Built AFTER the gate's findings are captured; never fed to the renderers
+ * (md filters at render time; sarif/junit/jsonl reject --only).
+ */
+function buildPartialArtifact(
+  snapshotPages: SnapshotPage[],
+  only: NonNullable<ReportOptions["only"]>,
+  opts: ReportOptions,
+): ReturnType<typeof buildArtifact> {
+  const { rules, device, values, treesCarryStates } = opts;
+  return buildArtifact(
+    snapshotPages.map((p) => {
+      if (only !== "views") return { ...p, tree: "", outline: "" };
+      // The findings axis goes, skips with it: they describe findings.
+      const { skipped: _skipped, ...views } = p;
+      return { ...views, findings: [] };
+    }),
+    {
+      toolName: "@real-a11y-dev/cli",
+      toolVersion: CLI_VERSION,
+      views: MEASURED_VIEWS,
+      ...(rules ? { rules } : {}),
+      ...(device ? { device } : {}),
+      // A findings-only artifact keeps no tree, so it carries neither
+      // values nor blocks.
+      ...(values && only !== "findings" ? { values } : {}),
+      ...(treesCarryStates && only !== "findings" ? { states: true } : {}),
+      only,
+    },
+  );
+}
+
+/** Build the artifact and render it in the requested format. */
+function renderSnapshotReport(
+  snapshotPages: SnapshotPage[],
+  opts: ReportOptions,
+): string {
+  const { effectiveFormat, only, failOn, configPath, rules, values } = opts;
+  const { device, treesCarryStates } = opts;
+  const artifact = buildArtifact(snapshotPages, {
+    toolName: "@real-a11y-dev/cli",
+    toolVersion: CLI_VERSION,
+    views: MEASURED_VIEWS,
+    ...(rules ? { rules } : {}),
+    ...(device ? { device } : {}),
+    ...(values ? { values } : {}),
+    ...(treesCarryStates ? { states: true } : {}),
+  });
+  const partial =
+    only && effectiveFormat === "json"
+      ? buildPartialArtifact(snapshotPages, only, opts)
+      : undefined;
+  return effectiveFormat === "md"
+    ? renderSnapshotMarkdown(artifact, only)
+    : effectiveFormat === "sarif"
+      ? renderSarif(artifact, { configPath: configPath as string })
+      : effectiveFormat === "junit"
+        ? renderJUnit(artifact, { failOn })
+        : effectiveFormat === "jsonl"
+          ? renderJsonl(artifact)
+          : serializeArtifact(partial ?? artifact);
+}
+
+/** The exit code a finished run earns: error pages, then the findings gate. */
+function snapshotExitCode(
+  snapshotPages: readonly SnapshotPage[],
+  failOn: ReturnType<typeof parseFailOn>,
+  only: ReturnType<typeof parseOnly>,
+): number {
+  if (snapshotPages.some((p) => p.status === "error")) return EXIT.ERROR;
+  const active = snapshotPages
+    .flatMap((p) => p.findings)
+    .filter((f) => !f.suppressed);
+  const gateFired = exceedsThreshold(active, failOn);
+  // A views-only report carries no findings content, so a gating exit would
+  // be inexplicable from the output alone — say why on stderr, where CI logs
+  // show it next to the exit code. (The gate always runs on the FULL
+  // findings; --only never changes what gates, only what's reported.)
+  if (gateFired && only === "views") {
+    const errors = active.filter((f) => f.severity === "error").length;
+    process.stderr.write(
+      `real-a11y: gate: ${active.length} unsuppressed finding(s) — ${errors} error(s) — at/above --fail-on ${failOn}; the report is views-only, drop --only views to see them\n`,
+    );
+  }
+  return gateFired ? EXIT.FINDINGS : EXIT.OK;
+}
+
 export async function runSnapshotOnSession(
   session: BrowserSession,
   positionals: readonly string[],
@@ -326,80 +562,20 @@ export async function runSnapshotOnSession(
   let treesCarryStates = false;
 
   const snapshotPages: SnapshotPage[] = [];
-  let isFirstSnapshotTarget = true;
-  for (const target of targets) {
-    progress(`snapshotting ${target.name} …`, { quiet });
-    // The page's own `rootSelector` (which `resolvePageList` defaulted to
-    // the config's `defaults.root`), else `body`: the root the read is cut
-    // at, the root the artifact records, and part of the page's derived id.
-    // `snapshot` takes no `--root`, so nothing overrides it.
-    const root = target.page.rootSelector ?? DEFAULT_ROOT;
-    // Redacted once, out here, because BOTH branches need it. The error branch
-    // builds its page by hand and has to derive its id from the same safe url
-    // `buildSnapshotPage` uses internally: an id built from the raw url carries
-    // `?token=…` straight into the artifact, every fingerprint tuple and the
-    // committed baseline — around `redactUrl`, into the files this tool posts
-    // into PR comments — and it wouldn't even join, since the healthy capture
-    // of that same page derives its id from the redacted url.
-    const safeUrl = redactUrl(target.url);
-    try {
-      // Only the first target in a snapshot run benefits from session reuse;
-      // later targets must be freshly navigated so redirects or duplicate URLs
-      // in the page list do not inherit a previous entry's DOM state.
-      const reuseCurrentPage = isFirstSnapshotTarget;
-      isFirstSnapshotTarget = false;
-      if (reuseCurrentPage) {
-        await ensurePageOpen(session, target, flags, invocationAllowedOrigins);
-      } else {
-        openOptions.allowedOrigins = invocationAllowedOrigins;
-        await openPage(
-          session,
-          target.url,
-          openOptions,
-          target.fileApproved,
-          isAuthenticated(flags),
-        );
-      }
-      const snap = await nativeSnapshot(session, {
-        ...(rules ? { rules } : {}),
-        values,
-        states: printsStates(flags),
-        redactInput,
-        root,
-        rootFrom: "page",
-      });
-      if (snap.states === true) treesCarryStates = true;
-      snapshotPages.push(
-        buildSnapshotPage(target.name, target.url, snap, {
-          // The root the read was cut at: `body` for a selector that named
-          // the document's own `<body>` or `<html>`, which is read whole.
-          root: snap.root,
-          tabOrder: false,
-          ...(target.page.id ? { id: target.page.id } : {}),
-          ...(target.page.sourcePath
-            ? { sourcePath: target.page.sourcePath }
-            : {}),
-        }),
-      );
-    } catch (err) {
-      if (!(err instanceof CliError)) throw err;
-      snapshotPages.push({
-        // A page that failed to open still needs an identity, or it can't be
-        // joined against its healthy self in the base artifact — which is
-        // exactly when you want the diff to say "this one broke". Derived from
-        // `safeUrl`, and scoped by the root as `buildSnapshotPage` scopes it,
-        // for that join to actually land (see above).
-        id: target.page.id ?? scopeId(pageIdOf(safeUrl) ?? target.name, root),
-        name: target.name,
-        url: safeUrl,
-        root,
-        status: "error",
-        error: err.message,
-        findings: [],
-        tree: "",
-        outline: "",
-      });
-    }
+  const ctx: CaptureContext = {
+    session,
+    flags,
+    rules,
+    values,
+    redactInput,
+    openOptions,
+    invocationAllowedOrigins,
+    quiet,
+  };
+  for (const [index, target] of targets.entries()) {
+    const captured = await captureSnapshotPage(ctx, target, index === 0);
+    if (captured.carriesStates) treesCarryStates = true;
+    snapshotPages.push(captured.page);
   }
 
   // Identity collisions are fatal on every path, and this is the earliest point
@@ -427,97 +603,25 @@ export async function runSnapshotOnSession(
     });
   }
 
-  // --baseline: suppress accepted findings (kept in the artifact, out of the
-  // gate) and warn about entries that no longer match.
   if (baselinePath) {
-    const { suppressed, stale } = applyBaseline(
-      baselinePages,
-      loadBaseline(baselinePath),
-    );
-    if (suppressed > 0 && !quiet) {
-      process.stderr.write(`baseline: ${suppressed} finding(s) suppressed\n`);
-    }
-    // A page that could not be read matched nothing because nothing was
-    // read. Its entries are not stale, and pruning them is the one thing
-    // `--update-baseline` refuses to do on a run like this.
-    const fixed = stale.filter(
-      (entry) => !belongsToUnreadPage(entry.pageId, snapshotPages),
-    );
-    if (fixed.length > 0) {
-      process.stderr.write(
-        `real-a11y: warning: ${fixed.length} baseline entr${
-          fixed.length === 1 ? "y no longer matches" : "ies no longer match"
-        } — run --update-baseline to prune\n`,
-      );
-    }
+    applyBaselineAndWarn(baselinePath, baselinePages, snapshotPages, quiet);
   }
 
-  const artifact = buildArtifact(snapshotPages, {
-    toolName: "@real-a11y-dev/cli",
-    toolVersion: CLI_VERSION,
-    views: MEASURED_VIEWS,
-    ...(rules ? { rules } : {}),
-    ...(openOptions.device ? { device: openOptions.device } : {}),
-    ...(values ? { values } : {}),
-    ...(treesCarryStates ? { states: true } : {}),
-  });
-  // json + --only: a partial artifact — the filtered axis is stripped from
-  // the pages and `meta.only` marks it so `diff` can refuse it outright.
-  // Built AFTER the gate's findings are captured; never fed to the renderers
-  // below (md filters at render time; sarif/junit/jsonl reject --only).
-  const partial =
-    only && effectiveFormat === "json"
-      ? buildArtifact(
-          snapshotPages.map((p) => {
-            if (only !== "views") return { ...p, tree: "", outline: "" };
-            // The findings axis goes, skips with it: they describe findings.
-            const { skipped: _skipped, ...views } = p;
-            return { ...views, findings: [] };
-          }),
-          {
-            toolName: "@real-a11y-dev/cli",
-            toolVersion: CLI_VERSION,
-            views: MEASURED_VIEWS,
-            ...(rules ? { rules } : {}),
-            ...(openOptions.device ? { device: openOptions.device } : {}),
-            // A findings-only artifact keeps no tree, so it carries neither
-            // values nor blocks.
-            ...(values && only !== "findings" ? { values } : {}),
-            ...(treesCarryStates && only !== "findings"
-              ? { states: true }
-              : {}),
-            only,
-          },
-        )
-      : undefined;
-  const content =
-    effectiveFormat === "md"
-      ? renderSnapshotMarkdown(artifact, only)
-      : effectiveFormat === "sarif"
-        ? renderSarif(artifact, { configPath: configPath as string })
-        : effectiveFormat === "junit"
-          ? renderJUnit(artifact, { failOn })
-          : effectiveFormat === "jsonl"
-            ? renderJsonl(artifact)
-            : serializeArtifact(partial ?? artifact);
-  writeReport(output, content);
+  writeReport(
+    output,
+    renderSnapshotReport(snapshotPages, {
+      effectiveFormat,
+      only,
+      failOn,
+      configPath,
+      rules,
+      device: openOptions.device,
+      values,
+      treesCarryStates,
+    }),
+  );
 
-  if (snapshotPages.some((p) => p.status === "error")) return EXIT.ERROR;
-  const active = snapshotPages
-    .flatMap((p) => p.findings)
-    .filter((f) => !f.suppressed);
-  const gateFired = exceedsThreshold(active, failOn);
-  // A views-only report carries no findings content, so a gating exit would
-  // be inexplicable from the output alone — say why on stderr, where CI logs
-  // show it next to the exit code. (The gate always runs on the FULL
-  // findings; --only never changes what gates, only what's reported.)
-  if (gateFired && only === "views") {
-    const errors = active.filter((f) => f.severity === "error").length;
-    process.stderr.write(
-      `real-a11y: gate: ${active.length} unsuppressed finding(s) — ${errors} error(s) — at/above --fail-on ${failOn}; the report is views-only, drop --only views to see them\n`,
-    );
-  }
-  return gateFired ? EXIT.FINDINGS : EXIT.OK;
+  return snapshotExitCode(snapshotPages, failOn, only);
 }
 
 export const snapshotCommand: CommandFn = async (positionals, flags) => {
