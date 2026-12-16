@@ -403,9 +403,10 @@ export function TreePanel({
   //
   // The TAB view and the role-filter list keep their own selected row, so a
   // pick there goes through `listReveal` instead (`usePickIntoList`).
-  const { pickIntoList, listReveal, pickNotice, clearPickNotice } =
+  const { pickIntoList, pickedNode, listReveal, pickNotice, clearPickNotice } =
     usePickIntoList({
       treeData,
+      tabData,
       viewMode,
       roleFilter,
       query,
@@ -416,7 +417,7 @@ export function TreePanel({
 
   useEffect(() => {
     if (!pickedNodeId) return;
-    const node = treeData.nodes.get(pickedNodeId);
+    const node = pickedNode(pickedNodeId);
     if (!node) {
       onPickedNodeHandled?.();
       return;
@@ -450,7 +451,8 @@ export function TreePanel({
       if (listFocused) treeRef.current?.focus({ preventScroll: true });
     });
     onPickedNodeHandled?.();
-    // `pickIntoList` is stable, so it isn't a dependency.
+    // `pickIntoList` and `pickedNode` are stable, so they aren't dependencies;
+    // `tabData` is set in the same update as `treeData`, so it needn't be.
   }, [pickedNodeId, treeData, forceRender, onPickedNodeHandled, scrollToIndex]);
 
   // ── Handlers ────────────────────────────────────────────────────────────────
