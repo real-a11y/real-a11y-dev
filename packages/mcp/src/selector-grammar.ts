@@ -24,7 +24,18 @@
  *   or by value: `value`, `checked`, `selected`, the ARIA attributes for the
  *   same choices (`aria-checked`, `aria-selected`, `aria-pressed`,
  *   `aria-current`), a range's value (`aria-valuenow`, `aria-valuetext`) and
- *   whether a value passed validation (`aria-invalid`).
+ *   whether a value passed validation (`aria-invalid`). Nor the ones that
+ *   can point at the chosen item: `tabindex` and `autofocus`, since where
+ *   keyboard focus goes in a list is its chosen option, and every ARIA
+ *   attribute that refers to another element by id
+ *   (`aria-activedescendant`, `aria-labelledby`, `aria-controls`, …), since
+ *   the reads withhold what they find by following one to it. Nor
+ *   `aria-description`: the reads drop every description in a sensitive
+ *   field's popup, since one only the chosen option carries names it.
+ *   In strict mode (`REAL_A11Y_REDACT_INPUT=1`) also the ones a rich-text
+ *   editor's content carries, which the reads withhold there: `href`, `src`,
+ *   `poster` and `id`. A prefix match on a pasted link's `href` would read it
+ *   out a character at a time.
  *
  * The check reads the selector the way Chromium does, with CSS Syntax's
  * tokenizer, so an escape (`:\63 hecked`), a comment between the colon and
@@ -35,9 +46,12 @@
  * (`:checked`) and must not read here as one long bad url.
  *
  * What no grammar can close: a page that mirrors a choice into an attribute
- * or a class of its own (`data-state="checked"`, `.is-filled`), or keeps a
- * rich-text editor's content in elements a structural pseudo-class can count.
- * This closes the platform's own channels.
+ * or a class of its own (`data-state="checked"`, `.is-filled`, a `title` on
+ * the chosen option alone: too many iframes are told apart by theirs to refuse
+ * it), or keeps a rich-text editor's content in elements a structural
+ * pseudo-class can count. This closes the platform's own channels. A walk in
+ * the page can still answer by where it starts: `withheld-choice.ts` refuses
+ * those.
  */
 
 /** A CSS token, as much of it as the check reads. */
@@ -423,8 +437,8 @@ const FUNCTIONAL_PSEUDO_CLASSES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Attributes that carry what a user typed or chose, and may not appear in
- * an attribute selector at all.
+ * Attributes that carry what a user typed or chose, or point at it, and may
+ * not appear in an attribute selector at all.
  */
 const ATTRIBUTES_REFUSED: ReadonlySet<string> = new Set([
   "value",
@@ -437,6 +451,33 @@ const ATTRIBUTES_REFUSED: ReadonlySet<string> = new Set([
   "aria-valuenow",
   "aria-valuetext",
   "aria-invalid",
+  // Where keyboard focus goes: in a list, its chosen option.
+  "tabindex",
+  "autofocus",
+  // Every ARIA reference by id, which can name that option.
+  "aria-activedescendant",
+  "aria-controls",
+  "aria-describedby",
+  "aria-details",
+  "aria-errormessage",
+  "aria-flowto",
+  "aria-labelledby",
+  // Chromium reads this spelling as `aria-labelledby`.
+  "aria-labeledby",
+  "aria-owns",
+  // Which a page can put on that option alone.
+  "aria-description",
+]);
+
+/**
+ * Refused in strict mode too: what a user pastes or types into a rich-text
+ * editor ends up in these (`browser`'s `EDITABLE_CONTENT_ATTRIBUTES`).
+ */
+const ATTRIBUTES_REFUSED_STRICT: ReadonlySet<string> = new Set([
+  "href",
+  "src",
+  "poster",
+  "id",
 ]);
 
 /** The token that closes the block each opening token starts. */
@@ -454,7 +495,11 @@ const CLOSER: Partial<Record<Token["type"], Token["type"]>> = {
  * blocks: a `]` inside a nested `(…)` does not end it, and neither end is
  * needed (an unclosed block closes at the end of the input).
  */
-function refusedAttribute(tokens: Token[], start: number): string | undefined {
+function refusedAttribute(
+  tokens: Token[],
+  start: number,
+  redactInput: boolean,
+): string | undefined {
   const open: Token["type"][] = [];
   for (let k = start; k < tokens.length; k++) {
     const t = tokens[k]!;
@@ -466,6 +511,9 @@ function refusedAttribute(tokens: Token[], start: number): string | undefined {
       if (t.type === "ident") {
         const name = asciiLower(t.value ?? "");
         if (ATTRIBUTES_REFUSED.has(name)) return `[${name}]`;
+        if (redactInput && ATTRIBUTES_REFUSED_STRICT.has(name)) {
+          return `[${name}], which strict mode (REAL_A11Y_REDACT_INPUT=1) withholds inside a rich-text editor`;
+        }
       }
     }
     const closer = CLOSER[t.type];
@@ -502,10 +550,13 @@ function nameOf(token: Token | undefined): string {
  * escapes and case (`:checked`, `[value]`, `::before`), or `undefined` when
  * the whole selector keeps to the grammar. Every `:` and `[` is read, at any
  * depth, so what `:is()`, `:not()`, `:has()` or `:nth-child(… of …)` hold is
- * held to the same grammar. Says nothing about whether the selector is
- * valid: an invalid one is the browser's to refuse.
+ * held to the same grammar. `redactInput` is strict mode. Says nothing about
+ * whether the selector is valid: an invalid one is the browser's to refuse.
  */
-export function refusedSelectorPart(selector: string): string | undefined {
+export function refusedSelectorPart(
+  selector: string,
+  redactInput: boolean,
+): string | undefined {
   const tokens = tokenize(selector);
   for (let k = 0; k < tokens.length; k++) {
     const type = tokens[k]!.type;
@@ -513,7 +564,7 @@ export function refusedSelectorPart(selector: string): string | undefined {
       type === "colon"
         ? refusedPseudo(tokens, k)
         : type === "["
-          ? refusedAttribute(tokens, k + 1)
+          ? refusedAttribute(tokens, k + 1, redactInput)
           : undefined;
     if (part !== undefined) return part;
   }
@@ -525,11 +576,11 @@ export function refusedSelectorPart(selector: string): string | undefined {
  * takes a `rootSelector` from the model.
  */
 export const SELECTOR_GRAMMAR =
-  "Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.";
+  "Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.";
 
 /**
  * What a selector may say, for the refusal of one that says more. The list of
  * what it may not say is the reason, so the remedy carries it.
  */
 export const grammarRemedy = (subject: string): string =>
-  `${subject} says what an element is and where it is, never what state it is in: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), :lang(), :root and the :nth-*, :first-*, :last-* and :only-* pseudo-classes. Not what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [aria-invalid] and the like): every read withholds that, and a selector that matched on it would answer what the read withholds.`;
+  `${subject} says what an element is and where it is, never what state it is in: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), :lang(), :root and the :nth-*, :first-*, :last-* and :only-* pseudo-classes. Not what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [aria-invalid], [tabindex], [aria-activedescendant], [aria-controls], [aria-labelledby] and the like): every read withholds that, and a selector that matched on it would answer what the read withholds.`;

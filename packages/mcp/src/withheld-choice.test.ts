@@ -1,0 +1,166 @@
+/**
+ * The walks refused for holding part of a withheld choice, through a real
+ * client and server over an in-memory transport: what the page is asked, when
+ * it isn't, and what a refusal says. Which walks those are is core's
+ * (`choice-part.test.ts`); `e2e/withheld-choice.e2e.test.ts` asks Chromium.
+ */
+
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import type { A11ySession, SnapshotOptions } from "@real-a11y-dev/browser";
+import { describe, it, expect } from "vitest";
+
+import { buildServer } from "./server.js";
+
+/** A page that says what `part` says, and walks to one stop. */
+class PartSession {
+  asked: { root: string; options: unknown }[] = [];
+  walks: string[] = [];
+  /** What the in-page check answers, or throws. */
+  part: unknown = null;
+  stops = 'button "Pay"';
+  private url: string | undefined;
+
+  async open(url: string) {
+    this.url = url;
+    return { title: "Pay", url };
+  }
+  currentUrl() {
+    return this.url;
+  }
+  async close() {
+    this.url = undefined;
+  }
+  async call<T>(fn: string, root: string, args: unknown[] = []) {
+    if (fn !== "withheldChoicePart") {
+      this.walks.push(fn);
+      return this.stops as T;
+    }
+    this.asked.push({ root, options: args[0] });
+    if (this.part instanceof Error) throw this.part;
+    return this.part as T;
+  }
+  async snapshot(_root: string, { exclude = [] }: SnapshotOptions = {}) {
+    this.walks.push("snapshot");
+    return {
+      findings: [],
+      tree: "",
+      outline: "",
+      tabOrder: this.stops,
+      exclude: exclude.map((selector) => ({ selector, elements: 1 })),
+    };
+  }
+  async startTimeline() {
+    this.walks.push("startTimeline");
+    return { events: () => [], ended: () => null };
+  }
+}
+
+async function connect(session: PartSession, redactInput = false) {
+  const server = buildServer(session as unknown as A11ySession, {
+    redactInput,
+  });
+  const client = new Client({ name: "test", version: "0.0.0" });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(a), client.connect(b)]);
+  const call = async (name: string, args: Record<string, unknown> = {}) => {
+    const res = (await client.callTool({ name, arguments: args })) as {
+      content: { text: string }[];
+      isError?: boolean;
+    };
+    return {
+      isError: res.isError === true,
+      text: res.content.map((c) => c.text).join(""),
+    };
+  };
+  await call("open_page", { url: "https://shop.test/pay" });
+  return call;
+}
+
+const AT_ROOT =
+  'rootSelector "#o2" is part of a choice every read withholds: where the tab stop or the focus is would say what was chosen. Pass an element that holds the whole field, its popup included, or omit rootSelector for the whole page.';
+
+describe("a walk that holds part of a withheld choice", () => {
+  it.each([["get_tab_order"], ["start_timeline"]])(
+    "is refused by %s before it starts",
+    async (tool) => {
+      const session = new PartSession();
+      session.part = { at: "root" };
+      const call = await connect(session);
+      expect(await call(tool, { rootSelector: "#o2" })).toEqual({
+        isError: true,
+        text: AT_ROOT,
+      });
+      expect(session.walks).toEqual([]);
+    },
+  );
+
+  it("is refused for the exclude selector that leaves part out", async () => {
+    const session = new PartSession();
+    session.part = { at: "exclude", selector: "#o2" };
+    const call = await connect(session);
+    expect(await call("get_tab_order", { exclude: ["#ad", "#o2"] })).toEqual({
+      isError: true,
+      text: 'exclude "#o2" leaves out part of a choice every read withholds: which tab stop is left would say what was chosen. Leave out the whole field, its popup included, or none of it.',
+    });
+    expect(session.walks).toEqual([]);
+  });
+
+  it("prints the selector it was given, never the page's word for it", async () => {
+    const session = new PartSession();
+    session.part = { at: "exclude", selector: "#forged" };
+    const call = await connect(session);
+    const { text } = await call("get_tab_order", { exclude: ["#ad"] });
+    expect(text).toBe('Excluded: #ad (1 element)\n\n01. button "Pay"');
+  });
+
+  it("is asked about with the mode the server runs in", async () => {
+    for (const redactInput of [false, true]) {
+      const session = new PartSession();
+      const call = await connect(session, redactInput);
+      await call("get_tab_order", { rootSelector: "main", exclude: ["#ad"] });
+      await call("start_timeline", { rootSelector: "main" });
+      expect(session.asked).toEqual([
+        { root: "main", options: { exclude: ["#ad"], redactInput } },
+        { root: "main", options: { exclude: [], redactInput } },
+      ]);
+    }
+  });
+
+  it("is not asked about for a walk of the whole page", async () => {
+    const session = new PartSession();
+    const call = await connect(session);
+    await call("get_tab_order");
+    await call("start_timeline");
+    expect(session.asked).toEqual([]);
+    expect(session.walks).toEqual(["tabSequenceSnapshot", "startTimeline"]);
+  });
+
+  it("answers a root that is no element as the walk does", async () => {
+    const session = new PartSession();
+    session.part = new Error(
+      'page.evaluate: Error: rootSelector "#gone" matched no element on the page.\n    at eval',
+    );
+    const call = await connect(session);
+    for (const tool of ["get_tab_order", "start_timeline"]) {
+      const { isError, text } = await call(tool, { rootSelector: "#gone" });
+      expect(isError, tool).toBe(true);
+      expect(text, tool).toMatch(
+        /^rootSelector "#gone" matched no element on the page\. Pass a CSS/,
+      );
+    }
+  });
+});
+
+describe("get_tab_order", () => {
+  it("escapes a control character the page put in a name", async () => {
+    const session = new PartSession();
+    session.stops = 'button "a\u001b]8;;x\u0007b"\nlink "‮evil"';
+    const call = await connect(session);
+    const said = '01. button "a\\u{1B}]8;;x\\u{7}b"\n02. link "\\u{202E}evil"';
+    expect((await call("get_tab_order")).text).toBe(said);
+    expect((await call("get_tab_order", { exclude: ["#ad"] })).text).toBe(
+      `Excluded: #ad (1 element)\n\n${said}`,
+    );
+  });
+});

@@ -340,6 +340,11 @@ describe("exclude", () => {
       );
       expect(session.walks).toEqual([
         {
+          fn: "withheldChoicePart",
+          root: "body",
+          options: { exclude: [OVERLAY], redactInput: false },
+        },
+        {
           fn: "snapshot",
           root: "body",
           options: {

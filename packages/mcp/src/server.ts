@@ -173,8 +173,8 @@ export function buildServer(
   // included, so the selector grammar can't be skipped at one call site
   // either: a refused selector is refused before the session sees it.
   const readTree: ReadTree = async (rec, { rootSelector, exclude } = {}) => {
-    assertGrammar(rootSelector);
-    assertExcludeGrammar(exclude);
+    assertGrammar(rootSelector, redactInput);
+    assertExcludeGrammar(exclude, redactInput);
     return rec.session.nativeTree({
       redactInput,
       ...(rootSelector === undefined ? {} : { rootSelector }),

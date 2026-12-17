@@ -35,6 +35,7 @@ import {
 import { SELECTOR_GRAMMAR } from "./selector-grammar.js";
 import type { SessionRecord } from "./sessions.js";
 import { errText, MAX_OUTPUT_CHARS, text } from "./tool-output.js";
+import { withheldChoiceRefusal } from "./withheld-choice.js";
 
 /** What the timeline tools borrow from `buildServer`'s closure. */
 export interface TimelineToolContext {
@@ -405,7 +406,7 @@ function registerStart(ctx: TimelineToolContext): void {
     async ({ rootSelector, session }) => {
       // Before the session: the recorder would answer by whether it found
       // the element.
-      const refused = grammarRefusal(rootSelector);
+      const refused = grammarRefusal(rootSelector, redactInput);
       if (refused) return errText(rootRefusalText(refused));
       return withSession(session, async (rec) => {
         if (rec.timeline) {
@@ -424,6 +425,11 @@ function registerStart(ctx: TimelineToolContext): void {
         }
         let timeline: PageTimeline;
         try {
+          const part = await withheldChoiceRefusal(rec.session, {
+            rootSelector,
+            redactInput,
+          });
+          if (part) return part;
           timeline = await start({
             root: rootSelector,
             redactInput,

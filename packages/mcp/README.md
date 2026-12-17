@@ -182,7 +182,12 @@ holds, not the whole page.`, so one region's findings never read as the page's.
   structural ones (`:nth-child()`, `:first-of-type`, …), a pseudo-element,
   or an attribute selector on `value`, `checked`, `selected`, `aria-checked`,
   `aria-selected`, `aria-pressed`, `aria-current`, `aria-valuenow`,
-  `aria-valuetext` or `aria-invalid`. Escapes and comments don't get past it.
+  `aria-valuetext` or `aria-invalid`, or on one that can point at the chosen
+  item: `tabindex`, `autofocus` and the ARIA attributes that name another
+  element by id (`aria-activedescendant`, `aria-labelledby`, `aria-controls`,
+  …), or on `aria-description`. With `REAL_A11Y_REDACT_INPUT=1` also one on
+  `href`, `src`, `poster` or `id` (`#checkout` is taken), which strict mode
+  withholds inside a rich-text editor. Escapes and comments don't get past it.
 - A root with nothing in the tree (hidden, inert, behind an open modal dialog, or
   empty) reads empty, and the result says so.
 - The scope never widens: a toast or a dialog portaled outside the root is not
@@ -229,7 +234,12 @@ whether a node is *focusable*, but not the *sequence*: `tabindex` never reaches 
 native node, and ordering by it is DOM/layout work the AX tree doesn't expose.
 So tab order is built from the in-page walk — the only source there is — and
 its `rootSelector` (default `body`) is where that walk starts: the same name as
-the native reads' parameter, a different mechanism.
+the native reads' parameter, a different mechanism. A walk that holds part of
+what a withheld choice is made in, one option of a card's expiry month say, or
+leaves part of it out with `exclude`, is refused, whichever option is chosen:
+the list's one tab stop is its chosen item, so whether the walk has a stop would
+say which that is. `start_timeline` refuses such a root too. Name the whole
+popup, or something around it.
 
 Because a native tree carries no tab order, `inspect_page` has no tab-order
 section at all. It doesn't print an empty one: an empty block reads as *nothing

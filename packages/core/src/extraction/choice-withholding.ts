@@ -74,7 +74,7 @@ type PageScope = Document | DocumentFragment | Element;
  * from above enters (a read can start inside one when the caller holds an
  * element there). A subtree in no document reads from its top.
  */
-function pageScopes(element: Element): PageScope[] {
+export function pageScopes(element: Element): PageScope[] {
   const scopes: PageScope[] = [];
   let root = safeRootNode(element);
   while (root.nodeType === 11 /* DOCUMENT_FRAGMENT_NODE */) {
@@ -88,7 +88,7 @@ function pageScopes(element: Element): PageScope[] {
 }
 
 /** What `selector` matches at or under `scope`, open shadow roots included. */
-function deepQuery(scope: PageScope, selector: string): Element[] {
+export function deepQuery(scope: PageScope, selector: string): Element[] {
   const tops =
     scope.nodeType === 9 /* DOCUMENT_NODE */
       ? [safeDocumentElement(scope as Document)].filter((el) => el !== null)
@@ -287,7 +287,7 @@ function indexSensitiveRelations(
  * resolves: a page that renders a form twice, a hidden copy first, would
  * otherwise leave the visible copy's popup out.
  */
-function elementsWithId(scope: IdScope, id: string): Element[] {
+export function elementsWithId(scope: IdScope, id: string): Element[] {
   const top = safeNodeType(scope) === 1 ? [scope as Element] : [];
   return [...top, ...safeQuerySelectorAll(scope, "[id]")].filter(
     (el) => safeGetAttribute(el, "id") === id,
@@ -512,7 +512,7 @@ function insideSensitiveField(element: Element): boolean {
 }
 
 /** `node` is `ancestor` or sits below it in the flat tree. */
-function isWithin(node: Element, ancestor: Element): boolean {
+export function isWithin(node: Element, ancestor: Element): boolean {
   for (let el: Element | null = node; el; el = flatParentElement(el)) {
     if (el === ancestor) return true;
   }
