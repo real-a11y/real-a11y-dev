@@ -20,6 +20,7 @@ import type {
 
 import {
   DEFAULT_ROOT,
+  excludedCounts,
   projectNativeTree,
   projectSnapshot,
   redactUrl,
@@ -459,7 +460,7 @@ export async function snapshotPage(
 ): Promise<CleanSnapshot> {
   try {
     const snapshot = await session.snapshot(root, options);
-    const exclude = countsFor(options.exclude ?? [], snapshot.exclude);
+    const exclude = excludedCounts(options.exclude ?? [], snapshot.exclude);
     return {
       ...projectSnapshot(snapshot),
       ...(exclude.length > 0 ? { exclude } : {}),
@@ -467,23 +468,6 @@ export async function snapshotPage(
   } catch (err) {
     throw mapPageError(err, { root });
   }
-}
-
-/** What an in-page read left out: our own selectors, with the counts the page
- *  reported for them. The report came from the page, so no selector in it is
- *  taken as one we asked for. */
-function countsFor(asked: readonly string[], reported: unknown) {
-  const counts = new Map<unknown, number>();
-  for (const entry of Array.isArray(reported) ? reported : []) {
-    const { selector, elements } = (entry ?? {}) as Record<string, unknown>;
-    if (Number.isSafeInteger(elements) && (elements as number) >= 0) {
-      counts.set(selector, elements as number);
-    }
-  }
-  return asked.map((selector) => ({
-    selector,
-    elements: counts.get(selector) ?? 0,
-  }));
 }
 
 /** Run a named page-bundle export (e.g. listByRole) with the same error mapping. */

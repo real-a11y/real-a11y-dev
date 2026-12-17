@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  excludedAcross,
   excludedHeader,
   excludeField,
   excludeList,
@@ -42,24 +41,5 @@ describe("how a read says what it left out", () => {
     expect(excludedHeader([])).toBe("");
     expect(excludeField([])).toEqual({});
     expect(excludeField(undefined)).toEqual({});
-  });
-
-  it("counts a selector across two reads by the larger of the two", () => {
-    expect(
-      excludedAcross(
-        [
-          { selector: "#a", elements: 1 },
-          { selector: "#b", elements: 2 },
-        ],
-        [
-          { selector: "#a", elements: 3 },
-          { selector: "#b", elements: 0 },
-        ],
-      ),
-    ).toEqual([
-      { selector: "#a", elements: 3 },
-      { selector: "#b", elements: 2 },
-    ]);
-    expect(excludedAcross(undefined, undefined)).toEqual([]);
   });
 });

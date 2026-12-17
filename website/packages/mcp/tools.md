@@ -9,7 +9,7 @@ The Real A11y MCP server exposes **twenty-two tools** to an MCP client (Claude C
 
 Every page tool takes an optional **`session`** — a name (1–32 characters from `A–Z a–z 0–9 _ -`) selecting an independent live page with its own findings checkpoints and tree checkpoint. Omit it everywhere and the server behaves as a single-page tool (the `default` session). A typical run is [`open_page`](#open-page) → an audit or view tool ([`audit_page`](#audit-page), [`inspect_page`](#inspect-page), or a `get_*` view) → [`close_browser`](#close-browser). To interact, the loop is [`checkpoint_tree`](#checkpoint-tree) → an [act tool](#act) ([`click_element`](#click-element), [`type_text`](#type-text), [`focus_element`](#focus-element)) → [`diff_tree`](#diff-tree). To see what happened **between** two moments — focus dropping to the page and coming back, a status shown and replaced — read the [timeline](#timeline): each act tool returns the one its action caused, and [`start_timeline`](#start-timeline) / [`stop_timeline`](#stop-timeline) record across calls. Calls within one session are **serialized automatically** (a second call waits its turn instead of racing the first's navigation); different sessions run in parallel, each in its own browser. Sessions launch lazily on first use, are capped by [`REAL_A11Y_MCP_MAX_SESSIONS`](#real-a11y-mcp-max-sessions), and close on the [idle timeout](#real-a11y-mcp-session-idle-timeout-ms) or [`close_browser`](#close-browser). The `session` name selects a page context only — auth stays [operator-configured](#environment) and identical across sessions, never a tool parameter.
 
-Every read is built from **Chromium's own accessibility tree**, read over CDP. There is no `producer` parameter: each surface has exactly one correct producer, so there is nothing to choose. Each read is the whole page, or one element of it when you pass a `rootSelector` ([Reading one element](#reading-one-element)). [`get_tab_order`](#get-tab-order) and [`start_timeline`](#start-timeline) take a `rootSelector` too, and there it is where an in-page walk starts: one name, two mechanisms. It includes the page's `<iframe>`s: each frame's document sits under its `html-iframe` row, and the audit checks the controls inside it, while `heading-order` and `landmark-structure` judge the page's own document only. That holds for a frame Chromium runs in a process of its own too (under site isolation, a cross-site or `sandbox`ed `<iframe>`), and the action tools act inside one the same way. Tool output is capped at **40,000 characters**; a larger page is truncated with a note naming the lever that tool actually has — a `rules` subset, a `rootSelector` to read one region, or a smaller sibling read such as [`get_heading_outline`](#get-heading-outline). [`export_checkpoint`](#export-checkpoint) is the one exception: a JSON artifact can't be truncated and stay parseable, so it fails instead.
+Every read is built from **Chromium's own accessibility tree**, read over CDP. There is no `producer` parameter: each surface has exactly one correct producer, so there is nothing to choose. Each read is the whole page, or one element of it when you pass a `rootSelector` ([Reading one element](#reading-one-element)), less what you name in `exclude` ([Leaving part of the page out](#leaving-part-of-the-page-out)). [`get_tab_order`](#get-tab-order) and [`start_timeline`](#start-timeline) take a `rootSelector` too, and there it is where an in-page walk starts: one name, two mechanisms. It includes the page's `<iframe>`s: each frame's document sits under its `html-iframe` row, and the audit checks the controls inside it, while `heading-order` and `landmark-structure` judge the page's own document only. That holds for a frame Chromium runs in a process of its own too (under site isolation, a cross-site or `sandbox`ed `<iframe>`), and the action tools act inside one the same way. Tool output is capped at **40,000 characters**; a larger page is truncated with a note naming the lever that tool actually has — a `rules` subset, a `rootSelector` to read one region, or a smaller sibling read such as [`get_heading_outline`](#get-heading-outline). [`export_checkpoint`](#export-checkpoint) is the one exception: a JSON artifact can't be truncated and stay parseable, so it fails instead.
 
 Server behavior is configured entirely through [environment variables](#environment) — saved-login sessions, origin pinning, `file://` access, CDP attach. Credentials are never tool parameters, so session tokens stay out of the agent's context. On startup the server validates that configuration and **refuses to start** on a malformed storage-state file or an invalid origin (see [Environment](#environment)).
 
@@ -185,13 +185,13 @@ A `rootSelector` says what an element is and where it is, never what state it is
 - **Taken:** type, id, class and attribute selectors, `*`, the combinators (descendant, `>`, `+`, `~`) and selector lists (`,`), `:is()`, `:where()`, `:not()`, `:has()`, `:lang()`, `:root`, `:scope`, and the `:nth-child()`, `:nth-last-child()`, `:nth-of-type()`, `:nth-last-of-type()`, `:first-child`, `:last-child`, `:only-child`, `:first-of-type`, `:last-of-type` and `:only-of-type` pseudo-classes. What `:is()`, `:not()`, `:has()` and `:nth-child(… of …)` hold is held to the same grammar.
 - **Refused:** every other pseudo-class (`:checked`, `:placeholder-shown`, `:valid`, `:in-range`, `:autofill`, `:focus`, `:empty`, `:dir()`, …), every pseudo-element, and an attribute selector on `value`, `checked`, `selected`, `aria-checked`, `aria-selected`, `aria-pressed`, `aria-current`, `aria-valuenow`, `aria-valuetext` or `aria-invalid`, by presence or by value. Any other attribute is taken: `[data-testid="cart"]`, `[aria-label="Card"]`, `input[type=password]`.
 
-The selector is read as Chromium reads it, so an escape (`:\63 hecked`), a comment, or a case change does not get past the check. A refused selector is a tool error that names the part, refused before anything reaches the page, on every tool that takes a `rootSelector` ([`get_tab_order`](#get-tab-order) and [`start_timeline`](#start-timeline) too), with or without `REAL_A11Y_REDACT_INPUT=1`:
+The selector is read as Chromium reads it, so an escape (`:\63 hecked`), a comment, or a case change does not get past the check. A refused selector is a tool error that names the part, refused before anything reaches the page, on every tool that takes a `rootSelector` ([`get_tab_order`](#get-tab-order) and [`start_timeline`](#start-timeline) too) or an [`exclude`](#leaving-part-of-the-page-out), with or without `REAL_A11Y_REDACT_INPUT=1`:
 
 ```
 rootSelector "input:checked" uses :checked. A rootSelector says what an element is and where it is, never what state it is in: …
 ```
 
-No grammar can close a page that copies a choice into an attribute or a class of its own (`data-state="checked"`, `.is-filled`): this closes the platform's own. The CLI's `--root` and the Playwright adapter's `rootSelector` are the operator's and the test author's own input, and take any selector.
+No grammar can close a page that copies a choice into an attribute or a class of its own (`data-state="checked"`, `.is-filled`): this closes the platform's own. The CLI's `--root` and `--exclude` and the Playwright adapter's `rootSelector` are the operator's and the test author's own input, and take any selector.
 
 The page is read whole and then cut at the element:
 
@@ -203,6 +203,8 @@ The page is read whole and then cut at the element:
   ```
   Scoped to rootSelector "#toast", which has nothing in the accessibility tree (the element is empty, hidden, inert, or behind an open modal dialog), so nothing was read.
   ```
+
+  With an [`exclude`](#leaving-part-of-the-page-out) that matched something, the reasons end in `, or holds only what exclude leaves out`.
 
 - **A selector that names no element is refused.** It is a tool error naming the selector, never an empty result and never the whole page in its place:
 
@@ -222,6 +224,50 @@ A checkpoint remembers its root. [`diff_findings`](#diff-findings) and [`diff_tr
 
 [`get_tab_order`](#get-tab-order) and [`start_timeline`](#start-timeline) run in the page, and their `rootSelector` (default `"body"`) is where that walk starts: the tab order inside the element, or what a timeline records. It keeps to the [same grammar](#what-a-selector-may-say), and a selector that names no element, or is not one, is refused in the words of the first two refusals above: never the whole page in its place, and never a recording of it.
 
+## Leaving part of the page out
+
+*`exclude` on [`audit_page`](#audit-page), [`inspect_page`](#inspect-page), every [view](#views), [`checkpoint_findings`](#checkpoint-findings), [`checkpoint_tree`](#checkpoint-tree) and the [act tools](#act).*
+
+A page under development holds things that are not the page: a dev overlay, a chat widget, a staging banner. `exclude` is a list of CSS selectors, and the read is the page without what they match, or anything in it:
+
+```json
+{ "exclude": ["#dev-overlay", ".chat-widget"] }
+```
+
+```
+Excluded: #dev-overlay (1 element)
+Excluded: .chat-widget (0 elements)
+
+h1 Orders
+```
+
+Each selector is `document.querySelectorAll`'s: **every match in the page's own document**, not inside an `<iframe>` or a shadow root. What a match holds goes with it, an `<iframe>`'s document and a shadow host's content included.
+
+- **The result opens with what went.** One `Excluded:` line per selector, with how many elements it matched, after the [scope line](#reading-one-element) when there is one. A read asked to leave nothing out has no such line, and is byte for byte what it was before the parameter existed.
+- **A selector that matches nothing is not an error.** It says `(0 elements)`, so a widget that was renamed shows up as a `0`.
+- **The audit is still the page's.** Every check runs, the missing-`<h1>` and missing-`<main>` ones included, as if the element weren't there. That is the difference from a [`rootSelector`](#reading-one-element), which reads one element and can't speak for the page.
+- **Names don't change.** A button named by `aria-labelledby` from an excluded element is still announced by that name, so it keeps it. So does a paragraph or a heading: exclude a `<span>` inside one and its text is still in the line that reads the whole.
+- **[`get_tab_order`](#get-tab-order) numbers the stops that are left**, with no gaps.
+- **An open modal dialog still covers the page**, excluded or not: what is behind it stays out of the read, as it is for a screen reader.
+- **The two combine.** With a `rootSelector`, the root is cut first and the matches inside it are left out. A root that is itself inside an excluded element is refused: `rootSelector "main" names an element inside what exclude leaves out.`
+- **A checkpoint remembers its list.** [`diff_findings`](#diff-findings) and [`diff_tree`](#diff-tree) take no `exclude` of their own: each leaves out of the current page what its checkpoint left out, so what changed in the overlay is never in the diff. Their `Excluded:` lines count the larger of the two reads.
+- **An act tool picks its target from what is left.** Give it the list your reads were given, and `role`, `name` and `nth` mean what they meant there: a button that shares its name with one in the overlay is not ambiguous. A target inside the excluded part is refused, and nothing is dispatched:
+
+  ```
+  The button named "Switch variant" is inside what exclude leaves out, so it can't be acted on. Drop the selector that holds it from exclude to act on it.
+  ```
+
+  Without `exclude`, an act tool looks at the whole page, whatever the last read left out. Its [timeline](#act) covers the whole page either way, as [`start_timeline`](#start-timeline) does, which takes no `exclude`.
+
+An entry keeps to the [same grammar](#what-a-selector-may-say) as a `rootSelector`, for the same reason: a count answers a question too, and `input:checked (1 element)` would say what was chosen. One outside it, or one that is not CSS, is a tool error naming the selector:
+
+```
+exclude "input:checked" uses :checked. An exclude selector says what an element is and where it is, never what state it is in: …
+exclude "a[" is not a valid CSS selector. Pass selectors document.querySelectorAll accepts, such as #dev-overlay or .ad, or omit exclude to leave nothing out.
+```
+
+This project's own panels, such as the [React panel](/packages/react) or a mounted inspector, are left out of every read without asking, and no line says so.
+
 ## Audit
 
 The reason the server exists. Both tools report violations a screen reader would announce; [`inspect_page`](#inspect-page) adds the three views from the same extraction.
@@ -236,6 +282,7 @@ Parameters:
 
 - **`rules`** — array of `"no-unlabeled-interactive"` \| `"label-title-only"` \| `"image-alt"` \| `"heading-order"` \| `"dialog-labeled"` \| `"landmark-structure"` \| `"unique-interactive-names"` — optional — a subset of rules to run. Omit to run all.
 - **`rootSelector`** — string — optional — CSS selector for [one element](#reading-one-element) to read instead of the whole page. Omit for the whole page; one that matches nothing, or is outside the [selector grammar](#what-a-selector-may-say), is refused.
+- **`exclude`** — string[] — optional — CSS selectors for what to [leave out](#leaving-part-of-the-page-out), each match with everything in it. Omit to leave nothing out.
 
 Audits **Chromium's own accessibility tree**, read over CDP, so it reaches structure no in-page walk can — most visibly a `<video controls>`'s user-agent-shadow media controls. Findings carry CSS locators, so that reach costs nothing in actionability. No single selector crosses an `<iframe>` or a shadow root, so a finding inside one starts with the `<iframe>`'s or the host's locator, then ` >>> ` (`#logo >>> a > img`), chained through each one on the way down. Chromium only.
 
@@ -257,11 +304,12 @@ Skipped: Not checked: Missing <h1> — the tree was read from one element, not t
 Skipped: Not checked: Missing <main> — the tree was read from one element, not the whole page, so it can't say whether the page has one. Read the whole page to check.
 ```
 
-An agent calls this to get the full defect list, or narrows it to the rules it cares about, or to the region it is working on:
+An agent calls this to get the full defect list, or narrows it to the rules it cares about, to the region it is working on, or to the app without the tools mounted beside it:
 
 ```json
 { "rules": ["dialog-labeled", "no-unlabeled-interactive"] }
 { "rootSelector": "#checkout" }
+{ "exclude": ["#dev-overlay"] }
 ```
 
 ### `inspect_page`
@@ -278,6 +326,7 @@ Parameters:
 - **`includeGeneric`** — boolean — optional (default `false`) — include generic container nodes (`role=generic`) in the tree, among them a `<div>` of text, named from its own text.
 - **`states`** — boolean — optional (default `true`) — print each node's `{…}` states block. Pass `false` for lines without blocks, byte for byte the text from before they existed, e.g. to compare with tree text captured then.
 - **`rootSelector`** — string — optional — CSS selector for [one element](#reading-one-element) to read instead of the whole page. Omit for the whole page; one that matches nothing, or is outside the [selector grammar](#what-a-selector-may-say), is refused.
+- **`exclude`** — string[] — optional — CSS selectors for what to [leave out](#leaving-part-of-the-page-out), each match with everything in it. Omit to leave nothing out.
 
 An agent calls this for a consistent picture of the page, or of one region of it, in a single round-trip:
 
@@ -287,7 +336,7 @@ An agent calls this for a consistent picture of the page, or of one region of it
 
 ## Views
 
-Token-efficient perception primitives — the individual slices of what a screen reader traverses. All are read-only. All read Chromium's own tree, whole or at [one element](#reading-one-element), except [`get_tab_order`](#get-tab-order).
+Token-efficient perception primitives — the individual slices of what a screen reader traverses. All are read-only. All read Chromium's own tree, whole or at [one element](#reading-one-element), except [`get_tab_order`](#get-tab-order). Each can [leave part of the page out](#leaving-part-of-the-page-out).
 
 ### `get_semantic_tree`
 
@@ -316,6 +365,7 @@ Parameters:
 - **`includeGeneric`** — boolean — optional (default `false`) — include generic container nodes (`role=generic`), among them a `<div>` of text, named from its own text: `generic "A window splitter is a moveable separator."`.
 - **`states`** — boolean — optional (default `true`) — print each node's `{…}` states block. Pass `false` for lines without blocks, byte for byte the text from before they existed, e.g. to compare with tree text captured then.
 - **`rootSelector`** — string — optional — CSS selector for [one element](#reading-one-element) to read instead of the whole page. Omit for the whole page; one that matches nothing, or is outside the [selector grammar](#what-a-selector-may-say), is refused.
+- **`exclude`** — string[] — optional — CSS selectors for what to [leave out](#leaving-part-of-the-page-out), each match with everything in it. Omit to leave nothing out.
 
 An agent calls this to reason about page structure or diff it against another rendering.
 
@@ -328,6 +378,7 @@ Return the heading outline (`h1`–`h6` in document order) as an indented list �
 Parameters:
 
 - **`rootSelector`** — string — optional — CSS selector for [one element](#reading-one-element) to read instead of the whole page. Omit for the whole page; one that matches nothing, or is outside the [selector grammar](#what-a-selector-may-say), is refused. The outline is then the headings inside it.
+- **`exclude`** — string[] — optional — CSS selectors for what to [leave out](#leaving-part-of-the-page-out), each match with everything in it. Omit to leave nothing out.
 - **`session`** — string — optional (default `"default"`) — the [named session](#open-page) to read.
 
 An agent calls this to flag skipped levels or a missing/duplicate `h1`.
@@ -349,6 +400,7 @@ An image map's `<area href>` is a stop while the image using its map is rendered
 Parameters:
 
 - **`rootSelector`** — string — optional (default `"body"`) — CSS selector for the element the walk starts at, in the [selector grammar](#what-a-selector-may-say).
+- **`exclude`** — string[] — optional — CSS selectors for what to [leave out](#leaving-part-of-the-page-out), each match with everything in it. The stops that are left are numbered without gaps. Omit to leave nothing out.
 - **`states`** — boolean — optional (default `true`) — print each stop's `{…}` states block. Pass `false` for stops without blocks.
 
 **Built from the in-page DOM walk — the only source there is, not a fallback.** Chromium's accessibility tree knows whether a node is *focusable*, but not the *sequence*: `tabindex` never reaches a native node, and ordering by it is DOM/layout work the AX tree doesn't expose. Because this one runs in the page, its `rootSelector` is where that walk starts, with `body` as the default. The other reads' [`rootSelector`](#reading-one-element) cuts Chromium's tree at an element and has no default.
@@ -367,6 +419,7 @@ Parameters:
 
 - **`filter`** — `"heading"` \| `"link"` \| `"button"` \| `"form"` \| `"landmark"` \| `"image"` — **required** — the category to list.
 - **`rootSelector`** — string — optional — CSS selector for [one element](#reading-one-element) to read instead of the whole page. Omit for the whole page; one that matches nothing, or is outside the [selector grammar](#what-a-selector-may-say), is refused. The locators stay whole-page paths (`body > main > form > button`).
+- **`exclude`** — string[] — optional — CSS selectors for what to [leave out](#leaving-part-of-the-page-out), each match with everything in it. Omit to leave nothing out.
 
 An empty category says why, because "none" otherwise answers three different questions the same way — the page has none of these, nothing was extracted, or the category doesn't cover the role you meant:
 
@@ -402,6 +455,7 @@ Parameters:
 - **`values`** — boolean — optional (default `false`) — capture each field's value in the checkpoint's tree view, as the live views show it (a sensitive field still `[redacted]`). Off by default because a checkpoint becomes an artifact that can be exported, committed and posted — the same opt-in as the CLI's `snapshot --values`. It covers each field's own value; a name Chromium builds from what a field or editor holds (a heading typed into an editor) stays, except for sensitive fields — [`REAL_A11Y_REDACT_INPUT=1`](#real-a11y-redact-input) withholds those too. A checkpoint captured with values is exported only when [`export_checkpoint`](#export-checkpoint) is asked for them too. Ignored under [`REAL_A11Y_REDACT_INPUT=1`](#real-a11y-redact-input).
 - **`states`** — boolean — optional (default `true`) — print each node's `{…}` states block in the checkpoint's tree view, as [`get_semantic_tree`](#get-semantic-tree) does. The checkpoint remembers which: [`diff_findings`](#diff-findings) re-reads the page the same way, and an export records it in `meta.states`, as the CLI's `snapshot` does (`--no-states` there).
 - **`rootSelector`** — string — optional — CSS selector for [one element](#reading-one-element) to capture instead of the whole page. The checkpoint records it, as the CLI's `--root` does: it is the page's `root` in an export and part of the page's identity, so a checkpoint of one region and one of the whole page are two pages, and [`diff_findings`](#diff-findings) reads the page at the same root.
+- **`exclude`** — string[] — optional — CSS selectors for what to [leave out](#leaving-part-of-the-page-out), each match with everything in it. The checkpoint records the list, as the CLI's snapshot does: it is the page's `exclude` in an export, and [`diff_findings`](#diff-findings) leaves the same out of the current page. Unlike the root it is no part of the page's identity.
 
 Built from the same producer `real-a11y snapshot` uses — which is what lets a checkpoint captured here be diffed by the CLI, and vice versa. The exported artifact records which views it measured (`meta.views`) and omits the tabs view rather than storing an empty one.
 
@@ -424,6 +478,8 @@ The root is re-read the same way. A checkpoint captured with a `rootSelector`, o
 ```
 Checkpoint "checkout" is scoped to one element, and diff_findings reads the current page at the same root: rootSelector "#checkout" matched no element on the page. There is nothing on the current page to compare the checkpoint with: open the page that has that element, or save a new checkpoint.
 ```
+
+What the checkpoint [left out](#leaving-part-of-the-page-out) is left out of the current page too, an imported artifact's list included, and the result opens with the `Excluded:` lines. An imported list is held to the [selector grammar](#what-a-selector-may-say) when the page is read: one outside it refuses the diff, rather than comparing against a page with more in it.
 
 The header names the operation and the checkpoint it read, so an output can be traced back to its input when several are stored:
 
@@ -469,13 +525,19 @@ Saved checkpoints: "prod" → "preview" (no re-snapshot): 0 new, 2 fixed, 0 chan
 
 When only one of the two carries `{…}` states blocks (one captured with `states: false`, or imported from an artifact captured before they existed), a note above the header says so: every node with a state or description then reads as a changed tree line. Findings are unaffected. Two different pages get no structural summary, and so no note.
 
+Two checkpoints that [left out](#leaving-part-of-the-page-out) the same things open with their `Excluded:` lines. When the lists differ, a note says so instead, since what only one side left out arrives as new or fixed:
+
+```
+NOTE: different content excluded on each side — the base excluded #dev-overlay, this side nothing. …
+```
+
 Same different-page rule as [`diff_findings`](#diff-findings) — two checkpoints of unrelated routes diff their findings and skip the structural summary.
 
 ### `list_checkpoints`
 
 _Read-only._
 
-List the stored checkpoint labels with their finding counts and approximate tree sizes. A checkpoint captured with field values says `(with field values)`, and one whose tree carries no `{…}` states blocks (captured with `states: false`, or imported from an artifact from before them) says `(no {…} states blocks)`, so you can tell before [`diff_checkpoints`](#diff-checkpoints) whether two trees compare like for like.
+List the stored checkpoint labels with their finding counts and approximate tree sizes. A checkpoint captured with field values says `(with field values)`, and one whose tree carries no `{…}` states blocks (captured with `states: false`, or imported from an artifact from before them) says `(no {…} states blocks)`, and one that [left something out](#leaving-part-of-the-page-out) says what, `(excludes #dev-overlay)`, so you can tell before [`diff_checkpoints`](#diff-checkpoints) whether two trees compare like for like.
 
 Parameters:
 
@@ -528,6 +590,7 @@ Capture the current accessibility tree as the baseline for an interaction diff. 
 Parameters:
 
 - **`rootSelector`** — string — optional — CSS selector for [one element](#reading-one-element) to capture instead of the whole page. [`diff_tree`](#diff-tree) then compares that same element.
+- **`exclude`** — string[] — optional — CSS selectors for what to [leave out](#leaving-part-of-the-page-out), each match with everything in it. [`diff_tree`](#diff-tree) then leaves out the same.
 
 Scope it to the region a step should change, and the diff is that region's: a click that also moves focus or updates a counter elsewhere on the page adds nothing to it. A root that is hidden until the step shows it works too. The checkpoint is of an empty tree, and says so, and the diff is everything that appeared:
 
@@ -547,7 +610,7 @@ _Read-only · diffs the live tree against the checkpoint._
 
 Diff the current accessibility tree against the one captured by `checkpoint_tree`: which nodes were **added**, **removed**, or **changed**, plus a `focus:` line when focus moved. This is what makes an interaction's effect legible — e.g. that opening a dialog added a `dialog` node _and_ moved focus into it, or that a "Load more" button appended twelve links but left focus stranded.
 
-Takes no parameters beyond `session`: it re-reads what the checkpoint read, the whole page or the element its `rootSelector` named, and compares that against the captured tree.
+Takes no parameters beyond `session`: it re-reads what the checkpoint read, the whole page or the element its `rootSelector` named, less what its `exclude` left out, and compares that against the captured tree.
 
 A field's value is part of what changed for a screen reader, so after a [`type_text`](#type-text) the diff shows what the field now holds — and a sensitive field only that it holds something:
 
@@ -560,7 +623,7 @@ Under [`REAL_A11Y_REDACT_INPUT=1`](#real-a11y-redact-input) no value line appear
 
 If the page navigated or reloaded in between, this says so — naming where the page started and where it ended up — instead of emitting a diff in which every node was removed and every node added. Call `checkpoint_tree` again to start a new comparison.
 
-A checkpoint scoped to an element the step removed from the page gets the same kind of answer, not an error: `The element the checkpoint is scoped to (rootSelector "#promo") is no longer on the page, so everything the checkpoint holds was removed`. The checkpoint is kept, so asking again answers the same. If the page navigated, the answer is the navigation one above, whether or not the new page has an element matching the selector.
+A checkpoint scoped to an element the step removed from the page gets the same kind of answer, not an error: `The element the checkpoint is scoped to (rootSelector "#promo") is no longer on the page, so everything the checkpoint holds was removed`. So does one the step moved into what the checkpoint [leaves out](#leaving-part-of-the-page-out): `… is now inside what its exclude leaves out, so everything the checkpoint holds left the read`. The checkpoint is kept, so asking again answers the same. If the page navigated, the answer is the navigation one above, whether or not the new page has an element matching the selector.
 
 A page that stays put is diffed, however much of it left the tree. Opening a modal `<dialog>` makes the rest of the page inert, so Chromium's tree holds only the dialog: the diff shows the dialog added and everything behind it removed, because that is what a screen reader can now reach. Closing it shows the reverse.
 
@@ -572,11 +635,12 @@ The write side of the same tree every read tool uses: dispatch a real click, rep
 
 Targeting is deliberately **role + accessible name**, never a CSS selector or a node id. The tools resolve the target against a fresh tree immediately before every dispatch — the same view [`get_semantic_tree`](#get-semantic-tree) prints — so a node you aim at by one name can't come back in a report under another, and if role and name can't reach a control, assistive technology can't reach it either. That is an accessibility finding rather than a targeting inconvenience.
 
-All three tools share the targeting parameters:
+All three tools share these parameters:
 
 - **`role`** — string — required — ARIA role exactly as the tree prints it (`button`, `link`, `textbox`, `checkbox`, `menuitem`, …).
 - **`name`** — string — optional — accessible name; case-insensitive, whitespace-normalized **exact** match against the tree [`get_semantic_tree`](#get-semantic-tree) returns. Pass `""` to target an unlabeled control; omit to match any name. A field's value is never its name, so target a field by its label, not what it holds. A node whose name was withheld reads `[redacted]` in the tree — inside a rich-text editor under [`REAL_A11Y_REDACT_INPUT=1`](#real-a11y-redact-input), or a cell named after a password field it contains — so it can't be told apart by its text; pick one with `nth`, or target the editor itself.
 - **`nth`** — integer ≥ 1 — optional — 1-based pick among the role+name-filtered matches, in document order.
+- **`exclude`** — string[] — optional — CSS selectors for what to [leave out](#leaving-part-of-the-page-out) when finding the target. Pass the list your reads were given, so all three above pick from the same tree; a target inside what it leaves out is refused. Omit to look at the whole page.
 
 When several nodes match and no `nth` was given, the tool errors and **lists the candidates as `nth=1 · role "name"` lines** — the remedy is copy-paste. A **disabled** target is refused with the cause (the page would silently ignore the action, and the empty diff that followed would mislead). A match with no backing DOM element (a synthesized node such as the document root) is refused before any CDP traffic.
 

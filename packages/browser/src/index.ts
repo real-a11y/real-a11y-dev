@@ -38,7 +38,7 @@ export type {
   NativeCheckpointDiff,
   NativeCheckpointDiffOptions,
 } from "./native-checkpoint.js";
-export { resolveTarget } from "./resolve-target.js";
+export { isLeftOut, resolveTarget } from "./resolve-target.js";
 export type {
   ResolveTargetQuery,
   ResolveTargetResult,

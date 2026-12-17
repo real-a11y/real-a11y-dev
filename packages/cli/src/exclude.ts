@@ -1,13 +1,12 @@
 /**
  * What a read leaves out: `--exclude`, the config's `defaults.exclude` and a
  * page's own `exclude`, each a list of CSS selectors. The list is put together
- * here, and so are the lines that say what it did: a read that leaves
- * something out always says so, or "no issues" would be about a page nobody
- * described.
+ * here; how a read says what it left out is `snapshot`'s, shared with the MCP
+ * server.
  */
 
 import type { ExcludedSelector } from "@real-a11y-dev/core";
-import { sanitizeText } from "@real-a11y-dev/snapshot";
+import { excludedLines } from "@real-a11y-dev/snapshot";
 
 import type { FlagValues } from "./args.js";
 
@@ -42,16 +41,6 @@ export function excludeField(
   return exclude?.length ? { exclude } : {};
 }
 
-/** A selector as any output prints it: the operator's text, on one line. */
-export function shownSelector(selector: string): string {
-  return sanitizeText(selector, { singleLine: true });
-}
-
-/** `3 elements`, `1 element`. */
-export function elementCount({ elements }: ExcludedSelector): string {
-  return `${elements} element${elements === 1 ? "" : "s"}`;
-}
-
 /**
  * The lines a text view opens on, with a blank one after them:
  * `Excluded: #dev-overlay (3 elements)`, one per selector. Empty when the
@@ -60,25 +49,6 @@ export function elementCount({ elements }: ExcludedSelector): string {
 export function excludedHeader(
   exclude: readonly ExcludedSelector[] | undefined,
 ): string {
-  if (!exclude?.length) return "";
-  const lines = exclude.map(
-    (entry) =>
-      `Excluded: ${shownSelector(entry.selector)} (${elementCount(entry)})\n`,
-  );
-  return `${lines.join("")}\n`;
-}
-
-/**
- * What two reads of one page left out, as one list. A step can add or remove
- * what a selector matches, so each selector's count is the larger of the two.
- */
-export function excludedAcross(
-  before: readonly ExcludedSelector[] = [],
-  after: readonly ExcludedSelector[] = [],
-): ExcludedSelector[] {
-  const counts = new Map<string, number>();
-  for (const { selector, elements } of [...before, ...after]) {
-    counts.set(selector, Math.max(counts.get(selector) ?? 0, elements));
-  }
-  return [...counts].map(([selector, elements]) => ({ selector, elements }));
+  const lines = excludedLines(exclude);
+  return lines.length === 0 ? "" : `${lines.join("\n")}\n\n`;
 }

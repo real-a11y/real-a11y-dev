@@ -19,8 +19,8 @@ selecting an independent live page with its own checkpoints; calls within one
 session are serialized automatically, and different sessions run in parallel.
 Omit it everywhere for the single default page. Every tool reads **Chromium's
 own accessibility tree**
-over CDP — the whole page, or one element of it with `rootSelector`, and
-reaching structure no in-page walk can — except
+over CDP — the whole page, or one element of it with `rootSelector`, less what
+`exclude` names, and reaching structure no in-page walk can — except
 `get_tab_order`, which is the one view that tree cannot produce (see
 [below](#one-producer-per-surface)). Full parameter reference:
 **[real-a11y.dev/packages/mcp/tools](https://real-a11y.dev/packages/mcp/tools)**.
@@ -53,8 +53,8 @@ reaching structure no in-page walk can — except
 
 | Tool | Purpose |
 | --- | --- |
-| `checkpoint_findings` | Snapshot the current page's findings under a name: the whole page, or one element with `rootSelector`. |
-| `diff_findings` | Re-snapshot the page, at the checkpoint's root, and diff against it. |
+| `checkpoint_findings` | Snapshot the current page's findings under a name: the whole page, or one element with `rootSelector`, less what `exclude` names. |
+| `diff_findings` | Re-snapshot the page as the checkpoint read it, at its root and without what it left out, and diff against it. |
 | `diff_checkpoints` | Diff two already-stored checkpoints (no re-snapshot). |
 | `list_checkpoints` | List stored checkpoint labels with finding counts. |
 | `export_checkpoint` | Export a checkpoint as a snapshot JSON artifact (CLI-compatible). |
@@ -70,8 +70,8 @@ regression. Findings still match by fingerprint.
 
 | Tool | Purpose |
 | --- | --- |
-| `checkpoint_tree` | Capture the current tree as an interaction-diff baseline: the whole page, or one element with `rootSelector`. |
-| `diff_tree` | Diff the tree since `checkpoint_tree`, at the same root — nodes added / removed / changed, plus focus move. |
+| `checkpoint_tree` | Capture the current tree as an interaction-diff baseline: the whole page, or one element with `rootSelector`, less what `exclude` names. |
+| `diff_tree` | Diff the tree since `checkpoint_tree`, at the same root and without what it left out — nodes added / removed / changed, plus focus move. |
 
 **Act** — the write side of that same tree. Targets are described the way
 the tree prints them — **role + accessible name** (plus a 1-based `nth` when
@@ -193,7 +193,29 @@ holds, not the whole page.`, so one region's findings never read as the page's.
   selector of their own and read the page again at the checkpoint's.
 - The act tools still find their target on the whole page.
 
-It includes the page's `<iframe>`s: each frame's document sits under its
+**`exclude` reads the page without part of it**: a dev overlay, a chat widget, a
+staging banner. `audit_page`, `inspect_page`, the four views,
+`checkpoint_findings`, `checkpoint_tree` and the act tools take a list of CSS
+selectors (`{ "exclude": ["#dev-overlay"] }`). Every match in the page's own
+document goes, with everything in it, and the result opens with one line per
+selector: `Excluded: #dev-overlay (1 element)`.
+
+- A selector that matches nothing is not an error. It says `(0 elements)`.
+- The audit is still the page's: every check runs on what is left, so a page
+  whose only `<h1>` was left out is reported as missing one. That is the
+  difference from `rootSelector`.
+- A name computed from excluded content is kept, as a screen reader still reads
+  it. `get_tab_order` numbers the stops that are left without gaps.
+- A selector is held to the same grammar as a `rootSelector`: the count would
+  answer by matching too.
+- A checkpoint remembers its list, through an export and an import.
+  `diff_findings` and `diff_tree` take no `exclude` and leave out what the
+  checkpoint did; `diff_checkpoints` notes a pair that left out different things.
+- An act tool given `exclude` picks its target from what is left, and refuses one
+  inside what it leaves out. Without it, it looks at the whole page. Timelines
+  always cover the whole page.
+
+A read includes the page's `<iframe>`s: each frame's document sits under its
 `html-iframe` row, the audit checks the controls inside it, and a finding there is
 located from the frame's own `<iframe>`, then ` >>> `, then its path inside the
 frame. `heading-order` and `landmark-structure` judge the page's own document
@@ -272,10 +294,11 @@ To pin the version instead, add it to your project (`pnpm add -D
 @real-a11y-dev/mcp playwright`) and point `command`/`args` at the local install.
 
 > **Scoping.** A read is the whole page unless the call passes `rootSelector`
-> (see [above](#one-producer-per-surface)). Output is capped at 40,000
+> or `exclude` (see [above](#one-producer-per-surface)). Output is capped at 40,000
 > characters so a large page can't blow the agent's context budget; the
 > truncation note names the lever that tool actually has — a `rules` subset, a
-> `rootSelector` to read one region, or a smaller sibling read.
+> `rootSelector` to read one region, an `exclude` to leave one out, or a smaller
+> sibling read.
 
 ### Environment
 

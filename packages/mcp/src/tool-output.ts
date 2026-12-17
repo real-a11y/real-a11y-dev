@@ -72,6 +72,11 @@ export function text(body: string, hint?: string) {
   return { content: [{ type: "text" as const, text: bounded(body, hint) }] };
 }
 
+/** `body` under `lines`, with a blank one between; `body` alone for none. */
+export function underLines(lines: readonly string[], body: string): string {
+  return lines.length === 0 ? body : `${lines.join("\n")}\n\n${body}`;
+}
+
 /**
  * Playwright is a peer of this package. npm installs it with the server, under
  * npx too, and so does pnpm with its default `auto-install-peers`. Yarn, pnpm
@@ -85,12 +90,14 @@ export const PLAYWRIGHT_MISSING_HINT =
 // The levers a truncated result can name, each once, so a tool can't
 // advertise one it doesn't take.
 /** The one read built on the in-page walk: `get_tab_order`. */
-export const SCOPE_HINT = "Pass a narrower `rootSelector` to scope the walk.";
+export const SCOPE_HINT =
+  "Pass a narrower `rootSelector` to scope the walk, or `exclude` to leave parts of the page out of it.";
 /** Anything whose bulk is findings. Narrows the findings, never the tree. */
 export const RULES_HINT = "Pass a `rules` subset to report fewer findings.";
-/** A read of Chromium's tree, which `rootSelector` cuts at one element. */
+/** A read of Chromium's tree, which `rootSelector` cuts at one element and
+ *  `exclude` leaves parts out of. */
 export const ROOT_HINT =
-  "Pass a `rootSelector` to read one region of the page instead of all of it.";
+  "Pass a `rootSelector` to read one region of the page instead of all of it, or `exclude` to leave parts of it out.";
 /** A read whose bulk is the tree: a region of it, or a smaller view. */
 export const SLICE_HINT = `${ROOT_HINT} \`get_heading_outline\` and \`list_elements\` return smaller slices of the same tree.`;
 

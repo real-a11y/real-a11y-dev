@@ -24,10 +24,11 @@ import type { BrowserSession } from "@real-a11y-dev/browser";
 import {
   captureNativeCheckpoint,
   diffNativeCheckpoint,
+  isLeftOut,
   type ResolveTargetResult,
   type TargetCandidate,
 } from "@real-a11y-dev/browser";
-import { redactUrl } from "@real-a11y-dev/snapshot";
+import { excludedAcross, redactUrl } from "@real-a11y-dev/snapshot";
 
 import {
   inputPolicy,
@@ -37,12 +38,7 @@ import {
   type CommandFn,
   type FlagValues,
 } from "../args.js";
-import {
-  excludedAcross,
-  excludedHeader,
-  excludeField,
-  excludeOf,
-} from "../exclude.js";
+import { excludedHeader, excludeField, excludeOf } from "../exclude.js";
 import { CliError, EXIT } from "../exit.js";
 import {
   describeStep,
@@ -161,20 +157,6 @@ async function runStep(
       `could not ${step.verb} ${label}: ${result.error ?? "the action failed"}`,
     );
   }
-}
-
-/**
- * Whether the target the whole page resolves is one `tree` left out. `whole`
- * is asked only when `tree` had no match, or fewer than `nth`: the nth match
- * of the whole page can still be one that `tree` holds, when it is an earlier
- * one that went.
- */
-export function isLeftOut(
-  whole: ResolveTargetResult,
-  tree: { nodes: ReadonlyMap<string, unknown> },
-): boolean {
-  if (whole.kind === "resolved") return !tree.nodes.has(whole.nodeId);
-  return whole.kind === "ambiguous" || whole.kind === "no-dom-node";
 }
 
 /**

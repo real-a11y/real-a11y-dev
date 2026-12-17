@@ -8,24 +8,39 @@
  * arrives through {@link InspectToolContext}. `server.test.ts` covers the tools.
  *
  * Every tool here but `get_tab_order` reads Chromium's tree and takes
- * `rootSelector` to cut it at one element (`native-root.ts`). A scoped
- * result opens with a line saying so.
+ * `rootSelector` to cut it at one element (`native-root.ts`), and every tool
+ * takes `exclude` (`exclude.ts`). A result of less than the whole page opens
+ * with lines saying so.
  */
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { listByRole } from "@real-a11y-dev/audit";
 import type { A11yRule, RoleFilter } from "@real-a11y-dev/audit";
+import type { SnapshotOptions } from "@real-a11y-dev/browser";
+import type { ExcludedSelector } from "@real-a11y-dev/core";
 import { numberTabStops } from "@real-a11y-dev/serialize";
-import { projectNativeTree } from "@real-a11y-dev/snapshot";
+import {
+  excludedCounts,
+  excludedLines,
+  projectNativeTree,
+  projectSnapshot,
+} from "@real-a11y-dev/snapshot";
 import { z } from "zod";
 
+import {
+  excludeGrammarRefusal,
+  excludeOption,
+  excludeRefusalText,
+  excludeSelectors,
+  pageExcludeRefusal,
+} from "./exclude.js";
 import {
   grammarRefusal,
   nativeRootSelector,
   pageRootRefusal,
   type ReadTree,
   rootRefusalText,
-  withScopeLine,
+  withReadLines,
 } from "./native-root.js";
 import { renderAudit, renderSnapshot } from "./render.js";
 import type { SessionRecord } from "./sessions.js";
@@ -39,6 +54,7 @@ import {
   SLICE_HINT,
   statesParam,
   text,
+  underLines,
 } from "./tool-output.js";
 
 /** What the inspection tools borrow from `buildServer`'s closure. */
@@ -66,23 +82,24 @@ function registerAudit(ctx: InspectToolContext): void {
       title: "Audit accessibility",
       annotations: READ_ONLY,
       description:
-        "Run accessibility audits against the current page and return every violation — unlabeled interactive controls (and unnamed tree items, tooltips, meters and progress bars), form controls labeled only by title or aria-describedby, skipped heading levels or missing/duplicate h1, unlabeled dialogs, broken landmark structure, and controls that share an accessible name. Empty-name findings are what assistive tech would announce as unnamed; label-title-only is the axe-core best-practice extra (title still is a name), and unique-interactive-names a best-practice warning (a screen-reader user hearing only the name can't tell two apart). This is the primary tool. Audits Chromium's own accessibility tree, so it reaches structure no in-page walk can (a `<video controls>`'s user-agent-shadow media controls); findings carry CSS locators, and one inside an <iframe> or a shadow root starts with the <iframe>'s or the host's locator, then ' >>> ' (#logo >>> a > img). The whole page, or one element of it with `rootSelector`. Chromium only.",
+        "Run accessibility audits against the current page and return every violation — unlabeled interactive controls (and unnamed tree items, tooltips, meters and progress bars), form controls labeled only by title or aria-describedby, skipped heading levels or missing/duplicate h1, unlabeled dialogs, broken landmark structure, and controls that share an accessible name. Empty-name findings are what assistive tech would announce as unnamed; label-title-only is the axe-core best-practice extra (title still is a name), and unique-interactive-names a best-practice warning (a screen-reader user hearing only the name can't tell two apart). This is the primary tool. Audits Chromium's own accessibility tree, so it reaches structure no in-page walk can (a `<video controls>`'s user-agent-shadow media controls); findings carry CSS locators, and one inside an <iframe> or a shadow root starts with the <iframe>'s or the host's locator, then ' >>> ' (#logo >>> a > img). The whole page, or one element of it with `rootSelector`. `exclude` leaves parts of it out, such as a dev-tools overlay. Chromium only.",
       inputSchema: {
         rules: z
           .array(z.enum(RULES))
           .optional()
           .describe("Subset of rules to run. Omit to run all rules."),
         rootSelector: nativeRootSelector,
+        exclude: excludeSelectors,
         session: sessionParam,
       },
     },
-    async ({ rules, rootSelector, session }) =>
+    async ({ rules, rootSelector, exclude, session }) =>
       withSession(session, async (rec) => {
         // Findings are computed in Node over Chromium's own tree.
-        const tree = await readTree(rec, rootSelector);
+        const tree = await readTree(rec, { rootSelector, exclude });
         const snap = projectNativeTree(tree, { rules });
         return text(
-          withScopeLine(tree, renderAudit(snap.findings, snap.skipped)),
+          withReadLines(tree, renderAudit(snap.findings, snap.skipped)),
           `${RULES_HINT} ${ROOT_HINT}`,
         );
       }),
@@ -107,7 +124,7 @@ function registerInspect(ctx: InspectToolContext): void {
       description:
         "Return the audit findings AND the semantic tree and heading outline — all derived from ONE read of Chromium's accessibility tree, so they are guaranteed internally consistent. Each tree node's states and description follow its name in a `{…}` block (`checkbox \"Subscribe\" {checked=false}`). The element focused at capture time is marked `[focused]`." +
         valuesNote +
-        " Prefer this over separate audit_page + get_* calls on dynamic pages (SPAs, pages with consent dialogs) where separate calls could catch different states. That tree carries no tab order, so there is no tab-order section here — call get_tab_order for the keyboard sequence. The whole page, or one element of it with `rootSelector`. Chromium only.",
+        " Prefer this over separate audit_page + get_* calls on dynamic pages (SPAs, pages with consent dialogs) where separate calls could catch different states. That tree carries no tab order, so there is no tab-order section here — call get_tab_order for the keyboard sequence. The whole page, or one element of it with `rootSelector`. `exclude` leaves parts of it out, such as a dev-tools overlay. Chromium only.",
       inputSchema: {
         rules: z
           .array(z.enum(RULES))
@@ -121,12 +138,13 @@ function registerInspect(ctx: InspectToolContext): void {
           ),
         states: statesParam,
         rootSelector: nativeRootSelector,
+        exclude: excludeSelectors,
         session: sessionParam,
       },
     },
-    async ({ rules, includeGeneric, states, rootSelector, session }) =>
+    async ({ rules, includeGeneric, states, rootSelector, exclude, session }) =>
       withSession(session, async (rec) => {
-        const tree = await readTree(rec, rootSelector);
+        const tree = await readTree(rec, { rootSelector, exclude });
         const snap = projectNativeTree(tree, {
           rules,
           includeGeneric,
@@ -134,7 +152,7 @@ function registerInspect(ctx: InspectToolContext): void {
           states,
         });
         return text(
-          withScopeLine(tree, renderSnapshot(snap)),
+          withReadLines(tree, renderSnapshot(snap)),
           `${RULES_HINT} ${SLICE_HINT}`,
         );
       }),
@@ -160,7 +178,7 @@ function registerSemanticTree(ctx: InspectToolContext): void {
       description:
         'Return the page\'s accessibility tree as a deterministic, indented role + accessible-name outline (what a screen reader would traverse) — read from Chromium\'s own accessibility tree over CDP, so it reaches user-agent-shadow media controls an in-page walk never sees. Each node\'s states, description and announced properties follow its name in a `{…}` block (`checkbox "Subscribe" {checked=false}`, `button "Menu" {expanded=false, haspopup=menu}`). The element focused at capture time is marked `[focused]`.' +
         valuesNote +
-        " Token-efficient and stable across runs. This is the vocabulary the act tools target in. The whole page, or one element of it with `rootSelector` (the act tools still find their target on the whole page). Chromium only.",
+        " Token-efficient and stable across runs. This is the vocabulary the act tools target in. The whole page, or one element of it with `rootSelector` (the act tools still find their target on the whole page). `exclude` leaves parts of it out, such as a dev-tools overlay. Chromium only.",
       inputSchema: {
         includeGeneric: z
           .boolean()
@@ -170,19 +188,20 @@ function registerSemanticTree(ctx: InspectToolContext): void {
           ),
         states: statesParam,
         rootSelector: nativeRootSelector,
+        exclude: excludeSelectors,
         session: sessionParam,
       },
     },
-    async ({ includeGeneric, states, rootSelector, session }) =>
+    async ({ includeGeneric, states, rootSelector, exclude, session }) =>
       withSession(session, async (rec) => {
-        const tree = await readTree(rec, rootSelector);
+        const tree = await readTree(rec, { rootSelector, exclude });
         const snap = projectNativeTree(tree, {
           includeGeneric,
           values: liveValues,
           states,
         });
         return text(
-          withScopeLine(tree, snap.tree || "(empty tree)"),
+          withReadLines(tree, snap.tree || "(empty tree)"),
           SLICE_HINT,
         );
       }),
@@ -197,16 +216,44 @@ function registerHeadingOutline(ctx: InspectToolContext): void {
       title: "Get heading outline",
       annotations: READ_ONLY,
       description:
-        "Return the page's heading outline (h1..h6 in document order) as an indented list, derived from Chromium's own accessibility tree. The whole page, or one element of it with `rootSelector`. Chromium only.",
-      inputSchema: { rootSelector: nativeRootSelector, session: sessionParam },
+        "Return the page's heading outline (h1..h6 in document order) as an indented list, derived from Chromium's own accessibility tree. The whole page, or one element of it with `rootSelector`. `exclude` leaves parts of it out, such as a dev-tools overlay. Chromium only.",
+      inputSchema: {
+        rootSelector: nativeRootSelector,
+        exclude: excludeSelectors,
+        session: sessionParam,
+      },
     },
-    async ({ rootSelector, session }) =>
+    async ({ rootSelector, exclude, session }) =>
       withSession(session, async (rec) => {
-        const tree = await readTree(rec, rootSelector);
+        const tree = await readTree(rec, { rootSelector, exclude });
         const snap = projectNativeTree(tree);
-        return text(withScopeLine(tree, snap.outline), ROOT_HINT);
+        return text(withReadLines(tree, snap.outline), ROOT_HINT);
       }),
   );
+}
+
+/**
+ * The tab sequence, and what was left out of it. A walk that leaves something
+ * out goes through `snapshot()`, the in-page read that reports how many
+ * elements each selector matched; any other is the call it always was.
+ */
+async function tabOrder(
+  rec: SessionRecord,
+  root: string,
+  options: SnapshotOptions,
+): Promise<{ seq: string; excluded: ExcludedSelector[] }> {
+  const { exclude, ...printed } = options;
+  if (!exclude) {
+    const seq = await rec.session.call<string>("tabSequenceSnapshot", root, [
+      printed,
+    ]);
+    return { seq, excluded: [] };
+  }
+  const snapshot = await rec.session.snapshot(root, options);
+  return {
+    seq: projectSnapshot(snapshot).tabOrder,
+    excluded: excludedCounts(exclude, snapshot.exclude),
+  };
 }
 
 function registerTabOrder(ctx: InspectToolContext): void {
@@ -221,33 +268,45 @@ function registerTabOrder(ctx: InspectToolContext): void {
         (redactInput
           ? " In this server's strict mode no stop shows a field value, and a name that would carry one, or a rich-text editor's text, reads \"[redacted]\"."
           : ' A field shows what it holds (`textbox "Email" = "jane@x.com"`; a sensitive field "[redacted]").') +
-        " Built from the in-page DOM walk — Chromium's accessibility tree knows whether a node is focusable but not the SEQUENCE (tabindex never reaches it), so this is the only source for tab order. Its `rootSelector` is where that walk starts, and defaults to the whole page.",
-      inputSchema: { rootSelector, states: statesParam, session: sessionParam },
+        " Built from the in-page DOM walk — Chromium's accessibility tree knows whether a node is focusable but not the SEQUENCE (tabindex never reaches it), so this is the only source for tab order. Its `rootSelector` is where that walk starts, and defaults to the whole page. `exclude` leaves parts of the page out, such as a dev-tools overlay, and the stops that remain are numbered without gaps.",
+      inputSchema: {
+        rootSelector,
+        exclude: excludeSelectors,
+        states: statesParam,
+        session: sessionParam,
+      },
     },
-    async ({ rootSelector, states, session }) => {
+    async ({ rootSelector, exclude, states, session }) => {
       // Before the session, as every read refuses one: the walk would
       // answer by whether it found the element.
       const refused = grammarRefusal(rootSelector);
       if (refused) return errText(rootRefusalText(refused));
+      const refusedEntry = excludeGrammarRefusal(exclude);
+      if (refusedEntry) return errText(excludeRefusalText(refusedEntry));
       return withSession(session, async (rec) => {
-        let seq: string;
         try {
-          seq = await rec.session.call<string>(
-            "tabSequenceSnapshot",
-            rootSelector,
-            [{ values: liveValues, redactInput, states }],
+          const { seq, excluded } = await tabOrder(rec, rootSelector, {
+            values: liveValues,
+            redactInput,
+            states,
+            ...excludeOption(exclude),
+          });
+          // Number at render — the page bundle produces the canonical unnumbered
+          // form; the ordinals help an agent reference "stop 7" and are never stored.
+          return text(
+            underLines(excludedLines(excluded), numberTabStops(seq)),
+            SCOPE_HINT,
           );
         } catch (err) {
-          // The walk runs in the page, so a root it can't start at arrives
-          // as Playwright's error, stack frames and all: answer it as the
-          // reads of Chromium's tree answer theirs.
-          const refused = pageRootRefusal(err, rootSelector);
-          if (refused) return errText(rootRefusalText(refused));
+          // The walk runs in the page, so a selector it can't use arrives as
+          // Playwright's error, stack frames and all: answer it as the reads
+          // of Chromium's tree answer theirs.
+          const root = pageRootRefusal(err, rootSelector);
+          if (root) return errText(rootRefusalText(root));
+          const entry = pageExcludeRefusal(err, exclude ?? []);
+          if (entry) return errText(excludeRefusalText(entry));
           throw err;
         }
-        // Number at render — the page bundle produces the canonical unnumbered
-        // form; the ordinals help an agent reference "stop 7" and are never stored.
-        return text(numberTabStops(seq), SCOPE_HINT);
       });
     },
   );
@@ -272,25 +331,26 @@ function registerListElements(ctx: InspectToolContext): void {
         (redactInput
           ? ""
           : ', and for a form field what it holds (a sensitive one "[redacted]")') +
-        ". A token-efficient way to review one kind of element (e.g. 'images' pairs with the image-alt rule, 'form' with labeling). Listed from Chromium's own accessibility tree, so it agrees node for node with get_semantic_tree and audit_page. The whole page, or one element of it with `rootSelector`. Chromium only.",
+        ". A token-efficient way to review one kind of element (e.g. 'images' pairs with the image-alt rule, 'form' with labeling). Listed from Chromium's own accessibility tree, so it agrees node for node with get_semantic_tree and audit_page. The whole page, or one element of it with `rootSelector`. `exclude` leaves parts of it out, such as a dev-tools overlay. Chromium only.",
       inputSchema: {
         filter: z
           .enum(["heading", "link", "button", "form", "landmark", "image"])
           .describe("Which category of element to list."),
         rootSelector: nativeRootSelector,
+        exclude: excludeSelectors,
         session: sessionParam,
       },
     },
-    async ({ filter, rootSelector, session }) =>
+    async ({ filter, rootSelector, exclude, session }) =>
       withSession(session, async (rec) => {
-        const tree = await readTree(rec, rootSelector);
+        const tree = await readTree(rec, { rootSelector, exclude });
         // Node-side listing over the native tree — the same category engine the
         // page bundle runs.
         // `listByRole` never returns "" — an empty category comes back as a line
         // saying why (0 of N nodes matched, and which roles it looked for), so
         // there is no sentinel for this caller to supply.
         return text(
-          withScopeLine(
+          withReadLines(
             tree,
             listByRole(tree, filter as RoleFilter, { values: liveValues }),
           ),

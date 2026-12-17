@@ -21,6 +21,7 @@ import {
   carriesStates,
   carriesValues,
   DEFAULT_ROOT,
+  excludedList,
   joinPages,
   parseSnapshotArtifact,
   sanitizeText,
@@ -37,7 +38,6 @@ import {
   type FlagValue,
 } from "../args.js";
 
-import { shownSelector } from "../exclude.js";
 import { CliError, EXIT, exceedsThreshold } from "../exit.js";
 
 import { writeReport } from "../output.js";
@@ -238,12 +238,6 @@ function rootMismatch(
   return notes;
 }
 
-/** `#a, #b` in one order, or `nothing`: the selectors of a page's `exclude`. */
-function selectorsOf(page: SnapshotPage): string {
-  const selectors = (page.exclude ?? []).map((e) => shownSelector(e.selector));
-  return [...new Set(selectors)].sort().join(", ") || "nothing";
-}
-
 /**
  * The note for pages whose two captures left out different things: what only
  * one side left out reads as added or removed, findings included, for a page
@@ -262,7 +256,10 @@ export function excludeMismatchNote(
   const moved: PageMove[] = [];
   for (const [page, before] of joinPages(base, pr)) {
     if (before.status === "error" || page.status === "error") continue;
-    const [from, to] = [selectorsOf(before), selectorsOf(page)];
+    const [from, to] = [
+      excludedList(before.exclude),
+      excludedList(page.exclude),
+    ];
     if (from !== to) moved.push({ page, from, to });
   }
   if (moved.length === 0) return undefined;

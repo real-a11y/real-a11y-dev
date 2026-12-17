@@ -7,6 +7,7 @@ h1 MCP tools reference
     h3 list_sessions
   h2 Reading one element
     h3 What a selector may say
+  h2 Leaving part of the page out
   h2 Audit
     h3 audit_page
     h3 inspect_page

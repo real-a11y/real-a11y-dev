@@ -8,6 +8,8 @@ navigation "On this page"
     listitem
       link "Reading one element"
     listitem
+      link "Leaving part of the page out"
+    listitem
       link "Audit"
     listitem
       link "Views"
@@ -100,6 +102,10 @@ main
     code "rootSelector"
     text "("
     link "Reading one element"
+    text "), less what you name in"
+    code "exclude"
+    text "("
+    link "Leaving part of the page out"
     text ")."
     link "get_tab_order"
       code "get_tab_order"
@@ -691,7 +697,10 @@ main
     text "and"
     link "start_timeline"
       code "start_timeline"
-    text "too), with or without"
+    text "too) or an"
+    link "exclude"
+      code "exclude"
+    text ", with or without"
     code "REAL_A11Y_REDACT_INPUT=1"
     text ":"
   button "Copy Code"
@@ -703,6 +712,8 @@ main
     code ".is-filled"
     text "): this closes the platform's own. The CLI's"
     code "--root"
+    text "and"
+    code "--exclude"
     text "and the Playwright adapter's"
     code "rootSelector"
     text "are the operator's and the test author's own input, and take any selector."
@@ -745,6 +756,13 @@ main
         text "), an inert one, one behind an open modal dialog and an empty one (a mount point read before the app rendered) all read as an empty tree. That is the true answer, and the result opens with it rather than passing quietly:"
       button "Copy Code"
       code "Scoped to rootSelector "#toast", which has nothing in the accessibility tree (the element is empty, hidden, inert, or behind an open modal dialog), so nothing was read."
+      paragraph
+        text "With an"
+        link "exclude"
+          code "exclude"
+        text "that matched something, the reasons end in"
+        code ", or holds only what exclude leaves out"
+        text "."
     listitem
       paragraph
         strong "A selector that names no element is refused."
@@ -811,6 +829,149 @@ main
     text ") is where that walk starts: the tab order inside the element, or what a timeline records. It keeps to the"
     link "same grammar"
     text ", and a selector that names no element, or is not one, is refused in the words of the first two refusals above: never the whole page in its place, and never a recording of it."
+  heading "Leaving part of the page out" (level 2)
+  paragraph
+    emphasis
+      code "exclude"
+      text "on"
+      link "audit_page"
+        code "audit_page"
+      text ","
+      link "inspect_page"
+        code "inspect_page"
+      text ", every"
+      link "view"
+      text ","
+      link "checkpoint_findings"
+        code "checkpoint_findings"
+      text ","
+      link "checkpoint_tree"
+        code "checkpoint_tree"
+      text "and the"
+      link "act tools"
+      text "."
+  paragraph
+    text "A page under development holds things that are not the page: a dev overlay, a chat widget, a staging banner."
+    code "exclude"
+    text "is a list of CSS selectors, and the read is the page without what they match, or anything in it:"
+  button "Copy Code"
+  code "{ "exclude": ["#dev-overlay", ".chat-widget"] }"
+  button "Copy Code"
+  code "Excluded: #dev-overlay (1 element) Excluded: .chat-widget (0 elements) h1 Orders"
+  paragraph
+    text "Each selector is"
+    code "document.querySelectorAll"
+    text "'s:"
+    strong "every match in the page's own document"
+    text ", not inside an"
+    code "<iframe>"
+    text "or a shadow root. What a match holds goes with it, an"
+    code "<iframe>"
+    text "'s document and a shadow host's content included."
+  list
+    listitem
+      paragraph
+        strong "The result opens with what went."
+        text "One"
+        code "Excluded:"
+        text "line per selector, with how many elements it matched, after the"
+        link "scope line"
+        text "when there is one. A read asked to leave nothing out has no such line, and is byte for byte what it was before the parameter existed."
+    listitem
+      paragraph
+        strong "A selector that matches nothing is not an error."
+        text "It says"
+        code "(0 elements)"
+        text ", so a widget that was renamed shows up as a"
+        code "0"
+        text "."
+    listitem
+      paragraph
+        strong "The audit is still the page's."
+        text "Every check runs, the missing-"
+        code "<h1>"
+        text "and missing-"
+        code "<main>"
+        text "ones included, as if the element weren't there. That is the difference from a"
+        link "rootSelector"
+          code "rootSelector"
+        text ", which reads one element and can't speak for the page."
+    listitem
+      paragraph
+        strong "Names don't change."
+        text "A button named by"
+        code "aria-labelledby"
+        text "from an excluded element is still announced by that name, so it keeps it. So does a paragraph or a heading: exclude a"
+        code "<span>"
+        text "inside one and its text is still in the line that reads the whole."
+    listitem
+      paragraph
+        strong
+          link "get_tab_order"
+            code "get_tab_order"
+          text "numbers the stops that are left"
+        text ", with no gaps."
+    listitem
+      paragraph
+        strong "An open modal dialog still covers the page"
+        text ", excluded or not: what is behind it stays out of the read, as it is for a screen reader."
+    listitem
+      paragraph
+        strong "The two combine."
+        text "With a"
+        code "rootSelector"
+        text ", the root is cut first and the matches inside it are left out. A root that is itself inside an excluded element is refused:"
+        code "rootSelector "main" names an element inside what exclude leaves out."
+    listitem
+      paragraph
+        strong "A checkpoint remembers its list."
+        link "diff_findings"
+          code "diff_findings"
+        text "and"
+        link "diff_tree"
+          code "diff_tree"
+        text "take no"
+        code "exclude"
+        text "of their own: each leaves out of the current page what its checkpoint left out, so what changed in the overlay is never in the diff. Their"
+        code "Excluded:"
+        text "lines count the larger of the two reads."
+    listitem
+      paragraph
+        strong "An act tool picks its target from what is left."
+        text "Give it the list your reads were given, and"
+        code "role"
+        text ","
+        code "name"
+        text "and"
+        code "nth"
+        text "mean what they meant there: a button that shares its name with one in the overlay is not ambiguous. A target inside the excluded part is refused, and nothing is dispatched:"
+      button "Copy Code"
+      code "The button named "Switch variant" is inside what exclude leaves out, so it can't be acted on. Drop the selector that holds it from exclude to act on it."
+      paragraph
+        text "Without"
+        code "exclude"
+        text ", an act tool looks at the whole page, whatever the last read left out. Its"
+        link "timeline"
+        text "covers the whole page either way, as"
+        link "start_timeline"
+          code "start_timeline"
+        text "does, which takes no"
+        code "exclude"
+        text "."
+  paragraph
+    text "An entry keeps to the"
+    link "same grammar"
+    text "as a"
+    code "rootSelector"
+    text ", for the same reason: a count answers a question too, and"
+    code "input:checked (1 element)"
+    text "would say what was chosen. One outside it, or one that is not CSS, is a tool error naming the selector:"
+  button "Copy Code"
+  code "exclude "input:checked" uses :checked. An exclude selector says what an element is and where it is, never what state it is in: … exclude "a[" is not a valid CSS selector. Pass selectors document.querySelectorAll accepts, such as #dev-overlay or .ad, or omit exclude to leave nothing out."
+  paragraph
+    text "This project's own panels, such as the"
+    link "React panel"
+    text "or a mounted inspector, are left out of every read without asking, and no line says so."
   heading "Audit" (level 2)
   paragraph
     text "The reason the server exists. Both tools report violations a screen reader would announce;"
@@ -853,6 +1014,12 @@ main
       text "to read instead of the whole page. Omit for the whole page; one that matches nothing, or is outside the"
       link "selector grammar"
       text ", is refused."
+    listitem
+      strong
+        code "exclude"
+      text "— string[] — optional — CSS selectors for what to"
+      link "leave out"
+      text ", each match with everything in it. Omit to leave nothing out."
   paragraph
     text "Audits"
     strong "Chromium's own accessibility tree"
@@ -915,9 +1082,9 @@ main
     text "is checked as on the whole page."
   button "Copy Code"
   code "Scoped to rootSelector "#promo": that element and what it holds, not the whole page. No accessibility issues found. Skipped: Not checked: Missing <h1> — the tree was read from one element, not the whole page, so it can't say whether the page has one. Read the whole page to check. Skipped: Not checked: Missing <main> — the tree was read from one element, not the whole page, so it can't say whether the page has one. Read the whole page to check."
-  paragraph "An agent calls this to get the full defect list, or narrows it to the rules it cares about, or to the region it is working on:"
+  paragraph "An agent calls this to get the full defect list, or narrows it to the rules it cares about, to the region it is working on, or to the app without the tools mounted beside it:"
   button "Copy Code"
-  code "{ "rules": ["dialog-labeled", "no-unlabeled-interactive"] } { "rootSelector": "#checkout" }"
+  code "{ "rules": ["dialog-labeled", "no-unlabeled-interactive"] } { "rootSelector": "#checkout" } { "exclude": ["#dev-overlay"] }"
   heading "inspect_page" (level 3)
     code "inspect_page"
   paragraph
@@ -983,6 +1150,12 @@ main
       text "to read instead of the whole page. Omit for the whole page; one that matches nothing, or is outside the"
       link "selector grammar"
       text ", is refused."
+    listitem
+      strong
+        code "exclude"
+      text "— string[] — optional — CSS selectors for what to"
+      link "leave out"
+      text ", each match with everything in it. Omit to leave nothing out."
   paragraph "An agent calls this for a consistent picture of the page, or of one region of it, in a single round-trip:"
   button "Copy Code"
   code "{ "includeGeneric": false }"
@@ -993,6 +1166,8 @@ main
     text ", except"
     link "get_tab_order"
       code "get_tab_order"
+    text ". Each can"
+    link "leave part of the page out"
     text "."
   heading "get_semantic_tree" (level 3)
     code "get_semantic_tree"
@@ -1156,6 +1331,12 @@ main
       text "to read instead of the whole page. Omit for the whole page; one that matches nothing, or is outside the"
       link "selector grammar"
       text ", is refused."
+    listitem
+      strong
+        code "exclude"
+      text "— string[] — optional — CSS selectors for what to"
+      link "leave out"
+      text ", each match with everything in it. Omit to leave nothing out."
   paragraph "An agent calls this to reason about page structure or diff it against another rendering."
   heading "get_heading_outline" (level 3)
     code "get_heading_outline"
@@ -1180,6 +1361,12 @@ main
       text "to read instead of the whole page. Omit for the whole page; one that matches nothing, or is outside the"
       link "selector grammar"
       text ", is refused. The outline is then the headings inside it."
+    listitem
+      strong
+        code "exclude"
+      text "— string[] — optional — CSS selectors for what to"
+      link "leave out"
+      text ", each match with everything in it. Omit to leave nothing out."
     listitem
       strong
         code "session"
@@ -1281,6 +1468,12 @@ main
       text "."
     listitem
       strong
+        code "exclude"
+      text "— string[] — optional — CSS selectors for what to"
+      link "leave out"
+      text ", each match with everything in it. The stops that are left are numbered without gaps. Omit to leave nothing out."
+    listitem
+      strong
         code "states"
       text "— boolean — optional (default"
       code "true"
@@ -1375,6 +1568,12 @@ main
       text ", is refused. The locators stay whole-page paths ("
       code "body > main > form > button"
       text ")."
+    listitem
+      strong
+        code "exclude"
+      text "— string[] — optional — CSS selectors for what to"
+      link "leave out"
+      text ", each match with everything in it. Omit to leave nothing out."
   paragraph "An empty category says why, because "none" otherwise answers three different questions the same way — the page has none of these, nothing was extracted, or the category doesn't cover the role you meant:"
   button "Copy Code"
   code "(none — filter "image" matched 0 of 412 nodes; it looks for role img) (none — the tree is empty, so nothing could match filter "image"; the page may not have loaded, or extraction failed)"
@@ -1495,6 +1694,17 @@ main
       link "diff_findings"
         code "diff_findings"
       text "reads the page at the same root."
+    listitem
+      strong
+        code "exclude"
+      text "— string[] — optional — CSS selectors for what to"
+      link "leave out"
+      text ", each match with everything in it. The checkpoint records the list, as the CLI's snapshot does: it is the page's"
+      code "exclude"
+      text "in an export, and"
+      link "diff_findings"
+        code "diff_findings"
+      text "leaves the same out of the current page. Unlike the root it is no part of the page's identity."
   paragraph
     text "Built from the same producer"
     code "real-a11y snapshot"
@@ -1555,6 +1765,14 @@ main
     text ":"
   button "Copy Code"
   code "Checkpoint "checkout" is scoped to one element, and diff_findings reads the current page at the same root: rootSelector "#checkout" matched no element on the page. There is nothing on the current page to compare the checkpoint with: open the page that has that element, or save a new checkpoint."
+  paragraph
+    text "What the checkpoint"
+    link "left out"
+    text "is left out of the current page too, an imported artifact's list included, and the result opens with the"
+    code "Excluded:"
+    text "lines. An imported list is held to the"
+    link "selector grammar"
+    text "when the page is read: one outside it refuses the diff, rather than comparing against a page with more in it."
   paragraph "The header names the operation and the checkpoint it read, so an output can be traced back to its input when several are stored:"
   button "Copy Code"
   code "Live page vs. saved checkpoint "prod": 1 new, 0 fixed, 0 changed, 12 unchanged."
@@ -1601,6 +1819,14 @@ main
     code "states: false"
     text ", or imported from an artifact captured before they existed), a note above the header says so: every node with a state or description then reads as a changed tree line. Findings are unaffected. Two different pages get no structural summary, and so no note."
   paragraph
+    text "Two checkpoints that"
+    link "left out"
+    text "the same things open with their"
+    code "Excluded:"
+    text "lines. When the lists differ, a note says so instead, since what only one side left out arrives as new or fixed:"
+  button "Copy Code"
+  code "NOTE: different content excluded on each side — the base excluded #dev-overlay, this side nothing. …"
+  paragraph
     text "Same different-page rule as"
     link "diff_findings"
       code "diff_findings"
@@ -1618,6 +1844,10 @@ main
     code "states: false"
     text ", or imported from an artifact from before them) says"
     code "(no {…} states blocks)"
+    text ", and one that"
+    link "left something out"
+    text "says what,"
+    code "(excludes #dev-overlay)"
     text ", so you can tell before"
     link "diff_checkpoints"
       code "diff_checkpoints"
@@ -1790,6 +2020,15 @@ main
       link "diff_tree"
         code "diff_tree"
       text "then compares that same element."
+    listitem
+      strong
+        code "exclude"
+      text "— string[] — optional — CSS selectors for what to"
+      link "leave out"
+      text ", each match with everything in it."
+      link "diff_tree"
+        code "diff_tree"
+      text "then leaves out the same."
   paragraph "Scope it to the region a step should change, and the diff is that region's: a click that also moves focus or updates a counter elsewhere on the page adds nothing to it. A root that is hidden until the step shows it works too. The checkpoint is of an empty tree, and says so, and the diff is everything that appeared:"
   button "Copy Code"
   code "// checkpoint_tree({ "rootSelector": "#toast" }) → click_element({ "role": "button", "name": "Save" }) → diff_tree()"
@@ -1820,7 +2059,9 @@ main
     code "session"
     text ": it re-reads what the checkpoint read, the whole page or the element its"
     code "rootSelector"
-    text "named, and compares that against the captured tree."
+    text "named, less what its"
+    code "exclude"
+    text "left out, and compares that against the captured tree."
   paragraph
     text "A field's value is part of what changed for a screen reader, so after a"
     link "type_text"
@@ -1840,6 +2081,10 @@ main
   paragraph
     text "A checkpoint scoped to an element the step removed from the page gets the same kind of answer, not an error:"
     code "The element the checkpoint is scoped to (rootSelector "#promo") is no longer on the page, so everything the checkpoint holds was removed"
+    text ". So does one the step moved into what the checkpoint"
+    link "leaves out"
+    text ":"
+    code "… is now inside what its exclude leaves out, so everything the checkpoint holds left the read"
     text ". The checkpoint is kept, so asking again answers the same. If the page navigated, the answer is the navigation one above, whether or not the new page has an element matching the selector."
   paragraph
     text "A page that stays put is diffed, however much of it left the tree. Opening a modal"
@@ -1858,7 +2103,7 @@ main
     link "get_semantic_tree"
       code "get_semantic_tree"
     text "prints — so a node you aim at by one name can't come back in a report under another, and if role and name can't reach a control, assistive technology can't reach it either. That is an accessibility finding rather than a targeting inconvenience."
-  paragraph "All three tools share the targeting parameters:"
+  paragraph "All three tools share these parameters:"
   list
     listitem
       strong
@@ -1896,6 +2141,12 @@ main
       strong
         code "nth"
       text "— integer ≥ 1 — optional — 1-based pick among the role+name-filtered matches, in document order."
+    listitem
+      strong
+        code "exclude"
+      text "— string[] — optional — CSS selectors for what to"
+      link "leave out"
+      text "when finding the target. Pass the list your reads were given, so all three above pick from the same tree; a target inside what it leaves out is refused. Omit to look at the whole page."
   paragraph
     text "When several nodes match and no"
     code "nth"

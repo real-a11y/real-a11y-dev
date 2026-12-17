@@ -107,6 +107,21 @@ export function resolveTarget(
   return { kind: "resolved", nodeId: node.id, candidate };
 }
 
+/**
+ * Whether the target the whole page resolves is one `tree` left out (its
+ * `exclude`), for a surface to say so instead of calling it missing. `whole`
+ * is the same query over a read that left nothing out, asked only when
+ * `tree` had no match, or fewer than `nth`: the nth match of the whole page
+ * can still be one that `tree` holds, when it is an earlier one that went.
+ */
+export function isLeftOut(
+  whole: ResolveTargetResult,
+  tree: { nodes: ReadonlyMap<string, unknown> },
+): boolean {
+  if (whole.kind === "resolved") return !tree.nodes.has(whole.nodeId);
+  return whole.kind === "ambiguous" || whole.kind === "no-dom-node";
+}
+
 function candidateOf(node: SemanticNode, nth: number): TargetCandidate {
   return {
     nth,

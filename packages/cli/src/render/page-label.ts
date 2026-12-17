@@ -11,9 +11,7 @@
  */
 
 import type { ExcludedSelector } from "@real-a11y-dev/core";
-import { DEFAULT_ROOT } from "@real-a11y-dev/snapshot";
-
-import { shownSelector } from "../exclude.js";
+import { DEFAULT_ROOT, shownSelector } from "@real-a11y-dev/snapshot";
 
 export function pageLabel(page: {
   name: string;

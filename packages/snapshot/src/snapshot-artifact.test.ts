@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SnapshotFormatError } from "./errors.js";
+import { excludedLines } from "./exclude.js";
 import { fingerprintFindings } from "./fingerprint.js";
 import {
   ARTIFACT_SCHEMA_VERSION,
@@ -604,9 +605,30 @@ describe("what a page's capture left out, in the artifact", () => {
     expect(parse(exclude).exclude).toEqual(exclude);
   });
 
+  it("keeps a selector to the character, since the page is read again by it", () => {
+    const exclude = [
+      { selector: '[data-widget="dev\ttools"]', elements: 1 },
+      { selector: "#a,\r\n#b", elements: 2 },
+      { selector: '[title="\u001b[2J\u202e"]', elements: 0 },
+      { selector: `#${"x".repeat(2_000)}`, elements: 1 },
+      ...Array.from({ length: 200 }, (_, i) => ({
+        selector: `#widget-${i}`,
+        elements: 1,
+      })),
+    ];
+    const page = parse(exclude);
+    expect(page.exclude).toEqual(exclude);
+    // What prints one cleans it.
+    expect(excludedLines(page.exclude).slice(0, 3)).toEqual([
+      'Excluded: [data-widget="dev tools"] (1 element)',
+      "Excluded: #a, #b (2 elements)",
+      'Excluded: [title="\\u{1B}[2J\\u{202E}"] (0 elements)',
+    ]);
+  });
+
   it("drops entries that aren't one, and reads none at all as absent", () => {
     const { exclude } = parse([
-      { selector: "#a\n\u001b[2Jb", elements: 2, note: "x" },
+      { selector: "#a", elements: 2, note: "x" },
       { selector: "#no-count" },
       { selector: "#fraction", elements: 1.5 },
       { selector: "#negative", elements: -1 },
@@ -614,10 +636,7 @@ describe("what a page's capture left out, in the artifact", () => {
       null,
       "#bare",
     ]);
-    expect(exclude).toEqual([
-      { selector: expect.stringMatching(/^#a .*b$/), elements: 2 },
-    ]);
-    expect(exclude?.[0].selector).not.toContain("\u001b");
+    expect(exclude).toEqual([{ selector: "#a", elements: 2 }]);
     for (const none of [undefined, [], "x", null, [{ elements: 1 }]]) {
       expect(parse(none)).not.toHaveProperty("exclude");
     }

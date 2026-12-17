@@ -155,8 +155,10 @@ built server (`node packages/mcp/dist/index.js`) and drive it over stdio:
   matched no element on the page. …`. Never `0 new`, and never a diff against
   the whole page
 - **16** — the tree's truncation note says ``Pass a `rootSelector` to read one
-  region of the page instead of all of it.``; the tab order's keeps ``Pass a
-  narrower `rootSelector` to scope the walk.`` Neither carries the other's
+  region of the page instead of all of it, or `exclude` to leave parts of it
+  out.``; the tab order's says ``Pass a narrower `rootSelector` to scope the
+  walk, or `exclude` to leave parts of the page out of it.`` Neither carries the
+  other's
 - **17** — four tool errors (`isError`), the same on both servers, each
   `rootSelector "…" uses <part>. A rootSelector says what an element is and
   where it is, never what state it is in: …`, the parts `[value]`,

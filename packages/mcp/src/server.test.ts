@@ -617,6 +617,7 @@ describe("MCP server wiring", () => {
     expect(Object.keys(schema?.properties ?? {})).toEqual([
       "filter",
       "rootSelector",
+      "exclude",
       "session",
     ]);
     await client.callTool({
