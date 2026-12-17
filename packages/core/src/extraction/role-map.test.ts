@@ -2,12 +2,12 @@ import { afterEach, describe, it, expect } from "vitest";
 
 import { clobber, shadow } from "../test-support/clobber.js";
 
+import { getHeadingLevel } from "./heading-level.js";
 import {
   getExplicitRole,
   getImplicitRole,
   isHiddenFromAT,
   isSubtreeHidden,
-  getHeadingLevel,
 } from "./role-map.js";
 import { isHiddenByVisibility } from "./visibility.js";
 

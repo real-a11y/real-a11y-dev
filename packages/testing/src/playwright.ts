@@ -541,6 +541,7 @@ const NATIVE_ROOT_REFUSALS: Record<NativeRootError["reason"], string> = {
   invalid: "is not a valid CSS selector.",
   changed:
     "named a different element by the end of each read: the page is still changing. Wait for it to settle, then read again.",
+  excluded: "names an element inside what exclude leaves out.",
 };
 
 function rootRefusal(

@@ -74,6 +74,7 @@ export function projectNativeTree(
       outline: serializeOutline(tree),
       tabOrder: "",
     }),
+    ...(tree.source?.exclude ? { exclude: tree.source.exclude } : {}),
     states,
   };
 }

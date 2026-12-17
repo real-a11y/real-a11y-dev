@@ -7,6 +7,7 @@
  */
 
 import type { Finding, SkippedCheck } from "@real-a11y-dev/audit";
+import type { ExcludedSelector } from "@real-a11y-dev/core";
 
 import type { FingerprintedFinding } from "@real-a11y-dev/snapshot";
 
@@ -29,6 +30,12 @@ export interface PageReport {
    * `rootSelector`). Absent for a read of the whole document.
    */
   root?: string;
+  /**
+   * What the read left out (`--exclude`, or the config's `exclude`): each
+   * selector, and how many elements it matched, `0` included. Absent for a
+   * read that was asked to leave nothing out.
+   */
+  exclude?: readonly ExcludedSelector[];
   findings: FingerprintedFinding[];
   /**
    * The checks the audit couldn't run, such as the missing-`<h1>` check while
@@ -96,6 +103,7 @@ export function renderJson(
       url: page.url,
       // `undefined` for a read of the whole document, and JSON drops the key.
       root: page.root,
+      exclude: page.exclude,
       summary: summarize(page.findings),
       findings: page.findings,
       ...(page.skipped?.length ? { skipped: page.skipped } : {}),

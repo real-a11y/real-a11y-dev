@@ -85,6 +85,13 @@ describe("projectNativeTree", () => {
     ).toBe(true);
   });
 
+  it("carries what the tree says it left out, and nothing for a whole one", () => {
+    const exclude = [{ selector: "#dev-overlay", elements: 1 }];
+    const left = { ...ext, source: { producer: "native" as const, exclude } };
+    expect(projectNativeTree(left).exclude).toEqual(exclude);
+    expect(projectNativeTree(ext)).not.toHaveProperty("exclude");
+  });
+
   it("honors a rule subset", () => {
     // Restrict to a rule the tree doesn't violate → no findings.
     const snap = projectNativeTree(ext, { rules: ["image-alt"] });

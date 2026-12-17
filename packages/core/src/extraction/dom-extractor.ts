@@ -34,6 +34,7 @@ import {
 } from "./clobber-safe.js";
 import { isEditingHost } from "./editing.js";
 import { getActions } from "./element-actions.js";
+import { cutExcluded, exclusionOf } from "./exclude.js";
 import {
   getAnnouncedValue,
   type DescendantTextMemo,
@@ -44,6 +45,7 @@ import {
 import { flatChildNodes, flatChildren } from "./flat-tree.js";
 import { hostsNestedDocument, isFocusable } from "./focusability.js";
 import { readGeneratedText } from "./generated-content.js";
+import { getHeadingLevel } from "./heading-level.js";
 import * as host from "./host-names.js";
 import { getKeyAttributes } from "./key-attributes.js";
 import { hasCaptionsTrack } from "./media-tracks.js";
@@ -62,7 +64,6 @@ import { resolveEffectiveRoot } from "./overlay-scope.js";
 import {
   getCachedComputedStyle,
   getImplicitRole,
-  getHeadingLevel,
   isHiddenFromAT,
   isSubtreeHidden,
   type StyleCache,
@@ -605,6 +606,13 @@ export interface ExtractDomTreeOptions extends RedactInputOption {
   baseDepth?: number;
   /** Whether to compute the focused element id. Default true for full extractions. */
   includeFocused?: boolean;
+  /**
+   * CSS selectors for what to leave out: every match in the root's document,
+   * never inside a shadow root or a frame, goes with everything under it. The
+   * tree's `source.exclude` says what was left out. A whole extraction only:
+   * a partial one ignores it. Throws on a string that is not a selector.
+   */
+  exclude?: readonly string[];
 }
 
 /** What one extraction carries to every node it builds. */
@@ -830,36 +838,41 @@ export function extractDomTree(
   options: ExtractDomTreeOptions = {},
 ): ExtractionResult {
   const nodes = options.nodes ?? new Map<string, SemanticNode>();
-  const parentId = options.parentId ?? null;
-  const baseDepth = options.baseDepth ?? 0;
   const isPartial = options.nodes != null;
 
-  const effectiveRoot = isPartial ? root : resolveEffectiveRoot(root);
-
-  const startRoot = isPartial ? root : effectiveRoot;
+  const exclusion = exclusionOf(root, isPartial ? [] : options.exclude);
+  const startRoot = isPartial
+    ? root
+    : resolveEffectiveRoot(root, exclusion.elements);
   // Fresh cache per extraction — styles may have changed since the last
   // mutation-triggered run; never reuse across extractDomTree calls.
   // Any truthy value: a privacy switch that a `"1"` left off would fail open.
   const redactInput = Boolean(options.redactInput);
   // One set of indexes for the whole walk (aria-owner.ts, choice-withholding).
-  const rootId = withReadIndexes(startRoot, () =>
-    walk(startRoot, parentId, baseDepth, nodes, {
+  const walkedId = withReadIndexes(startRoot, () =>
+    walk(startRoot, options.parentId ?? null, options.baseDepth ?? 0, nodes, {
       styleCache: new WeakMap(),
       descendantText: new WeakMap(),
       redactInput,
     }),
   );
 
-  const includeFocused = options.includeFocused ?? !isPartial;
-  const focusedId = includeFocused
-    ? focusedNodeId(effectiveRoot, nodes)
-    : undefined;
+  const excluded = cutExcluded(nodes, startRoot, exclusion, getElementRefs());
+
+  const focusedId =
+    (options.includeFocused ?? !isPartial)
+      ? focusedNodeId(startRoot, nodes)
+      : undefined;
   return {
     nodes,
-    rootId: rootId || "",
+    // What was left out can be the root itself, with nothing under it left.
+    rootId: walkedId && nodes.has(walkedId) ? walkedId : "",
     ...(focusedId ? { focusedId } : {}),
     // Only a whole extraction vouches for its map: a partial one adds to nodes
     // someone else extracted, in whatever mode they used.
-    source: treeSource("dom", { redactInput: redactInput && !isPartial }),
+    source: treeSource("dom", {
+      redactInput: redactInput && !isPartial,
+      ...excluded,
+    }),
   };
 }

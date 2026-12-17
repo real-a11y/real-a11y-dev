@@ -106,6 +106,30 @@ describe("the producer axis is gone", () => {
     ]);
   });
 
+  it("declares --exclude on every command that reads a tree, the act commands too", () => {
+    // `snapshot` refuses it by name: each page's list is the config's.
+    // `timeline` reads no tree.
+    const withExclude = Object.entries(COMMANDS)
+      .filter(([, spec]) => "exclude" in spec.options)
+      .map(([name]) => name);
+    expect(withExclude.sort()).toEqual([
+      "audit",
+      "click",
+      "focus",
+      "inspect",
+      "interact",
+      "list",
+      "outline",
+      "tabs",
+      "tree",
+      "type",
+    ]);
+    for (const [name, spec] of Object.entries(COMMANDS)) {
+      const listed = /^ {2}--exclude </m.test(spec.help);
+      expect(listed, name).toBe(withExclude.includes(name));
+    }
+  });
+
   it("keeps defaults.root from arriving as audit's --root", () => {
     // `audit` reads `defaults.root` per page, under each page's own
     // `rootSelector`. Seeded as `--root` it would read as typed, and override

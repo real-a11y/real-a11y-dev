@@ -13,6 +13,7 @@ import {
   findAllByRole,
   isNativeIframeRole,
   linearize,
+  withinOrAbove,
   type ExtractionResult,
   type SemanticNode,
 } from "@real-a11y-dev/core";
@@ -172,11 +173,17 @@ function frameContent(tree: ExtractionResult): Set<string> {
  *   `showModal()` dialog is open. An audit scoped to one component (an
  *   `aria-modal` banner, say) never saw the rest of the page, so the tree
  *   can't tell whether it is hidden.
+ *
+ * A read that was asked to leave something out (`exclude`) says it itself
+ * where what went is why the tree can't (`source.behindModal`): the dialog,
+ * or all the page showed beside one. Anything else left out changes nothing
+ * here: the tree is still the page's, without it.
  */
 function modalOpen(
   tree: ExtractionResult,
   inFrame: ReadonlySet<string>,
 ): boolean {
+  if (tree.source?.behindModal !== undefined) return tree.source.behindModal;
   const exposed = linearize(tree, { includeNotExposed: false });
   const modals = exposed.filter(
     (node) =>
@@ -185,22 +192,7 @@ function modalOpen(
       !inFrame.has(node.id),
   );
   if (modals.length === 0 || !wholePage(tree)) return false;
-  // The modal dialogs, everything under them, and the chain above them.
-  const covered = new Set<string>();
-  const stack = modals.map((node) => node.id);
-  while (stack.length > 0) {
-    const id = stack.pop()!;
-    if (covered.has(id)) continue;
-    covered.add(id);
-    stack.push(...(tree.nodes.get(id)?.childIds ?? []));
-  }
-  for (const modal of modals) {
-    let up = modal.parentId;
-    while (up !== null && !covered.has(up)) {
-      covered.add(up);
-      up = tree.nodes.get(up)?.parentId ?? null;
-    }
-  }
+  const covered = withinOrAbove(tree.nodes, modals);
   return exposed.every((node) => covered.has(node.id));
 }
 
@@ -240,7 +232,7 @@ function scopedToAnElement(tree: ExtractionResult): boolean {
  * The level `heading-order` compares a heading with no usable level at. It is
  * the level Chromium computes, and the implicit default WAI-ARIA 1.1 gave the
  * heading role. ARIA 1.2 has none, and the DOM producer deliberately emits no
- * `level` there (see `getHeadingLevel` in core's `role-map.ts`). The missing
+ * `level` there (see `getHeadingLevel` in core's `heading-level.ts`). The missing
  * attribute itself is `toBeValidA11yTree`'s to report, not this rule's.
  */
 const UNLEVELLED_HEADING_LEVEL = 2;

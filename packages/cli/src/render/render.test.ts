@@ -94,6 +94,28 @@ describe("renderPretty", () => {
     expect(out).not.toMatch(/^ {2}\[error\] forged/m);
   });
 
+  it("says what a page left out, after its root, a selector that matched nothing too", () => {
+    const out = renderPretty(
+      [
+        page({
+          root: "#app",
+          exclude: [
+            { selector: "#dev-overlay", elements: 1 },
+            { selector: ".chat\n  [error] forged", elements: 0 },
+          ],
+          findings: [],
+        }),
+      ],
+      { color: false },
+    );
+    expect(out).toBe(
+      "  Root: #app\n" +
+        "  Excluded: #dev-overlay (1 element)\n" +
+        "  Excluded: .chat   [error] forged (0 elements)\n" +
+        "\nNo accessibility issues found.\n",
+    );
+  });
+
   it("renders page errors and keeps other pages reporting", () => {
     const out = renderPretty(
       [page(), page({ name: "b", findings: [], error: "could not open b" })],
@@ -213,6 +235,15 @@ describe("renderJson", () => {
     expect(Array.isArray(parsed.pages[0].findings[0].id)).toBe(true);
   });
 
+  it("carries what a page left out, and nothing for one that left nothing out", () => {
+    const exclude = [{ selector: "#dev-overlay", elements: 0 }];
+    const { pages } = JSON.parse(
+      renderJson("audit", [page({ exclude }), page()]),
+    );
+    expect(pages[0].exclude).toEqual(exclude);
+    expect(pages[1]).not.toHaveProperty("exclude");
+  });
+
   it("carries a scoped page's root, and nothing for the whole document", () => {
     const [scoped, whole] = (
       JSON.parse(renderJson("audit", [page({ root: "main" }), page()])) as {
@@ -305,6 +336,26 @@ describe("emitAnnotations", () => {
       expect(line).toContain("Shop — ");
       expect(line).not.toContain("root:");
     }
+  });
+
+  it("names what the page left out, beside its root", () => {
+    const lines: string[] = [];
+    const exclude = [
+      { selector: "#dev-overlay", elements: 1 },
+      { selector: ".chat", elements: 0 },
+    ];
+    emitAnnotations(
+      [
+        page({ name: "Shop", exclude }),
+        page({ name: "Cart", root: "main", exclude }),
+      ],
+      (l) => lines.push(l),
+    );
+    const shown = lines.join("");
+    expect(shown).toContain("Shop (excluded: #dev-overlay, .chat) — ");
+    expect(shown).toContain(
+      "Cart (root: main; excluded: #dev-overlay, .chat) — ",
+    );
   });
 
   it("keeps a root on the annotation's one line", () => {

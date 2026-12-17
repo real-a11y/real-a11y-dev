@@ -7,7 +7,8 @@ import { ALL_RULES } from "@real-a11y-dev/audit";
 
 import {
   LIST_CATEGORIES,
-  SHARED_FLAG_HELP_NO_ROOT,
+  SHARED_FLAG_HELP_ACT,
+  SHARED_FLAG_HELP_PAGE,
   SHARED_FLAG_HELP_READ_ROOT,
   SHARED_FLAG_HELP_ROOT,
 } from "./flag-tables.js";
@@ -210,7 +211,7 @@ Examples:
 Flags:
   --session <name>       The session to record on              (required)
   --root <selector>      start: scope what is recorded    (default: body)
-${SHARED_FLAG_HELP_NO_ROOT}
+${SHARED_FLAG_HELP_PAGE}
 `;
 
 export const HELP_LIST = `Usage: real-a11y list <category> <url> [flags]
@@ -266,7 +267,8 @@ where it landed.
 Targeting, acting, and the diff all read the same native tree, so a node you
 aim at by one name can't come back in the report under another. They read the
 whole page: these commands take no --root (pick between matches with --nth,
-or nth=<n> in a step).
+or nth=<n> in a step). --exclude <selector> leaves an element out of all
+three, so a control inside it is refused as a target.
 
 The text a step types is never echoed: the step prints as '= ‹hidden›', in
 progress output and in --format json alike. The diff then shows what the field
@@ -281,7 +283,7 @@ Chromium only.
 Flags:
   --step '<step>'        A step to run (repeatable, ordered)   (required)
   --step-settle <ms>     Wait after each step before looking     (default: 200)
-${SHARED_FLAG_HELP_NO_ROOT}
+${SHARED_FLAG_HELP_ACT}
 `;
 
 export const HELP_CLICK = `Usage: real-a11y click <url> --role <role> [--name "<name>"] [flags]
@@ -300,7 +302,7 @@ Flags:
   --name <name>          Accessible name; omit to match any, "" for unlabeled
   --nth <n>              1-based pick among matches, document order
   --step-settle <ms>     Wait after the action before looking    (default: 200)
-${SHARED_FLAG_HELP_NO_ROOT}
+${SHARED_FLAG_HELP_ACT}
 `;
 
 export const HELP_TYPE = `Usage: real-a11y type <url> --role <role> --name "<name>" --text <value>
@@ -331,7 +333,7 @@ Flags:
   --text <value>         The text to enter                     (required)
   --nth <n>              1-based pick among matches, document order
   --step-settle <ms>     Wait after the action before looking    (default: 200)
-${SHARED_FLAG_HELP_NO_ROOT}
+${SHARED_FLAG_HELP_ACT}
 `;
 
 export const HELP_FOCUS = `Usage: real-a11y focus <url> --role <role> [--name "<name>"] [flags]
@@ -349,7 +351,7 @@ Flags:
   --name <name>          Accessible name; omit to match any, "" for unlabeled
   --nth <n>              1-based pick among matches, document order
   --step-settle <ms>     Wait after the action before looking    (default: 200)
-${SHARED_FLAG_HELP_NO_ROOT}
+${SHARED_FLAG_HELP_ACT}
 `;
 
 export const HELP_LOGIN = `Usage: real-a11y login <url> --save <file>
@@ -423,6 +425,11 @@ page read at a root is a different page to 'diff' and to a baseline than the
 whole document at the same URL. There is no --root here: one selector across
 the set would re-key every page.
 
+Each page leaves out what its own "exclude" and defaults.exclude name. The
+artifact records each selector with how many elements it matched, and 'diff'
+says when the two sides left out different things. There is no --exclude here
+either: typed for one run, it would leave no trace for the next one to repeat.
+
 Adopt the gate on an existing codebase: --update-baseline records today's
 findings, then --baseline suppresses them so only NEW findings fail --fail-on.
 
@@ -462,7 +469,7 @@ Flags:
                          it is <skipped>. With no gate, every unsuppressed
                          finding fails
   -o, --output <file>    Where to write (default: A11Y_SNAPSHOT_OUT or stdout)
-${SHARED_FLAG_HELP_NO_ROOT}
+${SHARED_FLAG_HELP_PAGE}
 `;
 
 export const HELP_SHOW_REPORT = `Usage: real-a11y show-report [dir] [flags]

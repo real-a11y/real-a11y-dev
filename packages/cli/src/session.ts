@@ -11,6 +11,7 @@
 
 import type {
   BrowserSession,
+  NativeReadOptions,
   NativeRootRefusal,
   NativeTreeOptions,
   OpenOptions,
@@ -326,18 +327,18 @@ export interface RootScope {
  * What a native read takes from a command: the browser's options, and the
  * root to cut the tree at. `root` is a CSS selector, `--root` or a route's
  * `rootSelector` (`rootFrom` says which); `body`, the default, is the whole
- * document.
+ * document. `exclude` is what to leave out of it (`excludeOf`).
  */
-export type NativeReadFlags = NativeTreeOptions & RootScope;
+export type NativeReadFlags = NativeTreeOptions &
+  RootScope &
+  Pick<NativeReadOptions, "exclude">;
 
 type NativeTree = Awaited<ReturnType<BrowserSession["nativeTree"]>>;
 
 /** `options` as `BrowserSession.nativeTree` takes them: `root` becomes its
  *  `rootSelector`, and the whole-document default is left out, so that read
  *  is the one it always was. */
-function nativeReadOptions(
-  options: NativeReadFlags,
-): NativeTreeOptions & { rootSelector?: string } {
+function nativeReadOptions(options: NativeReadFlags): NativeReadOptions {
   const { root, rootFrom: _rootFrom, ...rest } = options;
   return root === undefined || root === DEFAULT_ROOT
     ? rest
@@ -369,8 +370,9 @@ function rootLabel(scope: RootScope): string {
  * One native read: the root applied, and a warning when a scoped read came
  * back with nothing in it (`browser`'s `scopedTreeIsEmpty`: an element
  * hidden from assistive technology, inert or behind an open modal dialog,
- * and equally an empty one). The empty read is the true answer, but an audit
- * over it has nothing to find, so say why rather than pass quietly.
+ * equally an empty one, or one whose content is all excluded). The empty read
+ * is the true answer, but an audit over it has nothing to find, so say why
+ * rather than pass quietly.
  */
 async function readNative(
   session: BrowserSession,
@@ -381,9 +383,12 @@ async function readNative(
   // it is already loaded.
   const { scopedTreeIsEmpty } = await import("@real-a11y-dev/browser");
   if (scopedTreeIsEmpty(tree)) {
+    const why = options.exclude?.length
+      ? "hidden, inert, behind an open modal dialog, or holds only what exclude leaves out"
+      : "hidden, inert, or behind an open modal dialog";
     process.stderr.write(
       `real-a11y: warning: ${rootLabel(options)} has nothing in the accessibility tree ` +
-        "(the element is empty, hidden, inert, or behind an open modal dialog), so nothing was read.\n",
+        `(the element is empty, ${why}), so nothing was read.\n`,
     );
   }
   return tree;
@@ -411,6 +416,7 @@ export async function nativeSnapshot(
       redactInput: options.redactInput === true,
       root: options.root,
       rootFrom: options.rootFrom,
+      exclude: options.exclude,
     });
     const snapshot = projectNativeTree(tree, {
       // `parseRules` already validated these against the rule set; the
@@ -452,10 +458,32 @@ export async function snapshotPage(
   options: SnapshotOptions,
 ): Promise<CleanSnapshot> {
   try {
-    return projectSnapshot(await session.snapshot(root, options));
+    const snapshot = await session.snapshot(root, options);
+    const exclude = countsFor(options.exclude ?? [], snapshot.exclude);
+    return {
+      ...projectSnapshot(snapshot),
+      ...(exclude.length > 0 ? { exclude } : {}),
+    };
   } catch (err) {
     throw mapPageError(err, { root });
   }
+}
+
+/** What an in-page read left out: our own selectors, with the counts the page
+ *  reported for them. The report came from the page, so no selector in it is
+ *  taken as one we asked for. */
+function countsFor(asked: readonly string[], reported: unknown) {
+  const counts = new Map<unknown, number>();
+  for (const entry of Array.isArray(reported) ? reported : []) {
+    const { selector, elements } = (entry ?? {}) as Record<string, unknown>;
+    if (Number.isSafeInteger(elements) && (elements as number) >= 0) {
+      counts.set(selector, elements as number);
+    }
+  }
+  return asked.map((selector) => ({
+    selector,
+    elements: counts.get(selector) ?? 0,
+  }));
 }
 
 /** Run a named page-bundle export (e.g. listByRole) with the same error mapping. */
@@ -516,12 +544,15 @@ function rootRefusalOf(
 ): NativeRootRefusal | undefined {
   if (err instanceof Error && err.name === "NativeRootError") {
     const { reason } = err as Error & { reason?: unknown };
-    if (reason === "invalid" || reason === "no-match" || reason === "changed") {
-      return reason;
+    if (typeof reason === "string" && Object.hasOwn(ROOT_REFUSALS, reason)) {
+      return reason as NativeRootRefusal;
     }
   }
   if (/matched no element/.test(raw)) return "no-match";
   if (/Invalid rootSelector: /.test(raw)) return "invalid";
+  if (/names an element inside what exclude leaves out/.test(raw)) {
+    return "excluded";
+  }
   return undefined;
 }
 
@@ -543,7 +574,22 @@ const ROOT_REFUSALS: Record<
     `the page kept replacing the element ${label} matches while it was read`,
     "let the page settle first: --settle <ms>, or --wait-until networkidle",
   ],
+  excluded: (label) => [
+    `${label} names an element inside what exclude leaves out, so there is nothing to read`,
+    "read another root, or drop the selector that holds it; a typed --exclude replaces `defaults.exclude` for one run",
+  ],
 };
+
+/** `Invalid exclude: "…".`: how both producers refuse a selector that isn't
+ *  one. The in-page walk's arrives inside Playwright's own message. */
+const INVALID_EXCLUDE = /Invalid exclude: "([\s\S]*)"\./;
+
+function invalidExclude(selector: string): CliError {
+  return new CliError(
+    `exclude "${sanitizeText(selector, { singleLine: true })}" is not a valid CSS selector`,
+    'use one document.querySelectorAll accepts, such as "#dev-overlay"; it comes from --exclude, or from "exclude" in the config',
+  );
+}
 
 /** Where a page list sets a page's root: what a refusal's hint opens on, for
  *  a root nobody typed as a flag. */
@@ -553,6 +599,8 @@ const PAGE_ROOT_HINT =
 function mapPageError(err: unknown, scope: RootScope): CliError {
   if (err instanceof CliError) return err;
   const raw = err instanceof Error ? err.message : String(err);
+  const notASelector = INVALID_EXCLUDE.exec(raw);
+  if (notASelector) return invalidExclude(notASelector[1]);
   const refusal = rootRefusalOf(err, raw);
   if (refusal) {
     const [message, hint] = ROOT_REFUSALS[refusal](rootLabel(scope));

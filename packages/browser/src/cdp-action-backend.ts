@@ -75,7 +75,12 @@ export class CdpActionBackend {
     private readonly frame: NativeFrameRef | null = null,
   ) {}
 
-  async dispatch(request: ActionRequest): Promise<ActionResult> {
+  /** `exclude`: what the tree `request`'s node was picked from left out, so a
+   *  click isn't handed on to a control in there (`pageClick`). */
+  async dispatch(
+    request: ActionRequest,
+    exclude: readonly string[] = [],
+  ): Promise<ActionResult> {
     if (!SUPPORTED_ACTIONS.has(request.action)) {
       return {
         success: false,
@@ -113,7 +118,7 @@ export class CdpActionBackend {
 
     switch (request.action) {
       case "click":
-        return this.click(objectId);
+        return this.click(objectId, exclude);
       case "focus":
         return this.focus(objectId);
       case "type":
@@ -138,12 +143,16 @@ export class CdpActionBackend {
     }
   }
 
-  private async click(objectId: string): Promise<ActionResult> {
+  private async click(
+    objectId: string,
+    exclude: readonly string[],
+  ): Promise<ActionResult> {
     try {
       const res = (await this.client.send("Runtime.callFunctionOn", {
         objectId,
         // Returns only a structural marker — never page text.
         functionDeclaration: String(pageClick),
+        ...(exclude.length > 0 ? { arguments: [{ value: exclude }] } : {}),
         returnByValue: true,
       })) as { result?: { value?: PageActionMarker } };
       return toResult(res.result?.value);

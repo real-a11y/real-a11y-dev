@@ -12,6 +12,7 @@ import {
   domLabels,
   LOCATOR_BOUNDARY,
   opensFieldInternals,
+  PANEL_HOST_ATTRIBUTE,
 } from "@real-a11y-dev/core";
 import type { CDPSession } from "playwright";
 
@@ -231,7 +232,30 @@ export async function enrichFromDom(
   // drops, and what marks itself chosen where the tree doesn't say: see
   // NativeDomInfo.choiceTarget and .chosen.
   markChoiceReads(out, domChoiceReads(root));
+  markPanels(out, root);
   return { info: out, inEditable, document: root };
+}
+
+/** Mark every node of `out` at or under one of this project's own panels
+ *  (`NativeDomInfo.panel`), its shadow roots and frames included. */
+function markPanels(out: Map<number, NativeDomInfo>, root: DomNode): void {
+  const stack = [{ node: root, panel: false }];
+  while (stack.length > 0) {
+    const { node, panel: above } = stack.pop()!;
+    const panel = above || attributeOf(node, PANEL_HOST_ATTRIBUTE) !== null;
+    const info =
+      panel && node.backendNodeId !== undefined
+        ? out.get(node.backendNodeId)
+        : undefined;
+    if (info) info.panel = true;
+    const below = [
+      ...(node.children ?? []),
+      ...(node.shadowRoots ?? []),
+      ...(node.pseudoElements ?? []),
+      ...(node.contentDocument ? [node.contentDocument] : []),
+    ];
+    for (const child of below) stack.push({ node: child, panel });
+  }
 }
 
 /** Record core's `domChoiceReads` on each element of `out` it names. */

@@ -25,6 +25,7 @@ import {
   type FlagValues,
 } from "../args.js";
 import { type ConfigPage } from "../config.js";
+import { excludeField, excludeOf } from "../exclude.js";
 import { CliError, EXIT, exceedsThreshold, formatCliError } from "../exit.js";
 import { progress, writeReport } from "../output.js";
 import {
@@ -126,6 +127,7 @@ export async function runAuditOnSession(
         redactInput: inputPolicy(flags).redactInput,
         root,
         rootFrom: pageRootFrom(target.page, flags),
+        exclude: excludeOf(flags, target.page),
       });
       // Fingerprint under the page's IDENTITY, through the one shared
       // derivation — keyed on the label instead, a finding carried a different
@@ -147,6 +149,7 @@ export async function runAuditOnSession(
         name: target.name,
         url: redactUrl(finalUrl),
         ...rootField(snapshot.root),
+        ...excludeField(snapshot.exclude),
         findings: fingerprintFindings(
           pageIdentityOf(target, target.page, snapshot.root),
           snapshot.findings,
@@ -187,7 +190,7 @@ export async function runAuditOnSession(
   }
   if (format === "pretty" && !quiet && process.stdout.isTTY) {
     // One page per target, so the first page is the first target's.
-    process.stderr.write(`${inspectTip(targets[0].url, pages[0].root)}\n`);
+    process.stderr.write(`${inspectTip(targets[0].url, pages[0])}\n`);
   }
 
   if (pages.some((p) => p.error)) return EXIT.ERROR;

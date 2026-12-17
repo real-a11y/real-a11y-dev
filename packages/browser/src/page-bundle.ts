@@ -21,8 +21,8 @@
 import {
   buildA11yTree,
   extractDomTree,
+  type ExtractDomTreeOptions,
   type ExtractionResult,
-  type RedactInputOption,
 } from "@real-a11y-dev/core";
 
 export {
@@ -62,7 +62,7 @@ export {
  */
 export function extractViews(
   root: Element,
-  options?: RedactInputOption,
+  options?: Pick<ExtractDomTreeOptions, "redactInput" | "exclude">,
 ): [dom: ExtractionResult, a11y: ExtractionResult] {
   const dom = extractDomTree(root, options);
   const { nodes, rootId, focusedId, source } = dom;

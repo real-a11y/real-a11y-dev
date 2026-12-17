@@ -276,6 +276,11 @@
             "type": "string"
           },
           {
+            "multiple": true,
+            "name": "exclude",
+            "type": "string"
+          },
+          {
             "name": "fail-on",
             "type": "string"
           },
@@ -389,6 +394,11 @@
           },
           {
             "name": "device",
+            "type": "string"
+          },
+          {
+            "multiple": true,
+            "name": "exclude",
             "type": "string"
           },
           {
@@ -582,6 +592,11 @@
             "type": "string"
           },
           {
+            "multiple": true,
+            "name": "exclude",
+            "type": "string"
+          },
+          {
             "name": "format",
             "short": "f",
             "type": "string"
@@ -699,6 +714,11 @@
           },
           {
             "name": "device",
+            "type": "string"
+          },
+          {
+            "multiple": true,
+            "name": "exclude",
             "type": "string"
           },
           {
@@ -869,6 +889,11 @@
             "type": "string"
           },
           {
+            "multiple": true,
+            "name": "exclude",
+            "type": "string"
+          },
+          {
             "name": "format",
             "short": "f",
             "type": "string"
@@ -975,6 +1000,11 @@
           },
           {
             "name": "device",
+            "type": "string"
+          },
+          {
+            "multiple": true,
+            "name": "exclude",
             "type": "string"
           },
           {
@@ -1125,6 +1155,11 @@
           },
           {
             "name": "device",
+            "type": "string"
+          },
+          {
+            "multiple": true,
+            "name": "exclude",
             "type": "string"
           },
           {
@@ -1456,6 +1491,11 @@
             "type": "string"
           },
           {
+            "multiple": true,
+            "name": "exclude",
+            "type": "string"
+          },
+          {
             "name": "format",
             "short": "f",
             "type": "string"
@@ -1672,6 +1712,11 @@
             "type": "string"
           },
           {
+            "multiple": true,
+            "name": "exclude",
+            "type": "string"
+          },
+          {
             "name": "format",
             "short": "f",
             "type": "string"
@@ -1781,6 +1826,11 @@
           },
           {
             "name": "device",
+            "type": "string"
+          },
+          {
+            "multiple": true,
+            "name": "exclude",
             "type": "string"
           },
           {

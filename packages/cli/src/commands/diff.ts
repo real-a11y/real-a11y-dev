@@ -37,6 +37,7 @@ import {
   type FlagValue,
 } from "../args.js";
 
+import { shownSelector } from "../exclude.js";
 import { CliError, EXIT, exceedsThreshold } from "../exit.js";
 
 import { writeReport } from "../output.js";
@@ -132,26 +133,43 @@ function mixedPairNotes(
   return notes;
 }
 
-/** How many mismatched pages a root note names before it counts the rest. */
-const ROOT_MISMATCH_NAMED = 3;
+/** How many mismatched pages a note names before it counts the rest. */
+const MISMATCH_NAMED = 3;
 
 const rootOfPage = (page: SnapshotPage): string => page.root || DEFAULT_ROOT;
 
+/** A page captured one way in the base and another in the PR. */
+interface PageMove {
+  page: SnapshotPage;
+  from: string;
+  to: string;
+}
+
 /** `Shop (body → main), …, and 2 more`, and the count the sentence opens on. */
-function rootMoves(pairs: readonly [SnapshotPage, SnapshotPage][]): {
+function pageMoves(moves: readonly PageMove[]): {
   subject: string;
   list: string;
 } {
   const clean = (text: string) => sanitizeText(text, { singleLine: true });
-  const moved = pairs.map(
-    ([before, after]) =>
-      `${clean(after.name)} (${clean(rootOfPage(before))} → ${clean(rootOfPage(after))})`,
+  const moved = moves.map(
+    ({ page, from, to }) =>
+      `${clean(page.name)} (${clean(from)} → ${clean(to)})`,
   );
-  const rest = moved.length - ROOT_MISMATCH_NAMED;
+  const rest = moved.length - MISMATCH_NAMED;
   return {
     subject: moved.length === 1 ? "A page was" : `${moved.length} pages were`,
-    list: `${moved.slice(0, ROOT_MISMATCH_NAMED).join(", ")}${rest > 0 ? `, and ${rest} more` : ""}`,
+    list: `${moved.slice(0, MISMATCH_NAMED).join(", ")}${rest > 0 ? `, and ${rest} more` : ""}`,
   };
+}
+
+function rootMoves(pairs: readonly [SnapshotPage, SnapshotPage][]) {
+  return pageMoves(
+    pairs.map(([before, page]) => ({
+      page,
+      from: rootOfPage(before),
+      to: rootOfPage(page),
+    })),
+  );
 }
 
 /**
@@ -218,6 +236,42 @@ function rootMismatch(
       "capture both sides at the same root for a like-for-like diff.";
   }
   return notes;
+}
+
+/** `#a, #b` in one order, or `nothing`: the selectors of a page's `exclude`. */
+function selectorsOf(page: SnapshotPage): string {
+  const selectors = (page.exclude ?? []).map((e) => shownSelector(e.selector));
+  return [...new Set(selectors)].sort().join(", ") || "nothing";
+}
+
+/**
+ * The note for pages whose two captures left out different things: what only
+ * one side left out reads as added or removed, findings included, for a page
+ * that may not have changed at all. Adding an `exclude` to a config does that
+ * to the next diff.
+ *
+ * By selector, not by count: a page that now holds two of what it excludes is
+ * still captured the same way. What a page leaves out is no part of its id,
+ * so such a pair always joins. One with a failed capture compares nothing and
+ * gets no note, as for roots.
+ */
+export function excludeMismatchNote(
+  base: SnapshotArtifact,
+  pr: SnapshotArtifact,
+): string | undefined {
+  const moved: PageMove[] = [];
+  for (const [page, before] of joinPages(base, pr)) {
+    if (before.status === "error" || page.status === "error") continue;
+    const [from, to] = [selectorsOf(before), selectorsOf(page)];
+    if (from !== to) moved.push({ page, from, to });
+  }
+  if (moved.length === 0) return undefined;
+  const { subject, list } = pageMoves(moved);
+  return (
+    `${subject} captured with different content excluded on each side: ${list}. ` +
+    "What only one side left out reads as added or removed, findings included; " +
+    "capture both sides with the same exclude for a like-for-like diff."
+  );
 }
 
 /**
@@ -327,10 +381,15 @@ export const diffCommand: CommandFn = async (positionals, flags) => {
     only !== "findings" && result.pages.some((p) => p.status === "ok")
       ? mixedPairNotes(base, pr)
       : [];
-  // A root mismatch moves findings as well as tree lines, so it is said under
-  // every `--only`.
-  if (rootNotes.joined) notes.push(rootNotes.joined);
-  if (rootNotes.split) notes.push(rootNotes.split);
+  // A root or an exclude mismatch moves findings as well as tree lines, so it
+  // is said under every `--only`.
+  for (const note of [
+    rootNotes.joined,
+    rootNotes.split,
+    excludeMismatchNote(base, pr),
+  ]) {
+    if (note) notes.push(note);
+  }
   for (const note of notes) {
     process.stderr.write(
       `real-a11y: warning: ${note.charAt(0).toLowerCase()}${note.slice(1)}\n`,

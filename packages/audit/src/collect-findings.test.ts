@@ -1481,6 +1481,59 @@ describe("an open modal dialog: the absence checks are skipped, not failed", () 
   });
 });
 
+describe("a tree read with part of the page left out", () => {
+  const PAGE_RULES = ["heading-order", "landmark-structure"] as const;
+  const read = (html: string, exclude: string[]) =>
+    extractDomTree(page(html), { exclude });
+
+  it("is still the page's: what only that part had is missing", () => {
+    const tree = read(`<main><h1 id="x">Orders</h1></main>`, ["#x"]);
+    expect(
+      collectFindings(tree, [...PAGE_RULES]).map((f) => f.message),
+    ).toEqual([
+      "Missing <h1>: every document should have exactly one top-level heading.",
+    ]);
+    expect(skippedChecks(tree, [...PAGE_RULES])).toEqual([]);
+  });
+
+  it("has no finding about that part", () => {
+    const html = `<main><h1>Orders</h1></main><aside id="x"><h1>Tools</h1><button></button></aside>`;
+    expect(collectFindings(read(html, []))).not.toEqual([]);
+    expect(collectFindings(read(html, ["#x"]))).toEqual([]);
+  });
+
+  it("can't say what the page lacks when that part was the modal dialog over it", () => {
+    const tree = read(`<p>Tools</p>`, ["p"]);
+    const behind = {
+      ...tree,
+      source: { producer: "native", behindModal: true } as const,
+    };
+    expect(collectFindings(behind, [...PAGE_RULES])).toEqual([]);
+    expect(skippedChecks(behind, [...PAGE_RULES]).map((s) => s.reason)).toEqual(
+      ["modal", "modal"],
+    );
+  });
+
+  it("says what the page lacks when the read says the dialog left didn't hide it", () => {
+    const tree = read(
+      `<div id="x"><p>Staging</p></div>` +
+        `<div role="dialog" aria-modal="true" aria-label="Cookies"><button>OK</button></div>`,
+      ["#x"],
+    );
+    const beside = {
+      ...tree,
+      source: { producer: "native", behindModal: false } as const,
+    };
+    expect(
+      collectFindings(beside, [...PAGE_RULES]).map((f) => f.message),
+    ).toEqual([
+      "Missing <h1>: every document should have exactly one top-level heading.",
+      "Missing <main>: a page should have one main landmark.",
+    ]);
+    expect(skippedChecks(beside, [...PAGE_RULES])).toEqual([]);
+  });
+});
+
 describe("a tree scoped to one element: the absence checks are skipped, not failed", () => {
   const NOT_H1 =
     "Not checked: Missing <h1> — the tree was read from one element, not the whole page, so it can't say whether the page has one. Read the whole page to check.";

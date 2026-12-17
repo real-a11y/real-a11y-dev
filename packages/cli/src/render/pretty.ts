@@ -10,6 +10,8 @@ import {
   type FingerprintedFinding,
 } from "@real-a11y-dev/snapshot";
 
+import { elementCount, shownSelector } from "../exclude.js";
+
 import { palette, type Palette } from "./color.js";
 import { summarizeAll, type PageReport } from "./json.js";
 
@@ -87,6 +89,13 @@ function pageLines(page: PageReport, multi: boolean, c: Palette): string[] {
   if (page.root !== undefined) {
     lines.push(
       `  ${c.dim("Root:")} ${sanitizeText(page.root, { singleLine: true })}`,
+    );
+  }
+  // What it left out, `(0 elements)` included: a selector that matches
+  // nothing any more must not read as one still doing its job.
+  for (const entry of page.exclude ?? []) {
+    lines.push(
+      `  ${c.dim("Excluded:")} ${shownSelector(entry.selector)} (${elementCount(entry)})`,
     );
   }
   const groups = groupFindings(page.findings);

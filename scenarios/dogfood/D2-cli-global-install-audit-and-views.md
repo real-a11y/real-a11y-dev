@@ -6,13 +6,14 @@ area: CLI
 type: Automated
 priority: P0
 status: Active
-validFrom: "cli ≥ 0.1.0-beta.1 (installed from the registry on the `beta` tag). Post-#258: --producer is gone. --root: on `tabs` alone from 0.1.0-beta.3 to 0.1.0-beta.16, on every read command from cli ≥ 0.1.0-beta.17 (step 9). `tabs` itself was predicted to go and did NOT — it is permanent. Install path restated at beta.5: the published docs are `npm i -D @real-a11y-dev/cli@beta playwright`; the `npm i -g` one-liner is D12. Step 3's `--no-states` from cli ≥ 0.1.0-beta.14. Step 9 (`--root` on a native read) from cli ≥ 0.1.0-beta.17; 0.1.0-beta.16 or earlier refuse the flag there, which is the old behaviour, not a fail."
+validFrom: "cli ≥ 0.1.0-beta.1 (installed from the registry on the `beta` tag). Post-#258: --producer is gone. --root: on `tabs` alone from 0.1.0-beta.3 to 0.1.0-beta.16, on every read command from cli ≥ 0.1.0-beta.17 (step 9). `tabs` itself was predicted to go and did NOT — it is permanent. Install path restated at beta.5: the published docs are `npm i -D @real-a11y-dev/cli@beta playwright`; the `npm i -g` one-liner is D12. Step 3's `--no-states` from cli ≥ 0.1.0-beta.14. Step 9 (`--root` on a native read) from cli ≥ 0.1.0-beta.17; 0.1.0-beta.16 or earlier refuse the flag there, which is the old behaviour, not a fail. Step 10 (`--exclude`) from cli ≥ 0.1.0-beta.17 too; earlier it is an unknown option."
 validUntil: ""
 expected: "audits a real site over the network; exit codes correct; every view command `real-a11y --help` lists (tree/outline/tabs/list, not inspect) returns real content — enumerate from that output rather than a hardcoded set"
 twin:
   - R3
   - R4
   - R56
+  - R58
 covers:
   - cli.commands.audit
   - cli.commands.tree
@@ -67,6 +68,8 @@ findings), not a view.
 9. `npx real-a11y tree https://real-a11y.dev --root main`, then
    `npx real-a11y audit https://real-a11y.dev --root main --format json`, then
    `npx real-a11y tree https://real-a11y.dev --root "#no-such-element"`
+10. `npx real-a11y tree https://real-a11y.dev --exclude header --exclude "#no-such-element"`,
+    then `npx real-a11y tabs https://real-a11y.dev --exclude header`
 
 ## Expected
 
@@ -94,6 +97,12 @@ findings), not a view.
   and only findings inside `<main>`. The third exits `2` naming the selector
   (`no element matches --root "#no-such-element" on the page`), never an empty
   tree
+- **10** — the tree opens with `Excluded: header (<n> elements)` and
+  `Excluded: #no-such-element (0 elements)`, has no `banner` and no site
+  navigation, and is otherwise step 3's. The tab list opens with the first of
+  those lines, has none of the header's stops, and numbers the rest from `01`
+  with no gap. Both exit `0`: unlike `--root`, a selector that matches nothing
+  is reported, not refused
 
 ## Why this exists
 

@@ -15,7 +15,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import type { Finding } from "@real-a11y-dev/audit";
 import type {
   ActionRequest,
   ActionResult,
@@ -30,19 +29,27 @@ import type {
   Page,
 } from "playwright";
 
-import { actOnNativeNode } from "./native-act.js";
+import { actOnNativeNode, type ActOptions } from "./native-act.js";
 import {
   nativeAXViewOf,
   nativeTree as computeNativeTree,
   type NativeReadOptions,
   type NativeTreeOptions,
 } from "./native-tree.js";
+import {
+  pageSnapshot,
+  type PageSnapshot,
+  type SnapshotOptions,
+} from "./page-snapshot.js";
 import { withLoopbackBypass } from "./proxy-bypass.js";
 import {
   startPageTimeline,
   type PageTimeline,
   type PageTimelineOptions,
 } from "./timeline.js";
+
+export type { ActOptions } from "./native-act.js";
+export type { PageSnapshot, SnapshotOptions } from "./page-snapshot.js";
 
 /**
  * The injected IIFE page-bundle, as SOURCE TEXT — lazily, and cached.
@@ -255,45 +262,6 @@ export interface OpenOptions {
   allowedOrigins?: string[];
 }
 
-/** Options for a single-extraction {@link A11ySession.snapshot}. */
-export interface SnapshotOptions {
-  /** Rules to run for `findings`. Omit to run all. */
-  rules?: string[];
-  /** Include generic container nodes in `tree`. Default false. */
-  includeGeneric?: boolean;
-  /**
-   * Print each field's announced value in `tree` and `tabOrder` —
-   * `textbox "Email" = "jane@x.com"` (ADR-0001). Default false. A sensitive
-   * field prints `"[redacted]"`.
-   */
-  values?: boolean;
-  /**
-   * Print each node's `{…}` states block in `tree` and `tabOrder` — the
-   * states, description and announced properties a screen reader presents:
-   * `checkbox "Subscribe" {checked=false}`. Default true.
-   */
-  states?: boolean;
-  /**
-   * Strict mode (ADR-0001), as `nativeTree({ redactInput })`: the one
-   * extraction carries no field value and no rich-text editor content, so no
-   * view does — a name that would carry one reads `"[redacted]"` whole.
-   * Default false.
-   */
-  redactInput?: boolean;
-}
-
-/**
- * All four views derived from **one** extraction — so they can never disagree.
- * The fix for cross-call drift: `findings`, `tree`, `outline`, and `tabOrder`
- * are computed from a single a11y tree snapshot, not four separate extractions.
- */
-export interface PageSnapshot {
-  findings: Finding[];
-  tree: string;
-  outline: string;
-  tabOrder: string;
-}
-
 /**
  * The session surface the MCP server depends on. Implemented by
  * {@link BrowserSession} in production and faked in unit tests, so the server
@@ -330,9 +298,10 @@ export interface A11ySession {
    * tree, over CDP — the write side of the native producer. The `nodeId` is a
    * native node id (`ax-dom-<n>`); a node with no backing DOM element (e.g. a
    * synthesized document root) is refused. The result never carries typed
-   * values or field content. Chromium only.
+   * values or field content. Pass the `exclude` the tree was read with, if it
+   * had one (`ActOptions`). Chromium only.
    */
-  act(request: ActionRequest): Promise<ActionResult>;
+  act(request: ActionRequest, options?: ActOptions): Promise<ActionResult>;
   /**
    * Where the page is **now** — see {@link BrowserSession.currentUrl}. On the
    * interface because a caller that records a URL alongside an extraction has to
@@ -518,56 +487,7 @@ export class BrowserSession implements A11ySession {
     return this.run(async () => {
       const page = this.requirePage();
       await this.ensureInjected(page);
-      return page.evaluate(
-        ({ selector, rules, includeGeneric, values, states, redactInput }) => {
-          const ra = (globalThis as Record<string, unknown>).__realA11y__ as
-            Record<string, (...a: unknown[]) => unknown> | undefined;
-          if (!ra || typeof ra.extractDomTree !== "function") {
-            throw new Error(
-              "Real A11y bundle missing/too old — upgrade @real-a11y-dev/browser.",
-            );
-          }
-          // Same prototype reads as `call`, for the same shadowed members.
-          const docProto = Document.prototype;
-          let el: Element | null;
-          try {
-            el = docProto.querySelector.call(document, selector);
-          } catch {
-            throw new Error(`Invalid rootSelector: "${selector}".`);
-          }
-          if (!el) {
-            const body = Object.getOwnPropertyDescriptor(
-              docProto,
-              "body",
-            )?.get?.call(document) as HTMLElement | null | undefined;
-            if (selector === "body" && body) el = body;
-            else {
-              throw new Error(
-                `rootSelector "${selector}" matched no element on the page.`,
-              );
-            }
-          }
-          // One DOM extraction; the tab order reads it, as aria-hidden is in it.
-          const [dom, tree] = ra.extractViews(el, { redactInput }) as unknown[];
-          return {
-            findings: ra.collectFindings(
-              tree,
-              rules && rules.length ? rules : undefined,
-            ),
-            tree: ra.treeSnapshot(tree, { includeGeneric, values, states }),
-            outline: ra.outlineSnapshot(tree),
-            tabOrder: ra.tabSequenceSnapshot(dom, { values, states }),
-          };
-        },
-        {
-          selector: rootSelector,
-          rules: options.rules ?? null,
-          includeGeneric: options.includeGeneric ?? false,
-          values: options.values ?? false,
-          states: options.states ?? true,
-          redactInput: options.redactInput ?? false,
-        },
-      ) as Promise<PageSnapshot>;
+      return pageSnapshot(page, rootSelector, options);
     });
   }
 
@@ -605,9 +525,16 @@ export class BrowserSession implements A11ySession {
    * for a node of an out-of-process frame). Read-only nodes are refused and no
    * field content is returned. Chromium only.
    */
-  async act(request: ActionRequest): Promise<ActionResult> {
+  async act(
+    request: ActionRequest,
+    options: ActOptions = {},
+  ): Promise<ActionResult> {
     return this.run(() =>
-      actOnNativeNode(this.requirePage(), request, this.withPin({})),
+      actOnNativeNode(
+        this.requirePage(),
+        request,
+        this.withPin<NativeTreeOptions & ActOptions>(options),
+      ),
     );
   }
 

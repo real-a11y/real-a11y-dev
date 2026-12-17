@@ -21,11 +21,21 @@ own flags.
 Some of what this page documents is on `main` but not in `@real-a11y-dev/cli` 0.1.0-beta.16, so
 installing from npm today will not have it:
 
+- `audit --exclude`
 - `audit --root`
+- `click --exclude`
+- `focus --exclude`
+- `inspect --exclude`
 - `inspect --root`
+- `interact --exclude`
+- `list --exclude`
 - `list --root`
+- `outline --exclude`
 - `outline --root`
+- `tabs --exclude`
+- `tree --exclude`
 - `tree --root`
+- `type --exclude`
 
 :::
 
@@ -58,7 +68,8 @@ they exit `0` when every step lands, and `2` when one can't be reached.
 - **`A11Y_PAGES`** — a JSON `[{ "name": …, "url": … }]` array, the page set for
   [`audit`](#audit-url) and [`snapshot`](#snapshot-url) when no URL is passed.
   An entry takes an optional `"rootSelector"`, the element to read that page
-  at, as a config [`urls`](/packages/cli/configuration#urls) entry does.
+  at, and an optional `"exclude"`, a list of what to leave out of it, as a
+  config [`urls`](/packages/cli/configuration#urls) entry does.
   Each entry also takes an optional `"id"` — the page's identity, which defaults
   to the URL's path. Set it only to separate two routes that collide (two sites
   both rooted at `/`) or to join two the path keeps apart; see
@@ -206,6 +217,10 @@ its own [`rootSelector`](/packages/cli/configuration#urls), else at
 [`defaults.root`](/packages/cli/configuration#root); a typed `--root`
 overrides both for the run. A root that matches nothing fails that page.
 
+[`--exclude`](#exclude-selector) audits the page without the elements that
+match, such as a dev overlay. The result is still the whole page's, so a page
+whose only `<h1>` is in the overlay is reported as missing one.
+
 `image-alt` skips an unnamed image inside a named element whose children are
 presentational in WAI-ARIA (`button`, `checkbox`, `radio`, `switch`, `tab`,
 `option` and the like): a screen reader meets `<button aria-label="Open
@@ -233,6 +248,7 @@ other check still runs on what the tree shows.
 ```sh
 real-a11y audit http://localhost:3000
 real-a11y audit http://localhost:3000 --root main
+real-a11y audit http://localhost:3000 --exclude "#dev-overlay"
 real-a11y audit https://stage.example.com --device "iPhone 13" --fail-on warning
 real-a11y audit ./dist/index.html --format json -o report.json
 ```
@@ -240,7 +256,7 @@ real-a11y audit ./dist/index.html --format json -o report.json
 **Flags:** [Browser & page](#browser-page) · [Output](#output) ·
 [Config](#config) · [`--rules`](#rules-ids) · [`--fail-on`](#fail-on-level)
 (default `error`) · [`--no-annotate`](#no-annotate) ·
-[`--root`](#root-selector).
+[`--root`](#root-selector) · [`--exclude`](#exclude-selector).
 
 ### `inspect <url>`
 
@@ -261,7 +277,7 @@ real-a11y inspect http://localhost:3000
 [Config](#config) · [`--rules`](#rules-ids) · [`--fail-on`](#fail-on-level)
 (default `error`) · [`--no-annotate`](#no-annotate) ·
 [`--include-generic`](#include-generic) · [`--no-states`](#no-states) ·
-[`--root`](#root-selector).
+[`--root`](#root-selector) · [`--exclude`](#exclude-selector).
 
 ### `tree <url>`
 
@@ -349,7 +365,8 @@ mention chip is, and keeps its name.
 **Flags:** [Browser & page](#browser-page) (including
 [`--redact-input`](#redact-input)) · [Output](#output) (`pretty | json`)
 · [Config](#config) · [`--include-generic`](#include-generic) ·
-[`--no-states`](#no-states) · [`--root`](#root-selector).
+[`--no-states`](#no-states) · [`--root`](#root-selector) ·
+[`--exclude`](#exclude-selector).
 
 ### `outline <url>`
 
@@ -361,7 +378,8 @@ real-a11y outline https://example.com
 ```
 
 **Flags:** [Browser & page](#browser-page) · [Output](#output) (`pretty | json`)
-· [Config](#config) · [`--root`](#root-selector).
+· [Config](#config) · [`--root`](#root-selector) ·
+[`--exclude`](#exclude-selector).
 
 ### `tabs <url>`
 
@@ -412,7 +430,8 @@ sits in a `contenteditable="false"` island such as a mention chip:
 ```
 
 **Flags:** [Browser & page](#browser-page) · [Output](#output) (`pretty | json`)
-· [Config](#config) · [`--root`](#root-selector) · [`--no-states`](#no-states).
+· [Config](#config) · [`--root`](#root-selector) ·
+[`--exclude`](#exclude-selector) · [`--no-states`](#no-states).
 
 ### `list <category> <url>`
 
@@ -437,7 +456,8 @@ so a page whose graphics are `figure`s lists none, and `landmark` includes the
 `form` role while `form` does not — that one lists the fields.
 
 **Flags:** [Browser & page](#browser-page) · [Output](#output) (`pretty | json`)
-· [Config](#config) · [`--root`](#root-selector).
+· [Config](#config) · [`--root`](#root-selector) ·
+[`--exclude`](#exclude-selector).
 
 ### `interact <url> --step '<step>'`
 
@@ -495,7 +515,9 @@ Targeting, acting, and the diff all read the **same** tree — Chromium's own,
 over CDP. A node you aim at by one name therefore can't come back in the report
 under another. They act on the whole page, so these commands take
 no [`--root`](#root-selector): `nth=<n>` in a step (`--nth` on the single-step
-commands) picks between matches. The tree includes the content of the page's
+commands) picks between matches. [`--exclude`](#exclude-selector) leaves an
+element out of all three, so a step aimed at a control inside it is refused
+with the reason. The tree includes the content of the page's
 `<iframe>`s, each under its `html-iframe` row, and a step acts inside a frame the
 same way, including one Chromium runs in a process of its own (under site
 isolation, a cross-site or `sandbox`ed one).
@@ -529,7 +551,7 @@ passed when a step navigated.
 [`--step-settle`](#step-settle-ms) ·
 [Browser & page](#browser-page) (no `--root`) ·
 [Output](#output)
-(`pretty | json`) · [Config](#config).
+(`pretty | json`) · [Config](#config) · [`--exclude`](#exclude-selector).
 
 ### `click <url> --role <role>`
 
@@ -547,7 +569,7 @@ real-a11y click http://localhost:3000 --role button --name ""   # unlabeled
 [`--step-settle`](#step-settle-ms) ·
 [Browser & page](#browser-page) (no `--root`) ·
 [Output](#output)
-(`pretty | json`) · [Config](#config).
+(`pretty | json`) · [Config](#config) · [`--exclude`](#exclude-selector).
 
 ### `type <url> --role <role> --text <value>`
 
@@ -572,7 +594,7 @@ password field as `[redacted]`). Don't use it to log in — see
 [`--step-settle`](#step-settle-ms) ·
 [Browser & page](#browser-page) (no `--root`) ·
 [Output](#output)
-(`pretty | json`) · [Config](#config).
+(`pretty | json`) · [Config](#config) · [`--exclude`](#exclude-selector).
 
 ### `focus <url> --role <role>`
 
@@ -588,7 +610,7 @@ real-a11y focus http://localhost:3000 --role textbox --name "Email"
 [`--step-settle`](#step-settle-ms) ·
 [Browser & page](#browser-page) (no `--root`) ·
 [Output](#output)
-(`pretty | json`) · [Config](#config).
+(`pretty | json`) · [Config](#config) · [`--exclude`](#exclude-selector).
 
 ### `snapshot [url...]`
 
@@ -621,6 +643,16 @@ formats that name a page on one line carry the root beside it:
 `--format junit` names the suite `Checkout (root: main)`, `--format sarif`
 says the same in each result's message, and `--format jsonl` puts a `root` key
 on each of the page's lines. A whole-page entry is what it was in all three.
+
+What a page leaves out comes from the config too: its own
+[`exclude`](/packages/cli/configuration#urls) and
+[`defaults.exclude`](/packages/cli/configuration#exclude). `snapshot` takes no
+[`--exclude`](#exclude-selector), so two captures of one config always leave
+out the same things. The artifact records the list on each page
+(`"exclude": [{ "selector": "#dev-overlay", "elements": 1 }]`), `--format md`
+prints it under the page's heading, and the one-line formats carry it the way
+they carry a root: `Checkout (excluded: #dev-overlay)`. It is no part of the
+page's `id`.
 
 In `--format junit`, a `<failure>` is a finding that fails the run, so the
 test report agrees with the exit code. A finding under the gate is a
@@ -719,6 +751,12 @@ compared as different pages: Checkout (body → main)`. With an explicit `id`
 on both sides the pair still joins, and the note says instead that what is
 outside the smaller root reads as added or removed. Capture both sides at the
 same root for a like-for-like diff.
+
+A page whose two captures [left out](#exclude-selector) different things still
+joins, and what only one side left out reads as added or removed, findings
+included. `diff` says so in the same two places: `a page was captured with
+different content excluded on each side: Checkout (nothing → #dev-overlay)`.
+Only the selectors are compared, not how many elements each matched.
 
 A page one side could not read is not compared: it is listed with the failure,
 and nothing on it reads as fixed or new. That holds when the failed capture
@@ -994,6 +1032,7 @@ Throughout this table, **browser commands** is the eleven that drive a page:
 | Flag | Type / values | Default | Commands |
 | --- | --- | --- | --- |
 | [`--root`](#root-selector) | CSS selector | `body` | `audit`, `inspect`, `tree`, `outline`, `list`, `tabs`, `timeline start` <sup>†</sup> |
+| [`--exclude`](#exclude-selector) | CSS selector (repeatable) | none | `audit`, `inspect`, `tree`, `outline`, `list`, `tabs`, the act commands <sup>‡</sup> |
 | [`--device`](#device-name) | Playwright device name | none | browser commands |
 | [`--viewport`](#viewport-wxh) | `WIDTHxHEIGHT` | none | browser commands |
 | [`--wait-until`](#wait-until-state) | `load \| domcontentloaded \| networkidle \| commit` | `load` | browser commands · `login` |
@@ -1016,6 +1055,9 @@ than accepting and ignoring it: `snapshot` reads each page at its own
 `rootSelector` from the config, and the act commands act on the whole page.
 There is no producer flag: each command has exactly one correct producer, so
 there is nothing to choose.
+
+<sup>‡</sup> `snapshot` rejects `--exclude` the same way: what each page leaves
+out comes from the config.
 
 **[Output](#output)**
 
@@ -1176,6 +1218,77 @@ selector across the set would re-key every page. The act commands
 ([`interact`](#interact-url-step-step), [`click`](#click-url-role-role),
 [`type`](#type-url-role-role-text-value), [`focus`](#focus-url-role-role)) act
 on the whole page.
+
+### `--exclude <selector>`
+
+- **Type:** CSS selector, repeatable · **Default:** none · **Commands:**
+  [`audit`](#audit-url), [`inspect`](#inspect-url), [`tree`](#tree-url),
+  [`outline`](#outline-url), [`list`](#list-category-url),
+  [`tabs`](#tabs-url), [`interact`](#interact-url-step-step),
+  [`click`](#click-url-role-role), [`type`](#type-url-role-role-text-value),
+  [`focus`](#focus-url-role-role)
+
+Read the page without the elements that match, or anything in them: a dev
+overlay, a chat widget, a staging banner.
+
+```sh
+real-a11y outline http://localhost:3000 --exclude "#dev-overlay"
+real-a11y audit   http://localhost:3000 --exclude "#dev-overlay" --exclude ".chat-widget"
+```
+
+```
+Excluded: #dev-overlay (1 element)
+
+h1 Orders
+```
+
+The selector is `document.querySelectorAll`'s: **every match in the page's own
+document**, not inside an `<iframe>` or a shadow root. What a match holds goes
+with it, an `<iframe>`'s document and a shadow host's content included. One that
+is not valid CSS is an error (exit `2`, or a failed page in a multi-page
+`audit`).
+
+- **The output always says what went.** One `Excluded:` line per selector, with
+  how many elements it matched, above a view, an act command's diff or a page's
+  findings. `--format json` carries the same as `exclude` on the page, and the
+  outputs that name a page on one line put it beside the name:
+  `Checkout (excluded: #dev-overlay)`. A read asked to leave nothing out says
+  nothing.
+- **A selector that matches nothing is not an error.** It prints
+  `(0 elements)`, so one list can serve pages that don't all have the widget,
+  and a widget that was renamed shows up as a `0`.
+- **The audit is still the page's.** Every check runs, the missing-`<h1>` and
+  missing-`<main>` ones included, as if the element weren't there. That is the
+  difference from [`--root`](#root-selector), which reads one element and can't
+  speak for the page.
+- **Names don't change.** A button named by `aria-labelledby` from an excluded
+  element is still announced by that name, so it keeps it. So does a paragraph
+  or a heading: exclude a `<span>` inside one and its text is still in the line
+  that reads the whole.
+- **`tabs` numbers the stops that are left**, with no gaps.
+- **An open modal dialog still covers the page**, excluded or not: what is
+  behind it stays out of the read, as it is for a screen reader.
+- **With [`--root`](#root-selector)**, the root is cut first and the matches
+  inside it are left out. A root that is itself inside an excluded element is
+  an error.
+- **An act command targets and diffs the page without the element.** A step
+  aimed at a control inside it is refused with the reason (exit `2`), and what
+  a click changed in there is not in the diff. A click on a row or a menu item
+  goes to the first control inside it, as ever, but never to an excluded one.
+
+A project-wide [`defaults.exclude`](/packages/cli/configuration#exclude) is the
+default for every command above, and a route's own
+[`urls[].exclude`](/packages/cli/configuration#urls) adds to it. A typed
+`--exclude` replaces `defaults.exclude` for the run; the route's list still
+applies.
+
+[`snapshot`](#snapshot-url) takes no `--exclude`, and rejects a typed one (exit
+`2`) with the reason: it leaves out what the config names, so two captures of
+one config always leave out the same things.
+
+This project's own panels, such as the
+[React panel](/packages/react) or a mounted inspector, are left out of every
+read without asking, and no line says so.
 
 ### `--device <name>`
 

@@ -13,6 +13,8 @@ import {
   type SnapshotPage,
 } from "@real-a11y-dev/snapshot";
 
+import { elementCount } from "../exclude.js";
+
 /** Which axis of the report to render; undefined = both. Mirrors the diff
  * renderer's filter — an OUTPUT concern only (the --fail-on gate always runs
  * on the full findings, and the JSON artifact is never filtered). */
@@ -22,19 +24,27 @@ function fence(body: string): string {
   return `\`\`\`\n${body.trim() === "" ? "(empty)" : body}\n\`\`\``;
 }
 
-/** A page's root as inline code: the operator's selector, on one line, with
- *  no backtick to close the span early. */
-function rootCode(root: string): string {
-  return `\`${sanitizeText(root, { singleLine: true }).replaceAll("`", "'")}\``;
+/** A selector as inline code: the operator's text, on one line, with no
+ *  backtick to close the span early. */
+function selectorCode(selector: string): string {
+  return `\`${sanitizeText(selector, { singleLine: true }).replaceAll("`", "'")}\``;
+}
+
+/** What a page was read at and what that left out, under its heading: the
+ *  findings and the views below are of that, not of the whole page. */
+function scopeParts(page: SnapshotPage): string[] {
+  const lines = (page.exclude ?? []).map(
+    (entry) =>
+      `Excluded: ${selectorCode(entry.selector)} (${elementCount(entry)})`,
+  );
+  if (page.root && page.root !== DEFAULT_ROOT) {
+    lines.unshift(`Root: ${selectorCode(page.root)}`);
+  }
+  return lines.flatMap((line) => [line, ""]);
 }
 
 function pageSection(page: SnapshotPage, only?: SnapshotSection): string {
-  const parts: string[] = [`## ${page.name}`, ""];
-  // A page read at a root says so under its heading: the findings and the
-  // views below are that element's, not the whole page's.
-  if (page.root && page.root !== DEFAULT_ROOT) {
-    parts.push(`Root: ${rootCode(page.root)}`, "");
-  }
+  const parts: string[] = [`## ${page.name}`, "", ...scopeParts(page)];
   if (page.status === "error") {
     parts.push(`> Snapshot failed: ${page.error ?? "unknown error"}`, "");
     return parts.join("\n");

@@ -66,6 +66,28 @@ function assertRootApplies(name: string, flagTokens: readonly string[]): void {
   );
 }
 
+/**
+ * `--exclude` on `snapshot`, refused the way `--root` is and for its reason:
+ * the record is of a page list, and what a page leaves out is part of how that
+ * page is captured. Typed for one run it would leave no trace in the config,
+ * and the next capture would bring everything back as added.
+ */
+function assertExcludeApplies(
+  name: string,
+  flagTokens: readonly string[],
+): void {
+  if (name !== "snapshot") return;
+  if (
+    !flagTokens.some((t) => t === "--exclude" || t.startsWith("--exclude="))
+  ) {
+    return;
+  }
+  throw new CliError(
+    "snapshot takes no --exclude: what each page leaves out comes from the config.",
+    'set `defaults.exclude` for every page, or "exclude" on the entries in `urls` that need it, or use `real-a11y audit --exclude` for a one-off run',
+  );
+}
+
 function readVersion(spec: string): string | undefined {
   try {
     const require = createRequire(import.meta.url);
@@ -230,6 +252,7 @@ export async function run(argv: string[]): Promise<number> {
   const verbose = flagTokens.includes("--verbose");
   try {
     assertRootApplies(name, flagTokens);
+    assertExcludeApplies(name, flagTokens);
     const { values, positionals } = parseArgs({
       args: rest,
       options: command.options,

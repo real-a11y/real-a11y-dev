@@ -9,6 +9,7 @@
 
 import type { Finding, SkippedCheck } from "@real-a11y-dev/audit";
 import { ALL_RULES } from "@real-a11y-dev/audit";
+import type { ExcludedSelector } from "@real-a11y-dev/core";
 
 /**
  * C0 controls (minus \t \n), DEL, C1 controls, and bidi override/isolate
@@ -400,6 +401,32 @@ export function projectSkipped(raw: unknown): SkippedCheck[] {
   return out;
 }
 
+/** How many `exclude` entries a record keeps, and how long each may be. */
+const MAX_EXCLUDED = 100;
+
+/**
+ * A page's `exclude` record read from outside: an artifact on disk. Each
+ * entry is a selector and a whole count; anything else drops.
+ */
+export function projectExclude(raw: unknown): ExcludedSelector[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ExcludedSelector[] = [];
+  for (const item of raw.slice(0, MAX_EXCLUDED)) {
+    if (typeof item !== "object" || item === null) continue;
+    const { selector, elements } = item as Record<string, unknown>;
+    if (typeof selector !== "string") continue;
+    if (!Number.isSafeInteger(elements) || (elements as number) < 0) continue;
+    out.push({
+      selector: sanitizeText(selector, { singleLine: true }).slice(
+        0,
+        FIELD_CAP,
+      ),
+      elements: elements as number,
+    });
+  }
+  return out;
+}
+
 /** A `PageSnapshot` after projection — same fields, provably clean strings. */
 export interface CleanSnapshot {
   findings: Finding[];
@@ -409,6 +436,13 @@ export interface CleanSnapshot {
    * were skipped.
    */
   skipped?: SkippedCheck[];
+  /**
+   * What the read left out (`source.exclude`): each selector, and how many
+   * elements it matched. Absent when it was asked to leave nothing out. A
+   * tree's own stamp, never read out of a page's answer, which could claim
+   * any selector it likes.
+   */
+  exclude?: readonly ExcludedSelector[];
   tree: string;
   outline: string;
   tabOrder: string;
