@@ -242,6 +242,7 @@ link "type_text"
 button "Copy Code"
 generic
 link "REAL_A11Y_REDACT_INPUT=1"
+link "leaves out"
 link "get_semantic_tree"
 link "get_semantic_tree"
 link "REAL_A11Y_REDACT_INPUT=1"

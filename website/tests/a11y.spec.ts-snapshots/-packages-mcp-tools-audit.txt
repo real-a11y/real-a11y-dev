@@ -2081,6 +2081,10 @@ main
   paragraph
     text "A checkpoint scoped to an element the step removed from the page gets the same kind of answer, not an error:"
     code "The element the checkpoint is scoped to (rootSelector "#promo") is no longer on the page, so everything the checkpoint holds was removed"
+    text ". So does one the step moved into what the checkpoint"
+    link "leaves out"
+    text ":"
+    code "… is now inside what its exclude leaves out, so everything the checkpoint holds left the read"
     text ". The checkpoint is kept, so asking again answers the same. If the page navigated, the answer is the navigation one above, whether or not the new page has an element matching the selector."
   paragraph
     text "A page that stays put is diffed, however much of it left the tree. Opening a modal"
