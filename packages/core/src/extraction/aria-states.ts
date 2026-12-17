@@ -5,6 +5,7 @@ import {
   safeParentElement,
   safeTagName,
 } from "./clobber-safe.js";
+import { ownEditableState } from "./editing.js";
 import {
   ARIA_STATE_ATTRIBUTES,
   ariaStateValue,
@@ -175,8 +176,10 @@ function modalState(
 
 /**
  * Whether a textbox takes more than one line, as Chromium's `multiline`
- * state: a `<textarea>`, or any other textbox with `aria-multiline` true. An
- * `<input>` takes one whatever it says. Any other role has no multiline state.
+ * state: an `<input>` takes one whatever it says, an authored `aria-multiline`
+ * decides otherwise, and without one a `<textarea>` or a textbox with its own
+ * enabled `contenteditable` takes several. Any other role has no multiline
+ * state.
  */
 function multilineState(
   element: Element,
@@ -185,8 +188,9 @@ function multilineState(
 ): boolean | undefined {
   if (role !== "textbox") return undefined;
   if (tag === "input") return false;
-  if (tag === "textarea") return true;
-  return ariaBoolean(safeGetAttribute(element, "aria-multiline")) === true;
+  const authored = ariaBoolean(safeGetAttribute(element, "aria-multiline"));
+  if (authored !== null) return authored;
+  return tag === "textarea" || ownEditableState(element) === true;
 }
 
 /**

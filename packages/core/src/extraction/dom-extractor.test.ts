@@ -3466,6 +3466,17 @@ describe("extractDomTree", () => {
         expect(
           ml('<div role="textbox" tabindex="0" aria-label="t"></div>'),
         ).toBe(false);
+        expect(
+          ml('<div role="textbox" contenteditable aria-label="t"></div>'),
+        ).toBe(true);
+        expect(
+          ml(
+            '<div role="textbox" contenteditable aria-multiline="false" aria-label="t"></div>',
+          ),
+        ).toBe(false);
+        expect(
+          ml('<textarea aria-multiline="false" aria-label="t"></textarea>'),
+        ).toBe(false);
         expect(ml('<button aria-multiline="true">b</button>')).toBeUndefined();
       });
     });

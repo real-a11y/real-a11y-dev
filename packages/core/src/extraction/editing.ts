@@ -28,7 +28,7 @@ const EDITABLE_KEYWORDS = new Set(["", "true", "plaintext-only"]);
  * What `element`'s own `contenteditable` decides: `true` or `false`, or `null`
  * when it has none (or an invalid value) and inherits.
  */
-function ownEditableState(element: Element): boolean | null {
+export function ownEditableState(element: Element): boolean | null {
   const value = safeGetAttribute(element, "contenteditable");
   if (value === null) return null;
   const keyword = value.toLowerCase();

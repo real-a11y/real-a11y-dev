@@ -303,6 +303,11 @@ describe("ARIA properties, against Chromium", () => {
       <input id="in-ml" aria-multiline="true" aria-label="i">
       <textarea id="ta" aria-label="t"></textarea>
       <div id="ce" role="textbox" contenteditable aria-multiline="true" aria-label="c"></div>
+      <div id="ce-plain" role="textbox" contenteditable aria-label="c"></div>
+      <div id="ce-off" role="textbox" contenteditable aria-multiline="false" aria-label="c"></div>
+      <textarea id="ta-off" aria-multiline="false" aria-label="t"></textarea>
+      <div id="tb-plain" role="textbox" tabindex="0" aria-label="c"></div>
+      <div id="tb-on" role="textbox" tabindex="0" aria-multiline="true" aria-label="c"></div>
       <div id="dlg-m" role="dialog" aria-modal="true" aria-label="d"></div>
       <div id="dlg-f" role="dialog" aria-modal="false" aria-label="d"></div>
       <dialog id="dlg-n" open aria-label="d">x</dialog>
@@ -354,6 +359,11 @@ describe("ARIA properties, against Chromium", () => {
           "in-ml:multiline",
           "ta:multiline",
           "ce:multiline",
+          "ce-plain:multiline",
+          "ce-off:multiline",
+          "ta-off:multiline",
+          "tb-plain:multiline",
+          "tb-on:multiline",
           "dlg-m:modal",
           "dlg-f:modal",
           "dlg-n:modal",
