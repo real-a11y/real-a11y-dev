@@ -89,6 +89,10 @@ built server (`node packages/mcp/dist/index.js`) and drive it over stdio:
 14. Edit step 6's export so its page's `exclude[0].selector` is
     `"option:checked"`, `import_checkpoint` it as `edited`, then
     `diff_findings { name: "edited" }`
+15. Open a page whose `<main>` is `<div id="toast"><p>Saved</p></div><div
+    id="archive"></div><button onclick="archive.append(toast)">Dismiss</button>`.
+    `checkpoint_tree { rootSelector: "#toast", exclude: ["#archive"] }` →
+    `click_element { role: "button", name: "Dismiss" }` → `diff_tree`, twice
 
 ## Expected
 
@@ -133,6 +137,10 @@ built server (`node packages/mcp/dist/index.js`) and drive it over stdio:
   out. …` from both
 - **14** — the import succeeds. The diff is a tool error that names the
   checkpoint, the selector and `:checked`, and never a diff
+- **15** — not an error, and the same answer twice: `The element the checkpoint
+  is scoped to (rootSelector "#toast") is now inside what its exclude leaves
+  out, so everything the checkpoint holds left the read — there is no tree left
+  to diff it with.`
 
 ## Why this exists
 
@@ -145,7 +153,9 @@ would be re-read with the overlay in it, and every finding in there would arrive
 as NEW (8, 9). An act tool that looked at another tree than the read did would
 find a name ambiguous that the read showed once (7), or click a control the
 agent was told is not there (11). And a selector the SDK dropped, or the page
-didn't match, must not read as a clean page (2, 3).
+didn't match, must not read as a clean page (2, 3). Nor is a step that moved the
+element under test into what was left out a failure of the diff: it is what the
+step did (15).
 
 (12) and (14) are the same guard R57 has for `rootSelector`. A count is an
 answer: `input:checked (1 element)` says what was chosen, which every read

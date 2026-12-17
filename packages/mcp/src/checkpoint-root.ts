@@ -147,15 +147,25 @@ export function replacedText(from: string, to: string): string {
   );
 }
 
+/** What became of a root a step took out of the read, by why it can't be read. */
+const GONE: Partial<Record<RootRefusalReason, string>> = {
+  "no-match":
+    "is no longer on the page, so everything the checkpoint holds was removed",
+  excluded:
+    "is now inside what its exclude leaves out, so everything the checkpoint holds left the read",
+};
+
 /**
- * `diff_tree`'s answer when its checkpoint's root names no element now.
+ * `diff_tree`'s answer when its checkpoint's root can't be read now: it names
+ * no element, or one inside what the checkpoint leaves out.
  *
  * Like a navigation, that is a real outcome of a real click (a dialog that
- * closed and left the DOM), not a failure, and the checkpoint is not
- * consumed: a retry gets the same answer. A navigation removes the element
- * too, so the caller tells the two apart by the document (`replaced`), and
- * a navigation gets the answer it always had. Only a selector the page kept
- * re-matching to new elements is an error: there the read can be made again.
+ * closed and left the DOM, a toast moved to an archive), not a failure, and
+ * the checkpoint is not consumed: a retry gets the same answer. A navigation
+ * removes the element too, so the caller tells the two apart by the document
+ * (`replaced`), and a navigation gets the answer it always had. Only a
+ * selector the page kept re-matching to new elements is an error: there the
+ * read can be made again.
  */
 export function treeRootGone(
   checkpoint: { url: string },
@@ -163,10 +173,10 @@ export function treeRootGone(
   now: { replaced: boolean; url: string },
 ) {
   if (now.replaced) return text(replacedText(checkpoint.url, now.url));
-  if (refusal.reason !== "no-match") {
-    // `changed` and `excluded` (the page moved the element into what the
-    // checkpoint leaves out) are the page's: a tree checkpoint's root is the
-    // selector `checkpoint_tree` read at, so the other two can't come back.
+  const gone = GONE[refusal.reason];
+  if (gone === undefined) {
+    // `changed`: a tree checkpoint's root is the selector `checkpoint_tree`
+    // read at, so the ones that refuse a selector can't come back.
     return errText(
       `The checkpoint is scoped to one element, and diff_tree reads the page at the same root: ${rootRefusalFact(refusal)} ${
         refusal.reason === "changed"
@@ -176,7 +186,7 @@ export function treeRootGone(
     );
   }
   return text(
-    `The element the checkpoint is scoped to (${rootLabel(refusal.selector)}) is no longer on the page, so everything the checkpoint holds was removed — there is no tree left to diff it with.\n` +
+    `The element the checkpoint is scoped to (${rootLabel(refusal.selector)}) ${gone} — there is no tree left to diff it with.\n` +
       `Call checkpoint_tree again to start a new comparison.`,
   );
 }

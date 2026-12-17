@@ -623,7 +623,7 @@ Under [`REAL_A11Y_REDACT_INPUT=1`](#real-a11y-redact-input) no value line appear
 
 If the page navigated or reloaded in between, this says so — naming where the page started and where it ended up — instead of emitting a diff in which every node was removed and every node added. Call `checkpoint_tree` again to start a new comparison.
 
-A checkpoint scoped to an element the step removed from the page gets the same kind of answer, not an error: `The element the checkpoint is scoped to (rootSelector "#promo") is no longer on the page, so everything the checkpoint holds was removed`. The checkpoint is kept, so asking again answers the same. If the page navigated, the answer is the navigation one above, whether or not the new page has an element matching the selector.
+A checkpoint scoped to an element the step removed from the page gets the same kind of answer, not an error: `The element the checkpoint is scoped to (rootSelector "#promo") is no longer on the page, so everything the checkpoint holds was removed`. So does one the step moved into what the checkpoint [leaves out](#leaving-part-of-the-page-out): `… is now inside what its exclude leaves out, so everything the checkpoint holds left the read`. The checkpoint is kept, so asking again answers the same. If the page navigated, the answer is the navigation one above, whether or not the new page has an element matching the selector.
 
 A page that stays put is diffed, however much of it left the tree. Opening a modal `<dialog>` makes the rest of the page inert, so Chromium's tree holds only the dialog: the diff shows the dialog added and everything behind it removed, because that is what a screen reader can now reach. Closing it shows the reverse.
 

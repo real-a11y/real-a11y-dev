@@ -75,6 +75,8 @@ class ExcludingSession implements A11ySession {
   walkError: Error | null = null;
   /** Throw a look-alike from "another copy" of `browser` instead. */
   foreignErrors = false;
+  /** The selector whose match a scoped read's root sits inside. */
+  holdsRoot = "#app";
   url = "";
 
   async open(url: string) {
@@ -135,7 +137,7 @@ class ExcludingSession implements A11ySession {
           })
         : new NativeExcludeError(invalid);
     }
-    if (options.rootSelector && options.exclude?.includes("#app")) {
+    if (options.rootSelector && options.exclude?.includes(this.holdsRoot)) {
       throw new NativeRootError("excluded", options.rootSelector);
     }
     const { rows, exclude } = this.left(options.exclude);
@@ -494,6 +496,18 @@ describe("exclude", () => {
       );
     });
 
+    it("leaves the same out after an import, to the character", async () => {
+      const exclude = ['[data-widget="dev\ttools"]', "#a,\n#b"];
+      await out("checkpoint_findings", { name: "base", exclude });
+      const artifact = await out("export_checkpoint", { name: "base" });
+      await out("import_checkpoint", { name: "theirs", artifact });
+      const diff = await out("diff_findings", { name: "theirs" });
+      expect(session.reads.at(-1)!.exclude).toEqual(exclude);
+      expect(diff).toMatch(
+        /^Excluded: \[data-widget="dev tools"\] \(0 elements\)\nExcluded: #a, #b \(0 elements\)\n\n/,
+      );
+    });
+
     it("refuses the diff when the root is now inside what was left out", async () => {
       await out("checkpoint_findings", { name: "base", rootSelector: "main" });
       const artifact = JSON.parse(
@@ -566,6 +580,21 @@ describe("exclude", () => {
       expect(diff).toMatch(/^Excluded: #dev-overlay \(1 element\)\n\n/);
       expect(diff).toContain("New order (1)");
       expect(diff).not.toContain("Retry");
+    });
+
+    it("says so when a step moved the root into what it left out", async () => {
+      session.holdsRoot = "nothing yet";
+      const args = { rootSelector: "#toast", exclude: ["#archive"] };
+      await out("checkpoint_tree", args);
+      session.holdsRoot = "#archive";
+      const says =
+        'The element the checkpoint is scoped to (rootSelector "#toast") is now inside what its exclude leaves out, so everything the checkpoint holds left the read — there is no tree left to diff it with.\nCall checkpoint_tree again to start a new comparison.';
+      // An outcome of the step, like a removal: no error, and a retry agrees.
+      for (let i = 0; i < 2; i++) {
+        const diff = await run("diff_tree");
+        expect(diff.isError).toBeFalsy();
+        expect(textOf(diff)).toBe(says);
+      }
     });
 
     it("reports no change when only the overlay changed", async () => {

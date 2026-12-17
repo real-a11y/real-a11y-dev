@@ -169,6 +169,47 @@ describe("exclude in the checkpoints (MCP, real Chromium)", () => {
   });
 });
 
+describe("a checkpoint whose page moved on (MCP, real Chromium)", () => {
+  const openHtml = (body: string) =>
+    out("open_page", {
+      url: `data:text/html;charset=utf-8,${encodeURIComponent(
+        `<!doctype html><html lang="en"><title>T</title><main><h1>T</h1>${body}</main></html>`,
+      )}`,
+    });
+
+  it("an imported one leaves out what it did, a tab in a selector included", async () => {
+    await openHtml(
+      '<div data-widget="dev\ttools"><button></button></div><button>Save</button>',
+    );
+    const exclude = ['[data-widget="dev\ttools"]'];
+    expect(await out("checkpoint_findings", { name: "tab", exclude })).toMatch(
+      /^Excluded: \[data-widget="dev tools"\] \(1 element\)\n/,
+    );
+    const artifact = await out("export_checkpoint", { name: "tab" });
+    await out("import_checkpoint", { name: "tab", artifact });
+    const diff = await out("diff_findings", { name: "tab" });
+    expect(diff).toMatch(/\(1 element\)\n/);
+    expect(diff).toContain("0 new, 0 fixed, 0 changed, 0 unchanged");
+  });
+
+  it("diff_tree reports a root the page moved into an excluded part", async () => {
+    await openHtml(
+      '<div id="toast"><p>Saved</p></div><div id="archive"></div>' +
+        '<button onclick="archive.append(toast)">Dismiss</button>',
+    );
+    await out("checkpoint_tree", {
+      rootSelector: "#toast",
+      exclude: ["#archive"],
+    });
+    await out("click_element", { role: "button", name: "Dismiss" });
+    const diff = await run("diff_tree");
+    expect(diff.isError).toBeFalsy();
+    expect(textOf(diff)).toMatch(
+      /^The element the checkpoint is scoped to \(rootSelector "#toast"\) is now inside what its exclude leaves out, /,
+    );
+  });
+});
+
 describe("exclude on the act tools (MCP, real Chromium)", () => {
   it("finds its target in what is left, and refuses one it left out", async () => {
     // Two buttons have the name; only one is the app's.

@@ -401,28 +401,23 @@ export function projectSkipped(raw: unknown): SkippedCheck[] {
   return out;
 }
 
-/** How many `exclude` entries a record keeps, and how long each may be. */
-const MAX_EXCLUDED = 100;
-
 /**
  * A page's `exclude` record read from outside: an artifact on disk. Each
- * entry is a selector and a whole count; anything else drops.
+ * entry is a selector and a whole count; anything else drops. The selectors
+ * are kept to the character, and all of them: a diff reads the page again
+ * without what they match, so one that was cleaned or cut here would bring
+ * back what the capture left out. What prints one cleans it
+ * (`shownSelector`).
  */
 export function projectExclude(raw: unknown): ExcludedSelector[] {
   if (!Array.isArray(raw)) return [];
   const out: ExcludedSelector[] = [];
-  for (const item of raw.slice(0, MAX_EXCLUDED)) {
+  for (const item of raw) {
     if (typeof item !== "object" || item === null) continue;
     const { selector, elements } = item as Record<string, unknown>;
     if (typeof selector !== "string") continue;
     if (!Number.isSafeInteger(elements) || (elements as number) < 0) continue;
-    out.push({
-      selector: sanitizeText(selector, { singleLine: true }).slice(
-        0,
-        FIELD_CAP,
-      ),
-      elements: elements as number,
-    });
+    out.push({ selector, elements: elements as number });
   }
   return out;
 }
