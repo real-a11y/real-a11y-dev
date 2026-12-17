@@ -13,13 +13,13 @@ import {
   useEffect,
 } from "preact/hooks";
 
-import { listNavIndex } from "../hooks/listNavKeys.js";
-import { resolveStepperKeyAction } from "../hooks/stepperKeys.js";
 import {
-  createTypeAheadBuffer,
-  findTypeAheadIndex,
-  isTypeAheadKey,
-} from "../hooks/typeAhead.js";
+  activateListRow,
+  listNavIndex,
+  typeAheadRowIndex,
+} from "../hooks/listNavKeys.js";
+import { resolveStepperKeyAction } from "../hooks/stepperKeys.js";
+import { createTypeAheadBuffer } from "../hooks/typeAhead.js";
 import { listOptionDomId, useInstanceId } from "../hooks/useInstanceId.js";
 import {
   type ListReveal,
@@ -135,14 +135,7 @@ export function FilteredList({
           typeAhead.current.clear();
           if (selectedNode) {
             if (INTERACTIVE_FILTERS.has(roleFilter)) {
-              const step = resolveStepperKeyAction(
-                e,
-                selectedNode.interaction.actions,
-              );
-              const action =
-                step ?? getPrimaryAction(selectedNode.interaction.actions);
-              if (action) onActivate(selectedNode.id, step ?? undefined);
-              else onSelect(selectedNode.id);
+              activateListRow(e, selectedNode, onActivate, onSelect);
             } else {
               onSelect(selectedNode.id);
             }
@@ -169,14 +162,12 @@ export function FilteredList({
               break;
             }
           }
-          if (!isTypeAheadKey(e) || matches.length === 0) break;
-          e.preventDefault();
-          const buffer = typeAhead.current.push(e.key);
-          const labels = matches.map(
-            (n) =>
-              n.a11y.name || n.dom.textContent?.trim() || n.a11y.role || "",
+          const next = typeAheadRowIndex(
+            e,
+            typeAhead.current,
+            matches,
+            selectedIndex,
           );
-          const next = findTypeAheadIndex(labels, buffer, selectedIndex);
           if (next >= 0) selectAt(next);
           break;
         }

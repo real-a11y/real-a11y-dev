@@ -16,13 +16,13 @@ import {
   useEffect,
 } from "preact/hooks";
 
-import { listNavIndex } from "../hooks/listNavKeys.js";
-import { resolveStepperKeyAction } from "../hooks/stepperKeys.js";
 import {
-  createTypeAheadBuffer,
-  findTypeAheadIndex,
-  isTypeAheadKey,
-} from "../hooks/typeAhead.js";
+  activateListRow,
+  listNavIndex,
+  typeAheadRowIndex,
+} from "../hooks/listNavKeys.js";
+import { resolveStepperKeyAction } from "../hooks/stepperKeys.js";
+import { createTypeAheadBuffer } from "../hooks/typeAhead.js";
 import { listOptionDomId, useInstanceId } from "../hooks/useInstanceId.js";
 import {
   type ListReveal,
@@ -155,14 +155,7 @@ export function TabSequenceView({
           if (selectedNode) {
             // Shift+Enter decrements a slider/spinbutton; plain Enter keeps
             // going through getPrimaryAction (increment for steppers).
-            const step = resolveStepperKeyAction(
-              e,
-              selectedNode.interaction.actions,
-            );
-            const action =
-              step ?? getPrimaryAction(selectedNode.interaction.actions);
-            if (action) onActivate(selectedNode.id, step ?? undefined);
-            else onSelect(selectedNode.id);
+            activateListRow(e, selectedNode, onActivate, onSelect);
           }
           break;
         }
@@ -187,14 +180,12 @@ export function TabSequenceView({
               break;
             }
           }
-          if (!isTypeAheadKey(e) || items.length === 0) break;
-          e.preventDefault();
-          const buffer = typeAhead.current.push(e.key);
-          const labels = items.map(
-            (n) =>
-              n.a11y.name || n.dom.textContent?.trim() || n.a11y.role || "",
+          const next = typeAheadRowIndex(
+            e,
+            typeAhead.current,
+            items,
+            selectedIndex,
           );
-          const next = findTypeAheadIndex(labels, buffer, selectedIndex);
           if (next >= 0) selectAt(next);
           break;
         }
