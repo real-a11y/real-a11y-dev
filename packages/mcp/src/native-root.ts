@@ -12,28 +12,51 @@
  * refuses (`rootRefusalText`).
  */
 
-import { scopedTreeIsEmpty } from "@real-a11y-dev/browser";
-import { DEFAULT_ROOT, sanitizeText } from "@real-a11y-dev/snapshot";
+import {
+  type NativeRootRefusal,
+  scopedTreeIsEmpty,
+} from "@real-a11y-dev/browser";
+import type { ExcludedSelector } from "@real-a11y-dev/core";
+import {
+  DEFAULT_ROOT,
+  excludedLines,
+  sanitizeText,
+} from "@real-a11y-dev/snapshot";
 import { z } from "zod";
 
-import { refusedSelectorPart, SELECTOR_GRAMMAR } from "./selector-grammar.js";
+import {
+  grammarRemedy,
+  refusedSelectorPart,
+  SELECTOR_GRAMMAR,
+} from "./selector-grammar.js";
 import type { SessionRecord } from "./sessions.js";
+import { underLines } from "./tool-output.js";
 
 /** A tree as the session reads it. */
 export type NativeTree = Awaited<
   ReturnType<SessionRecord["session"]["nativeTree"]>
 >;
 
+/** How much of the page a read takes in: all of it, unless it says less. */
+export interface ReadScope {
+  /** The element to cut the tree at. */
+  rootSelector?: string;
+  /** What to leave out of it (`exclude.ts`). */
+  exclude?: readonly string[];
+}
+
 /**
  * One read of Chromium's tree, with the server's strict mode applied:
- * the whole document, or the element `rootSelector` names. Rejects with
- * `browser`'s `NativeRootError` for a selector that names no element, and
- * with {@link RootSelectorRefused}, before anything reaches the page, for one
- * outside the selector grammar (`selector-grammar.ts`).
+ * the whole document, or the element `rootSelector` names, without what
+ * `exclude` leaves out. Rejects with `browser`'s `NativeRootError` for a root
+ * that names no element and its `NativeExcludeError` for an `exclude` entry
+ * that is no selector, and with {@link RootSelectorRefused} or
+ * `ExcludeRefused`, before anything reaches the page, for either outside the
+ * selector grammar (`selector-grammar.ts`).
  */
 export type ReadTree = (
   rec: SessionRecord,
-  rootSelector?: string,
+  scope?: ReadScope,
 ) => Promise<NativeTree>;
 
 /**
@@ -74,25 +97,46 @@ export function rootOfTree(tree: NativeTree): string {
  * an open modal dialog, and equally an empty one), but "no issues" over
  * nothing reads as a pass.
  */
-export function scopeLine(tree: NativeTree): string | undefined {
-  const root = tree.source?.root;
+function scopeLine(tree: NativeTree): string | undefined {
+  const { root, exclude } = tree.source ?? {};
   if (root === undefined) return undefined;
-  return scopedTreeIsEmpty(tree)
-    ? `Scoped to rootSelector "${shown(root)}", which has nothing in the accessibility tree (the element is empty, hidden, inert, or behind an open modal dialog), so nothing was read.`
-    : `Scoped to rootSelector "${shown(root)}": that element and what it holds, not the whole page.`;
+  if (!scopedTreeIsEmpty(tree)) {
+    return `Scoped to rootSelector "${shown(root)}": that element and what it holds, not the whole page.`;
+  }
+  const why = exclude?.some(({ elements }) => elements > 0)
+    ? "hidden, inert, behind an open modal dialog, or holds only what exclude leaves out"
+    : "hidden, inert, or behind an open modal dialog";
+  return `Scoped to rootSelector "${shown(root)}", which has nothing in the accessibility tree (the element is empty, ${why}), so nothing was read.`;
 }
 
-/** `body` under its {@link scopeLine}; unchanged for a whole-document read. */
-export function withScopeLine(tree: NativeTree, body: string): string {
-  const line = scopeLine(tree);
-  return line === undefined ? body : `${line}\n\n${body}`;
+/**
+ * The lines a result opens with: its {@link scopeLine}, then one `Excluded:`
+ * line for each selector the read was asked to leave out. None for a read of
+ * the whole page. A diff passes what its two reads left out between them
+ * (`excluded`), in place of what this one did.
+ */
+export function readLines(
+  tree: NativeTree,
+  excluded: readonly ExcludedSelector[] | undefined = tree.source?.exclude,
+): string[] {
+  const scope = scopeLine(tree);
+  return [...(scope === undefined ? [] : [scope]), ...excludedLines(excluded)];
+}
+
+/** `body` under its {@link readLines}; unchanged for a whole-page read. */
+export function withReadLines(
+  tree: NativeTree,
+  body: string,
+  excluded?: readonly ExcludedSelector[],
+): string {
+  return underLines(readLines(tree, excluded), body);
 }
 
 /**
  * Why a root was refused: `browser`'s reasons (its `NativeRootRefusal`), and
  * `grammar` for a selector this server refuses before reading anything.
  */
-export type RootRefusalReason = "invalid" | "no-match" | "changed" | "grammar";
+export type RootRefusalReason = NativeRootRefusal | "grammar";
 
 /** A refused root: the reason, and the selector as the caller gave it. */
 export interface RootRefusal {
@@ -153,10 +197,13 @@ export function rootRefusalOf(err: unknown): RootRefusal | undefined {
     reason?: unknown;
     selector?: unknown;
   };
-  if (reason !== "invalid" && reason !== "no-match" && reason !== "changed") {
+  if (typeof reason !== "string" || !Object.hasOwn(REFUSALS, reason)) {
     return undefined;
   }
-  return { reason, selector: typeof selector === "string" ? selector : "" };
+  return {
+    reason: reason as RootRefusalReason,
+    selector: typeof selector === "string" ? selector : "",
+  };
 }
 
 /**
@@ -165,7 +212,7 @@ export function rootRefusalOf(err: unknown): RootRefusal | undefined {
  * (`start_timeline`).
  */
 const PAGE_REFUSALS: Record<
-  "no-match" | "invalid",
+  "no-match" | "invalid" | "excluded",
   readonly ((selector: string) => string)[]
 > = {
   "no-match": [
@@ -175,6 +222,10 @@ const PAGE_REFUSALS: Record<
   invalid: [
     (selector) => `Invalid rootSelector: "${selector}".`,
     (selector) => `Invalid root selector: "${selector}".`,
+  ],
+  excluded: [
+    (selector) =>
+      `rootSelector "${selector}" names an element inside what exclude leaves out.`,
   ],
 };
 
@@ -190,7 +241,7 @@ export function pageRootRefusal(
   selector: string,
 ): RootRefusal | undefined {
   const message = err instanceof Error ? err.message : String(err);
-  for (const reason of ["no-match", "invalid"] as const) {
+  for (const reason of ["no-match", "invalid", "excluded"] as const) {
     if (PAGE_REFUSALS[reason].some((says) => message.includes(says(selector))))
       return { reason, selector };
   }
@@ -206,6 +257,8 @@ const REFUSALS: Record<
   invalid: (label) => `${label} is not a valid CSS selector.`,
   changed: (label) =>
     `The page kept replacing the element ${label} matches while it was read.`,
+  excluded: (label) =>
+    `${label} names an element inside what exclude leaves out.`,
   grammar: (label, part) => `${label} uses ${part}.`,
 };
 
@@ -223,12 +276,8 @@ export function rootRefusalFact({
   return REFUSALS[reason](rootLabel(selector), shown(part ?? ""));
 }
 
-/**
- * What a `rootSelector` may say, for the refusal of one that says more. The
- * list of what it may not say is the reason, so the remedy carries it.
- */
-export const GRAMMAR_REMEDY =
-  "A rootSelector says what an element is and where it is, never what state it is in: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), :lang(), :root and the :nth-*, :first-*, :last-* and :only-* pseudo-classes. Not what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [aria-invalid] and the like): every read withholds that, and a selector that matched on it would answer what the read withholds.";
+/** What a `rootSelector` may say, for the refusal of one that says more. */
+export const GRAMMAR_REMEDY = grammarRemedy("A rootSelector");
 
 /**
  * What the caller can do about each refusal of a selector it passed. The
@@ -241,6 +290,8 @@ const REMEDIES: Record<RootRefusalReason, string> = {
   invalid:
     "Pass one document.querySelector accepts, such as main or #app, or omit rootSelector for the whole page.",
   changed: "Let the page settle, then read again.",
+  excluded:
+    "There is nothing to read there: pass another rootSelector, or drop the selector that holds it from exclude.",
   grammar: `${GRAMMAR_REMEDY} Or omit rootSelector for the whole page.`,
 };
 

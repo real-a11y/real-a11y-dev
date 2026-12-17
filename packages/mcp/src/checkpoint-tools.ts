@@ -1,6 +1,7 @@
 /**
- * The checkpoint tools: findings checkpoints (axis B), their export / import,
- * and the tree checkpoint behind `diff_tree` (axis A).
+ * The checkpoint tools: findings checkpoints (axis B) and their export and
+ * import. The tree checkpoint behind `diff_tree` (axis A) is in
+ * `tree-checkpoint-tools.ts`, and registered from here.
  *
  * Moved out of `server.ts`: the schemas and handler bodies are as they were;
  * only the wiring changed, so the per-instance state they used to close over
@@ -8,26 +9,23 @@
  * {@link CheckpointToolContext}. `server.test.ts` covers the tools, strict mode
  * included.
  *
- * Both kinds of checkpoint take `rootSelector` when they are captured, and
- * the diff against the live page re-reads at the checkpoint's root: one side
- * scoped and the other whole would report everything outside the root as a
- * change.
+ * Both kinds of checkpoint take `rootSelector` and `exclude` when they are
+ * captured, and the diff against the live page re-reads at the checkpoint's
+ * root, without what it left out: one side scoped and the other whole would
+ * report everything outside the root as a change.
  */
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { A11yRule } from "@real-a11y-dev/audit";
-import {
-  captureNativeCheckpoint,
-  diffNativeCheckpoint,
-  documentWasReplaced,
-  scopedTreeIsEmpty,
-} from "@real-a11y-dev/browser";
 import {
   assertFullArtifact,
   buildArtifact,
   buildSnapshotPage,
   carriesStates,
   carriesValues,
+  excludedAcross,
+  excludedLines,
+  excludedList,
   parseSnapshotArtifact,
   projectNativeTree,
   serializeArtifact,
@@ -36,27 +34,24 @@ import {
 } from "@real-a11y-dev/snapshot";
 import { z } from "zod";
 
-import {
-  findingsRootRefusal,
-  readAtRoot,
-  replacedText,
-  treeRootGone,
-} from "./checkpoint-root.js";
+import { readForFindings } from "./checkpoint-root.js";
 import {
   type CheckpointStore,
   differentUrl,
   diffCheckpointPages,
   diffLabeledCheckpoints,
+  excludeMismatch,
   renderDiff,
   scopeMismatch,
   statesMismatch,
 } from "./checkpoints.js";
+import { excludeSelectors } from "./exclude.js";
 import {
   nativeRootSelector,
+  readLines,
   type ReadTree,
   rootOfTree,
-  scopeLine,
-  withScopeLine,
+  withReadLines,
 } from "./native-root.js";
 import type { SessionRecord } from "./sessions.js";
 import { notComparedNote } from "./skips.js";
@@ -68,6 +63,7 @@ import {
   statesParam,
   text,
 } from "./tool-output.js";
+import { registerTreeCheckpointTools } from "./tree-checkpoint-tools.js";
 
 /** What the checkpoint tools borrow from `buildServer`'s closure. */
 export interface CheckpointToolContext {
@@ -133,7 +129,7 @@ function registerSaveFindings(
     {
       title: "Save a11y checkpoint",
       description:
-        "Snapshot the CURRENT page's accessibility findings and store them under `name`. Later call diff_findings to see which findings are new / changed / fixed — the same identity semantics (fingerprints) the CI a11y-diff uses. Checkpoints survive navigation AND the session idle timeout (the browser may close and relaunch between saving and diffing; checkpoints remain), so you can checkpoint one deploy and diff another: save 'prod', open the preview URL, then diff_findings('prod'). They are held in memory and do NOT survive close_browser — call export_checkpoint first if you need one to outlive the session. The stored tree view leaves field values out unless you pass values: true, and carries each node's `{…}` states block unless you pass states: false; diff_findings re-reads the page the same way. The whole page, or one element of it with `rootSelector`: the checkpoint records that root, diff_findings re-reads the page at it, and a checkpoint of one region is a different page from one of the whole page. Chromium only.",
+        "Snapshot the CURRENT page's accessibility findings and store them under `name`. Later call diff_findings to see which findings are new / changed / fixed — the same identity semantics (fingerprints) the CI a11y-diff uses. Checkpoints survive navigation AND the session idle timeout (the browser may close and relaunch between saving and diffing; checkpoints remain), so you can checkpoint one deploy and diff another: save 'prod', open the preview URL, then diff_findings('prod'). They are held in memory and do NOT survive close_browser — call export_checkpoint first if you need one to outlive the session. The stored tree view leaves field values out unless you pass values: true, and carries each node's `{…}` states block unless you pass states: false; diff_findings re-reads the page the same way. The whole page, or one element of it with `rootSelector`: the checkpoint records that root, diff_findings re-reads the page at it, and a checkpoint of one region is a different page from one of the whole page. `exclude` leaves parts of it out, such as a dev-tools overlay: the checkpoint records that list too, and diff_findings leaves the same out of the current page. Chromium only.",
       inputSchema: {
         name: checkpointName,
         rules: z
@@ -143,6 +139,7 @@ function registerSaveFindings(
         values: checkpointValues,
         states: statesParam,
         rootSelector: nativeRootSelector,
+        exclude: excludeSelectors,
         session: sessionParam,
       },
       annotations: {
@@ -152,7 +149,7 @@ function registerSaveFindings(
         openWorldHint: false,
       },
     },
-    async ({ name, rules, values, states, rootSelector, session }) =>
+    async ({ name, rules, values, states, rootSelector, exclude, session }) =>
       withSession(session, async (rec) => {
         // Native, like `real-a11y snapshot`. These two write the SAME artifact
         // shape through the same assembler so a checkpoint captured by one can be
@@ -160,7 +157,7 @@ function registerSaveFindings(
         // producer. `tabOrder: false` is the other half: a native page omits the
         // tabs view rather than storing an empty one.
         const captureValues = values === true && !redactInput;
-        const tree = await readTree(rec, rootSelector);
+        const tree = await readTree(rec, { rootSelector, exclude });
         const snap = projectNativeTree(tree, {
           rules,
           values: captureValues,
@@ -169,7 +166,9 @@ function registerSaveFindings(
         // The page carries the checks its audit skipped (`page.skipped`), so a
         // diff, and an exported artifact, keep them. Its root is the one the
         // tree was cut at, and is part of its id, as in the CLI's artifact:
-        // a checkpoint of one region never joins one of the whole page.
+        // a checkpoint of one region never joins one of the whole page. What
+        // it left out is in the page and no part of its id: it is still this
+        // page.
         const page = buildSnapshotPage(name, pageUrl(rec), snap, {
           root: rootOfTree(tree),
           tabOrder: false,
@@ -185,7 +184,7 @@ function registerSaveFindings(
         });
         const treeKb = (page.tree.length / 1024).toFixed(1);
         return text(
-          withScopeLine(
+          withReadLines(
             tree,
             `"${name}" saved: ${page.findings.length} finding(s) (tree ${treeKb} KB). ${rec.checkpoints.size} checkpoint(s) stored.`,
           ),
@@ -207,7 +206,7 @@ function registerDiffFindings(
       title: "Diff current page vs a checkpoint",
       annotations: READ_ONLY,
       description:
-        "Re-snapshot the CURRENT page and diff it against the stored checkpoint `name`: which accessibility findings are NEW (these gate CI), CHANGED, or FIXED, plus an advisory structural summary. Use after a change (deploy, feature toggle, DOM edit) or after navigating to a different deploy of the same page. A checkpoint captured with a `rootSelector` is compared with the same element of the current page, and the diff is refused when no element matches it.",
+        "Re-snapshot the CURRENT page and diff it against the stored checkpoint `name`: which accessibility findings are NEW (these gate CI), CHANGED, or FIXED, plus an advisory structural summary. Use after a change (deploy, feature toggle, DOM edit) or after navigating to a different deploy of the same page. A checkpoint captured with a `rootSelector` is compared with the same element of the current page, and the diff is refused when no element matches it. One captured with an `exclude` is compared without the same parts of the current page.",
       inputSchema: { name: checkpointName, session: sessionParam },
     },
     async ({ name, session }) =>
@@ -218,15 +217,14 @@ function registerDiffFindings(
             `No checkpoint named "${name}". Save one first with checkpoint_findings.`,
           );
         }
-        // Re-read at the root the checkpoint was captured at, as with its
-        // rules, values and states below. The page's id carries the root, so
-        // a whole-page read of a scoped checkpoint would join nothing, and
-        // with a shared id every finding outside the root would read as NEW.
-        // That holds for an imported artifact too, the CLI's included.
-        const read = await readAtRoot(readTree, rec, base.page.root);
-        if ("refusal" in read) {
-          return errText(findingsRootRefusal(name, read.refusal));
-        }
+        // Re-read at the root the checkpoint was captured at, without what it
+        // left out, as with its rules, values and states below. The page's id
+        // carries the root, so a whole-page read of a scoped checkpoint would
+        // join nothing, and with a shared id every finding outside the root,
+        // or in what was left out, would read as NEW. That holds for an
+        // imported artifact too, the CLI's included.
+        const read = await readForFindings(readTree, rec, name, base.page);
+        if ("error" in read) return errText(read.error);
         const { tree } = read;
         // Re-snapshot with the SAME rule set the checkpoint was captured with, so
         // findings from rules the base never ran don't read as spurious NEW.
@@ -280,7 +278,10 @@ function registerDiffFindings(
           head: "the current page",
         });
         const note = [
-          scopeLine(tree),
+          readLines(
+            tree,
+            excludedAcross(base.page.exclude, tree.source?.exclude),
+          ).join("\n"),
           scopeNote,
           valuesNote,
           statesNote,
@@ -330,8 +331,18 @@ function registerCheckpointDiffs(
         // which explains tree lines, would describe nothing in the output.
         const otherPage = differentUrl(b.page, h.page);
         const result = diffLabeledCheckpoints(b.page, h.page);
+        const mismatch = excludeMismatch(b.page, h.page);
         const note = [
+          // One list for both sides, or a note naming the two.
+          mismatch === undefined
+            ? excludedLines(
+                excludedAcross(b.page.exclude, h.page.exclude),
+              ).join("\n")
+            : undefined,
           scopeMismatch(b.page, h.page),
+          // Said of two different pages too: it explains findings, which are
+          // still diffed there, and not only the tree lines.
+          mismatch,
           otherPage ? undefined : statesMismatch(b, h),
           notComparedNote(result, { base: `"${base}"`, head: `"${head}"` }),
         ]
@@ -363,7 +374,7 @@ function registerCheckpointDiffs(
           .entries()
           .map(
             ([name, cp]) =>
-              `  ${name}: ${cp.page.findings.length} finding(s), tree ${(cp.page.tree.length / 1024).toFixed(1)} KB${cp.values ? " (with field values)" : ""}${cp.states ? "" : " (no {…} states blocks)"}`,
+              `  ${name}: ${cp.page.findings.length} finding(s), tree ${(cp.page.tree.length / 1024).toFixed(1)} KB${cp.values ? " (with field values)" : ""}${cp.states ? "" : " (no {…} states blocks)"}${cp.page.exclude?.length ? ` (excludes ${excludedList(cp.page.exclude)})` : ""}`,
           );
         return text(`${checkpoints.size} checkpoint(s):\n${lines.join("\n")}`);
       }),
@@ -381,7 +392,7 @@ function registerExportCheckpoint(
       title: "Export a checkpoint as JSON",
       annotations: READ_ONLY,
       description:
-        "Return a stored checkpoint as a Real A11y snapshot artifact — the same a11y-snapshot.json the CLI writes (same schemaVersion, same fingerprints). Persist it to your own file to diff across sessions, or feed it to the CI a11y-diff. An artifact carries no field values unless the checkpoint was captured with values: true AND you export it with values: true. Checkpoints are whole-document, and the artifact has to come back as one valid JSON string, so a large page can exceed the output cap and fail — use the CLI's `real-a11y snapshot --output` for those.",
+        "Return a stored checkpoint as a Real A11y snapshot artifact — the same a11y-snapshot.json the CLI writes (same schemaVersion, same fingerprints). Persist it to your own file to diff across sessions, or feed it to the CI a11y-diff. An artifact carries no field values unless the checkpoint was captured with values: true AND you export it with values: true. The artifact has to come back as one valid JSON string, so a large page can exceed the output cap and fail: capture one region of it (checkpoint_findings with `rootSelector`), or use the CLI's `real-a11y snapshot --output`.",
       inputSchema: {
         name: checkpointName,
         values: z
@@ -520,123 +531,6 @@ function registerImportCheckpoint(
   );
 }
 
-function registerCheckpointTree(ctx: CheckpointToolContext): void {
-  const { server, sessionParam, withSession, readTree, pageUrl } = ctx;
-  server.registerTool(
-    "checkpoint_tree",
-    {
-      title: "Checkpoint the tree (for an interaction diff)",
-      description:
-        "Capture the CURRENT accessibility tree as a comparison point. Then interact — click, type, open a dialog — and call diff_tree to see exactly which nodes were added, removed, or changed, and where focus moved. Reads the whole page, or one element of it with `rootSelector` (diff_tree then compares that same element), with the same native producer the act tools target, so the diff speaks one vocabulary. If a step navigates, diff_tree says the document was replaced rather than reporting the entire page as changed.",
-      inputSchema: { rootSelector: nativeRootSelector, session: sessionParam },
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
-    },
-    async ({ rootSelector, session }) =>
-      withSession(session, async (rec) => {
-        // A scoped tree records its root (`source.root`), which is where
-        // diff_tree finds it again: the checkpoint needs no field of its own.
-        const tree = await readTree(rec, rootSelector);
-        rec.treeCheckpoint = captureNativeCheckpoint(tree, pageUrl(rec));
-        // An empty root's tree is its one unnamed row, and "1 node(s)" under
-        // a line saying nothing was read would contradict it.
-        const held = scopedTreeIsEmpty(tree)
-          ? "an empty tree"
-          : `${tree.nodes.size} node(s)`;
-        return text(
-          withScopeLine(
-            tree,
-            `Tree checkpoint captured — ${held}. Interact, then call diff_tree.`,
-          ),
-        );
-      }),
-  );
-}
-
-function registerDiffTree(ctx: CheckpointToolContext): void {
-  const {
-    server,
-    redactInput,
-    liveValues,
-    sessionParam,
-    withSession,
-    readTree,
-    pageUrl,
-  } = ctx;
-  server.registerTool(
-    "diff_tree",
-    {
-      title: "Diff the tree since the checkpoint",
-      annotations: READ_ONLY,
-      description:
-        "Diff the CURRENT accessibility tree against the one captured by checkpoint_tree: nodes added, removed, or changed, plus a focus move. This is the interaction diff — the precise answer to 'what did that click actually change for a screen reader?'." +
-        (redactInput
-          ? " This server runs in strict mode (REAL_A11Y_REDACT_INPUT=1), so what a field holds never appears here."
-          : ' After type_text it shows what the field now holds — `~ textbox "Email": a11y.value (unset) → "jane@x.com"`, a sensitive field as "[redacted]".'),
-      inputSchema: { session: sessionParam },
-    },
-    async ({ session }) =>
-      withSession(session, async (rec) => {
-        const checkpoint = rec.treeCheckpoint;
-        if (!checkpoint) {
-          return errText(
-            "No tree checkpoint in this session — call checkpoint_tree first, then interact, then diff_tree.",
-          );
-        }
-        // Read what the checkpoint read: the same element, or the whole page.
-        const root = checkpoint.tree.source?.root;
-        const read = await readAtRoot(readTree, rec, root);
-        if ("refusal" in read) {
-          return treeRootGone(checkpoint, read.refusal, {
-            // The whole page says which it was: a navigation mints a new
-            // document, and a page that only removed the element keeps its own.
-            replaced: documentWasReplaced(checkpoint.tree, await readTree(rec)),
-            url: pageUrl(rec),
-          });
-        }
-        const outcome = diffNativeCheckpoint(
-          checkpoint,
-          read.tree,
-          pageUrl(rec),
-          { values: liveValues },
-        );
-        // A navigation is a real outcome of a real click, not a failure. The
-        // checkpoint itself survived — it lives here, not in the page — but the
-        // node identity it was written in did not, so there is nothing left to
-        // compare against. Saying so beats reporting the whole page added.
-        if (outcome.kind === "replaced") {
-          // The checkpoint is NOT consumed here. `diff_tree` is annotated
-          // read-only and idempotent, and a client that retries it — after a
-          // transport hiccup, or simply twice — must get the same answer
-          // rather than "call checkpoint_tree first", which would drop the
-          // one piece of information the retry was after.
-          //
-          // That obliges wording that stays true on the second call as much as
-          // the first: the checkpoint's own address never moves, and "the page
-          // is now" is read fresh each time, so a further navigation reads as
-          // the new address rather than as a second event being announced.
-          //
-          // Redact like every other URL this server prints. A click can land
-          // on a one-time token or a userinfo URL, and this string goes
-          // straight into an agent's context.
-          return text(replacedText(outcome.from, outcome.to));
-        }
-        return text(
-          withScopeLine(
-            read.tree,
-            outcome.changed
-              ? outcome.rendered
-              : "No tree changes since the checkpoint.",
-          ),
-        );
-      }),
-  );
-}
-
 /** Register every checkpoint tool on the server. */
 export function registerCheckpointTools(ctx: CheckpointToolContext): void {
   const schemas = checkpointSchemas(ctx.redactInput);
@@ -645,6 +539,5 @@ export function registerCheckpointTools(ctx: CheckpointToolContext): void {
   registerCheckpointDiffs(ctx, schemas);
   registerExportCheckpoint(ctx, schemas);
   registerImportCheckpoint(ctx, schemas);
-  registerCheckpointTree(ctx);
-  registerDiffTree(ctx);
+  registerTreeCheckpointTools(ctx);
 }

@@ -7,7 +7,11 @@
 import type { ExtractionResult, SemanticNode } from "@real-a11y-dev/core";
 import { describe, expect, it } from "vitest";
 
-import { resolveTarget } from "./resolve-target.js";
+import {
+  isLeftOut,
+  resolveTarget,
+  type TargetCandidate,
+} from "./resolve-target.js";
 
 function node(
   id: string,
@@ -156,5 +160,31 @@ describe("resolveTarget — misses and refusals", () => {
       nodeId: "ax-dom-12",
       candidate: { disabled: true },
     });
+  });
+});
+
+describe("isLeftOut", () => {
+  const candidate: TargetCandidate = {
+    nth: 2,
+    role: "button",
+    name: "Save",
+    actionable: true,
+    disabled: false,
+  };
+  const read = { nodes: new Map([["ax-dom-7", {}]]) };
+
+  it("only for a target the whole page has and the read does not", () => {
+    const resolved = (nodeId: string) =>
+      isLeftOut({ kind: "resolved", nodeId, candidate }, read);
+    expect(resolved("ax-dom-9")).toBe(true);
+    // `nth: 2` of the page, where the first match is the one that went: the
+    // target was read, and is past the end of what's left.
+    expect(resolved("ax-dom-7")).toBe(false);
+    expect(
+      isLeftOut({ kind: "ambiguous", candidates: [candidate] }, read),
+    ).toBe(true);
+    expect(isLeftOut({ kind: "not-found", matchesForRole: 0 }, read)).toBe(
+      false,
+    );
   });
 });

@@ -6,11 +6,11 @@ import {
   pageIdOf,
   redactUrl,
   scopeId,
+  shownSelector,
 } from "@real-a11y-dev/snapshot";
 
 import { type FlagValues, parseOpenOptions } from "../args.js";
 import { asStringArray, resolveConfig, type ConfigPage } from "../config.js";
-import { shownSelector } from "../exclude.js";
 import { CliError } from "../exit.js";
 import { assertWritableTarget } from "../output.js";
 import type { PageReport } from "../render/json.js";

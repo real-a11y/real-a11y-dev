@@ -6,11 +6,11 @@
  */
 
 import {
+  elementCount,
   sanitizeText,
+  shownSelector,
   type FingerprintedFinding,
 } from "@real-a11y-dev/snapshot";
-
-import { elementCount, shownSelector } from "../exclude.js";
 
 import { palette, type Palette } from "./color.js";
 import { summarizeAll, type PageReport } from "./json.js";

@@ -12,6 +12,7 @@
 import {
   buildArtifact,
   diffArtifacts,
+  excludedList,
   fingerprintFindings,
   pageIdOf,
   sanitizeText,
@@ -148,6 +149,29 @@ export function scopeMismatch(
     `NOTE: scope changed — the base was captured at \`${shown(from)}\`, this side at \`${shown(to)}\`. ` +
     `Findings from outside \`${shown(from)}\` will appear as NEW even though nothing changed. ` +
     `Re-capture the base at the same scope for a like-for-like diff.`
+  );
+}
+
+/**
+ * A note when two stored checkpoints left different things out of their
+ * pages: what only one of them left out reads as added or removed, findings
+ * included, for a page that may not have changed at all. The CLI's `diff`
+ * says the same of two artifacts (`excludeMismatchNote`).
+ *
+ * `diff_findings` needs none: it leaves out of the current page what its
+ * checkpoint left out.
+ */
+export function excludeMismatch(
+  base: SnapshotPage,
+  head: SnapshotPage,
+): string | undefined {
+  const from = excludedList(base.exclude);
+  const to = excludedList(head.exclude);
+  if (from === to) return undefined;
+  return (
+    `NOTE: different content excluded on each side — the base excluded ${from}, this side ${to}. ` +
+    `What only one side left out reads as added or removed, findings included, even though nothing changed. ` +
+    `Capture both with the same exclude for a like-for-like diff.`
   );
 }
 

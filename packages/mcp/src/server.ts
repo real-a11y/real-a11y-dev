@@ -23,6 +23,7 @@ import { z } from "zod";
 import { registerActTools } from "./act-tools.js";
 import { registerCheckpointTools } from "./checkpoint-tools.js";
 import type { CheckpointStore } from "./checkpoints.js";
+import { assertExcludeGrammar, excludeOption } from "./exclude.js";
 import { registerInspectTools } from "./inspect-tools.js";
 import { assertGrammar, type ReadTree } from "./native-root.js";
 import {
@@ -166,16 +167,18 @@ export function buildServer(
   // export) take their own opt-in `values` parameter.
   const redactInput = options.redactInput === true;
   const liveValues = !redactInput;
-  // `rootSelector` is left out of a whole-document read, so that read's
-  // options are what they were before the parameter existed. Every read goes
-  // through here, a checkpoint's own root included, so the selector grammar
-  // can't be skipped at one call site either: a refused selector is refused
-  // before the session sees it.
-  const readTree: ReadTree = async (rec, rootSelector) => {
+  // `rootSelector` and `exclude` are left out of a read that was given
+  // neither, so that read's options are what they were before the parameters
+  // existed. Every read goes through here, a checkpoint's own root and list
+  // included, so the selector grammar can't be skipped at one call site
+  // either: a refused selector is refused before the session sees it.
+  const readTree: ReadTree = async (rec, { rootSelector, exclude } = {}) => {
     assertGrammar(rootSelector);
+    assertExcludeGrammar(exclude);
     return rec.session.nativeTree({
       redactInput,
       ...(rootSelector === undefined ? {} : { rootSelector }),
+      ...excludeOption(exclude),
     });
   };
   const { valuesNote, browserMode, authNote } = serverNotes({

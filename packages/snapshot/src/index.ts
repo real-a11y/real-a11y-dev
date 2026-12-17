@@ -107,6 +107,16 @@ export {
 } from "./sanitize.js";
 export type { CleanSnapshot } from "./sanitize.js";
 
+// What a read left out (`exclude`), as every surface words it.
+export {
+  elementCount,
+  excludedAcross,
+  excludedCounts,
+  excludedLines,
+  excludedList,
+  shownSelector,
+} from "./exclude.js";
+
 // Native producer projection — turn a CDP-read `ExtractionResult` into the same
 // CleanSnapshot the DOM producer yields (serialize + audit in Node).
 export { projectNativeTree } from "./native-snapshot.js";

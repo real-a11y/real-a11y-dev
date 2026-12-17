@@ -6,7 +6,7 @@ area: MCP
 type: Automated
 priority: P0
 status: Active
-validFrom: "mcp ≥ 0.1.0-beta.1 via npx on the `beta` tag. Tool list: 20 from mcp 0.1.0-beta.2 (act tools); 19 from the producer migration (#258) — `compare_producers` removed, `get_tab_order` kept; **20** from mcp ≥ 0.1.0-beta.3, which adds `list_sessions`. Assert names. Step 5's named `generic` lines from mcp ≥ 0.1.0-beta.9. Step 3 with no Playwright installed beforehand from mcp ≥ 0.1.0-beta.10; earlier releases fail it, the known defect. Step 5's states block and its `states: false` from mcp ≥ 0.1.0-beta.14. Step 6's scoped read from mcp ≥ 0.1.0-beta.17."
+validFrom: "mcp ≥ 0.1.0-beta.1 via npx on the `beta` tag. Tool list: 20 from mcp 0.1.0-beta.2 (act tools); 19 from the producer migration (#258) — `compare_producers` removed, `get_tab_order` kept; **20** from mcp ≥ 0.1.0-beta.3, which adds `list_sessions`. Assert names. Step 5's named `generic` lines from mcp ≥ 0.1.0-beta.9. Step 3 with no Playwright installed beforehand from mcp ≥ 0.1.0-beta.10; earlier releases fail it, the known defect. Step 5's states block and its `states: false` from mcp ≥ 0.1.0-beta.14. Step 6's scoped read and its `exclude` from mcp ≥ 0.1.0-beta.17."
 validUntil: ""
 expected: "npx starts the published server; tools/list matches the documented set EXACTLY (assert the names, not the count); perception + audit tools return real data for the live site"
 twin:
@@ -14,6 +14,7 @@ twin:
   - R9
   - R43
   - R57
+  - R59
 covers:
   - packages.@real-a11y-dev/mcp
   - mcp.tools.open_page
@@ -23,6 +24,7 @@ covers:
   - mcp.tools.get_semantic_tree
   - mcp.tools.get_semantic_tree.params.rootSelector
   - mcp.tools.get_heading_outline
+  - mcp.tools.get_heading_outline.params.exclude
   - mcp.tools.list_elements
   - mcp.tools.get_tab_order
   - mcp.tools.checkpoint_findings
@@ -56,7 +58,8 @@ to a directory holding a global Playwright, which hid a missing peer through mcp
    `get_semantic_tree { rootSelector: "#VPContent" }` (the site's page body),
    `audit_page { rootSelector: "#VPContent" }`,
    `get_semantic_tree { rootSelector: "#no-such-element" }` and
-   `get_semantic_tree { rootSelector: "body:has([aria-checked=true])" }`
+   `get_semantic_tree { rootSelector: "body:has([aria-checked=true])" }`. Then
+   `get_heading_outline { exclude: ["h2", "#no-such-element"] }`
 7. `checkpoint_findings` → navigate to another page → `diff_findings`
 8. `close_browser`
 9. Then, without prompting the agent step by step, ask it something open-ended — _"is this page
@@ -90,7 +93,9 @@ to a directory holding a global Playwright, which hid a missing peer through mcp
   is a tool error too, `rootSelector "body:has([aria-checked=true])" uses [aria-checked].`
   and what a selector may name: whether the theme switch is on is the switch's state. On
   0.1.0-beta.16 and earlier all four read the whole page with no sign the selector was
-  dropped, the old behaviour, not a fail
+  dropped, the old behaviour, not a fail. The outline opens with `Excluded: h2 (<n>
+  elements)`, `n` above 0, and `Excluded: #no-such-element (0 elements)`, and lists no
+  `h2`; on 0.1.0-beta.16 and earlier it lists every heading, and prints neither line
 - **7** — the diff reports the real delta between two live pages
 - **9** — the agent picks a sensible sequence **from the tool descriptions alone**. If it
   flails, calls tools in the wrong order, or gives up, the descriptions are the finding — not

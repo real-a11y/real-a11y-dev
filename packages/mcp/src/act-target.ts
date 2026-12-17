@@ -5,23 +5,53 @@
  * the tree it is handed.
  */
 
-import { resolveTarget } from "@real-a11y-dev/browser";
-import type { TargetCandidate } from "@real-a11y-dev/browser";
+import { isLeftOut, resolveTarget } from "@real-a11y-dev/browser";
+import type {
+  ResolveTargetQuery,
+  TargetCandidate,
+} from "@real-a11y-dev/browser";
 
 import { errText } from "./tool-output.js";
 
 export const describeTarget = (c: TargetCandidate) => `${c.role} "${c.name}"`;
 const MAX_CANDIDATES = 10;
 
+type Tree = Parameters<typeof resolveTarget>[0];
+
+const labelOf = ({ role, name }: ResolveTargetQuery) =>
+  name !== undefined ? `${role} named "${name}"` : role;
+
+/**
+ * The refusal of a target that `tree` left out (`exclude`), or `undefined`
+ * for one it didn't. `whole` reads the page again with nothing left out, and
+ * is asked only for a target `tree` has no match for: a control that is on
+ * the page, refused as missing, sends the agent looking for a bug in it.
+ */
+export async function leftOutRefusal(
+  tree: Tree,
+  query: ResolveTargetQuery,
+  whole: () => Promise<Tree>,
+): Promise<ReturnType<typeof errText> | undefined> {
+  if (!tree.source?.exclude?.some(({ elements }) => elements > 0)) {
+    return undefined;
+  }
+  const { kind } = resolveTarget(tree, query);
+  if (kind !== "not-found" && kind !== "nth-out-of-range") return undefined;
+  if (!isLeftOut(resolveTarget(await whole(), query), tree)) return undefined;
+  return errText(
+    `The ${labelOf(query)} is inside what exclude leaves out, so it can't be acted on. ` +
+      `Drop the selector that holds it from exclude to act on it.`,
+  );
+}
+
 export function resolveActTarget(
-  tree: Parameters<typeof resolveTarget>[0],
-  role: string,
-  name: string | undefined,
-  nth: number | undefined,
+  tree: Tree,
+  query: ResolveTargetQuery,
 ):
   | { ok: true; nodeId: string; candidate: TargetCandidate }
   | { ok: false; res: ReturnType<typeof errText> } {
-  const resolved = resolveTarget(tree, { role, name, nth });
+  const { role } = query;
+  const resolved = resolveTarget(tree, query);
   switch (resolved.kind) {
     case "resolved":
       return {
@@ -30,7 +60,7 @@ export function resolveActTarget(
         candidate: resolved.candidate,
       };
     case "not-found": {
-      const label = name !== undefined ? `${role} named "${name}"` : role;
+      const label = labelOf(query);
       if (resolved.matchesForRole > 0) {
         return {
           ok: false,

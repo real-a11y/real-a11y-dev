@@ -3,12 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { CliError } from "../exit.js";
 
-import {
-  actionableTarget,
-  isLeftOut,
-  stepsFromFlags,
-  sugarStep,
-} from "./interact.js";
+import { actionableTarget, stepsFromFlags, sugarStep } from "./interact.js";
 
 describe("stepsFromFlags", () => {
   it("parses repeated --step values in order", () => {
@@ -96,32 +91,6 @@ describe("sugarStep", () => {
       text: "a=1&b=2",
     });
     expect(step.text).toBe("a=1&b=2");
-  });
-});
-
-describe("isLeftOut", () => {
-  const candidate: TargetCandidate = {
-    nth: 2,
-    role: "button",
-    name: "Save",
-    actionable: true,
-    disabled: false,
-  };
-  const tree = { nodes: new Map([["ax-dom-7", {}]]) };
-
-  it("only for a target the whole page has and the read does not", () => {
-    const resolved = (nodeId: string) =>
-      isLeftOut({ kind: "resolved", nodeId, candidate }, tree);
-    expect(resolved("ax-dom-9")).toBe(true);
-    // `nth=2` of the page, where the first match is the one that went: the
-    // step's target was read, and is past the end of what's left.
-    expect(resolved("ax-dom-7")).toBe(false);
-    expect(
-      isLeftOut({ kind: "ambiguous", candidates: [candidate] }, tree),
-    ).toBe(true);
-    expect(isLeftOut({ kind: "not-found", matchesForRole: 0 }, tree)).toBe(
-      false,
-    );
   });
 });
 

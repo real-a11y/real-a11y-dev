@@ -8,12 +8,11 @@
 
 import {
   DEFAULT_ROOT,
+  elementCount,
   sanitizeText,
   type SnapshotArtifact,
   type SnapshotPage,
 } from "@real-a11y-dev/snapshot";
-
-import { elementCount } from "../exclude.js";
 
 /** Which axis of the report to render; undefined = both. Mirrors the diff
  * renderer's filter — an OUTPUT concern only (the --fail-on gate always runs

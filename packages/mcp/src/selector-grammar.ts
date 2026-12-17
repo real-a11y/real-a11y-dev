@@ -526,3 +526,10 @@ export function refusedSelectorPart(selector: string): string | undefined {
  */
 export const SELECTOR_GRAMMAR =
   "Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.";
+
+/**
+ * What a selector may say, for the refusal of one that says more. The list of
+ * what it may not say is the reason, so the remedy carries it.
+ */
+export const grammarRemedy = (subject: string): string =>
+  `${subject} says what an element is and where it is, never what state it is in: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), :lang(), :root and the :nth-*, :first-*, :last-* and :only-* pseudo-classes. Not what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [aria-invalid] and the like): every read withholds that, and a selector that matched on it would answer what the read withholds.`;
