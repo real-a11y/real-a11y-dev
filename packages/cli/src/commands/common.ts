@@ -5,14 +5,15 @@ import {
   DEFAULT_ROOT,
   pageIdOf,
   redactUrl,
-  sanitizeText,
   scopeId,
 } from "@real-a11y-dev/snapshot";
 
 import { type FlagValues, parseOpenOptions } from "../args.js";
-import { resolveConfig, type ConfigPage } from "../config.js";
+import { asStringArray, resolveConfig, type ConfigPage } from "../config.js";
+import { shownSelector } from "../exclude.js";
 import { CliError } from "../exit.js";
 import { assertWritableTarget } from "../output.js";
+import type { PageReport } from "../render/json.js";
 import {
   noteCrossOrigin,
   openPage,
@@ -171,6 +172,9 @@ function parseEnvPages(env: string): ConfigPage[] {
       ...(typeof o.rootSelector === "string"
         ? { rootSelector: o.rootSelector }
         : {}),
+      ...(o.exclude === undefined
+        ? {}
+        : { exclude: asStringArray(o.exclude, `A11Y_PAGES[${i}].exclude`) }),
     };
   });
 }
@@ -208,13 +212,23 @@ function withSettledName(page: ConfigPage): ConfigPage {
  * is why `audit` doesn't seed `--root` from `defaults`: a seeded flag reads as
  * typed, and a typed `--root` overrides every page's own selector. `snapshot`
  * takes no `--root` at all.)
+ *
+ * `defaults.exclude` is returned beside the pages rather than settled into
+ * them: it adds to a page's own list instead of standing in for a missing one,
+ * and on `audit` a typed `--exclude` replaces it (`excludeOf`).
  */
 export function resolvePageList(
   positionals: readonly string[],
   flags: FlagValues,
-): { pages: ConfigPage[]; source: "arg" | "config"; configPath?: string } {
+): {
+  pages: ConfigPage[];
+  source: "arg" | "config";
+  configPath?: string;
+  defaultExclude?: readonly string[];
+} {
   const resolved = resolveConfig(flags);
   const defaultRoot = resolved?.config.defaults.root;
+  const defaultExclude = resolved?.config.defaults.exclude;
   const settle = (page: ConfigPage): ConfigPage =>
     withSettledName(
       page.rootSelector === undefined && defaultRoot !== undefined
@@ -225,17 +239,23 @@ export function resolvePageList(
     return {
       pages: positionals.map((url) => settle({ name: url, url })),
       source: "arg",
+      defaultExclude,
     };
   }
   const env = process.env.A11Y_PAGES;
   if (env) {
-    return { pages: parseEnvPages(env).map(settle), source: "config" };
+    return {
+      pages: parseEnvPages(env).map(settle),
+      source: "config",
+      defaultExclude,
+    };
   }
   if (resolved) {
     return {
       pages: resolved.config.urls.map(settle),
       source: "config",
       configPath: resolved.path,
+      defaultExclude,
     };
   }
   return { pages: [], source: "config" };
@@ -386,15 +406,20 @@ export function pageRootFrom(
  *
  * The URL, not the page's name: `inspect` is positional-URL-only, and a
  * config entry's name is a label ("Login"), which `normalizeTarget` rejects.
- * With the root the audit read at (`root`, a report entry's own field, absent
- * for the whole document): without it the tree `inspect` prints is the whole
- * page's, not the one these findings are about.
+ * With the root the audit read at (the report entry's own `root`, absent for
+ * the whole document) and what it left out: without them the tree `inspect`
+ * prints is the whole page's, not the one these findings are about.
  */
-export function inspectTip(url: string, root: string | undefined): string {
-  const scope =
-    root === undefined || root === DEFAULT_ROOT
-      ? ""
-      : ` --root ${JSON.stringify(sanitizeText(root, { singleLine: true }))}`;
+export function inspectTip(
+  url: string,
+  { root, exclude = [] }: Pick<PageReport, "root" | "exclude">,
+): string {
+  const flag = (name: string, selector: string) =>
+    ` --${name} ${JSON.stringify(shownSelector(selector))}`;
+  const scope = [
+    root === undefined || root === DEFAULT_ROOT ? "" : flag("root", root),
+    ...exclude.map(({ selector }) => flag("exclude", selector)),
+  ].join("");
   return `tip: run 'real-a11y inspect ${redactUrl(url)}${scope}' to see the semantic tree`;
 }
 

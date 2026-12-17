@@ -37,13 +37,18 @@ export interface DomChoiceNode {
   shadowRoots?: DomChoiceNode[];
   contentDocument?: DomChoiceNode;
   assignedSlot?: { backendNodeId?: number };
+  /** On a `<slot>`: what is slotted into it, bar whitespace. */
+  distributedNodes?: unknown[];
   /** On a shadow root: `open`, `closed` or `user-agent`. */
   shadowRootType?: string;
 }
 
 const ELEMENT_NODE = 1;
 
-function attributeOf(node: DomChoiceNode, name: string): string | undefined {
+export function attributeOf(
+  node: DomChoiceNode,
+  name: string,
+): string | undefined {
   const attributes = node.attributes ?? [];
   for (let i = 0; i + 1 < attributes.length; i += 2) {
     if (attributes[i] === name) return attributes[i + 1];
@@ -94,7 +99,7 @@ function subtreeIds(node: DomChoiceNode, into: Set<number>): void {
 }
 
 /** What {@link walkDocument} found. */
-interface DocumentWalk {
+export interface DocumentWalk {
   /** Each element by backend id, with the id scope it resolves IDREFs in. */
   elements: Map<number, { node: DomChoiceNode; scope: IdScope }>;
   /** The element each sits in as Chromium lays it out (see below). */
@@ -146,7 +151,7 @@ function marksChosen(node: DomChoiceNode): boolean {
  * parent, a shadow root's host, the `<slot>` that shows it. A frame's
  * document sits in nothing: its fields are its own.
  */
-function walkDocument(root: DomChoiceNode): DocumentWalk {
+export function walkDocument(root: DomChoiceNode): DocumentWalk {
   const walk: DocumentWalk = {
     elements: new Map(),
     above: new Map(),

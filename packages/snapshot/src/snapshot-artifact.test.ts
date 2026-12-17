@@ -573,3 +573,53 @@ describe("a page's skipped checks in the artifact", () => {
     expect(parsed.pages.map((p) => "skipped" in p)).toEqual([false, false]);
   });
 });
+
+describe("what a page's capture left out, in the artifact", () => {
+  const parse = (exclude: unknown) =>
+    parseSnapshotArtifact(
+      JSON.stringify({
+        schemaVersion: 2,
+        tool: { name: "t", version: "1" },
+        meta: { rules: null, device: null, viewport: null, only: null },
+        pages: [
+          {
+            name: "Orders",
+            url: "http://x/orders",
+            root: "body",
+            status: "ok",
+            findings: [],
+            tree: "",
+            outline: "",
+            ...(exclude === undefined ? {} : { exclude }),
+          },
+        ],
+      }),
+    ).pages[0];
+
+  it("round-trips each selector and its count, a zero one too", () => {
+    const exclude = [
+      { selector: "#dev-overlay", elements: 1 },
+      { selector: ".gone", elements: 0 },
+    ];
+    expect(parse(exclude).exclude).toEqual(exclude);
+  });
+
+  it("drops entries that aren't one, and reads none at all as absent", () => {
+    const { exclude } = parse([
+      { selector: "#a\n\u001b[2Jb", elements: 2, note: "x" },
+      { selector: "#no-count" },
+      { selector: "#fraction", elements: 1.5 },
+      { selector: "#negative", elements: -1 },
+      { selector: 5, elements: 1 },
+      null,
+      "#bare",
+    ]);
+    expect(exclude).toEqual([
+      { selector: expect.stringMatching(/^#a .*b$/), elements: 2 },
+    ]);
+    expect(exclude?.[0].selector).not.toContain("\u001b");
+    for (const none of [undefined, [], "x", null, [{ elements: 1 }]]) {
+      expect(parse(none)).not.toHaveProperty("exclude");
+    }
+  });
+});

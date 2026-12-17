@@ -59,11 +59,21 @@ export const ROOT_FLAGS: Options = {
   root: { type: "string" },
 };
 
+// `--exclude <selector>`: leave an element and everything under it out of the
+// read. Every command that reads a tree takes it, and the act commands do too,
+// for the reads their diff compares. `snapshot` doesn't: like a root, what
+// each page leaves out is recorded in the config, so two captures of one
+// config always agree (`assertExcludeApplies`).
+export const EXCLUDE_FLAGS: Options = {
+  exclude: { type: "string", multiple: true },
+};
+
 export const AUDIT_FLAGS: Options = {
   ...PAGE_FLAGS,
   ...OUTPUT_FLAGS,
   ...CONFIG_FLAGS,
   ...ROOT_FLAGS,
+  ...EXCLUDE_FLAGS,
   rules: { type: "string" },
   "fail-on": { type: "string" },
   "no-annotate": { type: "boolean" },
@@ -83,6 +93,7 @@ export const VIEW_FLAGS: Options = {
   ...OUTPUT_FLAGS,
   ...CONFIG_FLAGS,
   ...ROOT_FLAGS,
+  ...EXCLUDE_FLAGS,
   "include-generic": { type: "boolean" },
 };
 
@@ -125,6 +136,7 @@ export const INTERACT_FLAGS: Options = {
   ...PAGE_FLAGS,
   ...OUTPUT_FLAGS,
   ...CONFIG_FLAGS,
+  ...EXCLUDE_FLAGS,
   step: { type: "string", multiple: true },
   "step-settle": { type: "string" },
 };
@@ -138,6 +150,7 @@ export const ACT_FLAGS: Options = {
   ...PAGE_FLAGS,
   ...OUTPUT_FLAGS,
   ...CONFIG_FLAGS,
+  ...EXCLUDE_FLAGS,
   role: { type: "string" },
   name: { type: "string" },
   nth: { type: "string" },
@@ -194,7 +207,8 @@ export const SNAPSHOT_FLAGS: Options = {
   ...CONFIG_FLAGS,
   // No `root`: a snapshot reads each page at its own `urls[].rootSelector`
   // (else `defaults.root`). A typed `--root` is refused by name before the
-  // parser sees it (`assertRootApplies`).
+  // parser sees it (`assertRootApplies`). No `exclude` for the same reason
+  // (`urls[].exclude`, `defaults.exclude`; `assertExcludeApplies`).
   "include-generic": { type: "boolean" },
   // Field values in the artifact's views. Opt-in: an artifact is committed and
   // posted, so what users typed stays out unless a run asks for it.
@@ -243,10 +257,10 @@ export const LIST_CATEGORIES = [
 ] as const;
 export type ListCategory = (typeof LIST_CATEGORIES)[number];
 
-// Everything except `--root`: the act commands and `snapshot` list exactly
-// this, since they refuse the flag, and listing one a command rejects would
-// promise scoping that never applies.
-export const SHARED_FLAG_HELP_NO_ROOT = `  --device <name>        Emulate a device, e.g. "iPhone 13"
+// Everything except `--root` and `--exclude`: `snapshot` lists exactly this,
+// since it refuses both, and listing one a command rejects would promise
+// scoping that never applies.
+export const SHARED_FLAG_HELP_PAGE = `  --device <name>        Emulate a device, e.g. "iPhone 13"
   --viewport <WxH>       e.g. 1280x800
   --wait-until <state>   load|domcontentloaded|networkidle|commit (default: load)
   --settle <ms>          Extra wait after load            (default: 0)
@@ -270,12 +284,19 @@ export const SHARED_FLAG_HELP_NO_ROOT = `  --device <name>        Emulate a devi
   -q, --quiet            Suppress progress
   --verbose              Extra diagnostics on stderr`;
 
+const EXCLUDE_FLAG_HELP = `  --exclude <selector>   Leave out every element that matches, with all it
+                         holds (repeatable; the output says what went)`;
+
+/** The act commands, which refuse `--root`. */
+export const SHARED_FLAG_HELP_ACT = `${EXCLUDE_FLAG_HELP}
+${SHARED_FLAG_HELP_PAGE}`;
+
 /** `tabs` only. `timeline`, the other in-page walk, words its own `--root`. */
 export const SHARED_FLAG_HELP_ROOT = `  --root <selector>      Scope the tab-order walk         (default: body)
-${SHARED_FLAG_HELP_NO_ROOT}`;
+${SHARED_FLAG_HELP_ACT}`;
 
 /** The commands that read Chromium's accessibility tree and can cut it at an
  *  element: `audit`, `inspect`, `tree`, `outline` and `list`. */
 export const SHARED_FLAG_HELP_READ_ROOT = `  --root <selector>      Read one element and what it holds, not the whole
                          page (first match in the page's own document)
-${SHARED_FLAG_HELP_NO_ROOT}`;
+${SHARED_FLAG_HELP_ACT}`;

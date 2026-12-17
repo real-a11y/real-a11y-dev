@@ -94,6 +94,42 @@ describe("pageClick", () => {
     expect(on(pageClick, row)).toEqual({ ok: true });
     expect(targets).toEqual([row]);
   });
+
+  it("never hands a click on to a control the caller left out", () => {
+    document.body.innerHTML =
+      '<div role="row"><span class="tools"><button>Mock</button></span>' +
+      '<a href="#order">Order 1</a></div>';
+    const row = document.querySelector('[role="row"]')!;
+    const targets: string[] = [];
+    row.addEventListener("click", (e) =>
+      targets.push((e.target as Element).tagName),
+    );
+
+    // The first control, the next one when that is out, and the row when
+    // both are.
+    on(pageClick, row);
+    on(pageClick, row, [".gone", ".tools"]);
+    on(pageClick, row, [".tools", "a"]);
+    // Read from the document, as the tree's cut was: `:scope` is its root.
+    on(pageClick, row, [":scope > body .tools"]);
+    expect(targets).toEqual(["BUTTON", "A", "DIV", "A"]);
+  });
+
+  it("reads what was left out as the page's own document's, not a shadow root's", () => {
+    // `.tools` named nothing in here when the tree was read.
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const shadow = host.attachShadow({ mode: "open" });
+    shadow.innerHTML =
+      '<div role="row"><span class="tools"><button>Open</button></span></div>';
+    const row = shadow.querySelector('[role="row"]')!;
+    const targets: string[] = [];
+    row.addEventListener("click", (e) =>
+      targets.push((e.target as Element).tagName),
+    );
+    on(pageClick, row, [".tools"]);
+    expect(targets).toEqual(["BUTTON"]);
+  });
 });
 
 describe("pageFocus", () => {

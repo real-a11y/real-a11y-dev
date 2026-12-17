@@ -191,6 +191,21 @@ describe("documentWasReplaced", () => {
     expect(documentWasReplaced(blank, page)).toBe(false);
   });
 
+  it("tells by the documents when what was left out is why a capture is empty", () => {
+    const page = (id: string) =>
+      tree([node("ax-dom-7", "main", "")], undefined, id);
+    const emptied = (id: string, elements = 1): ExtractionResult => {
+      const left = tree([], undefined, id);
+      const exclude = [{ selector: "#help", elements }];
+      return { ...left, source: { ...left.source!, exclude } };
+    };
+    expect(documentWasReplaced(page("L1"), emptied("L2"))).toBe(true);
+    expect(documentWasReplaced(emptied("L1"), page("L2"))).toBe(true);
+    expect(documentWasReplaced(page("L1"), emptied("L1"))).toBe(false);
+    // Nothing was left out of about:blank.
+    expect(documentWasReplaced(emptied("L1", 0), page("L2"))).toBe(false);
+  });
+
   it("does not call an empty capture a replacement", () => {
     const empty = tree([]);
     empty.nodes.clear();

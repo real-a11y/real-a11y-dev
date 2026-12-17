@@ -81,6 +81,8 @@ export function buildSnapshotPage(
     status: "ok",
     findings: fingerprintFindings(id, snapshot.findings),
     ...(snapshot.skipped?.length ? { skipped: [...snapshot.skipped] } : {}),
+    // Not part of the id, unlike the root: it is still this page.
+    ...(snapshot.exclude?.length ? { exclude: [...snapshot.exclude] } : {}),
     tree: snapshot.tree,
     outline: snapshot.outline,
     ...(options.tabOrder === false ? {} : { tabs: snapshot.tabOrder }),

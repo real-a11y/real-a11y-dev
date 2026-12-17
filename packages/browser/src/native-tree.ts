@@ -80,6 +80,7 @@ import {
 } from "@real-a11y-dev/core";
 import type { Page } from "playwright";
 
+import { leaveOutRows, type NativeExclude } from "./native-exclude.js";
 import { sessionFrame, type NativeFramePayload } from "./native-frames.js";
 import { readNative, readNativeSettled } from "./native-read.js";
 import { scopeNativeNodes, type NativeRoot } from "./native-scope.js";
@@ -92,6 +93,7 @@ import { announcedValue } from "./native-value.js";
 
 export type {
   NativeDomInfo,
+  NativeExclude,
   NativeFramePayload,
   NativeRoot,
   NativeTreeOptions,
@@ -138,11 +140,14 @@ export interface NativeBuildOptions extends NativeTreeOptions {
    * withholds exactly what the whole one does. Absent: the whole document.
    */
   root?: NativeRoot;
+  /** What to leave out of the tree (`leaveOutRows` in `native-exclude.ts`),
+   *  cut last like `root`, and stamped as `source.exclude`. */
+  exclude?: NativeExclude;
 }
 
 /**
- * {@link nativeTree}'s options: {@link NativeTreeOptions}, and the element to
- * scope the read to.
+ * {@link nativeTree}'s options: {@link NativeTreeOptions}, the element to
+ * scope the read to, and what to leave out of it.
  */
 export interface NativeReadOptions extends NativeTreeOptions {
   /**
@@ -152,9 +157,19 @@ export interface NativeReadOptions extends NativeTreeOptions {
    * that element's row and what it holds in Chromium's tree. One that
    * resolves to `<body>` or `<html>` is the whole document, as is leaving
    * it out. Throws a `NativeRootError` when it is not a selector, matches
-   * nothing, or names an element the page keeps replacing while it is read.
+   * nothing, names an element the page keeps replacing while it is read, or
+   * names one inside what `exclude` leaves out.
    */
   rootSelector?: string;
+  /**
+   * CSS selectors for what to leave out: a dev overlay, a chat widget. Every
+   * match in the page's own document, never inside a shadow root or a frame,
+   * goes with everything under it, and the rest of the tree is as it would
+   * be without `exclude`. `source.exclude` says how many elements each one
+   * matched; matching none is no error. Throws a `NativeExcludeError` for a
+   * string that is not a selector.
+   */
+  exclude?: readonly string[];
 }
 
 /**
@@ -316,29 +331,29 @@ function withoutChoiceMarkup(
  * page-bundle DOM path without interfering. Read-only: nodes carry `a11y` and
  * (when resolvable) `dom`, never `interaction` or `ui`. Field values follow
  * ADR-0001 unless `options.redactInput` is set — see {@link NativeTreeOptions}.
- * `options.rootSelector` scopes the tree to one element — see
- * {@link NativeReadOptions}.
+ * `options.rootSelector` scopes the tree to one element, and
+ * `options.exclude` leaves elements out of it — see {@link NativeReadOptions}.
  */
 export async function nativeTree(
   page: Page,
   options: NativeReadOptions = {},
 ): Promise<ExtractionResult> {
-  const { rootSelector, ...treeOptions } = options;
+  const { rootSelector, exclude: selectors, ...treeOptions } = options;
   const client = await page.context().newCDPSession(page);
   try {
     const before = await documentOf(client);
-    const { rawNodes, frames, enrichment, root } = await readNativeSettled(
-      page,
-      client,
-      treeOptions,
-      rootSelector,
-    );
+    const { rawNodes, frames, enrichment, root, exclude } =
+      await readNativeSettled(page, client, treeOptions, {
+        rootSelector,
+        exclude: selectors,
+      });
     const after = await documentOf(client);
     const chrome = page.context().browser()?.version();
     return buildNativeTree(rawNodes, enrichment, chrome, {
       ...treeOptions,
       frames,
       ...(root ? { root } : {}),
+      exclude,
       // Only a document that held for the whole read is the one it came
       // from: a navigation between the reads leaves it unknown.
       ...(before && before === after ? { document: before } : {}),
@@ -576,6 +591,19 @@ export function buildNativeTree(
     }).nodes;
   }
 
+  // Then what the caller left out, and this project's own panels. Before a
+  // root is made below, so a page whose only other content was an overlay
+  // reads as it would without one.
+  const left = leaveOutRows(nodes, {
+    exclude: options.exclude,
+    root: options.root?.backendNodeId,
+    documents,
+    sourceOf: (rowId) => sourceById.get(rowId),
+    rawById: (document) => rawByNodeIdOf.get(document)!,
+    idOf: nativeIdOf,
+  });
+  nodes = left.nodes;
+
   // Core's `normalizeNativeAX` drops the `RootWebArea` and generic/ignored
   // html/body wrappers, so ANY page whose body has more than one kept child —
   // a normal `<header>`/`<main>`/`<footer>` layout, not just cross-frame
@@ -646,6 +674,9 @@ export function buildNativeTree(
       redactInput,
       document: options.document,
       root: options.root?.selector,
+      exclude: options.exclude?.matched,
+      behindModal: left.behindModal,
+      focusLeftOut: left.focusLeftOut,
     }),
   };
 }

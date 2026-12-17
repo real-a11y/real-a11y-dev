@@ -69,6 +69,29 @@ describe("renderSnapshotMarkdown", () => {
     expect(renderSnapshotMarkdown(artifact)).not.toContain("Root:");
   });
 
+  it("says what a page left out, one paragraph a selector, under either filter", () => {
+    const left = buildArtifact(
+      [
+        {
+          ...page("Home", [button]),
+          root: "#app",
+          exclude: [
+            { selector: "#dev-overlay", elements: 1 },
+            { selector: "a`\n# Injected", elements: 0 },
+          ],
+        },
+      ],
+      { toolName: "cli", toolVersion: "0" },
+    );
+    for (const only of [undefined, "views", "findings"] as const) {
+      expect(renderSnapshotMarkdown(left, only)).toContain(
+        "Root: `#app`\n\nExcluded: `#dev-overlay` (1 element)\n\n" +
+          "Excluded: `a' # Injected` (0 elements)\n",
+      );
+    }
+    expect(renderSnapshotMarkdown(artifact)).not.toContain("Excluded:");
+  });
+
   it("keeps a root inside its code span, on one line", () => {
     const hostile = buildArtifact(
       [{ ...page("Home", []), root: "a`\n# Injected heading\n`b" }],

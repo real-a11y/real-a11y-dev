@@ -249,6 +249,48 @@ Two kinds of command take none, and say so (exit `2`) rather than ignoring it.
 re-key every page in the artifact. The act commands (`interact`, `click`,
 `type`, `focus`) act on the whole page.
 
+### Everything but a dev overlay
+
+`--exclude <selector>` goes the other way: it reads the page without the
+elements that match, or anything in them. Use it for what is on the page but
+isn't the page, such as a dev overlay, a chat widget or a staging banner:
+
+```sh
+real-a11y outline http://localhost:3000 --exclude "#dev-overlay"
+# Excluded: #dev-overlay (1 element)
+#
+# h1 Orders
+
+real-a11y audit http://localhost:3000 --exclude "#dev-overlay" --exclude ".chat-widget"
+```
+
+`audit`, `inspect`, `tree`, `outline`, `list`, `tabs` and the act commands
+take it, as often as you need. Worth knowing:
+
+- **Every match goes**, not only the first: the selector is
+  `document.querySelectorAll`'s, in the page's own document and not inside an
+  `<iframe>` or a shadow root.
+- **The output always says what went**: one `Excluded:` line per selector with
+  how many elements it matched, and `exclude` on the page in `--format json`.
+  A selector that matches nothing prints `(0 elements)` and is not an error,
+  so a list can be shared by pages that don't all have the widget.
+- **The audit is still the page's.** With the only `<h1>` inside the overlay,
+  the page is reported as missing one. `--root` can't say that; this can.
+- **A name is still what a screen reader hears.** A button named by
+  `aria-labelledby` from an excluded element keeps that name.
+- **An act command can't reach into it.** The diff leaves the element out, and
+  a step aimed at a control inside it is refused with the reason (exit `2`).
+
+Set it once for a project with `defaults.exclude`, or on one route with
+`exclude` in `urls` ([Configure once](#configure-once)). A typed `--exclude`
+replaces `defaults.exclude` for the run, and a route's own list still applies.
+`snapshot` takes no `--exclude`: what each page leaves out comes from the
+config, so every capture leaves out the same things, and the artifact records
+it.
+
+This project's own panels (the React panel, a mounted inspector) are left out
+of every read without asking.
+
 Two consequences worth knowing before you upgrade:
 
 - **`inspect` no longer prints a tab-order section.** It won't print an empty
@@ -300,7 +342,8 @@ a disabled target is refused rather than clicked into an empty diff.
 Targeting, acting, and the diff all read that same tree, so a node you aim at by
 one name can't come back in the report under another. They act on the whole
 page, so these commands take no `--root`: `--nth` (`nth=<n>` in an `interact`
-step) picks between matches.
+step) picks between matches. [`--exclude`](#everything-but-a-dev-overlay)
+leaves an element out of all three.
 
 Each step gets a moment to land before the next one targets and before the diff
 is taken — `--step-settle` (default 200ms), because a React state update flushes
@@ -368,8 +411,8 @@ real-a11y audit http://localhost:3000 --verbose
 #   auto-discovery checks the directory you run from and does not walk upward, …
 ```
 
-Add a **`urls`** list — bare URL strings, or `{ url, name?, rootSelector? }`
-objects — to name your project's routes once; then a bare `real-a11y audit` (or
+Add a **`urls`** list — bare URL strings, or
+`{ url, name?, rootSelector?, exclude? }` objects — to name your project's routes once; then a bare `real-a11y audit` (or
 `snapshot`) audits them all, no URL to re-type. Each route's `id` is the diff join key — it
 defaults to the URL's path, so base and PR pair across hosts and ports without
 naming discipline, and `name` is a display label you can change freely. A route's `rootSelector` is the element `audit` and `snapshot` read it at
@@ -377,11 +420,14 @@ naming discipline, and `name` is a display label you can change freely. A route'
 takes `defaults.root`, else the whole page. An `A11Y_PAGES` entry takes
 `rootSelector` the same way. The root is part of the route's
 identity, so one URL listed at two roots is two pages, and `diff` says so when
-a root change is why a page stopped matching its baseline:
+a root change is why a page stopped matching its baseline. A route's `exclude`
+is a list of selectors to leave out of it, added to `defaults.exclude`
+(see [`--exclude`](#everything-but-a-dev-overlay)); it is no part of the
+route's identity, and `diff` says when the two sides left out different things:
 
 ```json
 {
-  "defaults": { "failOn": "error" },
+  "defaults": { "failOn": "error", "exclude": ["#dev-overlay"] },
   "urls": [
     "http://localhost:3000/",
     { "name": "Checkout form", "url": "http://localhost:3000/checkout", "rootSelector": "form" }

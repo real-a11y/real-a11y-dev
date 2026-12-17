@@ -14,11 +14,13 @@ export * from "./browser.js";
 export * from "./chrome.js";
 export { isPlaywrightMissing } from "./playwright-load.js";
 export { nativeTree, buildNativeTree } from "./native-tree.js";
+export { NativeExcludeError } from "./native-exclude.js";
 export { NativeRootError } from "./native-root.js";
 export { scopedTreeIsEmpty } from "./native-scope.js";
 export type {
   NativeBuildOptions,
   NativeDomInfo,
+  NativeExclude,
   NativeFramePayload,
   NativeReadOptions,
   NativeRoot,

@@ -23,6 +23,7 @@ export type {
   DomSemanticNode,
   TreeProducerKind,
   TreeSource,
+  ExcludedSelector,
   ExtractionResult,
   ActionRequest,
   ActionResult,
@@ -125,10 +126,10 @@ export {
   isDatalistCombobox,
   isHiddenFromAT,
   isSubtreeHidden,
-  getHeadingLevel,
   resolveRoleToken,
   selectRoleFromAttributes,
 } from "./extraction/role-map.js";
+export { getHeadingLevel } from "./extraction/heading-level.js";
 
 // Interaction
 export { ActionDispatcher } from "./interaction/action-dispatcher.js";
@@ -279,6 +280,7 @@ export {
   domChoiceTargets,
 } from "./native/dom-choice-targets.js";
 export type { DomChoiceNode } from "./native/dom-choice-targets.js";
+export { domHidesPage } from "./native/dom-hidden-page.js";
 export type {
   FieldHostOf,
   FieldStandIn,
@@ -303,6 +305,7 @@ export {
   findByRole,
   findAllByRole,
   linearize,
+  withinOrAbove,
   getOutline,
   getTabSequence,
   isGhostStop,

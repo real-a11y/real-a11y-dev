@@ -326,6 +326,21 @@ describe("the root a scoped page was read at, in the CI formats", () => {
   });
 });
 
+it("JSON Lines: an `exclude` key on the lines of a page that left something out", () => {
+  const exclude = [{ selector: "#dev-overlay", elements: 2 }];
+  const [first, second] = renderJsonl(
+    buildArtifact(
+      [page("Shop", [finding()], { exclude }), page("Cart", [finding()])],
+      meta,
+    ),
+  )
+    .trimEnd()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  expect(first.exclude).toEqual(exclude);
+  expect(second).not.toHaveProperty("exclude");
+});
+
 describe("snapshot formats with a skipped check", () => {
   const skip = {
     rule: "heading-order" as const,

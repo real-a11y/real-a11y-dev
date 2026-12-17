@@ -34,6 +34,9 @@ export interface ConfigPage {
   name: string;
   url: string;
   rootSelector?: string;
+  /** CSS selectors for what to leave out of this page, beside
+   *  `defaults.exclude` or a typed `--exclude`. */
+  exclude?: string[];
   /** Repo-relative path for SARIF file anchoring (phase 2 reporters). */
   sourcePath?: string;
 }
@@ -43,6 +46,8 @@ export interface A11yDefaults {
   session?: string;
   sessionIdleTimeout?: number;
   root?: string;
+  /** `--exclude`: CSS selectors for what every page leaves out. */
+  exclude?: string[];
   device?: string;
   viewport?: string;
   waitUntil?: string;
@@ -97,12 +102,20 @@ const TOP_KEYS = new Set([
   "failOn",
   "device",
 ]);
-const URL_KEYS = new Set(["id", "name", "url", "rootSelector", "sourcePath"]);
+const URL_KEYS = new Set([
+  "id",
+  "name",
+  "url",
+  "rootSelector",
+  "exclude",
+  "sourcePath",
+]);
 const RULE_SET: ReadonlySet<string> = new Set(ALL_RULES);
 
 // Coarse types validated at load; "rules"/"failOn" get the extra enum check.
 const DEFAULT_TYPES = {
   root: "string",
+  exclude: "string[]",
   device: "string",
   viewport: "string",
   waitUntil: "string",
@@ -150,7 +163,7 @@ function asString(v: unknown, where: string): string {
   return v;
 }
 
-function asStringArray(v: unknown, where: string): string[] {
+export function asStringArray(v: unknown, where: string): string[] {
   if (!Array.isArray(v) || v.some((e) => typeof e !== "string")) {
     throw new CliError(`${where} must be an array of strings`);
   }
@@ -237,7 +250,8 @@ function validateDefaults(raw: unknown): A11yDefaults {
 }
 
 /** A `urls` entry is either a bare URL string (name defaults to the URL) or an
- *  object with `url` plus an optional `name`/`rootSelector`/`sourcePath`. */
+ *  object with `url` plus an optional
+ *  `name`/`rootSelector`/`exclude`/`sourcePath`. */
 function parseUrlEntry(raw: unknown, where: string): ConfigPage {
   if (typeof raw === "string") return { name: raw, url: raw };
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
@@ -267,6 +281,9 @@ function parseUrlEntry(raw: unknown, where: string): ConfigPage {
   }
   if (p.rootSelector !== undefined) {
     page.rootSelector = asString(p.rootSelector, `${where}.rootSelector`);
+  }
+  if (p.exclude !== undefined) {
+    page.exclude = asStringArray(p.exclude, `${where}.exclude`);
   }
   if (p.sourcePath !== undefined) {
     page.sourcePath = asString(p.sourcePath, `${where}.sourcePath`);

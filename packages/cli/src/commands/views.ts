@@ -22,6 +22,7 @@ import {
   type CommandFn,
   type FlagValues,
 } from "../args.js";
+import { excludedHeader, excludeField, excludeOf } from "../exclude.js";
 import { EXIT } from "../exit.js";
 import { progress, writeReport } from "../output.js";
 import { renderJson, type PageReport } from "../render/json.js";
@@ -43,16 +44,18 @@ import {
   type Target,
 } from "./common.js";
 
-/** One view to emit: its text, and the root it was read at. */
+/** One view to emit: its text, the root it was read at and what it left
+ *  out. */
 interface View {
   command: "tree" | "outline" | "tabs";
   text: string;
   root: string;
+  exclude: PageReport["exclude"];
 }
 
 /** Emit one view, either as `--format json` or as plain text. */
 function writeView(
-  { command, text, root }: View,
+  { command, text, root, exclude }: View,
   target: Target,
   flags: FlagValues,
   finalUrl: string,
@@ -63,6 +66,7 @@ function writeView(
       name: target.name,
       url: finalUrl,
       ...rootField(root),
+      ...excludeField(exclude),
       findings: [],
     };
     if (command === "tree") page.tree = text;
@@ -76,7 +80,8 @@ function writeView(
     const pretty = command === "tabs" ? numberTabStops(text) : text;
     writeReport(
       outputOf(flags),
-      pretty.endsWith("\n") ? pretty : `${pretty}\n`,
+      excludedHeader(exclude) +
+        (pretty.endsWith("\n") ? pretty : `${pretty}\n`),
     );
   }
   return EXIT.OK;
@@ -100,9 +105,15 @@ export async function runTreeOnSession(
     states: printsStates(flags),
     redactInput,
     root: rootOf(flags),
+    exclude: excludeOf(flags),
   });
   return writeView(
-    { command: "tree", text: snapshot.tree, root: snapshot.root },
+    {
+      command: "tree",
+      text: snapshot.tree,
+      root: snapshot.root,
+      exclude: snapshot.exclude,
+    },
     target,
     flags,
     redactUrl(finalUrl),
@@ -124,9 +135,15 @@ export async function runOutlineOnSession(
     includeGeneric: flags["include-generic"] === true,
     redactInput: inputPolicy(flags).redactInput,
     root: rootOf(flags),
+    exclude: excludeOf(flags),
   });
   return writeView(
-    { command: "outline", text: snapshot.outline, root: snapshot.root },
+    {
+      command: "outline",
+      text: snapshot.outline,
+      root: snapshot.root,
+      exclude: snapshot.exclude,
+    },
     target,
     flags,
     redactUrl(finalUrl),
@@ -148,13 +165,14 @@ export async function runTabsOnSession(
   const { redactInput, liveValues } = inputPolicy(flags);
   // The in-page walk starts at this root, so it is the root as asked for.
   const root = rootOf(flags);
-  const text = await snapshotPage(session, root, {
+  const { tabOrder: text, exclude } = await snapshotPage(session, root, {
     values: liveValues,
     states: printsStates(flags),
     redactInput,
-  }).then((s) => s.tabOrder);
+    exclude: excludeOf(flags),
+  });
   return writeView(
-    { command: "tabs", text, root },
+    { command: "tabs", text, root, exclude },
     target,
     flags,
     redactUrl(finalUrl),
@@ -172,7 +190,12 @@ export async function runListOnSession(
   progress(`opening ${target.name} …`, { quiet: flags.quiet === true });
   const { url: finalUrl } = await ensurePageOpen(session, target, flags);
   const { redactInput, liveValues } = inputPolicy(flags);
-  const tree = await nativeTree(session, { redactInput, root: rootOf(flags) });
+  const tree = await nativeTree(session, {
+    redactInput,
+    root: rootOf(flags),
+    exclude: excludeOf(flags),
+  });
+  const { exclude } = tree.source;
   // The root the tree was cut at: `body` for a selector that named the
   // document's own `<body>` or `<html>`.
   const root = rootOfTree(tree);
@@ -184,12 +207,16 @@ export async function runListOnSession(
       name: target.name,
       url: redactUrl(finalUrl),
       ...rootField(root),
+      ...excludeField(exclude),
       findings: [],
       items: text === "" ? [] : text.split("\n"),
     };
     writeReport(outputOf(flags), renderJson("list", [page]));
   } else {
-    writeReport(outputOf(flags), text.endsWith("\n") ? text : `${text}\n`);
+    writeReport(
+      outputOf(flags),
+      excludedHeader(exclude) + (text.endsWith("\n") ? text : `${text}\n`),
+    );
   }
   return EXIT.OK;
 }

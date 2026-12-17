@@ -30,6 +30,21 @@ describe("buildSnapshotPage", () => {
     expect(page.status).toBe("ok");
   });
 
+  it("records what the read left out, without making it another page", () => {
+    const url = "https://example.com/orders";
+    const whole = buildSnapshotPage("orders", url, clean);
+    const left = buildSnapshotPage("orders", url, {
+      ...clean,
+      exclude: [{ selector: "#dev-overlay", elements: 1 }],
+    });
+    expect(left.exclude).toEqual([{ selector: "#dev-overlay", elements: 1 }]);
+    expect(left.id).toBe(whole.id);
+    expect(whole).not.toHaveProperty("exclude");
+    expect(
+      buildSnapshotPage("orders", url, { ...clean, exclude: [] }),
+    ).not.toHaveProperty("exclude");
+  });
+
   it("applies redactUrl to the url", () => {
     const raw = "https://example.com/dashboard";
     expect(buildSnapshotPage("home", raw, clean).url).toBe(redactUrl(raw));

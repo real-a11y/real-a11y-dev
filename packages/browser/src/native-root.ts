@@ -16,11 +16,12 @@ import type { CDPSession } from "playwright";
 
 import type { DomNode } from "./dom-document.js";
 
-/** Chromium's answer to `DOM.querySelector` for a selector it can't parse. */
-const SELECTOR_ERROR = "DOM Error while querying";
+/** Chromium's answer to `DOM.querySelector` and `DOM.querySelectorAll` for a
+ *  selector it can't parse. */
+export const SELECTOR_ERROR = "DOM Error while querying";
 
 /** Why a root selector names no element to scope a native read to. */
-export type NativeRootRefusal = "invalid" | "no-match" | "changed";
+export type NativeRootRefusal = "invalid" | "no-match" | "changed" | "excluded";
 
 const REFUSALS: Record<NativeRootRefusal, (selector: string) => string> = {
   invalid: (selector) => `Invalid rootSelector: "${selector}".`,
@@ -28,14 +29,17 @@ const REFUSALS: Record<NativeRootRefusal, (selector: string) => string> = {
     `rootSelector "${selector}" matched no element on the page.`,
   changed: (selector) =>
     `rootSelector "${selector}" named a different element by the end of the read: the page is still changing.`,
+  excluded: (selector) =>
+    `rootSelector "${selector}" names an element inside what exclude leaves out.`,
 };
 
 /**
  * A root selector that names no element to scope a native read to: it is
- * not a CSS selector, nothing on the page matches it, or what it matches kept
- * changing while the page was read. The first two are worded as
- * `BrowserSession`'s in-page reads word them; a surface with wording of its
- * own reads `reason` and `selector`.
+ * not a CSS selector, nothing on the page matches it, what it matches kept
+ * changing while the page was read, or it is part of what the same read was
+ * asked to leave out. All but `changed` are worded as `BrowserSession`'s
+ * in-page reads word them; a surface with wording of its own reads `reason`
+ * and `selector`.
  */
 export class NativeRootError extends Error {
   readonly reason: NativeRootRefusal;
