@@ -97,7 +97,10 @@ main
           code ""a11y" | "dom" | "tab""
         cell ""a11y""
           code ""a11y""
-        cell "Initial tree view mode."
+        cell "The view the panel starts on. After that the view is the user's pick in the toolbar or the last setViewMode(), whichever came later (see getViewMode())."
+          code "setViewMode()"
+          link "getViewMode()"
+            code "getViewMode()"
       row
         cell "interactive"
           code "interactive"
@@ -193,6 +196,16 @@ main
         cell "—"
         cell "Callback when a node is selected."
       row
+        cell "onViewModeChange"
+          code "onViewModeChange"
+        cell "(mode) => void"
+          code "(mode) => void"
+        cell "—"
+        cell "Called when the user picks another view in the toolbar (DOM, A11Y or TAB), with that view. Not called for setViewMode(), nor for a press of the view already showing. Keep it to restore the user's view in a later createInspector(), as viewMode."
+          code "setViewMode()"
+          code "createInspector()"
+          code "viewMode"
+      row
         cell "onAction"
           code "onAction"
         cell "(request, result) => void"
@@ -231,7 +244,7 @@ main
   separator
   heading "Instance API" (level 2)
   button "Copy Code"
-  code "interface InspectorInstance { mount(): void; unmount(): void; destroy(): void; // alias for unmount() setViewMode(mode: "a11y" | "dom" | "tab"): void; setRoot(root: Element): void; refresh(): void; getTree(): ExtractionResult; }"
+  code "interface InspectorInstance { mount(): void; unmount(): void; destroy(): void; // alias for unmount() setViewMode(mode: "a11y" | "dom" | "tab"): void; getViewMode(): "a11y" | "dom" | "tab"; setRoot(root: Element): void; refresh(): void; getTree(): ExtractionResult; }"
   heading "mount()" (level 3)
     code "mount()"
   paragraph
@@ -250,13 +263,31 @@ main
   heading "setViewMode(mode)" (level 3)
     code "setViewMode(mode)"
   paragraph
-    text "Switches between"
+    text "Switches the panel to the"
     code ""a11y""
     text ","
     code ""dom""
-    text ", and"
+    text "or"
     code ""tab""
-    text "modes without remounting."
+    text "view without remounting, whatever view the user picked before."
+  heading "getViewMode()" (level 3)
+    code "getViewMode()"
+  paragraph
+    text "Returns the view on screen: the one the user last picked in the toolbar, or the last one passed to"
+    code "setViewMode()"
+    text ", whichever came later. It is the instance's view, so"
+    code "refresh()"
+    text ","
+    code "setRoot()"
+    text "and a later"
+    code "mount()"
+    text "keep it, and"
+    code "getTree()"
+    text "extracts for it. It isn't shared: another inspector on the page starts on its own"
+    code "viewMode"
+    text "."
+  button "Copy Code"
+  code "const inspector = createInspector({ root, container, viewMode: savedView ?? "a11y", onViewModeChange: (mode) => (savedView = mode), });"
   heading "setRoot(root)" (level 3)
     code "setRoot(root)"
   paragraph "Swaps the observed root element. The observer is restarted on the new root; the panel re-renders immediately."
@@ -268,8 +299,10 @@ main
   heading "getTree()" (level 3)
     code "getTree()"
   paragraph
-    text "Returns the most recently extracted tree as an"
+    text "Extracts the tree of the view on screen again and returns it as an"
     code "ExtractionResult"
+    text ": the DOM view's tree in DOM, the A11Y view's tree in A11Y and in TAB (the TAB view lists its tab stops beside that tree). It works without"
+    code "mount()"
     text "."
   button "Copy Code"
   code "const tree = inspector.getTree(); const submit = findByRole(tree, "button", { name: /submit/i });"

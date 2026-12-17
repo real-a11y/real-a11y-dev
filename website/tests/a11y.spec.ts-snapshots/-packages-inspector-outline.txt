@@ -9,6 +9,7 @@ h1 @real-a11y-dev/inspector
     h3 mount()
     h3 unmount() / destroy()
     h3 setViewMode(mode)
+    h3 getViewMode()
     h3 setRoot(root)
     h3 refresh()
     h3 getTree()

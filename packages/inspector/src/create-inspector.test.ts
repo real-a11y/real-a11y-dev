@@ -184,6 +184,99 @@ describe("createInspector", () => {
     nav.unmount();
   });
 
+  describe("the view the user picks in the toolbar", () => {
+    const PAGE = `<main><h1>Orders</h1><label>Search <input></label><button>Delete order</button></main>`;
+    const buttons = (container: HTMLElement) =>
+      Array.from(
+        container.shadowRoot!.querySelectorAll<HTMLButtonElement>(
+          ".sn-toggle-btn",
+        ),
+      );
+    const pressedView = (container: HTMLElement) =>
+      buttons(container)
+        .find((b) => b.getAttribute("aria-pressed") === "true")
+        ?.textContent?.trim();
+    /** The user pressing DOM, A11Y or TAB in the panel's toolbar. */
+    async function press(container: HTMLElement, label: string) {
+      await waitUntil(() => buttons(container).length > 0);
+      buttons(container)
+        .find((b) => b.textContent?.trim() === label)!
+        .click();
+      await waitUntil(() => pressedView(container) === label);
+    }
+
+    it("is the instance's view: getViewMode() and getTree() follow it", async () => {
+      const { root, container } = mountDoc(PAGE);
+      const nav = createInspector({ root, container });
+      nav.mount();
+      expect(nav.getViewMode()).toBe("a11y");
+      const a11ySize = nav.getTree().nodes.size;
+
+      await press(container, "DOM");
+      expect(nav.getViewMode()).toBe("dom");
+      // The DOM view's tree, as `setViewMode("dom")` gives.
+      expect(nav.getTree().nodes.size).toBeGreaterThan(a11ySize);
+
+      await press(container, "TAB");
+      expect(nav.getViewMode()).toBe("tab");
+      nav.unmount();
+    });
+
+    it("survives refresh(), setRoot() and unmount(); mount()", async () => {
+      const { root, container } = mountDoc(PAGE);
+      const nav = createInspector({ root, container });
+      nav.mount();
+
+      await press(container, "DOM");
+      nav.refresh();
+      await new Promise((r) => setTimeout(r, 30));
+      expect(pressedView(container)).toBe("DOM");
+
+      nav.setRoot(root);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(pressedView(container)).toBe("DOM");
+
+      await press(container, "TAB");
+      nav.unmount();
+      nav.mount();
+      await waitUntil(() => pressedView(container) !== undefined);
+      expect(pressedView(container)).toBe("TAB");
+      nav.unmount();
+    });
+
+    it("lets setViewMode() take the panel back to the view the API set last", async () => {
+      const { root, container } = mountDoc(PAGE);
+      const nav = createInspector({ root, container });
+      nav.mount();
+
+      await press(container, "DOM");
+      nav.setViewMode("a11y");
+      await waitUntil(() => pressedView(container) === "A11Y");
+      expect(pressedView(container)).toBe("A11Y");
+      expect(nav.getViewMode()).toBe("a11y");
+      nav.unmount();
+    });
+
+    it("calls onViewModeChange for the user's choice, not for setViewMode() or a press of the current view", async () => {
+      const { root, container } = mountDoc(PAGE);
+      const seen: string[] = [];
+      const nav = createInspector({
+        root,
+        container,
+        onViewModeChange: (mode) => seen.push(mode),
+      });
+      nav.mount();
+
+      await press(container, "A11Y");
+      await press(container, "DOM");
+      await press(container, "TAB");
+      nav.setViewMode("a11y");
+      await waitUntil(() => pressedView(container) === "A11Y");
+      expect(seen).toEqual(["dom", "tab"]);
+      nav.unmount();
+    });
+  });
+
   it("defaultShowFullNames sets how a panel starts; the user's choice holds for the page", async () => {
     const { root, container } = mountDoc(
       `<main><a href="#a">A link whose name runs well past the panel's edge</a></main>`,

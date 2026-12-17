@@ -62,7 +62,11 @@ export interface SemanticNavigatorProps {
    */
   root: SemanticTreeTarget;
 
-  /** Initial view mode. Default "a11y". */
+  /**
+   * The view the panel starts on, `"a11y"` by default. A new value switches
+   * the panel to it. In between, the user's pick in the toolbar holds, also
+   * through a remount the other props cause; `onViewModeChange` reports it.
+   */
   mode?: TreeViewMode;
   /** Mount mode: "shadow" (default, isolates CSS) or "light". */
   mount?: "shadow" | "light";
@@ -122,6 +126,11 @@ export interface SemanticNavigatorProps {
 
   onNodeSelect?: (node: SemanticNode) => void;
   onAction?: (request: ActionRequest, result: ActionResult) => void;
+  /**
+   * Called when the user picks another view in the panel's toolbar (DOM,
+   * A11Y or TAB), with that view. Not called for a change of `mode`.
+   */
+  onViewModeChange?: (mode: TreeViewMode) => void;
 
   // ── Inline (default) mode ──────────────────────────────────────────────────
   /** Optional className on the outer host div (inline mode only). */
@@ -614,6 +623,7 @@ export function SemanticNavigator({
   styleNonce,
   onNodeSelect,
   onAction,
+  onViewModeChange,
   className,
   style,
   // Floating panel props
@@ -638,8 +648,18 @@ export function SemanticNavigator({
   // create effect intentionally does not depend on the callback identities.
   const onNodeSelectRef = useRef(onNodeSelect);
   const onActionRef = useRef(onAction);
+  const onViewModeChangeRef = useRef(onViewModeChange);
   onNodeSelectRef.current = onNodeSelect;
   onActionRef.current = onAction;
+  onViewModeChangeRef.current = onViewModeChange;
+  // The view on screen: `mode`, then the user's pick, whichever came later.
+  // A remount for another prop starts the new inspector on it, so the user
+  // keeps their view; the `mode` effect below writes a new `mode` here.
+  const viewModeRef = useRef(mode);
+  const handleViewModeChange = useCallback((picked: TreeViewMode) => {
+    viewModeRef.current = picked;
+    onViewModeChangeRef.current?.(picked);
+  }, []);
 
   const handleNodeSelect = useCallback((node: SemanticNode) => {
     onNodeSelectRef.current?.(node);
@@ -676,7 +696,7 @@ export function SemanticNavigator({
     const instance = createInspector({
       root: rootEl,
       container: hostEl,
-      viewMode: mode,
+      viewMode: viewModeRef.current,
       mount,
       theme,
       interactive,
@@ -689,6 +709,7 @@ export function SemanticNavigator({
       styleNonce,
       onNodeSelect: handleNodeSelect,
       onAction: handleAction,
+      onViewModeChange: handleViewModeChange,
     });
     instance.mount();
     instanceRef.current = instance;
@@ -700,7 +721,8 @@ export function SemanticNavigator({
     // `mode` / `styleNonce` / `defaultShowFullNames` are intentionally omitted
     // from deps (no react-hooks exhaustive-deps rule in this repo). `mode` is
     // applied via setViewMode (no remount); on remount from other deps the
-    // effect still closes over the current `mode`. `styleNonce` is mount-only:
+    // new inspector starts on the view on screen (`viewModeRef`), which is
+    // `mode` unless the user has picked another since. `styleNonce` is mount-only:
     // createInspector injects <style nonce> once into a reused shadow root (or
     // once into #sn-styles in light mount), so a remount on the same host
     // cannot change it. `defaultShowFullNames` is only where the panel starts:
@@ -719,10 +741,12 @@ export function SemanticNavigator({
     markChanges,
     handleNodeSelect,
     handleAction,
+    handleViewModeChange,
   ]);
 
   // Cheap prop update — swap view mode without remounting.
   useEffect(() => {
+    viewModeRef.current = mode;
     instanceRef.current?.setViewMode(mode);
   }, [mode]);
 

@@ -237,6 +237,59 @@ describe("<SemanticNavigator />", () => {
     expect(tree.classList.contains("sn-tree--full-names")).toBe(true);
   });
 
+  it("keeps the view the user picks through a remount, reports it, and still follows `mode`", async () => {
+    const seen: string[] = [];
+    function App({
+      theme,
+      mode,
+    }: {
+      theme: "light" | "dark";
+      mode: "a11y" | "tab";
+    }) {
+      const rootRef = useRef<HTMLDivElement>(null);
+      return (
+        <>
+          <div ref={rootRef}>
+            <h1>Orders</h1>
+            <button>Delete order</button>
+          </div>
+          <SemanticNavigator
+            root={rootRef}
+            theme={theme}
+            mode={mode}
+            onViewModeChange={(m) => seen.push(m)}
+          />
+        </>
+      );
+    }
+    const pressed = (host: Element) =>
+      Array.from(host.shadowRoot!.querySelectorAll(".sn-toggle-btn"))
+        .find((b) => b.getAttribute("aria-pressed") === "true")
+        ?.textContent?.trim();
+
+    const view = render(<App theme="light" mode="a11y" />);
+    const host = divAt(view.container, 1);
+    const dom = Array.from(
+      (await findInPanel(host, ".sn-toggle-group")).querySelectorAll("button"),
+    ).find((b) => b.textContent?.trim() === "DOM")!;
+    act(() => dom.click());
+    await waitFor(() => expect(pressed(host)).toBe("DOM"), WAIT);
+    expect(seen).toEqual(["dom"]);
+
+    // A theme change remounts the navigator; the user's view stays.
+    view.rerender(<App theme="dark" mode="a11y" />);
+    await waitFor(() => {
+      const tree = host.shadowRoot!.querySelector('[role="tree"]');
+      expect(tree?.closest(".sn-theme-dark")).not.toBeNull();
+      expect(pressed(host)).toBe("DOM");
+    }, WAIT);
+
+    // A new `mode` still switches the view.
+    view.rerender(<App theme="dark" mode="tab" />);
+    await waitFor(() => expect(pressed(host)).toBe("TAB"), WAIT);
+    expect(seen).toEqual(["dom"]);
+  });
+
   it("shows the user's Show full names in every navigator on the page", async () => {
     function App() {
       const rootRef = useRef<HTMLDivElement>(null);

@@ -366,4 +366,10 @@ export interface SemanticNavigatorConfig {
 
   onNodeSelect?: (node: SemanticNode) => void;
   onAction?: (request: ActionRequest, result: ActionResult) => void;
+  /**
+   * Called when the user picks another view in the panel's toolbar (DOM,
+   * A11Y or TAB), with the view they picked. Not called for `setViewMode()`,
+   * nor for a press of the view already showing.
+   */
+  onViewModeChange?: (mode: TreeViewMode) => void;
 }

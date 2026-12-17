@@ -52,7 +52,7 @@ Returns an `InspectorInstance`.
 |---|---|---|---|
 | `root` | `Element` | — | **Required.** The DOM subtree to observe and render. |
 | `container` | `Element` | — | **Required.** The element that will host the panel. |
-| `viewMode` | `"a11y" \| "dom" \| "tab"` | `"a11y"` | Initial tree view mode. |
+| `viewMode` | `"a11y" \| "dom" \| "tab"` | `"a11y"` | The view the panel starts on. After that the view is the user's pick in the toolbar or the last `setViewMode()`, whichever came later (see [`getViewMode()`](#getviewmode)). |
 | `interactive` | `boolean` | `true` | Whether interactive actions (click, navigate, etc.) are dispatched. |
 | `theme` | `"light" \| "dark" \| "auto"` | `"auto"` | Color theme. |
 | `mount` | `"shadow" \| "light"` | `"shadow"` | `"shadow"` isolates styles via ShadowRoot. `"light"` renders directly into `container` (useful if you need to restyle). |
@@ -64,6 +64,7 @@ Returns an `InspectorInstance`.
 | `defaultShowFullNames` | `boolean` | `false` | Start the tree with names in full, widening to fit the longest and scrolling sideways, instead of ending a long name in an ellipsis. Only where the panel starts: the user switches it from the toolbar's Settings (⚙), and their choice then holds for the life of the page, in every inspector on it: those open follow it at once, and it holds through `refresh()`, `setRoot()` and every later `createInspector()`. |
 | `styleNonce` | `string` | — | CSP nonce applied to injected `<style>` elements. |
 | `onNodeSelect` | `(node) => void` | — | Callback when a node is selected. |
+| `onViewModeChange` | `(mode) => void` | — | Called when the user picks another view in the toolbar (DOM, A11Y or TAB), with that view. Not called for `setViewMode()`, nor for a press of the view already showing. Keep it to restore the user's view in a later `createInspector()`, as `viewMode`. |
 | `onAction` | `(request, result) => void` | — | Callback when an action is dispatched, carrying the dispatcher's own result. Check `result.success`: a failed action reports `{ success: false, error }` (e.g. `"Element is disconnected from the document"`). Not called when nothing was dispatched — `interactive: false`, or a focus-moving action gated by `focusHostOnActivate`. |
 
 ::: tip Shadow DOM is the right default
@@ -88,6 +89,7 @@ interface InspectorInstance {
   unmount(): void;
   destroy(): void;           // alias for unmount()
   setViewMode(mode: "a11y" | "dom" | "tab"): void;
+  getViewMode(): "a11y" | "dom" | "tab";
   setRoot(root: Element): void;
   refresh(): void;
   getTree(): ExtractionResult;
@@ -104,7 +106,20 @@ Removes the panel from `container`, stops the observer, and cleans up all event 
 
 ### `setViewMode(mode)`
 
-Switches between `"a11y"`, `"dom"`, and `"tab"` modes without remounting.
+Switches the panel to the `"a11y"`, `"dom"` or `"tab"` view without remounting, whatever view the user picked before.
+
+### `getViewMode()`
+
+Returns the view on screen: the one the user last picked in the toolbar, or the last one passed to `setViewMode()`, whichever came later. It is the instance's view, so `refresh()`, `setRoot()` and a later `mount()` keep it, and `getTree()` extracts for it. It isn't shared: another inspector on the page starts on its own `viewMode`.
+
+```ts
+const inspector = createInspector({
+  root,
+  container,
+  viewMode: savedView ?? "a11y",
+  onViewModeChange: (mode) => (savedView = mode),
+});
+```
 
 ### `setRoot(root)`
 
@@ -121,7 +136,7 @@ Forces an immediate re-extraction without waiting for the next DOM mutation. Use
 
 ### `getTree()`
 
-Returns the most recently extracted tree as an `ExtractionResult`.
+Extracts the tree of the view on screen again and returns it as an `ExtractionResult`: the DOM view's tree in DOM, the A11Y view's tree in A11Y and in TAB (the TAB view lists its tab stops beside that tree). It works without `mount()`.
 
 ```ts
 const tree = inspector.getTree();

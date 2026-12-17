@@ -22,6 +22,10 @@
 - Internal refactor, no behaviour change: the background worker's frame
   recovery moved to its own module
   ([#896](https://github.com/real-a11y/real-a11y-dev/pull/896)).
+- Internal: the bundled panel's `TreeView` can report the view the user
+  picks in its toolbar, for the inspector's new `onViewModeChange`. The side
+  panel doesn't use it. No behaviour change
+  ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
 - Internal: the bundled in-page read can leave elements out of what it returns,
   for the CLI's `--exclude`. The extension never asks it to. No behaviour change
   ([#894](https://github.com/real-a11y/real-a11y-dev/pull/894)).
