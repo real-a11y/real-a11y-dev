@@ -96,6 +96,18 @@ describe("nativeStateBadges", () => {
     ]);
   });
 
+  it("hides a false property and shows live=polite and multiselectable=true", () => {
+    const labels = (properties: Record<string, string>) =>
+      nativeStateBadges({}, properties).map((b) => b.label);
+    expect(labels({ multiselectable: "false", atomic: "false" })).toEqual([]);
+    expect(
+      labels({ live: "polite", atomic: "false", relevant: "additions text" }),
+    ).toEqual(["live=polite", "relevant=additions text"]);
+    expect(labels({ multiselectable: "true" })).toEqual([
+      "multiselectable=true",
+    ]);
+  });
+
   it("tells a key state from Chrome's other states", () => {
     const keyStates = (badges: { label: string; keyState: boolean }[]) =>
       badges.filter((b) => b.keyState).map((b) => b.label);

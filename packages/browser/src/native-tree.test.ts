@@ -1617,6 +1617,50 @@ describe("buildNativeTree — property keys", () => {
   });
 });
 
+describe("buildNativeTree — live regions and multiselectable", () => {
+  const raw = [
+    { nodeId: "1", childIds: ["2", "3"], role: { value: "RootWebArea" } },
+    {
+      nodeId: "2",
+      parentId: "1",
+      backendDOMNodeId: 20,
+      role: { value: "status" },
+      properties: [
+        { name: "live", value: { type: "token", value: "polite" } },
+        { name: "atomic", value: { type: "boolean", value: true } },
+        {
+          name: "relevant",
+          value: { type: "tokenList", value: "additions text" },
+        },
+      ],
+    },
+    {
+      nodeId: "3",
+      parentId: "1",
+      backendDOMNodeId: 30,
+      role: { value: "listbox" },
+      name: { value: "l" },
+      properties: [
+        { name: "multiselectable", value: { type: "boolean", value: true } },
+      ],
+    },
+  ] as Parameters<typeof buildNativeTree>[0];
+
+  it("carries live, atomic and relevant as string properties", () => {
+    const props = buildNativeTree(raw).nodes.get("ax-dom-20")?.a11y.properties;
+    expect(props).toEqual({
+      live: "polite",
+      atomic: "true",
+      relevant: "additions text",
+    });
+  });
+
+  it("carries multiselectable", () => {
+    const props = buildNativeTree(raw).nodes.get("ax-dom-30")?.a11y.properties;
+    expect(props).toEqual({ multiselectable: "true" });
+  });
+});
+
 describe("buildNativeTree — focusedId", () => {
   // Chromium reports focus as a per-node `focused` AX property. Every
   // focus-aware consumer instead reads the tree-level `focusedId`:

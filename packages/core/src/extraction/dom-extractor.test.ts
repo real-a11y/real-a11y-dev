@@ -3166,6 +3166,7 @@ describe("extractDomTree", () => {
 
   describe("properties CDP never sends", () => {
     const attached = (html: string) => {
+      document.body.innerHTML = "";
       const root = createPage(html);
       document.body.appendChild(root);
       return root;
@@ -3312,6 +3313,161 @@ describe("extractDomTree", () => {
       );
       expect(p).not.toHaveProperty("valuenow");
       expect(p).not.toHaveProperty("valuetext");
+    });
+
+    describe("live regions, multiselectable, modal and multiline", () => {
+      const live = (html: string, pick = 0) => {
+        const p = props(html, pick);
+        return {
+          ...(p["live"] !== undefined ? { live: p["live"] } : {}),
+          ...(p["atomic"] !== undefined ? { atomic: p["atomic"] } : {}),
+          ...(p["relevant"] !== undefined ? { relevant: p["relevant"] } : {}),
+        };
+      };
+      const stateOf = (html: string, key: string) => {
+        const { nodes, rootId } = extractDomTree(attached(html));
+        return [...nodes.values()].find((n) => n.id !== rootId)!.a11y.states[
+          key
+        ];
+      };
+
+      it("reads the repro's listbox and live region", () => {
+        const p = props(
+          '<div role="listbox" aria-multiselectable="true" aria-orientation="horizontal" aria-label="l"></div>',
+        );
+        expect(p["multiselectable"]).toBe("true");
+        expect(p["orientation"]).toBe("horizontal");
+        expect(
+          live(
+            '<div aria-live="assertive" aria-atomic="true" aria-relevant="additions">y</div>',
+          ),
+        ).toEqual({ live: "assertive", atomic: "true", relevant: "additions" });
+      });
+
+      it("gives a bare live role its implicit values", () => {
+        const implicit = { atomic: "true", relevant: "additions text" };
+        expect(live('<div role="status">s</div>')).toEqual({
+          live: "polite",
+          ...implicit,
+        });
+        expect(live("<output>s</output>")).toEqual({
+          live: "polite",
+          ...implicit,
+        });
+        expect(live('<div role="alert">s</div>')).toEqual({
+          live: "assertive",
+          ...implicit,
+        });
+        expect(live('<div role="log">s</div>')).toEqual({
+          live: "polite",
+          atomic: "false",
+          relevant: "additions text",
+        });
+      });
+
+      it("gives no keys when live is off or the role is not live", () => {
+        expect(live('<div role="status" aria-live="off">s</div>')).toEqual({});
+        expect(live('<div role="timer">s</div>')).toEqual({});
+        expect(live('<div role="marquee">s</div>')).toEqual({});
+        expect(live('<div aria-live="garbage">s</div>')).toEqual({});
+      });
+
+      it("defaults an authored aria-live and lets atomic and relevant override", () => {
+        expect(live('<div aria-live="polite">s</div>')).toEqual({
+          live: "polite",
+          atomic: "false",
+          relevant: "additions text",
+        });
+        expect(
+          live(
+            '<div role="status" aria-atomic="false" aria-relevant="ALL">s</div>',
+          ),
+        ).toEqual({ live: "polite", atomic: "false", relevant: "all" });
+        expect(
+          live(
+            '<div aria-live="polite" aria-relevant="text  additions">s</div>',
+          ),
+        ).toEqual({
+          live: "polite",
+          atomic: "false",
+          relevant: "text additions",
+        });
+        expect(
+          live('<div aria-live="polite" aria-relevant="garbage">s</div>')[
+            "relevant"
+          ],
+        ).toBe("additions text");
+        expect(
+          live('<div aria-live="polite" aria-relevant="removals">s</div>')[
+            "relevant"
+          ],
+        ).toBe("removals");
+      });
+
+      it("keeps live keys on the region's root only", () => {
+        const p = props(
+          '<div role="status"><p>a</p><b>b</b><button>c</button></div>',
+          1,
+        );
+        expect(p).not.toHaveProperty("live");
+        expect(p).not.toHaveProperty("atomic");
+        expect(p).not.toHaveProperty("relevant");
+      });
+
+      it("reads multiselectable on its roles, defaulting to false", () => {
+        const m = (html: string) => props(html)["multiselectable"];
+        expect(m('<div role="listbox" aria-label="l"></div>')).toBe("false");
+        expect(m('<div role="tablist" aria-label="l"></div>')).toBe("false");
+        expect(m('<div role="tree" aria-label="l"></div>')).toBe("false");
+        expect(m('<div role="grid" aria-label="l"></div>')).toBe("false");
+        expect(m('<div role="treegrid" aria-label="l"></div>')).toBe("false");
+        expect(
+          m(
+            '<div role="listbox" aria-multiselectable="true" aria-label="l"></div>',
+          ),
+        ).toBe("true");
+        expect(
+          m('<select multiple aria-label="s"><option>a</option></select>'),
+        ).toBe("true");
+        expect(
+          m('<select aria-label="s"><option>a</option></select>'),
+        ).toBeUndefined();
+        expect(m('<div role="menu" aria-label="l"></div>')).toBeUndefined();
+      });
+
+      it("writes modal on every dialog, true or false", () => {
+        const modal = (html: string) => stateOf(html, "modal");
+        expect(
+          modal('<div role="dialog" aria-modal="true" aria-label="d"></div>'),
+        ).toBe(true);
+        expect(
+          modal('<div role="dialog" aria-modal="false" aria-label="d"></div>'),
+        ).toBe(false);
+        expect(modal('<div role="dialog" aria-label="d"></div>')).toBe(false);
+        expect(modal('<div role="alertdialog" aria-label="d"></div>')).toBe(
+          false,
+        );
+        expect(modal('<dialog open aria-label="d"></dialog>')).toBe(false);
+        expect(
+          modal('<div role="group" aria-modal="true" aria-label="g"></div>'),
+        ).toBeUndefined();
+      });
+
+      it("writes multiline on a textbox", () => {
+        const ml = (html: string) => stateOf(html, "multiline");
+        expect(ml('<textarea aria-label="t"></textarea>')).toBe(true);
+        expect(ml('<input aria-label="i">')).toBe(false);
+        expect(ml('<input aria-multiline="true" aria-label="i">')).toBe(false);
+        expect(
+          ml(
+            '<div role="textbox" contenteditable aria-multiline="true" aria-label="t"></div>',
+          ),
+        ).toBe(true);
+        expect(
+          ml('<div role="textbox" tabindex="0" aria-label="t"></div>'),
+        ).toBe(false);
+        expect(ml('<button aria-multiline="true">b</button>')).toBeUndefined();
+      });
     });
   });
 
