@@ -25,7 +25,7 @@
 - Internal: the bundled panel's `TreeView` can report the view the user
   picks in its toolbar, for the inspector's new `onViewModeChange`. The side
   panel doesn't use it. No behaviour change
-  ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
+  ([#898](https://github.com/real-a11y/real-a11y-dev/pull/898)).
 - Internal: the bundled in-page read can leave elements out of what it returns,
   for the CLI's `--exclude`. The extension never asks it to. No behaviour change
   ([#894](https://github.com/real-a11y/real-a11y-dev/pull/894)).
