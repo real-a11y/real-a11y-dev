@@ -179,6 +179,65 @@ describe("NativeTreeView — TAB view", () => {
     expect(onActivate).not.toHaveBeenCalled();
   });
 
+  it("moves through the stops with the arrow keys, Home and End", () => {
+    const order = tabOrder();
+    mount({ tabOrder: order, onViewChange: vi.fn(), view: "tab" });
+    const press = (key: string) => {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      });
+      act(() => {
+        list()!.dispatchEvent(event);
+      });
+      return event;
+    };
+    const selected = () =>
+      list()!.querySelector(
+        '[role="option"][aria-selected="true"] .sn-tab-name',
+      )?.textContent;
+    const highlights = () =>
+      vi.mocked(order.onHighlight).mock.calls.map(([id]) => id);
+
+    // Already on the first stop: ArrowUp stays there, and still claims the
+    // key and reports the stop.
+    expect(selected()).toBe("First explicit");
+    expect(press("ArrowUp").defaultPrevented).toBe(true);
+    expect(selected()).toBe("First explicit");
+
+    expect(press("ArrowDown").defaultPrevented).toBe(true);
+    expect(selected()).toBe("Second explicit");
+    expect(press("End").defaultPrevented).toBe(true);
+    expect(selected()).toBe("Name");
+    // ArrowDown stops at the last one.
+    press("ArrowDown");
+    expect(selected()).toBe("Name");
+    press("ArrowUp");
+    expect(selected()).toBe("Two");
+    expect(press("Home").defaultPrevented).toBe(true);
+    expect(selected()).toBe("First explicit");
+    expect(highlights()).toEqual(
+      [
+        "First explicit",
+        "Second explicit",
+        "Name",
+        "Name",
+        "Two",
+        "First explicit",
+      ].map((name) => idOf(order, name)),
+    );
+
+    // An arrow key drops a pending type-ahead: "s" finds Second explicit,
+    // and after the arrow "t" starts a new search rather than extending it.
+    press("s");
+    expect(selected()).toBe("Second explicit");
+    press("ArrowDown");
+    expect(selected()).toBe("One");
+    press("t");
+    expect(selected()).toBe("Two");
+  });
+
   it("acts on nothing for Ctrl+Enter, the tree's scope key", () => {
     // The tab order covers the whole page, so there is nothing to scope to,
     // and the key must not fall through to Enter and click the stop.

@@ -19,6 +19,10 @@
 
 ## Unreleased
 
+- Internal refactor, no behaviour change: the role-filtered list and the TAB
+  view work out where an arrow key, Home or End moves the selection in one
+  shared helper
+  ([#904](https://github.com/real-a11y/real-a11y-dev/pull/904)).
 - The TAB view no longer says where a stop stands in its list when its name is
   withheld: an item in the popup of a password or payment field reads
   `option "[redacted]"` with no `roledescription`, in a copied view too

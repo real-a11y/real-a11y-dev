@@ -168,6 +168,58 @@ describe("FilteredListView", () => {
     expect(highlighted).toEqual(["h2", "h3"]);
   });
 
+  it("steps back with ArrowUp, jumps with Home, and stops at either end", () => {
+    const highlighted: string[] = [];
+    show({ onHighlight: (id) => highlighted.push(id) });
+    const press = (key: string) => {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      });
+      act(() => {
+        listbox().dispatchEvent(event);
+      });
+      return event;
+    };
+    const selected = () =>
+      options().findIndex((el) => el.getAttribute("aria-selected") === "true");
+
+    // Already on the first row: ArrowUp stays there, and still claims the key
+    // and reports the row.
+    expect(press("ArrowUp").defaultPrevented).toBe(true);
+    expect(selected()).toBe(0);
+    expect(highlighted).toEqual(["h1"]);
+
+    expect(press("End").defaultPrevented).toBe(true);
+    expect(selected()).toBe(2);
+    // ArrowDown stops at the last row.
+    expect(press("ArrowDown").defaultPrevented).toBe(true);
+    expect(selected()).toBe(2);
+    press("ArrowUp");
+    expect(selected()).toBe(1);
+    expect(press("Home").defaultPrevented).toBe(true);
+    expect(selected()).toBe(0);
+    expect(highlighted).toEqual(["h1", "h3", "h3", "h2", "h1"]);
+
+    // An arrow key drops a pending type-ahead: "i" finds Install, and after
+    // the arrow "o" starts a new search rather than extending it to "io".
+    press("i");
+    expect(selected()).toBe(1);
+    press("ArrowDown");
+    expect(selected()).toBe(2);
+    press("o");
+    expect(selected()).toBe(0);
+
+    // In an empty list the keys are claimed and select nothing.
+    show({ items: [], onHighlight: (id) => highlighted.push(id) });
+    const before = highlighted.length;
+    for (const key of ["ArrowDown", "ArrowUp", "Home", "End"]) {
+      expect(press(key).defaultPrevented).toBe(true);
+    }
+    expect(highlighted).toHaveLength(before);
+  });
+
   it("says what the search left nothing of", () => {
     show({ items: [], query: "nothing here" });
     expect(options()).toHaveLength(0);

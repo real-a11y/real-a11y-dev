@@ -9,6 +9,7 @@ import {
 import type { MutableRef } from "preact/hooks";
 import { useState, useRef, useCallback, useEffect } from "preact/hooks";
 
+import { listNavIndex } from "./list-nav.js";
 import { handleListScopeKey } from "./scope.js";
 
 // Filters whose items have meaningful activate actions
@@ -155,31 +156,15 @@ export function FilteredListView({
         return;
       }
 
+      const moved = listNavIndex(e.key, selectedIndex, items.length);
+      if (moved !== null) {
+        e.preventDefault();
+        typeAhead.current.clear();
+        selectAt(moved);
+        return;
+      }
+
       switch (e.key) {
-        case "ArrowDown": {
-          e.preventDefault();
-          typeAhead.current.clear();
-          selectAt(Math.min(selectedIndex + 1, items.length - 1));
-          break;
-        }
-        case "ArrowUp": {
-          e.preventDefault();
-          typeAhead.current.clear();
-          selectAt(Math.max(selectedIndex - 1, 0));
-          break;
-        }
-        case "Home": {
-          e.preventDefault();
-          typeAhead.current.clear();
-          selectAt(0);
-          break;
-        }
-        case "End": {
-          e.preventDefault();
-          typeAhead.current.clear();
-          selectAt(items.length - 1);
-          break;
-        }
         case "Enter": {
           e.preventDefault();
           typeAhead.current.clear();
