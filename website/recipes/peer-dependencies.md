@@ -74,9 +74,10 @@ supported range is **Storybook 9.x, 10.x or 11.x**; 8 and earlier will not work,
 and there is no build that can serve both sides of that split.
 
 The 11 half of that range is written `^11.0.0-0`, not `^11.0.0`. Every stable
-11.x matches either way; npm ranges exclude prereleases unless the range itself
-names one, so the `-0` is what lets an 11.x prerelease match too. Advisory CI
-jobs re-check the addon against the stable 11 line and against `storybook@next`
+11.x matches either way. npm ranges exclude prereleases except on the exact
+version the range names, so the `-0` admits the 11.0.0 prereleases and no later
+one: `11.1.0-alpha.2` is outside the range. Advisory CI jobs re-check the addon
+against the stable 11 line and, as an early warning, against `storybook@next`
 — `tsc` against Storybook's own declarations, plus the tests that compose the
 addon through Storybook's real `definePreview`. Nothing in CI renders the panel
 on 11; the last check of it by hand was on `11.0.0-alpha.8`. A CSF Next preview

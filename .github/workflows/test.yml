@@ -488,8 +488,10 @@ jobs:
   # The addon's own devDependency stays on Storybook 10, so `verify` gates on
   # that line only. This job carries the other two: `11` installs the stable 11
   # line users install today (the peer range is `^11.0.0-0`), and `next` is an
-  # early warning for whatever Storybook ships next. Each entry re-runs the
-  # addon's type-check, build and tests against the version it installed.
+  # early warning for whatever Storybook ships next, usually a prerelease the
+  # peer range doesn't admit yet (`^11.0.0-0` admits no `11.1.0-alpha`). Each
+  # entry re-runs the addon's type-check, build and tests against the version
+  # it installed.
   #
   # Advisory by being absent from the `test` aggregate below, NOT by
   # `continue-on-error`: that flag reports the check green even when the job

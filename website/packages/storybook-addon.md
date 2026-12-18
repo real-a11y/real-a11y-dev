@@ -25,12 +25,14 @@ standalone packages stopped publishing at 8.6, and `storybook@8` has no
 equivalent subpath — so no single build can serve both. On Storybook 8, stay on
 `@real-a11y-dev/storybook-addon@0.1.0-beta.16`.
 
-Storybook 11 is in the peer range as `^11.0.0-0`. Every stable 11.x matches it,
-and the `-0` lets 11.x prereleases (such as an `11.1.0-alpha`) match too, since
-a plain `^11.0.0` excludes them. Two advisory CI jobs install Storybook and
-re-run the addon's type-check, build and tests against it: one on the stable 11
-line (`storybook@11`), and one on `storybook@next`, so a breaking change in an
-upcoming release surfaces here rather than in your install.
+Storybook 11 is in the peer range as `^11.0.0-0`. Every stable 11.x matches it.
+The `-0` also admits the 11.0.0 prereleases, which a plain `^11.0.0` would
+exclude, but npm matches a prerelease only on the exact version a range names,
+so a later one such as `11.1.0-alpha.2` is outside the range. Two advisory CI
+jobs install Storybook and re-run the addon's type-check, build and tests
+against it: one on the stable 11 line (`storybook@11`), and one on
+`storybook@next` as an early warning, so a breaking change in an upcoming
+release surfaces here rather than in your install.
 
 Be precise about what that verifies. `tsc` checks every Storybook API the addon
 uses against 11's own declarations, and the build resolves the same specifiers
