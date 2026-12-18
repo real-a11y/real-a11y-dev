@@ -213,4 +213,194 @@ describe("ARIA properties, against Chromium", () => {
       expect(props).not.toHaveProperty("valuetext");
     }
   });
+
+  describe("live regions, multiselectable, modal and multiline", () => {
+    type Facts = {
+      properties: Record<string, string>;
+      states: Record<string, string | boolean>;
+    };
+
+    /** Each element's properties and states by id, from both producers. */
+    async function factsById(): Promise<{
+      dom: Record<string, Facts>;
+      native: Record<string, Facts>;
+    }> {
+      await page.addScriptTag({ content: pageBundleSource() });
+      const dom = await page.evaluate(() => {
+        const ra = (globalThis as Record<string, unknown>).__realA11y__ as {
+          extractA11yTree(root: Element): {
+            nodes: Map<
+              string,
+              {
+                dom?: { attributes: Record<string, string> };
+                a11y: {
+                  properties: Record<string, string>;
+                  states: Record<string, string | boolean>;
+                };
+              }
+            >;
+          };
+        };
+        const out: Record<string, Facts> = {};
+        for (const node of ra.extractA11yTree(document.body).nodes.values()) {
+          const id = node.dom?.attributes["id"];
+          if (id) {
+            out[id] = {
+              properties: node.a11y.properties,
+              states: node.a11y.states,
+            };
+          }
+        }
+        return out;
+      });
+      const native: Record<string, Facts> = {};
+      for (const node of (await nativeTree(page)).nodes.values()) {
+        const id = node.dom?.attributes["id"];
+        if (id) {
+          native[id] = {
+            properties: node.a11y.properties,
+            states: node.a11y.states,
+          };
+        }
+      }
+      return { dom, native };
+    }
+
+    const PROPS = ["live", "atomic", "relevant", "multiselectable"];
+    const STATES = ["modal", "multiline"];
+
+    // One element per row of the Chromium 157 probe. The two rows where the
+    // spec wins over Chromium are exempt (`live-garbage`, `rel-garbage`) and
+    // pinned apart below.
+    const MARKUP = `
+      <div id="st" role="status"><p id="st-p">p</p><b id="st-b">b</b><button id="st-btn">x</button></div>
+      <output id="out">o</output>
+      <div id="al" role="alert">a</div>
+      <div id="lg" role="log">l</div>
+      <div id="tm" role="timer">t</div>
+      <div id="mq" role="marquee">m</div>
+      <div id="st-off" role="status" aria-live="off">s</div>
+      <div id="lv-pol" aria-live="polite">p</div>
+      <div id="lv-ass" aria-live="assertive">a</div>
+      <div id="st-all" role="status" aria-atomic="false" aria-relevant="all">s</div>
+      <div id="rel-ord" aria-live="polite" aria-relevant="text additions">r</div>
+      <div id="rel-rem" aria-live="polite" aria-relevant="removals">r</div>
+      <div id="live-garbage" aria-live="garbage">g</div>
+      <div id="rel-garbage" aria-live="polite" aria-relevant="garbage">g</div>
+      <div id="al-st" role="alert">a<div id="al-st-in" role="status">s</div></div>
+      <div id="lb" role="listbox" tabindex="0" aria-label="l"></div>
+      <div id="tl" role="tablist" aria-label="t"></div>
+      <div id="tr" role="tree" aria-label="t"></div>
+      <div id="gr" role="grid" aria-label="g"></div>
+      <div id="tg" role="treegrid" aria-label="g"></div>
+      <div id="mn" role="menu" aria-label="m"></div>
+      <select id="sel-m" multiple aria-label="s"><option>a</option></select>
+      <div id="lb-m" role="listbox" tabindex="0" aria-multiselectable="true" aria-label="l"></div>
+      <div id="lb-yes" role="listbox" tabindex="0" aria-multiselectable="yes" aria-label="l"></div>
+      <div id="lb-up" role="listbox" tabindex="0" aria-multiselectable="TRUE" aria-label="l"></div>
+      <select id="sel" aria-label="s"><option>a</option></select>
+      <input id="in" aria-label="i">
+      <input id="in-ml" aria-multiline="true" aria-label="i">
+      <textarea id="ta" aria-label="t"></textarea>
+      <div id="ce" role="textbox" contenteditable aria-multiline="true" aria-label="c"></div>
+      <div id="ce-plain" role="textbox" contenteditable aria-label="c"></div>
+      <div id="ce-off" role="textbox" contenteditable aria-multiline="false" aria-label="c"></div>
+      <textarea id="ta-off" aria-multiline="false" aria-label="t"></textarea>
+      <div id="tb-plain" role="textbox" tabindex="0" aria-label="c"></div>
+      <div id="tb-on" role="textbox" tabindex="0" aria-multiline="true" aria-label="c"></div>
+      <div id="dlg-m" role="dialog" aria-modal="true" aria-label="d"></div>
+      <div id="dlg-f" role="dialog" aria-modal="false" aria-label="d"></div>
+      <dialog id="dlg-n" open aria-label="d">x</dialog>
+    `;
+
+    it("agrees on every one of these keys", async () => {
+      await page.setContent(MARKUP);
+      const { dom, native } = await factsById();
+      const exempt = new Set(["live-garbage", "rel-garbage"]);
+      const compared: string[] = [];
+      for (const [id, d] of Object.entries(dom)) {
+        const n = native[id];
+        if (!n || exempt.has(id)) continue;
+        for (const key of PROPS) {
+          compared.push(`${id}.${key}`);
+          expect(d.properties[key], `${id} ${key}: dom vs native`).toBe(
+            n.properties[key],
+          );
+        }
+        for (const key of STATES) {
+          compared.push(`${id}:${key}`);
+          expect(d.states[key], `${id} ${key}: dom vs native`).toBe(
+            n.states[key],
+          );
+        }
+      }
+      expect(compared).toEqual(
+        expect.arrayContaining([
+          "st.live",
+          "out.live",
+          "al.live",
+          "lg.atomic",
+          "tm.live",
+          "st-off.live",
+          "lv-pol.atomic",
+          "st-all.relevant",
+          "rel-ord.relevant",
+          "rel-rem.relevant",
+          "al-st-in.live",
+          "lb.multiselectable",
+          "tg.multiselectable",
+          "mn.multiselectable",
+          "sel-m.multiselectable",
+          "lb-m.multiselectable",
+          "lb-yes.multiselectable",
+          "lb-up.multiselectable",
+          "sel.multiselectable",
+          "in:multiline",
+          "in-ml:multiline",
+          "ta:multiline",
+          "ce:multiline",
+          "ce-plain:multiline",
+          "ce-off:multiline",
+          "ta-off:multiline",
+          "tb-plain:multiline",
+          "tb-on:multiline",
+          "dlg-m:modal",
+          "dlg-f:modal",
+          "dlg-n:modal",
+        ]),
+      );
+    });
+
+    it("pins the implicit values of a role=status region, on its root only", async () => {
+      await page.setContent(MARKUP);
+      const { dom, native } = await factsById();
+      for (const tree of [dom, native]) {
+        expect(tree["st"]?.properties).toMatchObject({
+          live: "polite",
+          atomic: "true",
+          relevant: "additions text",
+        });
+        expect(tree["tm"]?.properties).not.toHaveProperty("live");
+        expect(tree["st-off"]?.properties).not.toHaveProperty("live");
+        expect(tree["lb"]?.properties["multiselectable"]).toBe("false");
+        expect(tree["dlg-n"]?.states["modal"]).toBe(false);
+      }
+      for (const id of ["st-p", "st-b", "st-btn"]) {
+        expect(dom[id]?.properties ?? {}).not.toHaveProperty("live");
+        expect(native[id]?.properties ?? {}).not.toHaveProperty("live");
+      }
+    });
+
+    it("names the two rows where the spec wins over Chromium", async () => {
+      await page.setContent(MARKUP);
+      const { dom, native } = await factsById();
+      // An invalid aria-live is not a live region; Chromium passes it through.
+      expect(dom["live-garbage"]?.properties ?? {}).not.toHaveProperty("live");
+      expect(native["live-garbage"]?.properties["live"]).toBe("garbage");
+      // An aria-relevant with no valid token is the default; Chromium passes
+      // the token through.
+      expect(dom["rel-garbage"]?.properties["relevant"]).toBe("additions text");
+      expect(native["rel-garbage"]?.properties["relevant"]).toBe("garbage");
+    });
+  });
 });

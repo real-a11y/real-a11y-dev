@@ -389,6 +389,48 @@ describe("readNativeTree", () => {
     expect(heading?.properties).toEqual({ level: "2" });
   });
 
+  it("carries live, atomic, relevant and multiselectable as properties", async () => {
+    const raw = [
+      {
+        nodeId: "1",
+        backendDOMNodeId: 10,
+        role: { value: "RootWebArea" },
+        childIds: ["2", "3"],
+      },
+      {
+        nodeId: "2",
+        backendDOMNodeId: 20,
+        role: { value: "status" },
+        name: { value: "Saved" },
+        properties: [
+          { name: "live", value: { value: "polite" } },
+          { name: "atomic", value: { value: true } },
+          { name: "relevant", value: { value: "additions text" } },
+        ],
+      },
+      {
+        nodeId: "3",
+        backendDOMNodeId: 30,
+        role: { value: "listbox" },
+        name: { value: "Colors" },
+        properties: [{ name: "multiselectable", value: { value: false } }],
+      },
+    ];
+    const t = new FakeTransport((method) =>
+      method === "Accessibility.getFullAXTree" ? { nodes: raw } : {},
+    );
+    const res = await readNativeTree(t);
+
+    expect(findNative(res.nodes, "status", "Saved")?.properties).toEqual({
+      live: "polite",
+      atomic: "true",
+      relevant: "additions text",
+    });
+    expect(findNative(res.nodes, "listbox", "Colors")?.properties).toEqual({
+      multiselectable: "false",
+    });
+  });
+
   it("writes hasPopup as haspopup and drops a whitespace roledescription", async () => {
     const raw = [
       {

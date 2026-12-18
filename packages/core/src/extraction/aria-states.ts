@@ -5,6 +5,7 @@ import {
   safeParentElement,
   safeTagName,
 } from "./clobber-safe.js";
+import { ownEditableState } from "./editing.js";
 import {
   ARIA_STATE_ATTRIBUTES,
   ariaStateValue,
@@ -174,6 +175,42 @@ function modalState(
 }
 
 /**
+ * Whether a textbox takes more than one line, as Chromium's `multiline`
+ * state: an `<input>` takes one whatever it says, an authored `aria-multiline`
+ * decides otherwise, and without one a `<textarea>` or a textbox with its own
+ * enabled `contenteditable` takes several. Any other role has no multiline
+ * state.
+ */
+function multilineState(
+  element: Element,
+  tag: string,
+  role: string,
+): boolean | undefined {
+  if (role !== "textbox") return undefined;
+  if (tag === "input") return false;
+  const authored = ariaBoolean(safeGetAttribute(element, "aria-multiline"));
+  if (authored !== null) return authored;
+  return tag === "textarea" || ownEditableState(element) === true;
+}
+
+/**
+ * `modal` on every dialog, true or false as Chromium sends it, and
+ * `multiline` on a textbox.
+ */
+function addModalAndMultiline(
+  element: Element,
+  tag: string,
+  role: string,
+  states: Record<string, string | boolean>,
+): void {
+  if (role === "dialog" || role === "alertdialog") {
+    states["modal"] = modalState(element, tag, role) === true;
+  }
+  const multiline = multilineState(element, tag, role);
+  if (multiline !== undefined) states["multiline"] = multiline;
+}
+
+/**
  * Get ARIA states from an element. `role` is its computed role, and
  * `focusable` its `isFocusable()` answer, both of which the caller already
  * has.
@@ -203,9 +240,7 @@ export function getAriaStates(
 
   addFieldStates(element, tag, role, states);
 
-  // Chromium sends `modal` only when true; an explicit `aria-modal="false"`
-  // leaves it unset there too.
-  if (modalState(element, tag, role) === true) states["modal"] = true;
+  addModalAndMultiline(element, tag, role, states);
 
   // A disabled control is disabled whatever its aria-disabled says. Anything
   // else with an explicit aria-disabled keeps it. The rest inherit from an

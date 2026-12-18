@@ -36,6 +36,11 @@ export const A11Y_PROPERTIES: readonly A11yPropertyInfo[] = [
   { key: "roledescription", aria: "aria-roledescription", producers: "both" },
   { key: "orientation", aria: "aria-orientation", producers: "both" },
   { key: "autocomplete", aria: "aria-autocomplete", producers: "both" },
+  // Live-region keys sit on the region's root only, never its descendants.
+  { key: "live", aria: "aria-live", producers: "both" },
+  { key: "atomic", aria: "aria-atomic", producers: "both" },
+  { key: "relevant", aria: "aria-relevant", producers: "both" },
+  { key: "multiselectable", aria: "aria-multiselectable", producers: "both" },
   // CDP never sends these, so only the DOM producer carries them.
   { key: "posinset", aria: "aria-posinset", producers: "dom" },
   { key: "setsize", aria: "aria-setsize", producers: "dom" },

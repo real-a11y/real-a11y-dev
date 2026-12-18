@@ -37,7 +37,8 @@ export function stateBadgeClass(key: string, value: string | boolean): string {
 /**
  * Chrome's tree's state badges: every state the read kept but a false one,
  * then every AX property (heading level, haspopup, value bounds, …) as
- * `key=value`. The two are separate collections on the wire
+ * `key=value`, a false one (`atomic=false`) left out like a false state. The
+ * two are separate collections on the wire
  * (`native-core.ts`'s `axFacets`); unlike a state, a property is never a
  * bare flag. A heading's level is left out: it has the `H2` badge instead.
  */
@@ -66,9 +67,12 @@ export function nativeStateBadges(
       badges.push({ label: `${key}=${value}`, cls, keyState, field });
     }
   }
-  // A property (haspopup, value bounds, …) is never a key state.
+  // A property (haspopup, value bounds, …) is never a key state. A false one
+  // (`multiselectable=false` on every listbox, `atomic=false` on a log) is
+  // Chromium's default and says nothing, as a false state doesn't.
   for (const [key, value] of Object.entries(properties ?? {})) {
     if (key === "level" && headingLevel) continue;
+    if (value === "false") continue;
     badges.push({
       label: `${key}=${value}`,
       cls: "sn-state--info",

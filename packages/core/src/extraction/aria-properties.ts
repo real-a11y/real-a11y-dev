@@ -7,6 +7,7 @@
  * `a11y.value`, where the sensitivity policy applies.
  */
 import { ariaOwner } from "./aria-owner.js";
+import { ariaBoolean } from "./aria-tokens.js";
 import { safeGetAttribute, safeTagName } from "./clobber-safe.js";
 import { flatParentElement } from "./flat-tree.js";
 import { getExplicitRole, inputHasDatalist } from "./role-map.js";
@@ -26,6 +27,13 @@ export const ARIA_PROPERTY_ATTRIBUTES: readonly string[] = [
   "aria-orientation",
   "aria-autocomplete",
   "aria-keyshortcuts",
+  "aria-atomic",
+  "aria-relevant",
+  // `<select multiple>` is the implicit `true`; `multiple` itself is already
+  // observed, as it decides the select's shape.
+  "aria-multiselectable",
+  // A state, not a property, read by `getAriaStates`.
+  "aria-multiline",
   // `<input list>` is the implicit `autocomplete=list`.
   "list",
   "aria-posinset",
@@ -258,6 +266,91 @@ function orientationProperty(
   return implicit ? { orientation: implicit } : {};
 }
 
+/** Roles that take `aria-multiselectable`. */
+const MULTISELECTABLE_ROLES: ReadonlySet<string> = new Set([
+  "grid",
+  "listbox",
+  "tablist",
+  "tree",
+  "treegrid",
+]);
+
+/**
+ * `multiselectable`, as Chromium sends it on each of those roles: the
+ * authored `aria-multiselectable`, else `true` for `<select multiple>`, else
+ * `false`. A `menu` and a single (combobox) `<select>` carry none.
+ */
+function multiselectableProperty(
+  element: Element,
+  role: string,
+): Record<string, string> {
+  if (!MULTISELECTABLE_ROLES.has(role)) return {};
+  const authored = ariaBoolean(
+    safeGetAttribute(element, "aria-multiselectable"),
+  );
+  if (authored !== null) return { multiselectable: String(authored) };
+  const multiple =
+    safeTagName(element) === "select" &&
+    safeGetAttribute(element, "multiple") !== null;
+  return { multiselectable: String(multiple) };
+}
+
+/** What a live-region role implies, as Chromium sends it. */
+const IMPLICIT_LIVE: Readonly<
+  Record<string, { live: string; atomic: string }>
+> = {
+  status: { live: "polite", atomic: "true" },
+  alert: { live: "assertive", atomic: "true" },
+  log: { live: "polite", atomic: "false" },
+};
+const RELEVANT_TOKENS: ReadonlySet<string> = new Set([
+  "additions",
+  "removals",
+  "text",
+  "all",
+]);
+
+/**
+ * `live`, `atomic` and `relevant` of a live region, on its root only.
+ *
+ * The authored `aria-live` (`polite` or `assertive`; `off` makes it none)
+ * wins over the role's implicit value, and `atomic` and `relevant` default
+ * to `false` and `additions text` under it, as Chromium sends them. An
+ * authored `aria-atomic` or `aria-relevant` overrides either. Two values
+ * follow the spec rather than Chromium: an invalid `aria-live` counts as
+ * absent, so a bare element gets no keys, and an `aria-relevant` with no
+ * valid token is the default `additions text`. `relevant` keeps its valid
+ * tokens, lowercased, in authored order.
+ */
+function liveProperties(
+  element: Element,
+  role: string,
+): Record<string, string> {
+  const liveToken = token(element, "aria-live");
+  const authoredLive =
+    liveToken === "off" || liveToken === "polite" || liveToken === "assertive"
+      ? liveToken
+      : null;
+  const implicit = Object.prototype.hasOwnProperty.call(IMPLICIT_LIVE, role)
+    ? IMPLICIT_LIVE[role]!
+    : undefined;
+  const live = authoredLive ?? implicit?.live ?? "off";
+  if (live === "off") return {};
+  const atomicToken = token(element, "aria-atomic");
+  const atomic =
+    atomicToken === "true" || atomicToken === "false"
+      ? atomicToken
+      : (implicit?.atomic ?? "false");
+  const tokens = (token(element, "aria-relevant") ?? "")
+    .split(/\s+/)
+    .filter((t) => RELEVANT_TOKENS.has(t));
+  return {
+    live,
+    atomic,
+    relevant: tokens.length > 0 ? tokens.join(" ") : "additions text",
+  };
+}
+
 function autocompleteProperty(
   element: Element,
   role: string,
@@ -454,6 +547,8 @@ export function getAriaProperties(
     ...popupProperty(element, role),
     ...orientationProperty(element, role, style),
     ...autocompleteProperty(element, role),
+    ...multiselectableProperty(element, role),
+    ...liveProperties(element, role),
     ...levelProperty(element, role),
     ...domOnlyProperties(element, role),
   };

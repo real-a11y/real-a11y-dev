@@ -58,7 +58,7 @@ They agree on most of a page, but never byte for byte, by design. Chromium names
 
 ### Property keys
 
-A node's `a11y.properties` holds descriptive ARIA properties. Each key is the ARIA attribute name without `aria-`, in lowercase, and each value is a string. A key that is missing was not set or does not apply. `valuenow` and `valuetext` are never keys: a value is in `a11y.value`. States such as `checked` and `modal` are in `a11y.states`. The two producers carry these keys today:
+A node's `a11y.properties` holds descriptive ARIA properties. Each key is the ARIA attribute name without `aria-`, in lowercase, and each value is a string. A key that is missing was not set or does not apply. `valuenow` and `valuetext` are never keys: a value is in `a11y.value`. States such as `checked`, `modal` (`true` or `false` on every dialog) and `multiline` (on a textbox) are in `a11y.states`. The two producers carry these keys today:
 
 | Key | ARIA attribute | Carried by |
 |---|---|---|
@@ -69,6 +69,8 @@ A node's `a11y.properties` holds descriptive ARIA properties. Each key is the AR
 | `autocomplete` | `aria-autocomplete` | `both` |
 | `keyshortcuts` | `aria-keyshortcuts` | `both` |
 | `valuemin`, `valuemax` | `aria-valuemin`, `aria-valuemax` | `both` |
+| `live`, `atomic`, `relevant` | `aria-live`, `aria-atomic`, `aria-relevant` | `both` (on a live region's root only, with the role's implicit values: `status` and `<output>` are `polite`, `true`, `additions text`; `alert` is `assertive`, `true`, `additions text`; `log` is `polite`, `false`, `additions text`; none when live is `off`) |
+| `multiselectable` | `aria-multiselectable` | `both` (`true` or `false` on a grid, listbox, tablist, tree or treegrid; `true` for `<select multiple>`) |
 | `posinset`, `setsize` | `aria-posinset`, `aria-setsize` | `dom` (authored integers only; `setsize` `-1` means unknown) |
 | `sort` | `aria-sort` | `dom` (`ascending`, `descending` or `other`, on a column or row header) |
 | `colindex`, `colcount`, `colspan`, `rowindex`, `rowcount`, `rowspan` | `aria-colindex` and its siblings | `dom` (authored integers, on the table and grid roles that support each) |
@@ -77,7 +79,7 @@ A node's `a11y.properties` holds descriptive ARIA properties. Each key is the AR
 
 The keys marked `dom` are DOM-only because Chromium's accessibility tree never sends them over CDP, not even `aria-sort` on a real column header (probed on Chromium 157). That is the spec-correct side of the gap, so a native tree has no `posinset`, `sort` or `placeholder`, and the cross-producer comparison does not count their absence. They do not print in tree text.
 
-The native tree's `haspopup` was spelled `hasPopup` before this release; rename it in any code that reads a native tree's `a11y.properties`. The printed tree text is unchanged for a native tree, except that a node whose `roledescription` is only whitespace no longer prints one. A DOM tree now prints these keys too: `haspopup`, `roledescription` and the others show in a node's `{…}` block, and a tree item or a tree grid row prints `(level N)`. The one known difference is a `<select>`, whose `haspopup` is `listbox` (its combobox default) in a DOM tree and `menu` in Chromium's.
+The native tree's `haspopup` was spelled `hasPopup` before this release; rename it in any code that reads a native tree's `a11y.properties`. The printed tree text is unchanged for a native tree, except that a node whose `roledescription` is only whitespace no longer prints one. A DOM tree now prints these keys too: `haspopup`, `roledescription` and the others show in a node's `{…}` block, and a tree item or a tree grid row prints `(level N)`. Two values follow the spec rather than Chromium: an invalid `aria-live` is no live region in a DOM tree (Chromium passes the token through), and an `aria-relevant` with no valid token is `additions text` there (Chromium passes the token through). The one known difference is a `<select>`, whose `haspopup` is `listbox` (its combobox default) in a DOM tree and `menu` in Chromium's.
 
 ---
 

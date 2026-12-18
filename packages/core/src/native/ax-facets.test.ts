@@ -24,6 +24,27 @@ describe("nativeAXFacets", () => {
     });
   });
 
+  it("keeps live-region and multiselectable properties, booleans as strings", () => {
+    const { states, properties } = nativeAXFacets({
+      role: { value: "status" },
+      properties: [
+        prop("live", "polite", "token"),
+        prop("atomic", true, "boolean"),
+        prop("relevant", "additions text", "tokenList"),
+        prop("multiselectable", false, "boolean"),
+        prop("modal", false, "boolean"),
+        prop("multiline", true, "boolean"),
+      ],
+    });
+    expect(properties).toEqual({
+      live: "polite",
+      atomic: "true",
+      relevant: "additions text",
+      multiselectable: "false",
+    });
+    expect(states).toMatchObject({ modal: false, multiline: true });
+  });
+
   it("writes Chromium's hasPopup as haspopup", () => {
     const { properties } = nativeAXFacets({
       role: { value: "button" },
