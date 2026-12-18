@@ -146,7 +146,7 @@ describe("compareNativeNodes", () => {
     placeholder: "Pick one",
     states: { expanded: false, required: true, invalid: "spelling" },
     properties: { haspopup: "listbox" },
-    controls: ["list", "help"],
+    relations: { controls: ["list", "help"] },
   });
 
   it("finds nothing between two reads of a row that shows the same", () => {
@@ -299,22 +299,35 @@ describe("compareNativeNodes", () => {
   });
 
   it("compares the rows a row controls in any order", () => {
-    expect(compare({ controls: ["b", "a"] }, { controls: ["a", "b"] })).toEqual(
-      [],
-    );
-    expect(compare({ controls: [] }, {})).toEqual([]);
-    expect(compare({}, { controls: [] })).toEqual([]);
+    const controls = (ids: string[]) => ({ relations: { controls: ids } });
+    expect(compare(controls(["b", "a"]), controls(["a", "b"]))).toEqual([]);
+    expect(compare(controls([]), {})).toEqual([]);
+    expect(compare({}, controls([]))).toEqual([]);
   });
 
   it("gives the rows a row controls sorted and space-separated", () => {
+    const controls = (ids: string[]) => ({ relations: { controls: ids } });
     expect(
-      compare({ controls: ["c", "a"] }, { controls: ["b", "c", "a"] }),
-    ).toStrictEqual([{ field: "controls", before: "a c", after: "a b c" }]);
-    expect(compare({}, { controls: ["panel"] })).toStrictEqual([
-      { field: "controls", after: "panel" },
+      compare(controls(["c", "a"]), controls(["b", "c", "a"])),
+    ).toStrictEqual([
+      { field: "relations.controls", before: "a c", after: "a b c" },
     ]);
-    expect(compare({ controls: ["panel"] }, { controls: [] })).toStrictEqual([
-      { field: "controls", before: "panel" },
+    expect(compare({}, controls(["panel"]))).toStrictEqual([
+      { field: "relations.controls", after: "panel" },
+    ]);
+    expect(compare(controls(["panel"]), controls([]))).toStrictEqual([
+      { field: "relations.controls", before: "panel" },
+    ]);
+  });
+
+  it("compares each other relation the same way", () => {
+    expect(
+      compare(
+        { relations: { activedescendant: ["o1"] } },
+        { relations: { activedescendant: ["o2"] } },
+      ),
+    ).toStrictEqual([
+      { field: "relations.activedescendant", before: "o1", after: "o2" },
     ]);
   });
 
@@ -333,13 +346,13 @@ describe("compareNativeNodes", () => {
             name: "Menu",
             value: "File",
             states: { expanded: true, focusable: true },
-            controls: ["list"],
+            relations: { controls: ["list"] },
           },
         ),
       ),
     ).toStrictEqual([
-      { field: "controls", after: "list" },
       { field: "properties.haspopup", before: "menu" },
+      { field: "relations.controls", after: "list" },
       { field: "role", before: "button", after: "combobox" },
       { field: "states.expanded", before: false, after: true },
       { field: "value", after: "File" },

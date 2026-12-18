@@ -15,7 +15,7 @@ import {
   findNative,
   IN_PAGE_ACTION_SOURCE,
   IN_PAGE_READ_VALUE_SOURCE,
-  nativeControls,
+  nativeRelations,
   pageClick,
   pageFocus,
   pageReadValue,
@@ -37,6 +37,7 @@ import {
   type FrameSession,
   type PageFieldRead,
 } from "./native-core.js";
+import { dropWithheldActiveDescendants } from "./native-field-values.js";
 import {
   cdpPageKeys,
   type CdpDomNode,
@@ -339,10 +340,10 @@ describe("readNativeTree", () => {
     );
     const res = await readNativeTree(t);
     expect(
-      findNative(res.nodes, "button", "Billing Address")?.controls,
-    ).toEqual(["ax-dom-30"]);
+      findNative(res.nodes, "button", "Billing Address")?.relations,
+    ).toEqual({ controls: ["ax-dom-30"] });
     expect(findNative(res.nodes, "region", "Billing")).not.toHaveProperty(
-      "controls",
+      "relations",
     );
   });
 
@@ -1254,10 +1255,11 @@ describe("readNativeTree", () => {
     expect(JSON.stringify(res)).not.toContain("4111");
   });
 
-  it("withholds the chosen option in a listbox a sensitive combobox controls through a dropped wrapper", async () => {
+  it("withholds the chosen option in a listbox a sensitive combobox controls through a wrapper", async () => {
     // The combobox reads as sensitive and the listbox as not, so only the
     // controls relation can withhold the option. Its `aria-controls` names
-    // an unnamed wrapper the normalizer drops, around the listbox.
+    // an unnamed wrapper around the listbox, which stays a row now that a
+    // relation names it, and whose descendants are withheld all the same.
     const raw = [
       {
         nodeId: "1",
@@ -1332,7 +1334,9 @@ describe("readNativeTree", () => {
       return {};
     });
     const res = await readNativeTree(t);
-    expect(res.nodes.some((n) => n.id === "ax-dom-20")).toBe(false);
+    expect(findNative(res.nodes, "combobox")?.relations).toEqual({
+      controls: ["ax-dom-20"],
+    });
     expect(findNative(res.nodes, "option")?.states).not.toHaveProperty(
       "selected",
     );
@@ -2031,31 +2035,52 @@ function node(
   };
 }
 
-describe("nativeControls", () => {
-  const controls = (relatedNodes: Array<{ backendDOMNodeId?: number }>) => ({
+describe("nativeRelations", () => {
+  const related = (
+    name: string,
+    relatedNodes: Array<{ backendDOMNodeId?: number }>,
+  ) => ({
     nodeId: "1",
     backendDOMNodeId: 10,
     role: { value: "tab" },
-    properties: [
-      { name: "controls", value: { type: "idrefList", relatedNodes } },
-    ],
+    properties: [{ name, value: { type: "idrefList", relatedNodes } }],
   });
 
   it("maps each target's backendDOMNodeId to its row id", () => {
     expect(
-      nativeControls(
-        controls([{ backendDOMNodeId: 20 }, { backendDOMNodeId: 30 }]),
+      nativeRelations(
+        related("controls", [
+          { backendDOMNodeId: 20 },
+          { backendDOMNodeId: 30 },
+        ]),
         new Set(["ax-dom-20", "ax-dom-30"]),
       ),
-    ).toEqual(["ax-dom-20", "ax-dom-30"]);
+    ).toEqual({ controls: ["ax-dom-20", "ax-dom-30"] });
   });
 
-  it("drops a target the tree doesn't have, and repeats", () => {
+  it("reads details, errormessage, flowto and activedescendant too", () => {
+    for (const key of [
+      "details",
+      "errormessage",
+      "flowto",
+      "activedescendant",
+    ]) {
+      expect(
+        nativeRelations(
+          related(key, [{ backendDOMNodeId: 20 }]),
+          new Set(["ax-dom-20"]),
+        ),
+        key,
+      ).toEqual({ [key]: ["ax-dom-20"] });
+    }
+  });
+
+  it("drops a target the tree doesn't have, keeping repeats of one it does", () => {
     // A hidden panel, or an unnamed wrapper the normalizer dropped, has no
-    // row to jump to.
+    // row to name.
     expect(
-      nativeControls(
-        controls([
+      nativeRelations(
+        related("controls", [
           { backendDOMNodeId: 20 },
           { backendDOMNodeId: 40 },
           { backendDOMNodeId: 20 },
@@ -2063,16 +2088,16 @@ describe("nativeControls", () => {
         ]),
         new Set(["ax-dom-20"]),
       ),
-    ).toEqual(["ax-dom-20"]);
+    ).toEqual({ controls: ["ax-dom-20", "ax-dom-20"] });
   });
 
-  it("is empty for a node with no controls relation", () => {
+  it("is undefined for a node with no relation", () => {
     expect(
-      nativeControls(
+      nativeRelations(
         { nodeId: "1", role: { value: "button" }, properties: [] },
         new Set(["ax-dom-20"]),
       ),
-    ).toEqual([]);
+    ).toBeUndefined();
   });
 });
 
@@ -2178,6 +2203,44 @@ describe("fieldFacets", () => {
         placeholder: "Card",
       }),
     ).toEqual({});
+  });
+});
+
+describe("dropWithheldActiveDescendants", () => {
+  const withRows = (
+    id: string,
+    childIds: string[],
+    extra: Partial<EnrichedNativeNode>,
+  ): EnrichedNativeNode => ({ ...node(id, childIds), ...extra });
+
+  const rows = (): EnrichedNativeNode[] => [
+    withRows("combo", ["lb"], {
+      role: "combobox",
+      relations: { controls: ["lb"], activedescendant: ["o2"] },
+    }),
+    withRows("lb", ["o1", "o2"], { role: "listbox", valueWithheld: true }),
+    withRows("o1", [], { role: "option" }),
+    withRows("o2", [], { role: "option", valueWithheld: true }),
+  ];
+
+  it("drops the active descendant whose choice is withheld, and keeps controls", () => {
+    const nodes = rows();
+    dropWithheldActiveDescendants(nodes);
+    expect(nodes[0]!.relations).toEqual({ controls: ["lb"] });
+  });
+
+  it("removes the relations when nothing else is left", () => {
+    const nodes = rows();
+    nodes[0]!.relations = { activedescendant: ["o2"] };
+    dropWithheldActiveDescendants(nodes);
+    expect(nodes[0]).not.toHaveProperty("relations");
+  });
+
+  it("keeps an active descendant whose item was never read as withheld", () => {
+    const nodes = rows();
+    nodes[0]!.relations = { activedescendant: ["o1"] };
+    dropWithheldActiveDescendants(nodes);
+    expect(nodes[0]!.relations).toEqual({ activedescendant: ["o1"] });
   });
 });
 
@@ -2292,7 +2355,7 @@ describe("withholdInsideSensitive", () => {
         role: "combobox",
         value: "[redacted]",
         redacted: true,
-        controls: ["menu"],
+        relations: { controls: ["menu"] },
       }),
       n("menu", ["a", "b", "save", "day", "box"], { role: "menu" }),
       n("a", [], { role: "menuitemradio", states: { checked: false } }),
@@ -2320,7 +2383,7 @@ describe("withholdInsideSensitive", () => {
         role: "combobox",
         value: "[redacted]",
         redacted: true,
-        controls: ["list"],
+        relations: { controls: ["list"] },
       }),
       n("list", ["jan", "nov"], { role: "listbox" }),
       n("jan", [], { role: "option", name: "01", states: { selected: false } }),
@@ -2348,7 +2411,7 @@ describe("withholdInsideSensitive", () => {
         role: "combobox",
         value: "[redacted]",
         redacted: true,
-        controls: ["panel"],
+        relations: { controls: ["panel"] },
       }),
       n("part", [], { role: "spinbutton", value: "07" }),
       n("panel", ["list", "addr", "country"]),

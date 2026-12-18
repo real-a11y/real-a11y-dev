@@ -45,6 +45,20 @@ describe("graftNativeFrame", () => {
     childIds: string[] = [],
   ): NativeGraftNode => ({ id, depth, childIds });
 
+  it("suffixes the ids a node's relations name, as its own", () => {
+    const node: NativeGraftNode = {
+      ...n("a", 0),
+      relations: { controls: ["b", "b"], activedescendant: ["c"] },
+    };
+    expect(withNativeIdSuffix(node, "@F1")).toEqual({
+      id: "a@F1",
+      depth: 0,
+      childIds: [],
+      relations: { controls: ["b@F1", "b@F1"], activedescendant: ["c@F1"] },
+    });
+    expect(withNativeIdSuffix(node, "")).toBe(node);
+  });
+
   it("puts a frame's nodes under its row, one level deeper, in order", () => {
     const nodes = [
       n("root", 0, ["frame", "after"]),

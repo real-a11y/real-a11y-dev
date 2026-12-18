@@ -9,6 +9,7 @@
 import {
   cleanAXText,
   nativeAXFacets,
+  nativeAXRelations,
   nativeNodeId,
   type A11yInfo,
   type NativeAXIndex,
@@ -41,46 +42,28 @@ export function axFacets(
 }
 
 /**
- * The native ids of the nodes this one controls — Chromium's own resolution
- * of `aria-controls`, which arrives as an `idrefList` property carrying its
- * targets' `backendDOMNodeId`s rather than a scalar (so `axFacets` skips it).
- * Mapped through `nativeIdForBackendNode`, the one encoder of the id format,
- * and kept only when the target survived normalization: an unnamed wrapper
- * the normalizer dropped has no row to jump to. Empty for none.
+ * `raw`'s IDREF relations as the ids of rows the tree kept (core's
+ * `nativeAXRelations`, the one reader every native transport shares): an
+ * unnamed wrapper the normalizer dropped has no row to name. `undefined` when
+ * no key resolves.
  *
- * Why here and not in core's shared vocabulary (`core/src/native/`): this is
- * an enrichment pass over raw `properties`, like `axFacets` beside it, which
- * `normalizeNativeAX` never reads; the structural walk stays shared, and the
- * only consumer of the relation is this panel's jump chips — the CLI and MCP
- * render no chips. If one starts to, this moves to core with `axFacets`.
- *
- * Why only `controls`: `owns` is mostly structure — Chromium reparents an
- * owned node under its owner in the tree it sends, though not under an
- * `<input>`, which keeps its owned listbox a sibling. The sensitivity rule
- * follows `owns` too for that reason (core's `fieldRelationRoots`); a chip
- * for it is not parity with the shared panel. `describedby` is already
- * the node's `description`, resolved to text. `flowto` and `details` have no
- * chip in the shared panel to match, so they'd be a new feature rather than parity;
- * they're left for a ticket of their own.
+ * `owns` is mostly structure (Chromium reparents an owned node under its
+ * owner), and `labelledby`/`describedby` are the name and the description,
+ * so none is a relation here.
  */
-export function nativeControls(
+export function nativeRelations(
   raw: RawAXNode,
   keptIds: ReadonlySet<string>,
-): string[] {
-  const prop = raw.properties?.find((p) => p.name === "controls");
-  const ids: string[] = [];
-  for (const related of prop?.value?.relatedNodes ?? []) {
-    if (typeof related.backendDOMNodeId !== "number") continue;
-    const id = nativeIdForBackendNode(related.backendDOMNodeId);
-    if (keptIds.has(id) && !ids.includes(id)) ids.push(id);
-  }
-  return ids;
+): A11yInfo["relations"] {
+  return nativeAXRelations(raw, nativeIdForBackendNode, (id) =>
+    keptIds.has(id),
+  );
 }
 
 /**
  * The kept nodes that stand for `roots`, for withholding: each root the tree
  * kept, and for one the normalizer dropped (an unnamed wrapper around a
- * listbox), its nearest kept descendants. The jump chips' `nativeControls`
+ * listbox), its nearest kept descendants. The jump chips' `nativeRelations`
  * keeps only targets that have a row; this follows a dropped one down,
  * because what sits inside it is reached all the same. Which roots count is
  * core's `sensitiveChoiceRoots`, the rule the browser package withholds by

@@ -357,8 +357,8 @@ export function registerNativeMode(): void {
               // native producer already draws for it). `placeholder` is the
               // same kind of page-authored, non-redacted text. `childIds` is
               // what lets a consumer render an actual tree instead of a flat
-              // depth-indented list. `controls` is the `aria-controls`
-              // relation as row ids — structure, not content.
+              // depth-indented list. `relations` are the IDREF
+              // relations as row ids — structure, not content.
               // `valueWithheld` is the field's in-page sensitivity verdict,
               // a boolean, never the value it withholds.
               nodes: value.nodes.map((n) => ({
@@ -374,7 +374,7 @@ export function registerNativeMode(): void {
                 rawValue: n.rawValue,
                 placeholder: n.placeholder,
                 description: n.description,
-                controls: n.controls,
+                relations: n.relations,
                 valueWithheld: n.valueWithheld,
                 pageKey: n.pageKey,
                 pageFrame: n.pageFrame,
