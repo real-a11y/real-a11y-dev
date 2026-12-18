@@ -570,15 +570,15 @@ function relationDetail(
   redact?: RegExp[],
 ): string {
   const key = path.slice(RELATIONS_PATH.length) as RelationKey;
-  const side = (node: SemanticNode): string => {
+  const side = (node: SemanticNode, targets: "before" | "after"): string => {
     const ids = node.a11y.relations?.[key] ?? [];
     const labels = ids.map((id) => {
-      const target = change.targets?.get(id);
+      const target = change.targets?.[targets].get(id);
       return target ? nodeLabel(target, redact) : "(unknown)";
     });
     return labels.length > 0 ? labels.join(", ") : "(none)";
   };
-  return `${path} ${side(change.before)} → ${side(change.after)}`;
+  return `${path} ${side(change.before, "before")} → ${side(change.after, "after")}`;
 }
 
 /** `<path> <before> → <after>` for one changed field of a node. */

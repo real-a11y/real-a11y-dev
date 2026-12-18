@@ -767,4 +767,16 @@ describe("serializeTreeDiff: a11y.relations", () => {
       "(no changes)",
     );
   });
+
+  it("labels each side from its own tree when a target was renamed in the same step", () => {
+    const before = page("o-es");
+    const after = page("o-fr");
+    after.set("o-es", mk("option", { id: "o-es", name: "España" }));
+    expect(serializeTreeDiff(diffTrees(before, after))).toBe(
+      [
+        '~ combobox "Country": a11y.relations.activedescendant option "Spain" → option "France"',
+        '~ option "España": a11y.name "Spain" → "España"',
+      ].join("\n"),
+    );
+  });
 });

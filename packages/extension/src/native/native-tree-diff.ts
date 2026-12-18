@@ -63,10 +63,10 @@ function keysOf(
   return [...new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])];
 }
 
-/** The rows `node` names under `key`, as one comparable value. */
+/** The rows `node` names under `key`, in author order, as one comparable value. */
 function relationOf(node: NativeNode, key: RelationKey): string | undefined {
   const ids = node.relations?.[key];
-  return ids && ids.length > 0 ? [...ids].sort().join(" ") : undefined;
+  return ids && ids.length > 0 ? ids.join(" ") : undefined;
 }
 
 /**

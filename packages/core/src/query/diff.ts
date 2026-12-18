@@ -11,12 +11,15 @@ export interface NodeChange {
   /** List of dot-paths that differ (e.g. `"a11y.name"`, `"a11y.states.expanded"`). */
   changes: string[];
   /**
-   * The nodes the changed `a11y.relations.<key>` lists name, by id, each from
-   * the tree that holds it (`after` first): what a serializer needs to say a
-   * target by its role and name, since an id is stable but means nothing to a
-   * reader. Absent when no relation changed.
+   * The nodes the changed `a11y.relations.<key>` lists name, by id, each side
+   * from its own tree: what a serializer needs to say a target by its role
+   * and name, since an id is stable but means nothing to a reader. Absent
+   * when no relation changed.
    */
-  targets?: ReadonlyMap<string, SemanticNode>;
+  targets?: {
+    before: ReadonlyMap<string, SemanticNode>;
+    after: ReadonlyMap<string, SemanticNode>;
+  };
 }
 
 /** Result of `diffTrees`. */
@@ -77,33 +80,22 @@ function sameIds(a: string[] | undefined, b: string[] | undefined): boolean {
   );
 }
 
-/** The nodes a change's relation paths name, from `after`'s tree or else `before`'s. */
+/** The nodes `node`'s changed relation paths name, from its own tree. */
 function relationTargets(
-  before: SemanticNode,
-  after: SemanticNode,
+  node: SemanticNode,
   changes: string[],
-  trees: {
-    before: ReadonlyMap<string, SemanticNode>;
-    after: ReadonlyMap<string, SemanticNode>;
-  },
-): Map<string, SemanticNode> | undefined {
+  tree: ReadonlyMap<string, SemanticNode>,
+): Map<string, SemanticNode> {
   const targets = new Map<string, SemanticNode>();
   for (const path of changes) {
-    const key = path.startsWith("a11y.relations.")
-      ? (path.slice("a11y.relations.".length) as RelationKey)
-      : undefined;
-    if (!key) continue;
-    for (const [node, tree] of [
-      [after, trees.after],
-      [before, trees.before],
-    ] as const) {
-      for (const id of node.a11y.relations?.[key] ?? []) {
-        const target = trees.after.get(id) ?? tree.get(id);
-        if (target) targets.set(id, target);
-      }
+    if (!path.startsWith("a11y.relations.")) continue;
+    const key = path.slice("a11y.relations.".length) as RelationKey;
+    for (const id of node.a11y.relations?.[key] ?? []) {
+      const target = tree.get(id);
+      if (target) targets.set(id, target);
     }
   }
-  return targets.size > 0 ? targets : undefined;
+  return targets;
 }
 
 /** Fields we consider observable for a change diff. */
@@ -164,10 +156,12 @@ export function diffTrees(before: QueryInput, after: QueryInput): TreeDiff {
     }
     const changes = collectChanges(beforeNode, afterNode);
     if (changes.length) {
-      const targets = relationTargets(beforeNode, afterNode, changes, {
-        before: beforeNodes,
-        after: afterNodes,
-      });
+      const targets = changes.some((c) => c.startsWith("a11y.relations."))
+        ? {
+            before: relationTargets(beforeNode, changes, beforeNodes),
+            after: relationTargets(afterNode, changes, afterNodes),
+          }
+        : undefined;
       changed.push({
         id,
         before: beforeNode,

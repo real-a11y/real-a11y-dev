@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DomObserver,
   LiveTreeExtractor,
+  diffTrees,
   extractA11yTree,
   resetIdCounter,
 } from "../index.js";
@@ -129,5 +130,35 @@ describe("LiveTreeExtractor: a11y.relations", () => {
     ]);
     expect(full).not.toHaveBeenCalled();
     expect(result.nodes).toEqual(extractA11yTree(document.body).nodes);
+  });
+
+  it("leaves a result already handed out as it was when a later refresh changes a relation", async () => {
+    document.body.innerHTML = `<main><button id="b" aria-controls="p">More</button><div id="p" role="region" aria-label="Panel">x</div></main>`;
+    const live = new LiveTreeExtractor(document.body, { mode: "a11y" });
+    const before = live.extract();
+    const button = rowOf(before, "b")!;
+    const panel = rowOf(before, "p")!;
+    expect(button.a11y.relations).toEqual({ controls: [panel.id] });
+    let lastChange: TreeChange | undefined;
+    const observer = new DomObserver(
+      document.body,
+      (change) => {
+        lastChange = change;
+      },
+      50,
+    );
+    observer.start();
+    document.getElementById("p")!.setAttribute("aria-hidden", "true");
+    await vi.advanceTimersByTimeAsync(100);
+    observer.stop();
+    const after = live.refresh(lastChange);
+    expect(rowOf(after, "b")?.a11y.relations).toBeUndefined();
+    // The earlier result still says what it said, so a diff can see it go.
+    expect(rowOf(before, "b")?.a11y.relations).toEqual({
+      controls: [panel.id],
+    });
+    expect(
+      diffTrees(before, after).changed.map((c) => c.changes),
+    ).toContainEqual(expect.arrayContaining(["a11y.relations.controls"]));
   });
 });

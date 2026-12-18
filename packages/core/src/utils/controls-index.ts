@@ -99,8 +99,10 @@ export function indexControlLinks(
 
   for (const link of ordered) {
     if (link.controls.length === 0) continue;
-    forward.set(link.id, [...link.controls]);
-    for (const target of link.controls) {
+    // `aria-controls="a a"` names one panel once, as one chip.
+    const targets = [...new Set(link.controls)];
+    forward.set(link.id, targets);
+    for (const target of targets) {
       const triggers = reverse.get(target) ?? [];
       triggers.push(link.id);
       reverse.set(target, triggers);

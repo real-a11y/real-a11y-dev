@@ -18,8 +18,8 @@ import type { SemanticNode } from "../types.js";
 
 import { elementById } from "./aria-owner.js";
 import { withReadIndexes } from "./choice-withholding.js";
-import { safeGetAttribute } from "./clobber-safe.js";
-import { idScope } from "./flat-tree.js";
+import { safeGetAttribute, safeMatches } from "./clobber-safe.js";
+import { deepQuerySelectorAll, idScope } from "./flat-tree.js";
 import { withholdsChoiceItem } from "./strict-mode.js";
 
 /** The attributes {@link resolveRelations} reads, for the observer. */
@@ -38,38 +38,57 @@ function isInvalid(value: string | boolean | undefined): boolean {
   return value !== undefined && value !== false && value !== "false";
 }
 
+/** The same ids, in the same order, under every key. */
+function sameRelations(
+  a: SemanticNode["a11y"]["relations"],
+  b: SemanticNode["a11y"]["relations"],
+): boolean {
+  return RELATION_KEYS.every((key) => {
+    const x = a?.[key] ?? [];
+    const y = b?.[key] ?? [];
+    return x.length === y.length && x.every((id, i) => id === y[i]);
+  });
+}
+
 /**
- * Set `a11y.relations` on every node of `nodes` that has resolvable targets,
- * and clear it on every other. Idempotent. A target resolves when its id names
- * an element in the source's own id scope (the first, for a duplicated id),
- * that has a node in `nodes` and is exposed to AT. Not following ARIA element
- * reflection (`el.ariaControlsElements`) is deliberate: no other DOM-producer
- * reference follows it either.
+ * Set `a11y.relations` on the `sources` among `nodes` that have resolvable
+ * targets, and clear it on every other. Idempotent. A target resolves when its
+ * id names an element in the source's own id scope (the first, for a
+ * duplicated id), that has a node in `nodes` and is exposed to AT. Not
+ * following ARIA element reflection (`el.ariaControlsElements`) is
+ * deliberate: no other DOM-producer reference follows it either.
+ *
+ * A node whose relations change gets a new `a11y` object, never an edit in
+ * place: an earlier result's nodes share the old one, and a result already
+ * handed out must not change under its holder.
  */
 export function resolveRelations(
   nodes: Map<string, SemanticNode>,
   refs: RelationRefs,
-  redactInput = false,
+  redactInput: boolean,
+  sources: Iterable<string>,
 ): void {
   const context: Resolution = { nodes, refs, redactInput };
-  for (const [id, node] of nodes) {
+  for (const id of sources) {
+    const node = nodes.get(id);
+    if (!node) continue;
     const element = refs.get(id);
     const relations: Partial<Record<RelationKey, string[]>> = {};
-    if (element) {
-      for (const key of RELATION_KEYS) {
-        const raw = safeGetAttribute(element, RELATION_ATTRIBUTES[key]);
-        if (raw === null) continue;
-        // WAI-ARIA 1.2: user agents MUST NOT expose `aria-errormessage` for
-        // an object that is not invalid.
-        if (key === "errormessage" && !isInvalid(node.a11y.states["invalid"])) {
-          continue;
-        }
-        const ids = targetIds(element, raw, key, context);
-        if (ids.length > 0) relations[key] = ids;
+    for (const key of element ? RELATION_KEYS : []) {
+      const raw = safeGetAttribute(element!, RELATION_ATTRIBUTES[key]);
+      if (raw === null) continue;
+      // WAI-ARIA 1.2: user agents MUST NOT expose `aria-errormessage` for an
+      // object that is not invalid.
+      if (key === "errormessage" && !isInvalid(node.a11y.states["invalid"])) {
+        continue;
       }
+      const ids = targetIds(element!, raw, key, context);
+      if (ids.length > 0) relations[key] = ids;
     }
-    if (Object.keys(relations).length > 0) node.a11y.relations = relations;
-    else delete node.a11y.relations;
+    const next = Object.keys(relations).length > 0 ? relations : undefined;
+    if (sameRelations(node.a11y.relations, next)) continue;
+    const { relations: _old, ...rest } = node.a11y;
+    node.a11y = next ? { ...rest, relations: next } : rest;
   }
 }
 
@@ -111,9 +130,14 @@ function targetIds(
   return out;
 }
 
+const SOURCE_SELECTOR = RELATION_ATTRIBUTE_NAMES.map((n) => `[${n}]`).join(",");
+
 /**
  * {@link resolveRelations} for an extraction rooted at `root`, with the
- * extraction's read indexes so each id lookup is not a scan.
+ * extraction's read indexes so each id lookup is not a scan. Only the
+ * elements that carry a relation attribute are read (one selector over the
+ * tree, light and shadow), and the nodes that have relations already, to
+ * clear them: the cost follows the relations on the page, not its size.
  */
 export function resolveRelationsIn(
   root: Element,
@@ -121,7 +145,18 @@ export function resolveRelationsIn(
   refs: RelationRefs,
   redactInput: boolean,
 ): void {
-  withReadIndexes(root, () => resolveRelations(nodes, refs, redactInput));
+  const sources = new Set<string>();
+  for (const el of [root, ...deepQuerySelectorAll(root, SOURCE_SELECTOR)]) {
+    const id = refs.findId(el);
+    if (id && (el !== root || safeMatches(el, SOURCE_SELECTOR))) {
+      sources.add(id);
+    }
+  }
+  for (const [id, node] of nodes) if (node.a11y.relations) sources.add(id);
+  if (sources.size === 0) return;
+  withReadIndexes(root, () =>
+    resolveRelations(nodes, refs, redactInput, sources),
+  );
 }
 
 /**
