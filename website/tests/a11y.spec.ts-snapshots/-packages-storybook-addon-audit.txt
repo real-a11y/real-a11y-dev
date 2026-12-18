@@ -250,6 +250,8 @@ main
     code "[hidden]"
     text ") and a region that arrived holding its text ("
     code "{inserted}"
+    text ") or came into view holding it ("
+    code "{revealed}"
     text "), which most screen readers don't announce, stand out, and a key under the rows says what each one in the timeline means. A row's text is its line, unchanged; before anything is recorded, the panel shows each kind's mark and what a line of it says."
   paragraph
     text "No line holds a field's value, no"
@@ -425,7 +427,7 @@ main
     code "TimelinePayload"
     text ":"
   button "Copy Code"
-  code "import { EVENTS, type TimelinePayload } from "@real-a11y-dev/storybook-addon"; // Listen first: the preview answers the request at once. channel.on(EVENTS.TIMELINE_UPDATED, (payload: TimelinePayload) => { console.log(payload.storyId); // the story it is of console.log(payload.status); // "idle" | "recording" | "played" | "errored" | "aborted" console.log(payload.lines); // ['focus button "Save"', …] // Each line read back, as the panel styles its row: its parts, each a // slice of the line, and its marks ("none", "hidden", "inserted", // "assertive"). Nothing the line doesn't print. Its shape is the panel's // own and may change between releases: read `lines` for the timeline. console.log(payload.readings); // [{ parts: { kind: "focus", role: "button", name: "Save", … }, marks: [] }, …] }); channel.emit(EVENTS.REQUEST_TIMELINE);"
+  code "import { EVENTS, type TimelinePayload } from "@real-a11y-dev/storybook-addon"; // Listen first: the preview answers the request at once. channel.on(EVENTS.TIMELINE_UPDATED, (payload: TimelinePayload) => { console.log(payload.storyId); // the story it is of console.log(payload.status); // "idle" | "recording" | "played" | "errored" | "aborted" console.log(payload.lines); // ['focus button "Save"', …] // Each line read back, as the panel styles its row: its parts, each a // slice of the line, and its marks ("none", "hidden", "inserted", // "revealed", "assertive"). Nothing the line doesn't print. Its shape is the panel's // own and may change between releases: read `lines` for the timeline. console.log(payload.readings); // [{ parts: { kind: "focus", role: "button", name: "Save", … }, marks: [] }, …] }); channel.emit(EVENTS.REQUEST_TIMELINE);"
   paragraph
     text "What you do to the story comes as a"
     code "LiveTimelinePayload"

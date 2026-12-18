@@ -103,6 +103,35 @@ describe("serializeTimeline", () => {
     );
   });
 
+  it("writes {revealed} for a region that came into view holding its text, never on an alert, and {inserted} over it", () => {
+    const announce = (
+      role: string,
+      live: "polite" | "assertive",
+      flags: { inserted?: true; revealed?: true },
+    ): TimelineEvent => ({
+      kind: "announce",
+      role,
+      text: "Saved.",
+      live,
+      ...flags,
+    });
+    expect(
+      serializeTimeline([
+        announce("status", "polite", { revealed: true }),
+        announce("generic", "polite", { revealed: true }),
+        announce("alert", "assertive", { revealed: true }),
+        announce("status", "polite", { inserted: true, revealed: true }),
+      ]),
+    ).toBe(
+      [
+        `announce  status "Saved." {revealed}`,
+        `announce  generic "Saved." {live=polite, revealed}`,
+        `announce  alert "Saved."`,
+        `announce  status "Saved." {inserted}`,
+      ].join("\n"),
+    );
+  });
+
   it("redacts focused names and announced text", () => {
     expect(
       serializeTimeline(

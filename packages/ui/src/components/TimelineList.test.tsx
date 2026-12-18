@@ -43,6 +43,11 @@ const saved = line(
   { role: "status", name: "Saved", tokens: ["inserted"] },
   ["inserted"],
 );
+const shown = line(
+  'announce  status "Synced" {revealed}',
+  { role: "status", name: "Synced", tokens: ["revealed"] },
+  ["revealed"],
+);
 const alert = line(
   `announce  alert "Couldn't save"`,
   { role: "alert", name: "Couldn't save" },
@@ -148,11 +153,15 @@ describe("TimelineList", () => {
     show({ rows: rowsOf([save, press]), recording: false });
     expect(key()).toBeNull();
 
-    show({ rows: rowsOf([alert, nowhere, alert, saved]), recording: false });
+    show({
+      rows: rowsOf([alert, shown, nowhere, alert, saved]),
+      recording: false,
+    });
     expect(
       [...key()!.querySelectorAll("li")].map((li) => li.dataset.mark),
-    ).toEqual(["none", "inserted", "assertive"]);
+    ).toEqual(["none", "inserted", "revealed", "assertive"]);
     expect(key()!.textContent).toContain(TIMELINE_NOTES.inserted);
+    expect(key()!.textContent).toContain(TIMELINE_NOTES.revealed);
   });
 
   it("marks where the next line lands only while recording", () => {

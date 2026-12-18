@@ -27,7 +27,7 @@ export interface TimelineParts {
    *  the line prints none: a node with no name. */
   name?: string;
   /** The `{…}` block's tokens: a stop's states, an announcement's
-   *  `live=…` and `inserted`. */
+   *  `live=…`, `inserted` and `revealed`. */
   tokens: readonly string[];
   /** The line ends in `[hidden]`: assistive tech can't reach the node. */
   hidden: boolean;
@@ -45,6 +45,8 @@ export interface TimelineParts {
  * - `hidden`: focus went somewhere assistive tech can't reach.
  * - `inserted`: a region arrived holding its text, which most screen readers
  *   don't announce.
+ * - `revealed`: a region came into view holding its text, shown from
+ *   hidden, which most screen readers don't announce either.
  * - `assertive`: an announcement interrupts. An `alert`'s line prints no
  *   `live=assertive`, the level its role implies, but it is marked.
  *
@@ -54,6 +56,7 @@ export const TIMELINE_MARKS = [
   "none",
   "hidden",
   "inserted",
+  "revealed",
   "assertive",
 ] as const;
 
@@ -174,6 +177,7 @@ export function readTimelineLine(
     none: event.kind === "focus" && event.stop === null,
     hidden: parts.hidden,
     inserted: parts.tokens.includes("inserted"),
+    revealed: parts.tokens.includes("revealed"),
     assertive: event.kind === "announce" && event.live === "assertive",
   };
   return { parts, marks: TIMELINE_MARKS.filter((mark) => has[mark]) };

@@ -6,6 +6,8 @@ import {
   type TimelineEvent,
 } from "../index.js";
 
+import { heardAt } from "./timeline-regions.js";
+
 // The recorder's events. What they record, and in what order, is pinned line
 // by line in `testing`'s timeline suite through `serializeTimeline`; these
 // pin the shape a caller outside the page reads, and the gates on it.
@@ -82,6 +84,42 @@ describe("startTimeline", () => {
       { kind: "announce", role: "status", text: "Saved.", live: "polite" },
     ]);
     expect(events[1]).not.toHaveProperty("inserted");
+  });
+
+  it("marks a region revealed holding its text revealed, and leaves the field off one written into while shown", async () => {
+    document.body.innerHTML = `<main>
+      <p role="status" id="s" hidden></p>
+      <p role="alert" id="a" aria-hidden="true"></p>
+    </main>`;
+    await tick();
+    const recording = startTimeline(document.querySelector("main")!);
+    byId("s").textContent = "Saved.";
+    byId("s").hidden = false;
+    byId("a").textContent = "Card declined.";
+    byId("a").removeAttribute("aria-hidden");
+    await tick();
+    byId("s").textContent = "Synced.";
+    await tick();
+    const events = recording.stop();
+    expect(events).toEqual([
+      {
+        kind: "announce",
+        role: "status",
+        text: "Saved.",
+        live: "polite",
+        revealed: true,
+      },
+      {
+        kind: "announce",
+        role: "alert",
+        text: "Card declined.",
+        live: "assertive",
+        revealed: true,
+      },
+      { kind: "announce", role: "status", text: "Synced.", live: "polite" },
+    ]);
+    expect(events[2]).not.toHaveProperty("revealed");
+    expect(events[0]).not.toHaveProperty("inserted");
   });
 
   it("leaves inserted off an alert added to a live container already on the page", async () => {
@@ -934,5 +972,14 @@ describe("startTimeline({ redactInput }) and live regions", () => {
     byId("s").textContent = "Saved.";
     await tick();
     expect(recording.stop()).toMatchObject([{ text: "Saved." }]);
+  });
+});
+
+describe("heardAt", () => {
+  it("places a region among more positions than an engine takes as arguments", () => {
+    const region = document.createElement("p");
+    const positions = Array.from({ length: 300_000 }, (_, i) => 2 * i + 1);
+    expect(heardAt(region, positions, [])).toBe(599_999);
+    expect(heardAt(region, positions, [{ at: 10 }])).toBe(599_999);
   });
 });

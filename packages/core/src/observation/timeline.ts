@@ -10,9 +10,15 @@ import {
   safeOwnerDocument,
   safeShadowRoot,
 } from "../extraction/clobber-safe.js";
-import { renderingParent } from "../extraction/flat-tree.js";
 import { getImplicitRole } from "../extraction/role-map.js";
 
+import {
+  type Arrival,
+  arrivalOf,
+  Exposure,
+  type Inserted,
+  insertedBy,
+} from "./timeline-arrivals.js";
 import {
   freeze,
   timelineProblem,
@@ -51,13 +57,6 @@ import {
   focusedIn,
 } from "./timeline-regions.js";
 import { RootScope } from "./timeline-scope.js";
-
-/** What a block put on the page: the regions it inserted in the root, and
- *  any node it added that holds the root, above it. */
-interface Inserted {
-  regions: Set<Element>;
-  above: Element[];
-}
 
 /** Note a change to the regions at a point in their block; `inserted` when
  *  the change put them on the page. */
@@ -111,6 +110,8 @@ class TimelineRecorder {
   private readonly lastText = new WeakMap<Element, string>();
   /** The text nodes that text came from, which count as said ({@link gains}). */
   private readonly lastFrom = new WeakMap<Element, Map<Text, string>>();
+  /** Which regions were out of the accessibility tree when last read. */
+  private exposure: Exposure | undefined;
   private readonly doc: Document;
   private readonly scope: RootScope;
   private readonly observer: MutationObserver;
@@ -454,6 +455,10 @@ class TimelineRecorder {
     const pending = this.options.announcements
       ? this.announcements(records, marks)
       : [];
+    // A region hidden around it, untouched: forgotten as one hidden itself.
+    for (const region of this.exposure?.refresh() ?? []) {
+      if (heldFrom(region).size === 0) this.forgetRegion(region);
+    }
     if (change) pending.push(change);
     for (const p of placed) pending.push(p);
     // Stable, so events from one record keep the order they were read in.
@@ -530,46 +535,19 @@ class TimelineRecorder {
   private announcements(records: MutationRecord[], marks: Mark[]): Pending[] {
     const pending: Pending[] = [];
     const inserted: Inserted = { regions: new Set(), above: [] };
-    for (const [region, positions] of this.collect(records, inserted)) {
-      const event = this.announcement(
-        region,
-        inserted.regions.has(region) && this.arrivedAlone(region, inserted),
-      );
+    const changed = this.collect(records, inserted);
+    const inRoot = (el: Element) => this.scope.inRoot(el);
+    const revealed = this.exposure!.revealed(changed, records, this.scope);
+    const arrived = (el: Element) =>
+      insertedBy(el, inserted, inRoot) || revealed.has(el);
+    for (const [region, positions] of changed) {
+      const arrival = arrivalOf(region, arrived, inserted.regions);
+      const event = this.announcement(region, arrival);
       if (event) {
         pending.push({ at: heardAt(region, positions, marks), event });
       }
     }
     return pending;
-  }
-
-  /**
-   * Did `region`, which the block inserted, arrive with no live region
-   * already on the page around it to announce what was added to it, as a
-   * toast container or a `log` does? Walked past the root, since assistive
-   * tech knows a container above it all the same. The nearest region around
-   * it decides, skipping those the block inserted too, except an `alert`,
-   * which is announced on arrival with all it holds: one that announces
-   * does, and one switched off, inserted or not, silences it for the regions
-   * beyond. With none, the region arrived alone.
-   */
-  private arrivedAlone(region: Element, inserted: Inserted): boolean {
-    for (let el = renderingParent(region); el; el = renderingParent(el)) {
-      const level = regionLevel(el);
-      if (level === "off") return true;
-      if (!level) continue;
-      if (!this.isInserted(el, inserted)) return false;
-      if (getImplicitRole(el) === "alert") return false;
-    }
-    return true;
-  }
-
-  /** Did the block insert `el`: a region it put in the root, or anything
-   *  in a node it added that holds the root? */
-  private isInserted(el: Element, inserted: Inserted): boolean {
-    return (
-      inserted.regions.has(el) ||
-      (!this.scope.inRoot(el) && inserted.above.some((node) => holds(node, el)))
-    );
   }
 
   /**
@@ -620,7 +598,7 @@ class TimelineRecorder {
    * The regions a child added or removed changes beyond its parent's: those
    * inside an added child, and, for a shadow host's child, which shows
    * through a slot if anywhere, the regions around the slot. An added child
-   * that holds the root goes in `above` ({@link isInserted}).
+   * that holds the root goes in `above` ({@link insertedBy}).
    */
   private childList(
     record: MutationRecord,
@@ -654,7 +632,7 @@ class TimelineRecorder {
     if (safeNodeType(node) !== Node.ELEMENT_NODE) return;
     if (this.onPage(node as Element)) return;
     if (safeIsConnected(this.root) && holds(node, this.root)) return;
-    this.scope.eachElement(node, (el) => this.forgetRegion(el));
+    this.scope.eachElement(node, (el) => this.forgetRegion(el, true));
   }
 
   /**
@@ -668,6 +646,9 @@ class TimelineRecorder {
       if (now.text) this.lastText.set(region, now.text);
       this.lastFrom.set(region, now.text ? now.from : heldFrom(region));
     }
+    this.exposure = new Exposure(this.root, () =>
+      this.scope.regionsWithin(this.root),
+    );
   }
 
   /**
@@ -681,20 +662,23 @@ class TimelineRecorder {
    * `inert` on an ancestor, as a modal does to the rest of the page), it
    * keeps what it showed: shown again, it announces only text it gained
    * meanwhile. Switched off, it announces nothing, but what it shows counts
-   * as said once it turns live. `inserted` when the block put it on the
-   * page, empty or not, with no live container already around it to
-   * announce the addition ({@link arrivedAlone}): what it shows once the
-   * block settles, it arrived holding.
+   * as said once it turns live. `arrival` says how it came to assistive
+   * tech in the block, with no live container already around it to announce
+   * the addition ({@link arrivedAlone}): `inserted` when the block put it on
+   * the page, empty or not, and `revealed` when the block showed it, out of
+   * the accessibility tree when last read. Either way, what it shows once
+   * the block settles, it arrived holding.
    */
   private announcement(
     region: Element,
-    inserted: boolean,
+    arrival: Arrival | null,
   ): TimelineAnnounceEvent | null {
     const level = this.onPage(region) ? regionLevel(region) : null;
     if (!level) {
-      this.forgetRegion(region);
+      this.forgetRegion(region, true);
       return null;
     }
+    this.exposure!.read(region);
     const now = announcedRead(region);
     if (!now.text) {
       if (heldFrom(region).size === 0) this.forgetRegion(region);
@@ -712,13 +696,18 @@ class TimelineRecorder {
       role: getImplicitRole(region),
       text: announcedText(now, this.options.redactInput),
       live: level,
-      ...(inserted ? { inserted: true as const } : {}),
+      ...(arrival === "inserted" ? { inserted: true as const } : {}),
+      ...(arrival === "revealed" ? { revealed: true as const } : {}),
     };
   }
 
-  private forgetRegion(region: Element): void {
+  /** Forget what `region` showed; `gone` when it left the page or stopped
+   *  being a region, so whether it was shown is forgotten too: back, it is
+   *  inserted, not revealed. */
+  private forgetRegion(region: Element, gone = false): void {
     this.lastText.delete(region);
     this.lastFrom.delete(region);
+    if (gone) this.exposure?.forget(region);
   }
 }
 

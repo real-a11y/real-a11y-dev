@@ -49,7 +49,62 @@ const DRAFTS = `<main>
   });
 </script>`;
 
+// A status hidden by a stylesheet while it is empty, one hidden by a class
+// the script swaps, and one the script inserts: each reaches assistive tech
+// already holding its message.
+const ARRIVALS = `<style>
+  .live:empty { display: none; }
+  .off { visibility: hidden; }
+</style>
+<main>
+  <p id="empty" role="status" class="live"></p>
+  <p id="swapped" role="status" class="off"></p>
+  <p id="shown" role="status"></p>
+  <div id="slot"></div>
+  <button id="reveal">Reveal</button>
+  <button id="swap">Swap</button>
+  <button id="write">Write</button>
+  <button id="insert">Insert</button>
+</main>
+<script>
+  const byId = (id) => document.getElementById(id);
+  byId("reveal").onclick = () => { byId("empty").textContent = "Saved."; };
+  byId("swap").onclick = () => {
+    byId("swapped").textContent = "Synced.";
+    byId("swapped").classList.remove("off");
+  };
+  byId("write").onclick = () => { byId("shown").textContent = "Sent."; };
+  byId("insert").onclick = () => {
+    byId("slot").innerHTML = '<p role="status">Copied.</p>';
+  };
+</script>`;
+
 test.describe("recordTimeline on the Playwright handle", () => {
+  for (const tree of ["dom", "native"] as const) {
+    test(`flags a region a stylesheet or a class shows holding its text {revealed}, under { tree: '${tree}' }`, async ({
+      page,
+    }) => {
+      await serve(page, { "/": ARRIVALS });
+      const a11y = await attach(page, { tree });
+      const lines: string[] = [];
+      for (const id of ["reveal", "swap", "write", "insert"]) {
+        const timeline = await a11y.recordTimeline("main", {
+          focus: false,
+          interactions: false,
+        });
+        await page.click(`#${id}`);
+        await page.waitForTimeout(50);
+        lines.push((await timeline.stop()).text);
+      }
+      expect(lines).toEqual([
+        `announce  status "Saved." {revealed}`,
+        `announce  status "Synced." {revealed}`,
+        `announce  status "Sent."`,
+        `announce  status "Copied." {inserted}`,
+      ]);
+    });
+  }
+
   test("records the delete-draft flow as jsdom's recorder prints it", async ({
     page,
   }) => {

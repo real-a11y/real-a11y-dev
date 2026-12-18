@@ -680,7 +680,7 @@ describe("recordTimeline announcements", () => {
     byId("d").hidden = false;
     await tick();
     expect(timeline.stop()).toMatchInlineSnapshot(
-      `announce  status "Saved, 3 files synced"`,
+      `announce  status "Saved, 3 files synced" {revealed}`,
     );
   });
 
@@ -1151,7 +1151,24 @@ describe("recordTimeline announcements", () => {
       );
     });
 
-    it("doesn't flag a region revealed holding its text", async () => {
+    it("flags a region inserted in a container the same step revealed", async () => {
+      document.body.innerHTML = `<main><div role="log" id="log" hidden></div></main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!);
+      byId("log").hidden = false;
+      byId("log").insertAdjacentHTML(
+        "beforeend",
+        `<p role="status">Saved.</p>`,
+      );
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved." {inserted}`,
+      );
+    });
+  });
+
+  describe("{revealed}: a region that comes into view holding its text", () => {
+    it("flags a region shown already holding its text, by its own hidden or a container's display", async () => {
       document.body.innerHTML = `<main>
         <p role="status" id="own" hidden>Saved.</p>
         <div id="box" style="display: none"><p role="status">Synced.</p></div>
@@ -1163,9 +1180,268 @@ describe("recordTimeline announcements", () => {
       byId("box").style.display = "";
       await tick();
       expect(timeline.stop()).toMatchInlineSnapshot(`
-        announce  status "Saved."
+        announce  status "Saved." {revealed}
+        announce  status "Synced." {revealed}
+      `);
+    });
+
+    it("flags a region written and shown in one step, and in two", async () => {
+      document.body.innerHTML = `<main>
+        <p role="status" id="one" hidden></p>
+        <p role="status" id="two" aria-hidden="true"></p>
+      </main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!);
+      byId("one").textContent = "Saved.";
+      byId("one").hidden = false;
+      await tick();
+      byId("two").textContent = "Synced.";
+      await tick();
+      byId("two").removeAttribute("aria-hidden");
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(`
+        announce  status "Saved." {revealed}
+        announce  status "Synced." {revealed}
+      `);
+    });
+
+    it("flags a region a stylesheet hides while empty, which jsdom applies too", async () => {
+      document.body.innerHTML = `<style>.live:empty { display: none }</style>
+        <main><p role="status" id="s" class="live"></p></main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!);
+      byId("s").textContent = "Saved.";
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved." {revealed}`,
+      );
+    });
+
+    it("doesn't flag a region a sibling's change showed empty, written into a step later", async () => {
+      document.body.innerHTML = `<style>[aria-expanded="false"] + .msg { display: none }</style>
+        <main><button id="b" aria-expanded="false">More</button><p role="status" id="s" class="msg"></p></main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!, {
+        focus: false,
+      });
+      byId("b").setAttribute("aria-expanded", "true");
+      await tick();
+      byId("s").textContent = "Saved.";
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved."`,
+      );
+    });
+
+    it("flags a region a sibling's change hid, then showed with new text", async () => {
+      document.body.innerHTML = `<style>[aria-expanded="false"] + .msg { display: none }</style>
+        <main><button id="b" aria-expanded="true">More</button><p role="status" id="s" class="msg"></p></main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!, {
+        focus: false,
+      });
+      byId("b").setAttribute("aria-expanded", "false");
+      await tick();
+      byId("b").setAttribute("aria-expanded", "true");
+      byId("s").textContent = "Saved.";
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved." {revealed}`,
+      );
+    });
+
+    it("announces a region a sibling's change alone shows holding its text, flagged", async () => {
+      document.body.innerHTML = `<style>[aria-expanded="false"] + .msg { display: none }</style>
+        <main><button id="b" aria-expanded="false">More</button><p role="status" class="msg">Saved.</p></main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!, {
+        focus: false,
+      });
+      byId("b").setAttribute("aria-expanded", "true");
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved." {revealed}`,
+      );
+    });
+
+    it("places a region a sibling's change shows where it showed, before or after a focus move", async () => {
+      document.body.innerHTML = `<style>[aria-expanded="false"] + .msg { display: none }</style>
+        <main>
+          <button id="b" aria-expanded="false">More</button><p role="status" class="msg">Saved.</p>
+          <button id="c">Close</button>
+        </main>`;
+      await tick();
+      const main = document.querySelector("main")!;
+      const first = recordTimeline(main, { interactions: false });
+      byId("b").setAttribute("aria-expanded", "true");
+      byId("c").focus();
+      await tick();
+      expect(first.stop()).toMatchInlineSnapshot(`
+        announce  status "Saved." {revealed}
+        focus     button "Close"
+      `);
+      byId("b").setAttribute("aria-expanded", "false");
+      byId("b").focus();
+      await tick();
+      const second = recordTimeline(main, { interactions: false });
+      byId("c").focus();
+      byId("b").setAttribute("aria-expanded", "true");
+      await tick();
+      expect(second.stop()).toMatchInlineSnapshot(`
+        focus     button "More" {expanded=false}
+        focus     button "Close"
+        announce  status "Saved." {revealed}
+      `);
+    });
+
+    it("keeps a region a sibling's change shows after a status written before it in the same step", async () => {
+      document.body.innerHTML = `<style>[aria-expanded="false"] + .msg { display: none }</style>
+        <main>
+          <p role="status" id="s"></p>
+          <button id="b" aria-expanded="false">More</button><p role="status" class="msg">Preferences saved.</p>
+        </main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!, {
+        focus: false,
+      });
+      byId("s").textContent = "Saving preferences.";
+      byId("b").setAttribute("aria-expanded", "true");
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(`
+        announce  status "Saving preferences."
+        announce  status "Preferences saved." {revealed}
+      `);
+    });
+
+    it("places a region another region's class change shows at that change", async () => {
+      document.body.innerHTML = `<style>.msg { display: none } .done + .msg { display: block }</style>
+        <main>
+          <p role="status" id="a"></p>
+          <p role="status" id="s"></p><p role="status" class="msg">Preferences saved.</p>
+        </main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!, {
+        focus: false,
+      });
+      byId("a").textContent = "Saving preferences.";
+      byId("s").classList.add("done");
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(`
+        announce  status "Saving preferences."
+        announce  status "Preferences saved." {revealed}
+      `);
+    });
+
+    it("keeps a region a sibling's change shows ahead of a status written after it in the same step", async () => {
+      document.body.innerHTML = `<style>[aria-expanded="false"] + .msg { display: none }</style>
+        <main>
+          <p role="status" id="s"></p>
+          <button id="b" aria-expanded="false">More</button><p role="status" class="msg">Preferences saved.</p>
+        </main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!, {
+        focus: false,
+      });
+      byId("b").setAttribute("aria-expanded", "true");
+      byId("s").textContent = "Synced.";
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(`
+        announce  status "Preferences saved." {revealed}
         announce  status "Synced."
       `);
+    });
+
+    it("flags a region that shows through a live container still hidden by visibility, which says nothing for it", async () => {
+      document.body.innerHTML = `<main><div role="log" style="visibility: hidden"><p role="status" id="s" style="visibility: hidden"></p></div></main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!);
+      byId("s").textContent = "Saved.";
+      byId("s").style.visibility = "visible";
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved." {revealed}`,
+      );
+    });
+
+    it("flags a region inserted in a live container above the root the same step revealed", async () => {
+      document.body.innerHTML = `<div role="log" id="log" hidden><main id="app"></main></div>`;
+      await tick();
+      const timeline = recordTimeline(byId("app"));
+      byId("log").hidden = false;
+      byId("app").insertAdjacentHTML(
+        "beforeend",
+        `<p role="status">Saved.</p>`,
+      );
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved." {inserted}`,
+      );
+    });
+
+    it("doesn't flag a region shown empty and written into a step later", async () => {
+      document.body.innerHTML = `<main><p role="status" id="s" hidden></p></main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!);
+      byId("s").hidden = false;
+      await tick();
+      byId("s").textContent = "Saved.";
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved."`,
+      );
+    });
+
+    it("flags text a region gained behind aria-hidden above it, once shown, and nothing it held already", async () => {
+      document.body.innerHTML = `<main>
+        <div id="page"><p role="status" id="s">3 results</p></div>
+      </main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!);
+      byId("page").setAttribute("aria-hidden", "true");
+      await tick();
+      byId("page").removeAttribute("aria-hidden");
+      await tick();
+      byId("page").setAttribute("aria-hidden", "true");
+      byId("s").textContent = "4 results";
+      await tick();
+      byId("page").removeAttribute("aria-hidden");
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "4 results" {revealed}`,
+      );
+    });
+
+    it("doesn't flag a region revealed inside a live container already shown, which announces it", async () => {
+      document.body.innerHTML = `<main><div role="log"><p role="status" id="s" hidden>Saved.</p></div></main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!);
+      byId("s").hidden = false;
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  status "Saved."`,
+      );
+    });
+
+    it("doesn't flag an alert revealed with its text, which is announced", async () => {
+      document.body.innerHTML = `<main><p role="alert" id="a" hidden>Name is required.</p></main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!);
+      byId("a").hidden = false;
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  alert "Name is required."`,
+      );
+    });
+
+    it("flags a region revealed holding its text with its politeness override", async () => {
+      document.body.innerHTML = `<main><div aria-live="polite" id="p" hidden>Saved.</div></main>`;
+      await tick();
+      const timeline = recordTimeline(document.querySelector("main")!);
+      byId("p").hidden = false;
+      await tick();
+      expect(timeline.stop()).toMatchInlineSnapshot(
+        `announce  generic "Saved." {live=polite, revealed}`,
+      );
     });
   });
 

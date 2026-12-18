@@ -128,6 +128,23 @@ export function hiddenAbove(element: Element, unrendered = false): boolean {
   return false;
 }
 
+/**
+ * Is `region` out of the accessibility tree: hidden by its own `hidden`,
+ * `display: none`, `visibility: hidden`, `inert` or `aria-hidden`, or by
+ * a container's (WAI-ARIA 1.2 §7.1, Excluding Elements from the
+ * Accessibility Tree)? Shown again, assistive tech meets it, and whatever
+ * it holds, at once.
+ */
+export function outOfTree(region: Element): boolean {
+  if (isAriaHiddenValue(safeGetAttribute(region, "aria-hidden"))) return true;
+  const style = getComputedStyle(region);
+  if (isSubtreeHidden(region, style)) return true;
+  if (style.visibility === "hidden" || style.visibility === "collapse") {
+    return true;
+  }
+  return hiddenAbove(region);
+}
+
 /** Is `region`'s level one that announces? */
 export function isLive(level: Level | "off" | null): level is Level {
   return level !== null && level !== "off";
@@ -328,7 +345,12 @@ export function heardAt(
   let after = -Infinity;
   while (first > 0) {
     const then = marks[first - 1]!.said?.get(region);
-    if (!then) break;
+    if (!then) {
+      // Not read there, so the block had changed nothing around it yet:
+      // what it says now came after.
+      after = marks[first - 1]!.at + 0.5;
+      break;
+    }
     now ??= audibleRead(region);
     if (!alreadySaid(then, now)) {
       // Just after that mark, ahead of the next record.
@@ -338,8 +360,15 @@ export function heardAt(
     first--;
   }
   const before = first < marks.length ? marks[first]!.at : Infinity;
-  const earlier = positions.filter((at) => at < before);
-  return Math.max(after, ...(earlier.length ? earlier : positions));
+  // A loop, not a spread: a block of many changes gives a region shown by
+  // one around it a position for each, past an engine's argument limit.
+  let latest = -Infinity;
+  let earlier = -Infinity;
+  for (const at of positions) {
+    if (at > latest) latest = at;
+    if (at < before && at > earlier) earlier = at;
+  }
+  return Math.max(after, earlier > -Infinity ? earlier : latest);
 }
 
 /**

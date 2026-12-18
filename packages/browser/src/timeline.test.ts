@@ -616,6 +616,18 @@ describe("asTimelineEvent", () => {
     }
   });
 
+  it("keeps an announce event's revealed flag, and only a literal true", () => {
+    expect(asTimelineEvent({ ...ANNOUNCE, revealed: true })).toEqual({
+      ...ANNOUNCE,
+      revealed: true,
+    });
+    for (const revealed of [false, "true", 1, "revealed} {x"]) {
+      const event = asTimelineEvent({ ...ANNOUNCE, revealed });
+      expect(event).toEqual(ANNOUNCE);
+      expect(event).not.toHaveProperty("revealed");
+    }
+  });
+
   it("takes a press, click and type event", () => {
     const target = { ...FOCUS.stop, value: "hunter2", extra: "x" };
     expect(

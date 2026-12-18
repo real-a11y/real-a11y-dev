@@ -41,6 +41,8 @@ generic
 link "tabSequenceSnapshot"
 button "Copy Code"
 generic
+button "Copy Code"
+generic
 link "registerA11yMatchers"
 table
 link "Lines for what the user did"
