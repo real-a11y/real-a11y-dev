@@ -1144,7 +1144,7 @@ test.describe("rootSelector that matches nothing", () => {
   test("assertions reject instead of running against the whole body", async ({
     page,
   }) => {
-    // Same contract on the evalFn path that every assertion helper routes
+    // Same contract on the path that every assertion helper routes
     // through — a typo'd selector must not quietly pass by auditing everything.
     const sn = await attach(page, {
       tree: "dom",

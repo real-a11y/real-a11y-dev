@@ -65,6 +65,7 @@ export {
 export type {
   Finding,
   A11yRule,
+  AuditOptions,
   RoleFilter,
   SkippedCheck,
 } from "@real-a11y-dev/audit";

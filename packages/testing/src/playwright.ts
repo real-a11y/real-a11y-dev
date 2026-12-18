@@ -25,6 +25,7 @@
 
 import { assertRules } from "@real-a11y-dev/audit";
 import {
+  NativeExcludeError,
   NativeRootError,
   nativeTree,
   pageBundleSource,
@@ -98,6 +99,27 @@ export interface AttachOptions {
    * either tree.
    */
   rootSelector?: string;
+  /**
+   * CSS selectors for what to leave out of every read, with either tree:
+   * each match in the page's own document, as `document.querySelectorAll`
+   * finds it (never inside a shadow root or an `<iframe>`), with everything
+   * under it. For what is on the page and not the page's, such as a dev
+   * overlay or a chat widget. The same option as the CLI's `--exclude`.
+   *
+   * What is left is still the page, so `assertHeadingOrder()` and
+   * `assertLandmarkStructure()` check the whole page, and what was left out
+   * doesn't count: a page whose only `<h1>` went is reported as missing one.
+   * The tab sequence lists the stops that are left. A name that reads text
+   * from what was left out, through `aria-labelledby`, stays as it is.
+   *
+   * A selector that matches nothing is no error, since an overlay is often
+   * not there yet. One that isn't a selector rejects on the first read, and
+   * so does a `rootSelector` naming an element inside what is left out.
+   * Each snapshot opens with one `Excluded: <selector>` line per selector,
+   * then a blank line. `recordTimeline()` records the page as it is, with
+   * nothing left out.
+   */
+  exclude?: readonly string[];
   /**
    * Which producer builds the tree:
    * - `"native"` (default) — Chromium's own accessibility tree, the one it
@@ -278,6 +300,12 @@ function timelineFor(
  * await sn.assertNoUnlabeledInteractive();
  * ```
  *
+ * @example Leave a dev overlay out of every read
+ * ```ts
+ * const sn = await attach(page, { exclude: ["#dev-overlay"] });
+ * expect(await sn.tabSequenceSnapshot()).toMatchSnapshot();
+ * ```
+ *
  * ## iframes
  *
  * The native tree reads every frame, under its `html-iframe` row, so the
@@ -309,10 +337,12 @@ export async function attach(
   page: PlaywrightPage,
   options: AttachOptions = {},
 ): Promise<SemanticNavigatorPageHandle> {
-  const rootSelector = options.rootSelector ?? "body";
-
-  // Any truthy value: a plain-JS `redactInput: 1` must not fail open.
-  const redactInput = Boolean(options.redactInput);
+  const read: HandleRead = {
+    rootSelector: options.rootSelector ?? "body",
+    exclude: excludeOf(options.exclude),
+    // Any truthy value: a plain-JS `redactInput: 1` must not fail open.
+    redactInput: Boolean(options.redactInput),
+  };
   // A value neither producer answers to is refused rather than read as one of
   // them: a plain-JS `tree: "Native"` must not quietly pick a tree.
   const tree: unknown = options.tree ?? "native";
@@ -323,10 +353,37 @@ export async function attach(
   }
   // Native producer: no page-bundle injection — read Chromium's own tree over
   // CDP and run the same serialize/audit helpers in Node. Same handle shape.
-  if (tree === "native") {
-    return attachNative(page, rootSelector, { redactInput });
-  }
+  return tree === "native" ? attachNative(page, read) : attachDom(page, read);
+}
 
+/** What every read of a handle keeps: its `AttachOptions`, settled. */
+type HandleRead = {
+  rootSelector: string;
+  exclude: readonly string[];
+  redactInput: boolean;
+};
+
+/** `AttachOptions.exclude` as a list. Anything but a list of strings is
+ *  refused: a plain-JS `exclude: "#dev-overlay"` must not be read letter by
+ *  letter, each one a selector that matches nothing. */
+function excludeOf(exclude: unknown): readonly string[] {
+  if (exclude === undefined) return [];
+  if (Array.isArray(exclude) && exclude.every((s) => typeof s === "string")) {
+    return [...(exclude as string[])];
+  }
+  throw new TypeError(
+    `${PREFIX} exclude must be an array of CSS selectors (received ${typeof exclude === "string" ? `"${exclude}"` : String(exclude)}).`,
+  );
+}
+
+/**
+ * The DOM-producer variant of {@link attach}: injects the page bundle and
+ * runs every method in the page (`callInPage`).
+ */
+async function attachDom(
+  page: PlaywrightPage,
+  read: HandleRead,
+): Promise<SemanticNavigatorPageHandle> {
   // Inject the bundle by EVALUATING its source rather than appending a
   // <script> element. `addScriptTag` inserts a real inline <script>, which a
   // page whose CSP `script-src` lacks 'unsafe-inline' blocks outright — and
@@ -370,172 +427,41 @@ export async function attach(
     );
   }
 
-  // ── Core helper: call a named export from the page bundle ───────────────
-
-  // In strict mode every helper gets a tree extracted in it rather than the
-  // root, which each of them takes as well: a name is built at extraction, so
-  // that is the one place a value can be kept out of it.
-  function evalFn<T>(fnName: string, extraArgs: unknown[] = []): Promise<T> {
-    type EvalArg = {
-      selector: string;
-      fn: string;
-      args: unknown[];
-      strict: boolean;
-    };
-    return page.evaluate(
-      (arg) => {
-        const { selector, fn, args, strict } = arg as EvalArg;
-        const ra = (globalThis as Record<string, unknown>)
-          .__realA11y__ as Record<
-          string,
-          (root: unknown, ...a: unknown[]) => unknown
-        >;
-        // The global is gone when the document changed under us. Say so —
-        // dereferencing it gave "Cannot read properties of undefined", which
-        // names neither the cause nor the fix.
-        if (!ra) {
-          throw new Error(
-            "@real-a11y-dev/testing/playwright: the page bundle is missing — " +
-              "this document navigated since attach(). Call attach() again.",
-          );
-        }
-        // Fail loudly on a selector that matches nothing. Falling back to
-        // <body> would silently audit the whole page — a typo'd or since-
-        // refactored `rootSelector` would then pass assertions and snapshot
-        // the entire document while looking like it checked one region.
-        // (The implicit default is the literal selector "body", which always
-        // matches, so this only ever fires for an explicit selector.)
-        //
-        // Through the prototype, not `document.querySelector`: `Document` has
-        // [LegacyOverrideBuiltIns], so an `<img name="querySelector">` on the
-        // page IS `document.querySelector` and every call would reject — even
-        // with no rootSelector. This function is serialized into the page, so
-        // it can't import core's clobber-safe readers; it reaches the method
-        // itself.
-        const root = Document.prototype.querySelector.call(document, selector);
-        if (!root) {
-          throw new Error(
-            `@real-a11y-dev/testing/playwright: rootSelector "${selector}" matched no element.`,
-          );
-        }
-        // The tab order reads the DOM view, which keeps an `aria-hidden` stop.
-        const extract =
-          fn === "tabSequenceSnapshot" ? ra.extractDomTree : ra.extractA11yTree;
-        const input = strict ? extract(root, { redactInput: true }) : root;
-        return ra[fn](input, ...args) as T;
-      },
-      {
-        selector: rootSelector,
-        fn: fnName,
-        args: extraArgs,
-        strict: redactInput,
-      } satisfies EvalArg,
-    );
-  }
+  const call = <T>(
+    fn: PageFn,
+    options?: Record<string, unknown>,
+    redact?: RegExp[],
+  ) => callInPage(page, { ...read, fn, options, redact }, false) as Promise<T>;
 
   return {
     treeSnapshot(opts: TreeSnapshotOptions = {}) {
       const { mode, redact, includeGeneric, values, states } = opts;
-      // `RegExp` doesn't survive `page.evaluate()` serialisation — it arrives
-      // as an empty `{}`. Marshal each pattern to a plain `{ source, flags }`
-      // pair and rebuild the `RegExp` inside the page.
-      const redactParts = redact?.map((re) => ({
-        source: re.source,
-        flags: re.flags,
-      }));
-
-      type TreeArg = {
-        selector: string;
-        mode?: "a11y" | "dom";
-        redact?: { source: string; flags: string }[];
-        includeGeneric?: boolean;
-        values?: boolean;
-        states?: boolean;
-        redactInput: boolean;
-      };
-
-      return page.evaluate(
-        (arg) => {
-          const a = arg as TreeArg;
-          const ra = (globalThis as Record<string, unknown>)
-            .__realA11y__ as Record<
-            string,
-            (root: Element, options?: unknown) => unknown
-          >;
-          // Same contract as evalFn — name the cause instead of letting an
-          // undefined global surface as "Cannot read properties of undefined".
-          if (!ra) {
-            throw new Error(
-              "@real-a11y-dev/testing/playwright: the page bundle is missing — " +
-                "this document navigated since attach(). Call attach() again.",
-            );
-          }
-          // Same contract as evalFn: a non-matching rootSelector is an error,
-          // not a silent widening of the audit to the whole document. And the
-          // same prototype read, for the same shadowed `document.querySelector`.
-          const root = Document.prototype.querySelector.call(
-            document,
-            a.selector,
-          );
-          if (!root) {
-            throw new Error(
-              `@real-a11y-dev/testing/playwright: rootSelector "${a.selector}" matched no element.`,
-            );
-          }
-          const options: Record<string, unknown> = {};
-          if (a.mode) options.mode = a.mode;
-          if (a.includeGeneric !== undefined)
-            options.includeGeneric = a.includeGeneric;
-          if (a.values !== undefined) options.values = a.values;
-          if (a.states !== undefined) options.states = a.states;
-          if (a.redactInput) options.redactInput = true;
-          if (a.redact)
-            options.redact = a.redact.map((r) => new RegExp(r.source, r.flags));
-          return ra.treeSnapshot(root, options) as string;
-        },
-        {
-          selector: rootSelector,
-          mode,
-          redact: redactParts,
-          includeGeneric,
-          values,
-          states,
-          redactInput,
-        } satisfies TreeArg,
+      return call<string>(
+        "treeSnapshot",
+        { mode, includeGeneric, values, states },
+        redact,
       );
     },
-    outlineSnapshot() {
-      return evalFn<string>("outlineSnapshot");
-    },
+    outlineSnapshot: () => call<string>("outlineSnapshot"),
     tabSequenceSnapshot(opts: TabSequenceSnapshotOptions = {}) {
-      // Only `states` crosses: the in-page call needs no other option, and a
-      // plain object survives `page.evaluate()` serialisation as is.
-      return evalFn<string>(
+      return call<string>(
         "tabSequenceSnapshot",
-        opts.states === undefined ? [] : [{ states: opts.states }],
+        opts.states === undefined ? {} : { states: opts.states },
       );
     },
-    assertNoUnlabeledInteractive() {
-      return evalFn<void>("assertNoUnlabeledInteractive");
-    },
-    assertHeadingOrder() {
-      return evalFn<void>("assertHeadingOrder");
-    },
-    assertDialogsLabeled() {
-      return evalFn<void>("assertDialogsLabeled");
-    },
-    assertLandmarkStructure() {
-      return evalFn<void>("assertLandmarkStructure");
-    },
-    assertUniqueInteractiveNames() {
-      return evalFn<void>("assertUniqueInteractiveNames");
-    },
-    recordTimeline: timelineFor(page, rootSelector, redactInput),
+    assertNoUnlabeledInteractive: () =>
+      call<void>("assertNoUnlabeledInteractive"),
+    assertHeadingOrder: () => call<void>("assertHeadingOrder"),
+    assertDialogsLabeled: () => call<void>("assertDialogsLabeled"),
+    assertLandmarkStructure: () => call<void>("assertLandmarkStructure"),
+    assertUniqueInteractiveNames: () =>
+      call<void>("assertUniqueInteractiveNames"),
+    recordTimeline: timelineFor(page, read.rootSelector, read.redactInput),
   };
 }
 
-/** How the native handle words each way a `rootSelector` names no element
- *  to read. A selector that matches nothing reads as the DOM handle's does. */
+/** How a handle words each way a `rootSelector` names no element to read,
+ *  with either tree. */
 const NATIVE_ROOT_REFUSALS: Record<NativeRootError["reason"], string> = {
   "no-match": "matched no element.",
   invalid: "is not a valid CSS selector.",
@@ -551,6 +477,14 @@ function rootRefusal(
 ): Error {
   return new Error(
     `${PREFIX} rootSelector "${selector}" ${NATIVE_ROOT_REFUSALS[reason]}`,
+    cause === undefined ? undefined : { cause },
+  );
+}
+
+/** An `exclude` entry that is no CSS selector, as either tree refuses it. */
+function excludeRefusal(selector: string, cause?: unknown): Error {
+  return new Error(
+    `${PREFIX} exclude "${selector}" is not a valid CSS selector.`,
     cause === undefined ? undefined : { cause },
   );
 }
@@ -597,89 +531,179 @@ function nativeUnavailable(page: PlaywrightPage): string | undefined {
     : engineRefusal(engine);
 }
 
-/** The page bundle's two views a native handle reads in the page. */
-type PageView = "tabSequenceSnapshot" | "treeSnapshot";
+/** The page bundle's functions a handle calls in the page. */
+type PageFn =
+  | "treeSnapshot"
+  | "outlineSnapshot"
+  | "tabSequenceSnapshot"
+  | "assertNoUnlabeledInteractive"
+  | "assertHeadingOrder"
+  | "assertDialogsLabeled"
+  | "assertLandmarkStructure"
+  | "assertUniqueInteractiveNames";
 
-/** One read {@link readInPage} makes: which view, from which root. */
-type PageViewRequest = {
-  view: PageView;
-  selector: string;
-  options: Record<string, unknown>;
+/** One call {@link callInPage} makes: which function, read how. */
+type PageCall = HandleRead & {
+  fn: PageFn;
+  /** A view's own options. An assertion takes none. */
+  options?: Record<string, unknown>;
   redact?: RegExp[];
 };
 
-/** What the in-page half of {@link readInPage} answers. */
-type PageViewResult =
-  { text: string } | { missing: true } | { refused: "no-match" | "invalid" };
+/** What the in-page half of {@link callInPage} answers. */
+type PageResult =
+  | { value: unknown }
+  | { missing: true }
+  | { refused: "no-match" | "invalid" | "excluded" }
+  | { badExclude: string };
+
+/** A {@link PageCall} as it crosses into the page. */
+type PageCallArg = Omit<PageCall, "redact"> & {
+  redact?: { source: string; flags: string }[];
+};
 
 /**
- * Print `view` from the page bundle, in the page, starting at `selector`'s
- * element: what a native handle reads there, because only the page holds it.
- * The bundle is injected on first use, and again after a navigation wipes
- * it, never ahead of a call and never into later documents: a native handle
- * that asks for neither view leaves the page as it found it. A root the page
- * can't start at is refused as the native reads refuse it.
+ * The in-page half of {@link callInPage}. Playwright sends it as source, so
+ * it reads nothing outside itself, this module's imports included.
  */
-async function readInPage(
-  page: PlaywrightPage,
-  request: PageViewRequest,
-): Promise<string> {
-  type ViewArg = Omit<PageViewRequest, "redact"> & {
-    redact?: { source: string; flags: string }[];
+function callBundle(input: unknown): PageResult {
+  const a = input as PageCallArg;
+  const ra = (globalThis as Record<string, unknown>).__realA11y__ as
+    Record<string, unknown> | undefined;
+  // Only the bundle counts: a `<form name="__realA11y__">` is an object
+  // on `window` too, with no functions, and injecting replaces it.
+  const fn = ra?.[a.fn];
+  if (typeof fn !== "function") {
+    return { missing: true } satisfies PageResult;
+  }
+  // Through the prototypes: `Document` has [LegacyOverrideBuiltIns], so
+  // an `<img name="querySelector">` on the page IS
+  // `document.querySelector`. This function is serialized into the page,
+  // so it can't import core's clobber-safe readers.
+  const find = <T>(read: () => T): T | "invalid" => {
+    try {
+      return read();
+    } catch (error) {
+      if ((error as { name?: unknown }).name !== "SyntaxError") throw error;
+      return "invalid";
+    }
   };
-  const { view, selector, redact } = request;
-  const arg: ViewArg = {
-    view,
-    selector,
-    options: request.options,
+  const root = find(() =>
+    Document.prototype.querySelector.call(document, a.rootSelector),
+  );
+  if (root === "invalid") return { refused: "invalid" } satisfies PageResult;
+  if (!root) return { refused: "no-match" } satisfies PageResult;
+  // A root inside what is left out is no page with nothing on it. `<html>`
+  // and `<body>` are the page, which a list can empty but not hold.
+  const isPage = Element.prototype.matches.call(root, "html, body");
+  for (const selector of a.exclude) {
+    const left = find(() =>
+      Document.prototype.querySelectorAll.call(document, selector),
+    );
+    if (left === "invalid") {
+      return { badExclude: selector } satisfies PageResult;
+    }
+    const holdsRoot = (match: Element) =>
+      Node.prototype.contains.call(match, root);
+    if (!isPage && Array.from(left).some(holdsRoot)) {
+      return { refused: "excluded" } satisfies PageResult;
+    }
+  }
+  const read: Record<string, unknown> = {};
+  if (a.exclude.length > 0) read.exclude = a.exclude;
+  if (a.redactInput) read.redactInput = true;
+  type Bundled = (this: unknown, ...args: unknown[]) => unknown;
+  if (!a.fn.endsWith("Snapshot")) {
+    // An assertion takes no option, so it gets the tree: a name is built
+    // at extraction, the one place strict mode can keep a value out of it.
+    const tree = (ra!.extractA11yTree as Bundled).call(ra, root, read);
+    return { value: (fn as Bundled).call(ra, tree) } satisfies PageResult;
+  }
+  const options: Record<string, unknown> = { ...a.options, ...read };
+  if (a.redact) {
+    options.redact = a.redact.map((r) => new RegExp(r.source, r.flags));
+  }
+  return {
+    value: (fn as Bundled).call(ra, root, options),
+  } satisfies PageResult;
+}
+
+/**
+ * Call `fn` of the page bundle, in the page, on `rootSelector`'s element
+ * without what `exclude` names: every method of a DOM handle, and the two
+ * views a native handle reads there because only the page holds them.
+ *
+ * `inject` is the native handle's: the bundle is put in on first use, and
+ * again after a navigation wipes it, never ahead of a call and never into
+ * later documents, so a native handle that asks for neither view leaves the
+ * page as it found it. A DOM handle injected it in `attach()`, and says so
+ * when a navigation took it.
+ *
+ * A root the page can't start at is refused in the same words by both, and
+ * never widens to the whole page: a typo'd or since-refactored `rootSelector`
+ * would pass assertions while looking like it checked one region.
+ */
+async function callInPage(
+  page: PlaywrightPage,
+  { redact, ...call }: PageCall,
+  inject: boolean,
+): Promise<unknown> {
+  const arg: PageCallArg = {
+    ...call,
     // A `RegExp` arrives in the page as `{}`, so each crosses as its parts.
     redact: redact?.map((re) => ({ source: re.source, flags: re.flags })),
   };
-  const run = () =>
-    page.evaluate((input) => {
-      const a = input as ViewArg;
-      const ra = (globalThis as Record<string, unknown>).__realA11y__ as
-        Partial<Record<PageView, unknown>> | undefined;
-      // Only the bundle counts: a `<form name="__realA11y__">` is an object
-      // on `window` too, with no views, and injecting replaces it.
-      const print = ra?.[a.view];
-      if (typeof print !== "function") {
-        return { missing: true } satisfies PageViewResult;
-      }
-      let root: Element | null;
-      try {
-        // Through the prototype, as the DOM handle reads it: a page can
-        // shadow `document.querySelector` with a named element.
-        root = Document.prototype.querySelector.call(document, a.selector);
-      } catch (error) {
-        if ((error as { name?: unknown }).name !== "SyntaxError") throw error;
-        return { refused: "invalid" } satisfies PageViewResult;
-      }
-      if (!root) return { refused: "no-match" } satisfies PageViewResult;
-      const options = { ...a.options };
-      if (a.redact)
-        options.redact = a.redact.map((r) => new RegExp(r.source, r.flags));
-      const text = (print as (root: Element, options: unknown) => string).call(
-        ra,
-        root,
-        options,
-      );
-      return { text } satisfies PageViewResult;
-    }, arg) as Promise<PageViewResult>;
+  const run = () => page.evaluate(callBundle, arg) as Promise<PageResult>;
 
   let result = await run();
-  if ("missing" in result) {
+  if ("missing" in result && inject) {
     // At global scope, so the bundle's `var __realA11y__` lands on `window`.
     await page.evaluate(readBundle());
     result = await run();
   }
-  if ("refused" in result) throw rootRefusal(selector, result.refused);
   if ("missing" in result) {
     throw new Error(
-      `${PREFIX} injection failed — \`__realA11y__.${view}\` is not a function after injecting the page bundle.`,
+      inject
+        ? `${PREFIX} injection failed — \`__realA11y__.${call.fn}\` is not a function after injecting the page bundle.`
+        : `${PREFIX} the page bundle is missing — this document navigated since attach(). Call attach() again.`,
     );
   }
-  return result.text;
+  if ("refused" in result) throw rootRefusal(call.rootSelector, result.refused);
+  if ("badExclude" in result) throw excludeRefusal(result.badExclude);
+  return result.value;
+}
+
+/** One read of Chromium's tree for a native handle, as its options ask,
+ *  with each refusal in this module's words. */
+function nativeReader(page: PlaywrightPage, read: HandleRead) {
+  // `nativeTree` needs a full Playwright `Page` (it opens a CDP session). Derive
+  // its exact parameter type from the function so this file needs no direct
+  // `playwright` import (keeping the DOM path's structural-typing contract).
+  const nativePage = page as unknown as Parameters<typeof nativeTree>[0];
+  const { rootSelector, exclude, redactInput } = read;
+  const readOptions = {
+    redactInput,
+    // The default root is the whole document, read as it always was. The
+    // literal, not whatever `body` resolves to: nothing is looked up for it.
+    ...(rootSelector === "body" ? {} : { rootSelector }),
+    ...(exclude.length > 0 ? { exclude } : {}),
+  };
+  return async () => {
+    try {
+      return await nativeTree(nativePage, readOptions);
+    } catch (error) {
+      if (error instanceof NativeRootError) {
+        throw rootRefusal(error.selector, error.reason, error);
+      }
+      if (error instanceof NativeExcludeError) {
+        throw excludeRefusal(error.selector, error);
+      }
+      if (error instanceof Error && CDP_CHROMIUM_ONLY.test(error.message)) {
+        throw new Error(engineRefusal(undefined), { cause: error });
+      }
+      throw error;
+    }
+  };
 }
 
 /**
@@ -691,7 +715,7 @@ async function readInPage(
  * in strict mode when `redactInput` is set, on every read.
  *
  * Two views exist only in the page, and are read there with the page bundle
- * as the DOM handle reads them (`readInPage`): the tab sequence, since a
+ * as the DOM handle reads them (`callInPage`): the tab sequence, since a
  * native tree knows what can take focus but not the order Tab visits it in,
  * and `treeSnapshot({ mode: "dom" })`, the page's DOM.
  *
@@ -702,49 +726,28 @@ async function readInPage(
  * read, as the DOM handle resolves it, so a selector that matches nothing
  * rejects there, with the DOM handle's wording, and never widens to the whole
  * page.
+ *
+ * `exclude` leaves the same elements out of every read: the native ones cut
+ * their rows from the finished tree (`nativeTree`'s `exclude`), and the two
+ * in-page views leave them out of their walk.
  */
 async function attachNative(
   page: PlaywrightPage,
-  rootSelector: string,
-  treeOptions: { redactInput: boolean },
+  read: HandleRead,
 ): Promise<SemanticNavigatorPageHandle> {
   const unavailable = nativeUnavailable(page);
   if (unavailable) throw new Error(unavailable);
-  // `nativeTree` needs a full Playwright `Page` (it opens a CDP session). Derive
-  // its exact parameter type from the function so this file needs no direct
-  // `playwright` import (keeping the DOM path's structural-typing contract).
-  const nativePage = page as unknown as Parameters<typeof nativeTree>[0];
-  // The default root is the whole document, read as it always was. The
-  // literal, not whatever `body` resolves to: nothing is looked up for it.
-  const readOptions =
-    rootSelector === "body" ? treeOptions : { ...treeOptions, rootSelector };
-  const getTree = async () => {
-    try {
-      return await nativeTree(nativePage, readOptions);
-    } catch (error) {
-      if (error instanceof NativeRootError) {
-        throw rootRefusal(error.selector, error.reason, error);
-      }
-      if (error instanceof Error && CDP_CHROMIUM_ONLY.test(error.message)) {
-        throw new Error(engineRefusal(undefined), { cause: error });
-      }
-      throw error;
-    }
-  };
-  // The in-page views keep the handle's root and strict mode.
+  const { rootSelector, exclude, redactInput } = read;
+  const getTree = nativeReader(page, read);
+  // What each snapshot opens with: the list its read left out.
+  const said = exclude.length > 0 ? { exclude } : {};
+  // The in-page views keep the handle's root, strict mode and `exclude`.
   const inPage = (
-    view: PageView,
+    fn: PageFn,
     options: Record<string, unknown>,
     redact?: RegExp[],
   ) =>
-    readInPage(page, {
-      view,
-      selector: rootSelector,
-      options: treeOptions.redactInput
-        ? { ...options, redactInput: true }
-        : options,
-      redact,
-    });
+    callInPage(page, { ...read, fn, options, redact }, true) as Promise<string>;
 
   return {
     async treeSnapshot(opts: TreeSnapshotOptions = {}) {
@@ -763,10 +766,11 @@ async function attachNative(
         includeGeneric,
         values,
         states,
+        ...said,
       });
     },
     async outlineSnapshot() {
-      return serializeOutline(await getTree());
+      return serializeOutline(await getTree(), said);
     },
     tabSequenceSnapshot(opts: TabSequenceSnapshotOptions = {}) {
       // In the page, as the CLI's `tabs` and the MCP's `get_tab_order` read
@@ -794,6 +798,6 @@ async function attachNative(
     },
     // In the page, as with the DOM tree (ADR-0002): a native tree has no
     // record of the order a page moved focus and announced in.
-    recordTimeline: timelineFor(page, rootSelector, treeOptions.redactInput),
+    recordTimeline: timelineFor(page, rootSelector, redactInput),
   };
 }

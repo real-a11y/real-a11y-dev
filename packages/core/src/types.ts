@@ -190,7 +190,7 @@ export interface TreeSource {
    * `<h1>` would read as the page's when the page was never there to look at.
    * `false`: it hadn't, and what went was all there was beside the dialog, so
    * the page that was there would read as hidden. Absent when the tree itself
-   * shows which. The DOM producer says only `true`.
+   * shows which. Both producers say it, of a whole page's tree.
    */
   behindModal?: boolean;
   /**

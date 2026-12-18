@@ -134,7 +134,9 @@ describe("an open modal dialog skips the absence checks, DOM against native", ()
     expect(native.findings).toEqual([]);
     expect(native.skipped).toEqual([]);
     expect(native.modal.every((m) => m !== true)).toBe(true);
-    expect(dom).toEqual({ findings: [], skipped: [], modal: [undefined] });
+    // The DOM producer says `modal: false` of a dialog that is open and not
+    // modal, where Chromium's row carries no such state.
+    expect(dom).toEqual({ findings: [], skipped: [], modal: [false] });
   });
 
   for (const hide of ["inert", 'aria-hidden="true"']) {

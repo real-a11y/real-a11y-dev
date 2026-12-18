@@ -33,6 +33,9 @@ export type {
 } from "./serialize.js";
 
 export { extract } from "./extract.js";
+// A snapshot's `Excluded:` header, for a reader of its text that wants the
+// view alone (testing's contract matcher). Internal.
+export { splitExcluded } from "./excluded-header.js";
 
 // The `{…}` states block's grammar, shared with every reader of serialized
 // lines (testing's contract parser, the snapshot diff, the parity harness) so

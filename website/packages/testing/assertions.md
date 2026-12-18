@@ -76,6 +76,37 @@ The `assert*` helpers and matchers never pass over a skipped check: `assertHeadi
 
 To assert on what a component holds without the two page checks, read the findings instead: `expect(collectFindings(container, ["heading-order"])).toEqual([])` passes for a component whose headings skip no level, with or without an `<h1>`.
 
+## Leaving a subtree out (`exclude`)
+
+Every helper on this page takes a last argument, `{ exclude }`: a list of CSS selectors for what to leave out before anything is checked, each match with everything under it. It is for what is on the page and not the page's, such as a dev overlay or a chat widget.
+
+```ts
+import {
+  ALL_RULES,
+  assertHeadingOrder,
+  assertRules,
+  collectFindings,
+  listByRole,
+  skippedChecks,
+} from "@real-a11y-dev/testing";
+
+const out = { exclude: ["#dev-overlay"] };
+
+collectFindings(document.body, ALL_RULES, out);
+skippedChecks(document.body, ALL_RULES, out);
+assertHeadingOrder(document.body, out);
+assertRules(document.body, ["heading-order", "landmark-structure"], out);
+listByRole(document.body, "button", out);
+```
+
+**What is left is still the page.** A `container` that holds the app and not the overlay gets its two page checks [skipped](#skippedchecks-root-rules); `document.body` with the overlay left out gets them run. What was left out doesn't count: a page whose only `<h1>` is inside the list is reported as `Missing <h1>`. Nothing inside the list is judged by any rule.
+
+Selectors match as `querySelectorAll` matches them in the root's document, never inside a shadow root or an `<iframe>`. One that matches nothing is not an error, since an overlay is often not mounted yet. A string that is not a selector throws `Invalid exclude: "!!".` A root that is inside the list throws a `TypeError` rather than pass on an empty tree: `assertHeadingOrder: the root element is inside what exclude leaves out, so there is nothing to read.` An already-extracted tree must have been read with the same list (`extract(root, "a11y", { exclude })`), or the helper throws.
+
+**With a modal dialog open**, what is left after a cut could read either way, so the tree says which (`source.behindModal`). A page the app hid behind its own `aria-modal` dialog, with `inert` or `aria-hidden`, still has its two page checks skipped when the dialog is what was left out. A page that was never hidden still has them run when everything beside the dialog was left out. The Playwright adapter's two trees decide the same way.
+
+The matchers take the same option ([Assertion matchers](/packages/testing/matchers#assertion-matchers)), and so do the snapshots ([Leaving a subtree out](/packages/testing/snapshots#leaving-a-subtree-out)).
+
 ## `listByRole(root, filter)`
 
 Lists every element in one category — `"link"`, `"button"`, `"form"`, `"landmark"`, `"image"`, or `"heading"` — as `role "name"` plus a best-effort locator, using the same role groups as the extension's filter tabs. Returns a formatted string; a token-efficient way to review one kind of element at a time.

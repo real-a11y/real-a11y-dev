@@ -108,6 +108,15 @@ expect(container).toHaveUniqueInteractiveNames();
 expect(brokenContainer).not.toHaveValidLandmarks();
 ```
 
+Each takes an optional `{ exclude }`, a list of CSS selectors for what to leave out before it checks, as the [`assert*` functions](/packages/testing/assertions#leaving-a-subtree-out-exclude) do:
+
+```ts
+// The page, without the dev overlay beside it
+expect(document.body).toHaveValidHeadingOrder({ exclude: ["#dev-overlay"] });
+```
+
+A root inside the list throws, so `.not` can't pass on an empty tree.
+
 `toHaveValidHeadingOrder()` and `toHaveValidLandmarks()` also say the page has an `<h1>` and a `<main>`, so give them the page (`document.body`) or a container that holds one. On a container that holds neither they fail with `Not checked: Missing <h1> — …`, because one element can't say what the page has: see [`skippedChecks`](/packages/testing/assertions#skippedchecks-root-rules).
 
 On failure the matcher surfaces the underlying assertion's message:
@@ -128,7 +137,12 @@ expect(container).toBeValidA11yTree();
 
 // Negation asserts the tree *does* have an ARIA error
 expect(brokenContainer).not.toBeValidA11yTree();
+
+// The page, without the dev overlay beside it
+expect(document.body).toBeValidA11yTree({ exclude: ["#dev-overlay"] });
 ```
+
+`{ exclude }` leaves each match of its CSS selectors out with everything under it, as [the audit matchers](#assertion-matchers) take it. A root inside the list throws.
 
 **It judges what you authored, not what the platform gives you.** A role that comes from the element rather than a `role=` attribute is never reported as an invalid role, and an ARIA state the browser supplies never counts as a missing required attribute — so native controls pass without you writing the ARIA the spec nominally requires:
 
@@ -203,6 +217,15 @@ This is the assertion form of [`tabSequenceSnapshot`](/packages/testing/snapshot
 ```ts
 await flow(container).findByRole("button", { name: "Delete account" }).click();
 expect(container).toHaveTabSequence(['button "Cancel"', 'button "Delete"']);
+```
+
+A second argument, `{ exclude }`, leaves each match of its CSS selectors out with everything under it, and the sequence is the stops that are left:
+
+```ts
+expect(document.body).toHaveTabSequence(
+  ['link "Home"', 'button "New order"', 'link "Privacy"'],
+  { exclude: ["#dev-overlay"] },
+);
 ```
 
 A radio group is one token, on its checked radio. A focusable control inside `aria-hidden="true"` is a ghost stop, and its token ends in ` [aria-hidden]`, as in [`tabSequenceSnapshot`](/packages/testing/snapshots#tabsequencesnapshot-root-options): `'button "Close" [aria-hidden]'`. Keyboard focus lands there and a screen reader announces nothing, so a test can pin it.

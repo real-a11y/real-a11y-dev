@@ -127,6 +127,42 @@ describe("snapshot recorder", () => {
     expect(box.text).toBe('button "Close" [aria-hidden]\nbutton "end"');
   });
 
+  it("records the tree a boxed snapshot read with exclude, without what it left out", () => {
+    document.body.innerHTML = `<main><h1>Orders</h1><button>New order</button></main>
+      <aside id="dev-overlay"><button>Switch variant</button></aside>`;
+    const out = { exclude: ["#dev-overlay"] };
+    const box = boxedTabSequenceSnapshot(document.body, out);
+    expect(box.text).toBe(tabSequenceSnapshot(document.body, out));
+    expect(box.text).toBe('Excluded: #dev-overlay\n\nbutton "New order"');
+    a11ySnapshotSerializer.serialize(box);
+
+    const [record] = records();
+    expect(record).toMatchObject({ kind: "tree", view: "tab", text: box.text });
+    expect(roles(record!, "tree")).toEqual(
+      expect.arrayContaining(["main", "heading", "button"]),
+    );
+    expect(roles(record!, "tree")).not.toContain("complementary");
+  });
+
+  it("refuses a root inside what exclude leaves out with the recorder on, as with it off", () => {
+    document.body.innerHTML = `<aside id="dev-overlay"><button>Switch</button></aside>`;
+    const overlay = document.querySelector("#dev-overlay")!;
+    const out = { exclude: ["#dev-overlay"] };
+    for (const [boxed, fn] of [
+      [boxedTreeSnapshot, "serializeTree"],
+      [boxedOutlineSnapshot, "serializeOutline"],
+      [boxedTabSequenceSnapshot, "serializeTabSequence"],
+    ] as const) {
+      expect(() => boxed(overlay, out)).toThrow(
+        `${fn}: the root element is inside what exclude leaves out, so there is nothing to read.`,
+      );
+    }
+    expect(() => boxedTreeSnapshot(document.body, { exclude: ["!!"] })).toThrow(
+      'Invalid exclude: "!!".',
+    );
+    expect(records()).toEqual([]);
+  });
+
   it("writes the whole tree behind an outline, to open on the headings", () => {
     const root = mount(`<h1>Hi</h1><h2>More</h2><button>Go</button>`);
     const box = boxedOutlineSnapshot(root);

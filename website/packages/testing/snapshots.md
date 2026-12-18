@@ -35,6 +35,7 @@ test("login form structure", () => {
 | `values` | `boolean` | `false` | Print each field's announced value: `textbox "Email" = "jane@x.com"`. See [Field values](#field-values). |
 | `states` | `boolean` | `true` | Print each node's states, description and announced properties as a `{…}` block: `checkbox "Subscribe" {checked=false}`. See [What a line carries](#what-a-line-carries). |
 | `redactInput` | `boolean` | `false` | Strict mode: no field value and no rich-text editor content, names included. See [Strict mode](#strict-mode). |
+| `exclude` | `string[]` | `[]` | CSS selectors for what to leave out of the read: each match, with everything under it. See [Leaving a subtree out](#leaving-a-subtree-out). |
 
 ### What a line carries
 
@@ -116,6 +117,32 @@ treeSnapshot(container, { redactInput: true });
 ```
 
 It works on a DOM root, which it extracts in strict mode. A name is built at extraction, so an already-extracted tree must have been read in strict mode too (its `source.redactInput` is set); any other tree makes it throw rather than print names it can't take a value back out of. `outlineSnapshot` and `tabSequenceSnapshot` take the option the same way.
+
+### Leaving a subtree out
+
+`exclude` is a list of CSS selectors. Every element one of them matches is left out of the read, with everything under it. It is for what is on the page and not the page's: a framework's dev overlay, a mock-response switcher, a chat widget. It is the same option as the CLI's [`--exclude`](/packages/cli/commands#exclude-selector), the MCP tools' [`exclude`](/packages/mcp/tools#leaving-part-of-the-page-out) and the [Playwright adapter's](/packages/testing/playwright#leaving-a-subtree-out-exclude).
+
+```ts
+outlineSnapshot(document.body, { exclude: ["#dev-overlay"] });
+```
+
+```
+Excluded: #dev-overlay
+
+h1 Orders
+```
+
+- **The snapshot says what its read left out.** It opens with one `Excluded: <selector>` line per selector, in the order given, then a blank line. So a snapshot taken with one list and compared with one taken with another shows the list changing, and not only the rows that went with it. With no list, or an empty one, nothing is added.
+- **A selector that matches nothing is not an error**, since an overlay is often not mounted yet. It is named all the same. The line carries no count, where the CLI's does: a committed snapshot must not change with whether the overlay was there when it was taken. The tree's `source.exclude` has the counts.
+- **Selectors match as `querySelectorAll` matches them in the root's document**: never inside a shadow root or an `<iframe>`. A shadow host that matches goes with what its shadow root holds.
+- **A name that reads text from what was left out is kept.** A button whose `aria-labelledby` points into the overlay keeps its name.
+- **The tab sequence lists the stops that are left**, and `numberTabStops` numbers them from `01.` under the header, with no gap where a stop went.
+- **A root inside the list throws** rather than print nothing: `serializeTree: the root element is inside what exclude leaves out, so there is nothing to read.` `document.body` and `document.documentElement` are the page, which a list can empty but not hold.
+- **A string that is not a selector throws** `Invalid exclude: "!!".`
+
+It works on a DOM root. An already-extracted tree must have been read with the same list, or the helper throws rather than print a header the tree doesn't match: build it with `extract(root, mode, { exclude })`, whose `source.exclude` records each selector and how many elements it matched. `outlineSnapshot` and `tabSequenceSnapshot` take the option the same way, and so do the [boxed snapshots](/packages/testing/matchers#boxedtreesnapshot-root-options-—-snapshot-serializer) and [`flow().expectTree`](/packages/testing/flow#expecttree-—-caveat). [`toMatchA11yContract`](/packages/testing/matchers#tomatcha11ycontract-contract-options) reads a snapshot string past its `Excluded:` lines.
+
+For the audit helpers, see [Leaving a subtree out (`exclude`)](/packages/testing/assertions#leaving-a-subtree-out-exclude). [`toBeValidA11yTree`](/packages/testing/matchers#tobevalida11ytree) and [`toHaveTabSequence`](/packages/testing/matchers#tohavetabsequence-expected) take it as well.
 
 ### Using `redact`
 

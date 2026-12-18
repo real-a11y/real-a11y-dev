@@ -16,20 +16,20 @@
   {
     "name": "@real-a11y-dev/inspector (esm)",
     "path": "packages/inspector/dist/index.js",
-    "limit": "60.6 KB",
+    "limit": "61.2 KB",
     "gzip": true
   },
   {
     "name": "@real-a11y-dev/react (esm)",
     "path": "packages/react/dist/index.js",
-    "limit": "32.5 KB",
+    "limit": "33.1 KB",
     "gzip": true,
     "ignore": ["react", "react-dom", "@real-a11y-dev/inspector"]
   },
   {
     "name": "@real-a11y-dev/testing (esm)",
     "path": "packages/testing/dist/index.js",
-    "limit": "44.8 KB",
+    "limit": "45.7 KB",
     "gzip": true
   },
   {
@@ -42,7 +42,7 @@
   {
     "name": "@real-a11y-dev/testing/matchers (esm)",
     "path": "packages/testing/dist/matchers.js",
-    "limit": "52.1 KB",
+    "limit": "53.1 KB",
     "gzip": true
   },
   {

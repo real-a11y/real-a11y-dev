@@ -246,6 +246,22 @@ export function flatParentElement(element: Element): Element | null {
   return safeParentElement(element) ?? shadowHostAbove(element);
 }
 
+/**
+ * The element `element` is in, as the page is laid out: its slot, else its
+ * parent, else the host of its shadow root, and `null` at the top.
+ * `undefined` for one that is in nothing: a child of a shadow host that no
+ * slot takes, or a slot's own content where something is slotted in its place.
+ */
+export function laidOutIn(element: Element): Element | null | undefined {
+  const slot = safeAssignedSlot(element);
+  if (slot) return slot;
+  const parent = safeParentElement(element);
+  if (!parent) return shadowHostAbove(element);
+  if (safeShadowRoot(parent)) return undefined;
+  if (isSlot(parent) && parent.assignedNodes().length > 0) return undefined;
+  return parent;
+}
+
 /** The host of the shadow root `element` sits directly in, if it does. */
 function shadowHostAbove(element: Element): Element | null {
   const parentNode = safeParentNode(element);

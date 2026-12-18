@@ -9,6 +9,7 @@ import {
   getElementRefs,
   type RedactInputOption,
 } from "./dom-extractor.js";
+import type { ExcludeOption } from "./exclude.js";
 import type { StyleCache } from "./role-map.js";
 import { TEXT_RUN_HOST_ROLES, walkOwnText } from "./text-runs.js";
 import { isHiddenOnlyByVisibility } from "./visibility-hidden.js";
@@ -433,11 +434,12 @@ export function buildA11yTree(
  * are "flattened" — their children are promoted to the parent level.
  * This produces a tree that more closely matches what a screen reader sees.
  *
- * `redactInput` is strict mode: see {@link RedactInputOption}.
+ * `redactInput` is strict mode: see {@link RedactInputOption}. `exclude`
+ * leaves parts of the page out: see {@link ExcludeOption}.
  */
 export function extractA11yTree(
   root: Element,
-  options: RedactInputOption = {},
+  options: RedactInputOption & ExcludeOption = {},
 ): ExtractionResult {
   const {
     nodes: domNodes,

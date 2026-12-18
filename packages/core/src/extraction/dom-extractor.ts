@@ -34,7 +34,7 @@ import {
 } from "./clobber-safe.js";
 import { isEditingHost } from "./editing.js";
 import { getActions } from "./element-actions.js";
-import { cutExcluded, exclusionOf } from "./exclude.js";
+import { cutExcluded, exclusionOf, type ExcludeOption } from "./exclude.js";
 import {
   getAnnouncedValue,
   type DescendantTextMemo,
@@ -597,7 +597,8 @@ function focusedNodeId(
  * Options for {@link extractDomTree}. Primarily for internal incremental
  * extraction; the public single-argument form is unchanged.
  */
-export interface ExtractDomTreeOptions extends RedactInputOption {
+export interface ExtractDomTreeOptions
+  extends RedactInputOption, ExcludeOption {
   /** Existing nodes map to update in-place. When provided, extraction is partial. */
   nodes?: Map<string, SemanticNode>;
   /** Parent id for the root of this partial extraction. */
@@ -606,13 +607,6 @@ export interface ExtractDomTreeOptions extends RedactInputOption {
   baseDepth?: number;
   /** Whether to compute the focused element id. Default true for full extractions. */
   includeFocused?: boolean;
-  /**
-   * CSS selectors for what to leave out: every match in the root's document,
-   * never inside a shadow root or a frame, goes with everything under it. The
-   * tree's `source.exclude` says what was left out. A whole extraction only:
-   * a partial one ignores it. Throws on a string that is not a selector.
-   */
-  exclude?: readonly string[];
 }
 
 /** What one extraction carries to every node it builds. */
