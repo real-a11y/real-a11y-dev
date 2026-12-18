@@ -888,7 +888,10 @@ main
   paragraph
     text "A page can mount a popup, or link one to its field, once a recording runs. So the element a recording started on is asked about again after each"
     link "act tool"
-    text "and when"
+    text ", before"
+    link "open_page"
+      code "open_page"
+    text "leaves the page, and when"
     link "stop_timeline"
       code "stop_timeline"
     text "reads it, whatever its selector matches by then. After a navigation, or once the page has replaced that element, there is nothing more to ask: the lines kept came from before. One whose root came to hold part of such a choice meanwhile is dropped, and"

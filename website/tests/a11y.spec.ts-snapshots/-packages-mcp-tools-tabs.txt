@@ -107,6 +107,7 @@ button "Copy Code"
 generic
 link "REAL_A11Y_REDACT_INPUT=1"
 link "act tool"
+link "open_page"
 link "stop_timeline"
 button "Copy Code"
 generic
