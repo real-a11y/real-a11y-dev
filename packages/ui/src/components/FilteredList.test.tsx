@@ -322,4 +322,84 @@ describe("FilteredList (smoke)", () => {
     expect(focusSearch).toHaveBeenCalledTimes(1);
     expect(selected.at(-1)).toBe("n2");
   });
+
+  it("activates the row on Enter under an interactive filter, and only selects it otherwise", () => {
+    const mount = (
+      roleFilter: "button" | "heading",
+      node: Parameters<typeof makeNode>[0],
+    ) => {
+      const onSelect = vi.fn();
+      const onActivate = vi.fn();
+      const nodes = new Map<string, SemanticNode>([[node.id, makeNode(node)]]);
+      act(() =>
+        render(
+          <FilteredList
+            nodes={nodes}
+            roleFilter={roleFilter}
+            query=""
+            onSelect={onSelect}
+            onActivate={onActivate}
+          />,
+          container,
+        ),
+      );
+      const listbox = container.querySelector<HTMLElement>('[role="listbox"]')!;
+      const press = (key: string, shiftKey = false) => {
+        const event = new KeyboardEvent("keydown", {
+          key,
+          shiftKey,
+          bubbles: true,
+          cancelable: true,
+        });
+        act(() => {
+          listbox.dispatchEvent(event);
+        });
+        return event;
+      };
+      return { onSelect, onActivate, press };
+    };
+
+    // A row with an action activates, with no action named: the panel picks
+    // the primary one.
+    const button = mount("button", {
+      id: "b1",
+      role: "button",
+      name: "Save",
+      actions: ["click"],
+    });
+    expect(button.press("Enter").defaultPrevented).toBe(true);
+    expect(button.onActivate).toHaveBeenCalledExactlyOnceWith("b1", undefined);
+    expect(button.onSelect).not.toHaveBeenCalled();
+
+    // Shift+Enter names the step for a row that can step down.
+    const slider = mount("button", {
+      id: "s1",
+      role: "button",
+      name: "Volume",
+      actions: ["increment", "decrement"],
+    });
+    slider.press("Enter", true);
+    expect(slider.onActivate).toHaveBeenCalledExactlyOnceWith(
+      "s1",
+      "decrement",
+    );
+
+    // A row with nothing to do is selected instead.
+    const inert = mount("button", { id: "b2", role: "button", name: "Off" });
+    inert.press("Enter");
+    expect(inert.onActivate).not.toHaveBeenCalled();
+    expect(inert.onSelect).toHaveBeenCalledExactlyOnceWith("b2");
+
+    // Under a filter that isn't interactive, Enter only ever selects.
+    const heading = mount("heading", {
+      id: "h1",
+      role: "heading",
+      name: "Intro",
+      level: "2",
+      actions: ["click"],
+    });
+    expect(heading.press("Enter").defaultPrevented).toBe(true);
+    expect(heading.onActivate).not.toHaveBeenCalled();
+    expect(heading.onSelect).toHaveBeenCalledExactlyOnceWith("h1");
+  });
 });

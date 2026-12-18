@@ -311,6 +311,27 @@ describe("TabSequenceView", () => {
     );
   });
 
+  it("moves the selection by type-ahead, cycling a repeated letter", () => {
+    const nodes = new Map<string, SemanticNode>([
+      ["root", makeRoot(["a", "b", "c"])],
+      ["a", makeFocusable("a", { name: "Alpha" })],
+      ["b", makeFocusable("b", { name: "Beta" })],
+      ["c", makeFocusable("c", { name: "Blueberry" })],
+    ]);
+    const { list, onSelect } = mount(nodes);
+
+    press(list, "b");
+    expect(onSelect).toHaveBeenLastCalledWith("b");
+    press(list, "b");
+    expect(onSelect).toHaveBeenLastCalledWith("c");
+    expect(list.getAttribute("aria-activedescendant")).toBe(
+      list.querySelectorAll('[role="option"]')[2]!.id,
+    );
+    // A letter no stop starts with moves nothing.
+    press(list, "z");
+    expect(onSelect).toHaveBeenCalledTimes(2);
+  });
+
   it("names no stop that says a sensitive field's choice, and finds none by its text", () => {
     const nodes = new Map<string, SemanticNode>([
       ["root", makeRoot(["a", "b"])],

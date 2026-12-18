@@ -303,17 +303,11 @@
     }
   },
   "packages/ui/src/components/FilteredList.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "packages/ui/src/components/TabSequenceView.tsx": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
