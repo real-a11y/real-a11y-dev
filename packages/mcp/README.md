@@ -238,8 +238,9 @@ the native reads' parameter, a different mechanism. A walk that holds part of
 what a withheld choice is made in, one option of a card's expiry month say, or
 leaves part of it out with `exclude`, is refused, whichever option is chosen:
 the list's one tab stop is its chosen item, so whether the walk has a stop would
-say which that is. `start_timeline` refuses such a root too. Name the whole
-popup, or something around it.
+say which that is. `start_timeline` refuses such a root too, and
+`stop_timeline` drops a recording whose root came to hold one while it ran.
+Name the whole popup, or something around it.
 
 Because a native tree carries no tab order, `inspect_page` has no tab-order
 section at all. It doesn't print an empty one: an empty block reads as *nothing

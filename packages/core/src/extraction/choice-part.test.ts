@@ -107,7 +107,66 @@ describe("a walk that holds part of a withheld choice", () => {
     });
   });
 
-  it("is one inside a list the active option is in and the field doesn't name", () => {
+  it("is not one that holds the whole of a list inside its combobox", () => {
+    const around = (link: string) => (chosen: string) =>
+      `<div id="w" role="combobox" ${link}><input id="f" ` +
+      `autocomplete="cc-exp-month">${list(chosen)}</div><button>Pay</button>`;
+    for (const html of [around('aria-controls="lb"'), around("")]) {
+      expect(part(html, "#lb")).toBeNull();
+      expect(part(html, "#f")).toBeNull();
+      expect(part(html, "#w")).toBeNull();
+      expect(part(html, "body", { exclude: ["#lb"] })).toBeNull();
+      expect(part(html, "#o1")).toEqual({ at: "root" });
+      expect(part(html, "body", { exclude: ["#o1"] })).toEqual({
+        at: "exclude",
+        selector: "#o1",
+      });
+    }
+    // Any list box's choice, in strict mode.
+    const ordinary = (chosen: string) =>
+      `<div id="w" role="combobox"><input id="f">${list(chosen)}</div>`;
+    const strict = { redactInput: true };
+    expect(part(ordinary, "#lb", strict)).toBeNull();
+    expect(part(ordinary, "#f", strict)).toBeNull();
+    expect(part(ordinary, "#o1", strict)).toEqual({ at: "root" });
+  });
+
+  it("is not one at the field of a combobox that holds nothing else", () => {
+    const bare = () =>
+      `<div id="w" role="combobox"><span><input id="f" ` +
+      `autocomplete="cc-exp-month"></span></div><button id="pay">Pay</button>`;
+    expect(part(bare, "#f")).toBeNull();
+    expect(part(bare, "#pay")).toBeNull();
+  });
+
+  it("takes the popup a combobox names for the field inside it", () => {
+    // ARIA 1.1: the wrapper owns the list, the input has the active option.
+    const html = (chosen: string) =>
+      `<div role="combobox" aria-owns="lb"><input id="f" ` +
+      `autocomplete="cc-exp-month" aria-activedescendant="${chosen}"></div>` +
+      `${list(chosen)}<ul id="sizes" role="listbox"><li id="s" role="option">S</li></ul>`;
+    expect(part(html, "#lb")).toBeNull();
+    expect(part(html, "#sizes")).toBeNull();
+    expect(part(html, "#s")).toBeNull();
+    expect(part(html, "#o1")).toEqual({ at: "root" });
+  });
+
+  it("answers alike wherever the active option is, in the named list or not", () => {
+    // `part` asks with o1 active, in the list the field names, and with o2,
+    // in one it doesn't: a refusal that told them apart would say which.
+    const html = (chosen: string) =>
+      `<input ${FIELD} aria-controls="a" aria-activedescendant="${chosen}">` +
+      `<ul id="a" role="listbox"><li id="o1" role="option">1</li></ul>` +
+      `<ul id="b" role="listbox"><li id="o2" role="option">2</li></ul>` +
+      `<ul id="z" role="listbox"><li id="s" role="option">S</li></ul>`;
+    expect(part(html, "#z")).toBeNull();
+    expect(part(html, "#s")).toBeNull();
+    expect(part(html, "#b")).toBeNull();
+    expect(part(html, "#a")).toBeNull();
+    expect(part(html, "#o1")).toEqual({ at: "root" });
+  });
+
+  it("is one inside any list, where the field names a popup with nothing in it", () => {
     const html = (chosen: string) =>
       `<input ${FIELD} aria-controls="help" aria-activedescendant="${chosen}">` +
       `<div id="help" role="listbox"></div>${list(chosen)}`;

@@ -231,7 +231,13 @@ Neither walk may hold part of a choice that [every read withholds](#views). Unde
 rootSelector "#month-3" is part of a choice every read withholds: where the tab stop or the focus is would say what was chosen. Pass an element that holds the whole field, its popup included, or omit rootSelector for the whole page.
 ```
 
-An element that holds the whole choice is a root like any other: the popup itself, or where a field controls two lists, or a list takes in options from elsewhere with `aria-owns`, what is around all of them. A field that links its popup by `aria-activedescendant` alone doesn't say which list is its own, so beside one a root holds every list, grid and menu on the page, or none. That holds for what a card's expiry month or year opens, and with [`REAL_A11Y_REDACT_INPUT=1`](#real-a11y-redact-input) for every listbox.
+An element that holds the whole choice is a root like any other: the popup itself, also inside the combobox that names it, or where a field controls two lists, or a list takes in options from elsewhere with `aria-owns`, what is around all of them. A field that names a list is taken at its word. One with an active option (`aria-activedescendant`) that names no list with options in it doesn't say which list is its own, so beside one a root holds every list, grid and menu on the page, or none. That holds for what a card's expiry month or year opens, and with [`REAL_A11Y_REDACT_INPUT=1`](#real-a11y-redact-input) for every listbox.
+
+A page can mount a popup, or link one to its field, once a recording runs. So a recording's root is asked about again after each [act tool](#act) and when [`stop_timeline`](#stop-timeline) reads it. One whose root came to hold part of such a choice meanwhile is dropped, and `stop_timeline` answers with a tool error in place of its lines:
+
+```
+The recording is dropped: while it ran, rootSelector "#month-3" came to hold part of a choice every read withholds, and where focus went would say what was chosen. Record an element that holds the whole field, its popup included, or omit rootSelector for the whole page.
+```
 
 ## Leaving part of the page out
 
@@ -754,7 +760,7 @@ Parameters:
 
 _Stops the recording and returns it._
 
-Return the recording's lines, one per event, followed by a note when the page ended it first: a navigation, the page closing, or the page replacing the recorded root without a navigation (Turbo swapping `<body>`, a route remounting `<main>`). The lines from before that are kept. With nothing recorded it returns `(nothing recorded)`; with no recording running, an error naming `start_timeline`.
+Return the recording's lines, one per event, followed by a note when the page ended it first: a navigation, the page closing, or the page replacing the recorded root without a navigation (Turbo swapping `<body>`, a route remounting `<main>`). The lines from before that are kept. With nothing recorded it returns `(nothing recorded)`; with no recording running, an error naming `start_timeline`. A recording whose root [came to hold part of a withheld choice](#what-a-selector-may-say) while it ran is dropped, and the answer is an error that says so.
 
 Parameters:
 

@@ -202,6 +202,19 @@ export function holdsSensitiveField(element: Element): boolean {
 }
 
 /**
+ * `element` holds, in the flat tree, something besides a sensitive field and
+ * what is around one: what could be the popup of a combobox that says nothing
+ * of where its popup is.
+ */
+export function holdsMoreThanField(element: Element): boolean {
+  return childrenOf(element).some(
+    (child) =>
+      !isSensitiveField(child) &&
+      (!holdsSensitiveField(child) || holdsMoreThanField(child)),
+  );
+}
+
+/**
  * True for an element whose popup holds a sensitive field's choice: the field
  * itself ({@link isSensitiveField}), or a combobox around one, the ARIA 1.1
  * pattern. Such a wrapper carries `aria-controls` or `aria-owns` for the

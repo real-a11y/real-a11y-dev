@@ -6,8 +6,10 @@
  * answer with no such selector: the chosen option is its list's one tab stop,
  * and where focus goes when the list opens, so a walk inside `#option-3` has
  * something in it only when that is the one. The page is asked first, and the
- * refusal is the same whichever option is chosen. The reads of Chromium's
- * tree need none of this: they list every option alike.
+ * refusal is the same whichever option is chosen. A recording's page is asked
+ * again after each act tool and before it is read, since a popup can mount
+ * once it runs. The reads of Chromium's tree need none of this: they list
+ * every option alike.
  */
 
 import type { A11ySession } from "@real-a11y-dev/browser";
@@ -57,3 +59,11 @@ export async function withheldChoiceRefusal(
   }
   return undefined;
 }
+
+/**
+ * The tool error for a recording whose root came to hold part of a withheld
+ * choice after `start_timeline` had asked: a popup mounted, or linked to its
+ * field, meanwhile. The same words whichever option is chosen.
+ */
+export const droppedRecordingText = (rootSelector: string): string =>
+  `The recording is dropped: while it ran, ${rootLabel(rootSelector)} came to hold part of a choice every read withholds, and where focus went would say what was chosen. Record an element that holds ${HOLDS_WHOLE}, or omit rootSelector for the whole page.`;

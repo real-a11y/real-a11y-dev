@@ -42,7 +42,7 @@ async function dispatch(
   try {
     return await rec.session.act(request, excludeOption(exclude));
   } catch (err) {
-    await discardActionTimeline(timeline);
+    await discardActionTimeline(timeline, rec);
     throw err;
   }
 }
@@ -162,7 +162,7 @@ function registerClick(ctx: ActToolContext): void {
           exclude,
         );
         if (!result.success) {
-          await discardActionTimeline(timeline);
+          await discardActionTimeline(timeline, rec);
           return actFailure("click_element", result.error);
         }
         return text(
@@ -227,7 +227,7 @@ function registerTypeText(ctx: ActToolContext): void {
           exclude,
         );
         if (!result.success) {
-          await discardActionTimeline(timeline);
+          await discardActionTimeline(timeline, rec);
           return actFailure("type_text", result.error);
         }
         return text(
@@ -286,7 +286,7 @@ function registerFocus(ctx: ActToolContext): void {
           exclude,
         );
         if (!result.success) {
-          await discardActionTimeline(timeline);
+          await discardActionTimeline(timeline, rec);
           return actFailure("focus_element", result.error);
         }
         const inputNote = result.requiresInput

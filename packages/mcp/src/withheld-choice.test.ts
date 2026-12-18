@@ -52,7 +52,11 @@ class PartSession {
   }
   async startTimeline() {
     this.walks.push("startTimeline");
-    return { events: () => [], ended: () => null };
+    return {
+      events: () => [],
+      ended: () => null,
+      stop: async () => ({ events: [], end: "stopped" }),
+    };
   }
 }
 
@@ -149,6 +153,60 @@ describe("a walk that holds part of a withheld choice", () => {
         /^rootSelector "#gone" matched no element on the page\. Pass a CSS/,
       );
     }
+  });
+});
+
+describe("a recording whose root comes to hold part of a withheld choice", () => {
+  const DROPPED =
+    'The recording is dropped: while it ran, rootSelector "#o2" came to hold part of a choice every read withholds, and where focus went would say what was chosen. Record an element that holds the whole field, its popup included, or omit rootSelector for the whole page.';
+
+  it("is dropped by stop_timeline, and the next one can start", async () => {
+    const session = new PartSession();
+    const call = await connect(session);
+    expect(
+      (await call("start_timeline", { rootSelector: "#o2" })).isError,
+    ).toBe(false);
+    // The popup mounts, or its field links it, once the recording runs.
+    session.part = { at: "root" };
+    expect(await call("stop_timeline", { events: true })).toEqual({
+      isError: true,
+      text: DROPPED,
+    });
+    session.part = null;
+    expect(
+      (await call("start_timeline", { rootSelector: "#o2" })).isError,
+    ).toBe(false);
+    expect((await call("stop_timeline")).isError).toBe(false);
+  });
+
+  it("is asked about again when it stops, with the mode the server runs in", async () => {
+    for (const redactInput of [false, true]) {
+      const session = new PartSession();
+      const call = await connect(session, redactInput);
+      await call("start_timeline", { rootSelector: "main" });
+      await call("stop_timeline");
+      expect(session.asked).toEqual([
+        { root: "main", options: { exclude: [], redactInput } },
+        { root: "main", options: { exclude: [], redactInput } },
+      ]);
+    }
+  });
+
+  it("is read as it was when the page can't be asked any more", async () => {
+    const session = new PartSession();
+    const call = await connect(session);
+    await call("start_timeline", { rootSelector: "#o2" });
+    session.part = new Error("page.evaluate: Target closed");
+    expect((await call("stop_timeline")).isError).toBe(false);
+  });
+
+  it("is not asked about for the whole page", async () => {
+    const session = new PartSession();
+    const call = await connect(session);
+    await call("start_timeline");
+    session.part = { at: "root" };
+    expect((await call("stop_timeline")).isError).toBe(false);
+    expect(session.asked).toEqual([]);
   });
 });
 

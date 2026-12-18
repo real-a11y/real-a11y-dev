@@ -13,15 +13,15 @@
  * The answer here may not hang on the choice either, or a refusal would say
  * it. So this reads what a page is made of (which fields withhold a choice,
  * what they control and own, which elements are lists and options) and never
- * what is chosen: not a state, not a `tabindex`. The active option is asked
- * one thing only, whether it sits outside everything its field names, which a
- * page that follows ARIA never has.
+ * what is chosen: not a state, not a `tabindex`, and not where the active
+ * option is. A field that names a popup is taken at its word.
  */
 
 import { elementById } from "./aria-owner.js";
 import {
   deepQuery,
   elementsWithId,
+  holdsMoreThanField,
   isSensitiveChoiceHost,
   isWithin,
   pageScopes,
@@ -61,7 +61,8 @@ const hasRole = (element: Element, roles: ReadonlySet<string>): boolean =>
   tokensOf(element, "role").some((role) => roles.has(role.toLowerCase()));
 
 const OPTION: ReadonlySet<string> = new Set(["option"]);
-const CHOICE_FIELD: ReadonlySet<string> = new Set(["listbox", "combobox"]);
+const COMBOBOX: ReadonlySet<string> = new Set(["combobox"]);
+const LIST_BOX: ReadonlySet<string> = new Set(["listbox"]);
 
 /** What the page is made of, as far as a choice goes. */
 interface PageChoices {
@@ -105,43 +106,87 @@ function isOneItem(target: Element, host: Element, page: PageChoices) {
 }
 
 /**
- * What the choice of the sensitive field `host` is made in: what it holds
- * itself, and what it names in `aria-controls` and `aria-owns`, taken at its
- * word. A second element with a named id is the same popup in another copy of
- * the form, so a group of its own.
+ * What of `host` bounds the choice made inside it, apart from what a popup in
+ * `popups` already does: each list, grid or menu it holds, and `host` itself
+ * only for an item in none of them. A combobox around its field and its list
+ * box is not part of the choice: the list box is.
+ */
+function heldBy(
+  host: Element,
+  popups: readonly Element[],
+  { parts }: PageChoices,
+): Element[] {
+  const inside = parts.filter(
+    (el) =>
+      el !== host &&
+      isWithin(el, host) &&
+      !popups.some((popup) => isWithin(el, popup)),
+  );
+  const lists = inside.filter((el) => hasRole(el, POPUP_CHOICE_ROLES));
+  const loose = inside.some((el) => !lists.some((one) => isWithin(el, one)));
+  return [...(loose ? [host] : []), ...lists];
+}
+
+/** `host`, and a combobox around it: in the ARIA 1.1 pattern the wrapper
+ *  names the popup, for the field inside it too. */
+function namersOf(host: Element): Element[] {
+  for (let el = flatParentElement(host); el; el = flatParentElement(el)) {
+    if (hasRole(el, COMBOBOX)) return [host, el];
+  }
+  return [host];
+}
+
+/** What `host` names in `aria-controls` and `aria-owns`, each id read in its
+ *  namer's tree scope: every element with it, the first being the one meant. */
+const namedBy = (host: Element): Element[][] =>
+  namersOf(host).flatMap((namer) =>
+    [...tokensOf(namer, "aria-controls"), ...tokensOf(namer, "aria-owns")]
+      .map((id) => elementsWithId(idScope(namer), id))
+      .filter((elements) => elements.length > 0),
+  );
+
+/**
+ * What the choice of the sensitive field `host` is made in: what it names in
+ * `aria-controls` and `aria-owns`, taken at its word, and what it holds
+ * itself ({@link heldBy}). A second element with a named id is the same popup
+ * in another copy of the form, so a group of its own.
  *
- * A field that links its popup by `aria-activedescendant` alone, or names the
- * chosen option, names no popup that stays the same from one choice to the
- * next. Any list on the page may then be it, so they are one group together:
- * those the page gives a role, since a native drop-down or radio is no popup.
+ * A combobox around its field that names no list and holds none is the group
+ * itself when it holds anything more than the field: its popup is in there,
+ * made of elements no role tells apart, such as a dialog's buttons.
+ *
+ * A field with an active option (`aria-activedescendant`) that names no
+ * element with an item in it, or names the chosen option, names no popup that
+ * stays the same from one choice to the next. Any list on the page may then
+ * be it, so they are one group together: those the page gives a role, since a
+ * native drop-down or radio is no popup. Where the active option is, is never
+ * asked: a field that names a list with items in it is taken at its word.
  */
 function groupsOf(host: Element, page: PageChoices): Group[] {
-  const scope = idScope(host);
-  const named = [
-    ...tokensOf(host, "aria-controls"),
-    ...tokensOf(host, "aria-owns"),
-  ]
-    .map((id) => elementsWithId(scope, id))
-    .filter((elements) => elements.length > 0);
-  // A combobox around its field holds the popup too where it names none
-  // outside itself, whatever the popup is made of.
-  const holdsOwn =
-    page.parts.some((el) => el !== host && isWithin(el, host)) ||
-    (!isSensitiveField(host) && named.flat().every((el) => isWithin(el, host)));
+  const named = namedBy(host);
+  const targets = named.flat();
+  // A named item bounds nothing: which one is named hangs on the choice.
+  const popups = targets.filter((el) => !isOneItem(el, host, page));
+  const held = heldBy(host, popups, page);
+  const bounded =
+    held.length > 0 ||
+    isSensitiveField(host) ||
+    page.parts.some((el) => targets.some((target) => isWithin(el, target)));
+  const own = bounded || !holdsMoreThanField(host) ? held : [host];
   const groups = [
-    [...(holdsOwn ? [host] : []), ...named.map(([first]) => first!)],
+    [...own, ...named.map(([first]) => first!)],
     ...named.flatMap(([, ...copies]) => copies.map((copy) => [copy])),
   ].map((pieces) => withOwned(pieces, page));
 
   const known = groups.flat();
-  const active = tokensOf(host, "aria-activedescendant");
+  const holdsItem = page.parts.some(
+    (el) =>
+      hasRole(el, CHOICE_ITEM_ROLES) &&
+      known.some((piece) => isWithin(el, piece)),
+  );
   const unnamed =
-    active.length > 0 &&
-    (known.length === 0 ||
-      active
-        .flatMap((id) => elementsWithId(scope, id))
-        .some((option) => !known.some((piece) => isWithin(option, piece))));
-  const oneItem = named.flat().some((el) => isOneItem(el, host, page));
+    tokensOf(host, "aria-activedescendant").length > 0 && !holdsItem;
+  const oneItem = popups.length < targets.length;
   if (!unnamed && !oneItem) return groups;
   const lists = page.parts.filter((el) => tokensOf(el, "role").length > 0);
   return [...groups, withOwned(lists, page)];
@@ -175,15 +220,22 @@ function withheldGroups(root: Element, redactInput: boolean): Group[] {
   const groups = hosts.flatMap((host) => groupsOf(host, page));
   if (!redactInput) return groups;
   const around = aroundOptions(page.parts);
-  const fields = candidates.filter((el) => hasRole(el, CHOICE_FIELD));
+  const lists = candidates.filter((el) => hasRole(el, LIST_BOX));
+  const boxes = candidates.filter(
+    (el) => hasRole(el, COMBOBOX) && !lists.includes(el),
+  );
   return [
     ...groups,
     // Of each, the elements that hold an option: the field of a list it owns
-    // elsewhere holds none itself.
-    ...fields.map((field) =>
-      withOwned([field], page).filter((el) => around.has(el)),
+    // elsewhere holds none itself, and a combobox around its list box is no
+    // part of the choice made in it.
+    ...lists.map((list) => withOwned([list], page)),
+    ...boxes.map((box) =>
+      withOwned([box], page).flatMap((el) =>
+        el === box ? heldBy(box, [], page) : [el],
+      ),
     ),
-  ];
+  ].map((group) => group.filter((el) => around.has(el)));
 }
 
 /** `tops` and what they hold meet `group` at all. */

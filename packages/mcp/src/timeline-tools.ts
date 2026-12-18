@@ -35,7 +35,10 @@ import {
 import { SELECTOR_GRAMMAR } from "./selector-grammar.js";
 import type { SessionRecord } from "./sessions.js";
 import { errText, MAX_OUTPUT_CHARS, text } from "./tool-output.js";
-import { withheldChoiceRefusal } from "./withheld-choice.js";
+import {
+  droppedRecordingText,
+  withheldChoiceRefusal,
+} from "./withheld-choice.js";
 
 /** What the timeline tools borrow from `buildServer`'s closure. */
 export interface TimelineToolContext {
@@ -247,11 +250,39 @@ export type ActionTimeline =
       replaced: Exclude<TimelineEnd, "stopped"> | null;
     }
   /** `start_timeline` is recording on this session: the lines go there. */
-  | { kind: "held" }
+  | { kind: "held"; redactInput: boolean }
   /** The session can't record (an embedder's session without it). */
   | { kind: "unsupported" }
   /** The recorder couldn't start on this page. */
   | { kind: "failed" };
+
+/**
+ * Ask again whether the root of the session's `start_timeline` recording
+ * holds part of a withheld choice, and mark the recording if it does.
+ * `start_timeline` asked before it began, and a page can mount a popup, or
+ * link one to its field, afterwards: an act tool is how an agent makes it. So
+ * this runs after each one and before `stop_timeline` reads. It asks how the
+ * page is built, so the mark doesn't hang on the choice either. Never throws:
+ * a root that is gone has ended the recording, which says so itself.
+ */
+async function markIfWithheld(
+  rec: SessionRecord,
+  redactInput: boolean,
+): Promise<void> {
+  const held = rec.timeline;
+  // Also once the page has ended it: a replaced root keeps the lines from
+  // before, and the page that made them can still be asked.
+  if (!held || held.withheld) return;
+  try {
+    const part = await withheldChoiceRefusal(rec.session, {
+      rootSelector: held.root,
+      redactInput,
+    });
+    if (part) held.withheld = true;
+  } catch {
+    // Nothing to ask: the root or the page is gone.
+  }
+}
 
 /**
  * Start recording just before an act tool dispatches. Never throws: an
@@ -266,7 +297,7 @@ export async function startActionTimeline(
   // has ended that one (a navigation), it records nothing more, so this
   // action records its own; the agent's keeps its result for stop_timeline.
   const replaced = rec.timeline?.timeline.ended() ?? null;
-  if (rec.timeline && replaced === null) return { kind: "held" };
+  if (rec.timeline && replaced === null) return { kind: "held", redactInput };
   const start = rec.session.startTimeline?.bind(rec.session);
   if (!start) return { kind: "unsupported" };
   try {
@@ -289,8 +320,13 @@ export async function startActionTimeline(
 }
 
 /** Stop an action's timeline without reading it: the action failed. */
-export async function discardActionTimeline(t: ActionTimeline): Promise<void> {
+export async function discardActionTimeline(
+  t: ActionTimeline,
+  rec: SessionRecord,
+): Promise<void> {
   if (t.kind === "recording") await t.timeline.stop().catch(() => {});
+  // A failed action may still have changed the page.
+  if (t.kind === "held") await markIfWithheld(rec, t.redactInput);
 }
 
 /**
@@ -311,6 +347,7 @@ export async function finishActionTimeline(
       return "";
     case "held":
       if (typed !== undefined) rec.timeline?.typed.push(typed);
+      await markIfWithheld(rec, t.redactInput);
       return `\n\nTimeline: start_timeline is recording on this session, so what this ${action} did comes with stop_timeline.`;
     case "failed":
       return `\n\nTimeline: not recorded — the recorder couldn't start on this page.`;
@@ -450,13 +487,13 @@ function registerStart(ctx: TimelineToolContext): void {
 }
 
 function registerStop(ctx: TimelineToolContext): void {
-  const { server, sessionParam, withSession } = ctx;
+  const { server, sessionParam, withSession, redactInput } = ctx;
   server.registerTool(
     "stop_timeline",
     {
       title: "Stop the timeline and read it",
       description:
-        'Stop the recording start_timeline began and return it, one line per event in the order the page made them: `focus     button "New draft"` (focus moved there), `focus     (none)` (focus dropped to the page), `announce  status "Draft deleted."` (a live region spoke), `click     button "Delete draft"` (a click landed there), `press     Escape` (a key that types no text), `type      textbox "Search"` (typing went into that field, never what was typed), with `[hidden]` on a focused node assistive tech can\'t reach. Says so when a navigation, a closed page or a replaced root ended the recording first; the lines before that are kept. Text type_text typed meanwhile reads [REDACTED]. Pass events=true for the same events as JSON too.',
+        'Stop the recording start_timeline began and return it, one line per event in the order the page made them: `focus     button "New draft"` (focus moved there), `focus     (none)` (focus dropped to the page), `announce  status "Draft deleted."` (a live region spoke), `click     button "Delete draft"` (a click landed there), `press     Escape` (a key that types no text), `type      textbox "Search"` (typing went into that field, never what was typed), with `[hidden]` on a focused node assistive tech can\'t reach. Says so when a navigation, a closed page or a replaced root ended the recording first; the lines before that are kept. A recording whose root came to hold part of a withheld choice while it ran is dropped, as a tool error. Text type_text typed meanwhile reads [REDACTED]. Pass events=true for the same events as JSON too.',
       inputSchema: {
         events: z
           .boolean()
@@ -481,11 +518,13 @@ function registerStop(ctx: TimelineToolContext): void {
             "No timeline is recording on this session. Call start_timeline first.",
           );
         }
+        await markIfWithheld(rec, redactInput);
         // Let go whether or not the stop answers: a timeline holds its
         // result, so a failed stop keeps failing, and holding it would block
         // every later start_timeline.
         rec.timeline = undefined;
         const result = await held.timeline.stop();
+        if (held.withheld) return errText(droppedRecordingText(held.root));
         const redact = typedPatterns(held.typed);
         const url = result.url ?? rec.session.currentUrl();
         const body = [

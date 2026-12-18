@@ -86,6 +86,20 @@ const placed = (chosen: number) => `<!doctype html><html lang="en"><head>
 <button onclick="document.getElementById('m${chosen}').focus()">Open months</button>
 </main></body></html>`;
 
+/**
+ * A card form that links its list only while it is open, as many do: closed,
+ * the list is in the page, hidden, and the field names nothing.
+ */
+const late = (chosen: number) => `<!doctype html><html lang="en"><head>
+<title>Pay</title></head><body><main><h1>Pay</h1>
+<input id="month" autocomplete="cc-exp-month" role="combobox" aria-label="Month"
+  aria-expanded="false">
+<div id="pop" hidden>${list("lb", "Month", chosen)}</div>
+<button onclick="month.setAttribute('aria-controls', 'lb'); pop.hidden = false;
+  document.getElementById('lb${chosen}').focus()">Open months</button>
+<button onclick="month.removeAttribute('aria-controls'); pop.hidden = true">Close months</button>
+</main></body></html>`;
+
 /** A rich-text editor with a pasted link in it. */
 const editor = (chosen: number) => `<!doctype html><html lang="en"><head>
 <title>Notes</title></head><body><main><h1>Notes</h1>
@@ -215,6 +229,41 @@ describe("the choice a withheld field holds", () => {
     });
     expect(three).toBe(two);
     expect(two).toMatch(PART);
+  });
+
+  it("is not answered by a recording whose list is linked once it runs", async () => {
+    const DROPPED =
+      '[isError] The recording is dropped: while it ran, rootSelector "#lb2" came to hold part of a choice';
+    for (const then of [[], [{ role: "button", name: "Close months" }]]) {
+      const [two, three] = await both(normal, late, async () => {
+        const started = await normal.call("start_timeline", {
+          rootSelector: "#lb2",
+        });
+        expect(started).toMatch(/^Recording a timeline/);
+        for (const target of [
+          { role: "button", name: "Open months" },
+          ...then,
+        ]) {
+          expect(await normal.call("click_element", target)).toMatch(
+            /^Clicked button/,
+          );
+        }
+        return normal.call("stop_timeline", { events: true });
+      });
+      expect(three).toBe(two);
+      expect(two.startsWith(DROPPED), two).toBe(true);
+    }
+    // The whole list is a root like any other, before and after.
+    const [two, three] = await both(normal, late, async () => {
+      await normal.call("start_timeline", { rootSelector: "#lb" });
+      await normal.call("click_element", {
+        role: "button",
+        name: "Open months",
+      });
+      return normal.call("stop_timeline");
+    });
+    expect(three).toBe(two);
+    expect(two).toMatch(/^focus +option "\[redacted\]"/);
   });
 
   it("is not placed in its list by the tab order or a recording", async () => {
