@@ -262,10 +262,9 @@ export type ActionTimeline =
  * holds part of a withheld choice, and mark the recording if it does.
  * `start_timeline` asked before it began, and a page can mount a popup, or
  * link one to its field, afterwards: an act tool is how an agent makes it. So
- * this runs after each one and before `stop_timeline` reads, also once the
- * page has ended the recording, which keeps the lines from before. It asks
- * how the page is built, so the mark doesn't hang on the choice either.
- * Never throws.
+ * this runs after each one and before `stop_timeline` reads. It asks how the
+ * page is built, so the mark doesn't hang on the choice either, and a mark
+ * stays whatever the page does next. Never throws.
  */
 async function markIfWithheld(
   rec: SessionRecord,

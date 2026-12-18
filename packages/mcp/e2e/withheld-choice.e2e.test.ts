@@ -101,6 +101,22 @@ const late = (chosen: number) => `<!doctype html><html lang="en"><head>
 <button id="pay">Pay</button>
 </main></body></html>`;
 
+/** A page before the card form, with a button under the id an option has
+ *  there. */
+const CART = `<!doctype html><html lang="en"><head><title>Cart</title></head>
+<body><main><h1>Cart</h1><button id="lb2">Checkout</button></main></body></html>`;
+
+/** A card form that mounts its list where a button was, under one id. */
+const remounts = (chosen: number) => `<!doctype html><html lang="en"><head>
+<title>Pay</title></head><body><main><h1>Pay</h1>
+<input id="month" autocomplete="cc-exp-month" role="combobox" aria-label="Month">
+<div id="slot"><button id="lb2">Choose a month</button></div>
+<template id="months">${list("lb", "Month", chosen)}</template>
+<button onclick="month.setAttribute('aria-controls', 'lb');
+  slot.replaceChildren(months.content.cloneNode(true));
+  document.getElementById('lb${chosen}').focus()">Open months</button>
+</main></body></html>`;
+
 /** A rich-text editor with a pasted link in it. */
 const editor = (chosen: number) => `<!doctype html><html lang="en"><head>
 <title>Notes</title></head><body><main><h1>Notes</h1>
@@ -304,6 +320,43 @@ describe("the choice a withheld field holds", () => {
     });
     expect(three).toBe(two);
     expect(two).toMatch(/^focus +button "Pay"/);
+  });
+
+  it("leaves a recording alone when a later page has an option under its selector", async () => {
+    const asked = [];
+    for (const chosen of [2, 3]) {
+      await normal.open(CART);
+      await normal.call("start_timeline", { rootSelector: "#lb2" });
+      await normal.call("focus_element", { role: "button", name: "Checkout" });
+      await normal.open(page(chosen));
+      // The note says where the page went: here, a URL that is the page.
+      const stopped = await normal.call("stop_timeline");
+      asked.push(stopped.replace(/data:\S+/, "URL"));
+    }
+    expect(asked[1]).toBe(asked[0]);
+    // What the cart recorded, and that a navigation ended it.
+    expect(asked[0]).toBe(
+      'focus     button "Checkout"\n(a navigation ended the recording: the page moved to URL and the lines above came before it)',
+    );
+  });
+
+  it("leaves a recording alone when the page mounts an option where its element was", async () => {
+    const [two, three] = await both(normal, remounts, async () => {
+      await normal.call("start_timeline", { rootSelector: "#lb2" });
+      await normal.call("focus_element", {
+        role: "button",
+        name: "Choose a month",
+      });
+      await normal.call("click_element", {
+        role: "button",
+        name: "Open months",
+      });
+      return normal.call("stop_timeline");
+    });
+    expect(three).toBe(two);
+    // What the button recorded, not the option that took its id.
+    expect(two).toMatch(/^focus +button "Choose a month"\n/);
+    expect(two).not.toMatch(/option/);
   });
 
   it("is not placed in its list by the tab order or a recording", async () => {

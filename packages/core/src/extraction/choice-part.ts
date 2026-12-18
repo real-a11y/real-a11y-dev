@@ -61,6 +61,15 @@ const hasRole = (element: Element, roles: ReadonlySet<string>): boolean =>
   tokensOf(element, "role").some((role) => roles.has(role.toLowerCase()));
 
 const OPTION: ReadonlySet<string> = new Set(["option"]);
+const GRID: ReadonlySet<string> = new Set(["grid", "treegrid"]);
+/** What a grid's choice is made among, as a list's is among its options. */
+const GRID_ITEM_ROLES: ReadonlySet<string> = new Set([
+  "row",
+  "gridcell",
+  "cell",
+  "rowheader",
+  "columnheader",
+]);
 const COMBOBOX: ReadonlySet<string> = new Set(["combobox"]);
 const LIST_BOX: ReadonlySet<string> = new Set(["listbox"]);
 
@@ -127,6 +136,23 @@ function heldBy(
   return [...(loose ? [host] : []), ...lists];
 }
 
+/**
+ * True when one of `pieces` holds something a choice is made among: an
+ * option, a tree item, a radio, or a row or cell of a grid. Which of them is
+ * chosen, or active, is not read.
+ */
+function holdItems(pieces: Group, { parts }: PageChoices): boolean {
+  return parts.some(
+    (el) =>
+      pieces.some((piece) => isWithin(el, piece)) &&
+      (hasRole(el, CHOICE_ITEM_ROLES) ||
+        (hasRole(el, GRID) &&
+          deepQuery(el, "[role], tr, td, th").some(
+            (inside) => inside !== el && hasRole(inside, GRID_ITEM_ROLES),
+          ))),
+  );
+}
+
 /** `host`, and a combobox around it: in the ARIA 1.1 pattern the wrapper
  *  names the popup, for the field inside it too. */
 function namersOf(host: Element): Element[] {
@@ -156,11 +182,12 @@ const namedBy = (host: Element): Element[][] =>
  * made of elements no role tells apart, such as a dialog's buttons.
  *
  * A field with an active option (`aria-activedescendant`) that names no
- * element with an item in it, or names the chosen option, names no popup that
- * stays the same from one choice to the next. Any list on the page may then
- * be it, so they are one group together: those the page gives a role, since a
- * native drop-down or radio is no popup. Where the active option is, is never
- * asked: a field that names a list with items in it is taken at its word.
+ * element with an item in it ({@link holdItems}), or names the chosen option,
+ * names no popup that stays the same from one choice to the next. Any list on
+ * the page may then be it, so they are one group together: those the page
+ * gives a role, since a native drop-down or radio is no popup. Where the
+ * active option is, is never asked: a field that names a list or a grid with
+ * items in it is taken at its word.
  */
 function groupsOf(host: Element, page: PageChoices): Group[] {
   const named = namedBy(host);
@@ -178,14 +205,9 @@ function groupsOf(host: Element, page: PageChoices): Group[] {
     ...named.flatMap(([, ...copies]) => copies.map((copy) => [copy])),
   ].map((pieces) => withOwned(pieces, page));
 
-  const known = groups.flat();
-  const holdsItem = page.parts.some(
-    (el) =>
-      hasRole(el, CHOICE_ITEM_ROLES) &&
-      known.some((piece) => isWithin(el, piece)),
-  );
   const unnamed =
-    tokensOf(host, "aria-activedescendant").length > 0 && !holdsItem;
+    tokensOf(host, "aria-activedescendant").length > 0 &&
+    !holdItems(groups.flat(), page);
   const oneItem = popups.length < targets.length;
   if (!unnamed && !oneItem) return groups;
   const lists = page.parts.filter((el) => tokensOf(el, "role").length > 0);
@@ -224,11 +246,11 @@ function withheldGroups(root: Element, redactInput: boolean): Group[] {
   const boxes = candidates.filter(
     (el) => hasRole(el, COMBOBOX) && !lists.includes(el),
   );
-  return [
-    ...groups,
-    // Of each, the elements that hold an option: the field of a list it owns
-    // elsewhere holds none itself, and a combobox around its list box is no
-    // part of the choice made in it.
+  // Of each, the elements that hold an option: the field of a list it owns
+  // elsewhere holds none itself, and a combobox around its list box is no
+  // part of the choice made in it. A sensitive field's own groups stay whole:
+  // its popup may be a grid, a menu or a dialog's buttons, with no option.
+  const ordinary = [
     ...lists.map((list) => withOwned([list], page)),
     ...boxes.map((box) =>
       withOwned([box], page).flatMap((el) =>
@@ -236,6 +258,7 @@ function withheldGroups(root: Element, redactInput: boolean): Group[] {
       ),
     ),
   ].map((group) => group.filter((el) => around.has(el)));
+  return [...groups, ...ordinary];
 }
 
 /** `tops` and what they hold meet `group` at all. */

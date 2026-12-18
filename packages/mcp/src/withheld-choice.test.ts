@@ -19,10 +19,15 @@ class PartSession {
   /** What the in-page check answers, or throws. */
   part: unknown = null;
   stops = 'button "Pay"';
-  /** What the check answers for the element a recording is bound to;
-   *  `undefined` for a recording bound to none any more. */
+  /** Whether a recording can say which element it is bound to. A session
+   *  written before `callAtRoot` can't, and is asked by its selector. */
+  rooted = false;
+  /** What the check answers for that element; `undefined` for a recording
+   *  bound to none any more. */
   atRoot: unknown;
   askedAtRoot: unknown[] = [];
+  /** What ended the recording already. */
+  ended: string | null = null;
   private url: string | undefined;
 
   async open(url: string) {
@@ -58,13 +63,17 @@ class PartSession {
     this.walks.push("startTimeline");
     return {
       events: () => [],
-      ended: () => null,
-      stop: async () => ({ events: [], end: "stopped" }),
-      callAtRoot: async (fn: string, args: unknown[] = []) => {
-        this.askedAtRoot.push([fn, ...args]);
-        if (this.atRoot instanceof Error) throw this.atRoot;
-        return this.atRoot;
-      },
+      ended: () => this.ended,
+      stop: async () => ({ events: [], end: this.ended ?? "stopped" }),
+      ...(this.rooted
+        ? {
+            callAtRoot: async (fn: string, args: unknown[] = []) => {
+              this.askedAtRoot.push([fn, ...args]);
+              if (this.atRoot instanceof Error) throw this.atRoot;
+              return this.atRoot;
+            },
+          }
+        : {}),
     };
   }
 }
@@ -212,6 +221,7 @@ describe("a recording whose root comes to hold part of a withheld choice", () =>
   it("is not asked about for the whole page", async () => {
     const session = new PartSession();
     const call = await connect(session);
+    session.rooted = true;
     await call("start_timeline");
     session.part = { at: "root" };
     session.atRoot = { at: "root" };
@@ -222,6 +232,7 @@ describe("a recording whose root comes to hold part of a withheld choice", () =>
 
   it("is asked about the element it is bound to, not its selector again", async () => {
     const session = new PartSession();
+    session.rooted = true;
     const call = await connect(session, true);
     await call("start_timeline", { rootSelector: "#o2" });
     // `#pop[hidden] #o2`: once the popup is open the selector names nothing.
@@ -238,28 +249,42 @@ describe("a recording whose root comes to hold part of a withheld choice", () =>
     expect(session.asked).toHaveLength(1);
   });
 
-  it("is kept when its element holds none, whatever its selector names by then", async () => {
-    const session = new PartSession();
-    const call = await connect(session);
-    await call("start_timeline", { rootSelector: "#o2" });
-    session.part = { at: "root" };
-    session.atRoot = null;
-    expect((await call("stop_timeline")).isError).toBe(false);
-  });
-
-  it("is asked about by its selector once it is bound to no element", async () => {
-    for (const gone of [undefined, new Error("page.evaluate: Target closed")]) {
+  it.each([
+    ["its element holds none", null],
+    // The page replaced the element, or the document.
+    ["it is bound to no element any more", undefined],
+    ["the page can't be asked", new Error("page.evaluate: Target closed")],
+  ])(
+    "is kept when %s, whatever its selector names by then",
+    async (_, atRoot) => {
       const session = new PartSession();
+      session.rooted = true;
       const call = await connect(session);
       await call("start_timeline", { rootSelector: "#o2" });
-      session.atRoot = gone;
       session.part = { at: "root" };
-      expect(await call("stop_timeline")).toEqual({
-        isError: true,
-        text: DROPPED,
-      });
-    }
-  });
+      session.atRoot = atRoot;
+      expect((await call("stop_timeline")).isError).toBe(false);
+      // Only `start_timeline` asked the selector.
+      expect(session.asked).toHaveLength(1);
+    },
+  );
+
+  it.each([[true], [false]])(
+    "is asked nothing once the page has ended it (says its element: %s)",
+    async (rooted) => {
+      const session = new PartSession();
+      session.rooted = rooted;
+      const call = await connect(session);
+      await call("start_timeline", { rootSelector: "#o2" });
+      // A navigation: the selector names an element of another page now.
+      session.ended = "navigated";
+      session.part = { at: "root" };
+      session.atRoot = { at: "root" };
+      expect((await call("stop_timeline")).isError).toBe(false);
+      expect(session.asked).toHaveLength(1);
+      expect(session.askedAtRoot).toEqual([]);
+    },
+  );
 });
 
 describe("get_tab_order", () => {

@@ -166,6 +166,65 @@ describe("a walk that holds part of a withheld choice", () => {
     expect(part(html, "#o1")).toEqual({ at: "root" });
   });
 
+  describe("where the popup is a grid", () => {
+    const cell = (id: string, chosen: string, role = ' role="gridcell"') =>
+      `<td id="${id}"${role} tabindex="${id === chosen ? 0 : -1}">${id}</td>`;
+    const grid = (chosen: string, role?: string) =>
+      `<table id="cal" role="grid"><tr>${cell("o1", chosen, role)}` +
+      `${cell("o2", chosen, role)}</tr></table>`;
+    const SIZES = `<ul id="z" role="listbox"><li id="s" role="option">S</li></ul>`;
+
+    it.each([
+      ["cells with a role", undefined],
+      ["a table's own cells", ""],
+    ])(
+      "holds the whole of a named grid of %s, beside another list",
+      (_, role) => {
+        const html = (chosen: string) =>
+          `<input ${FIELD} aria-controls="cal" aria-activedescendant="${chosen}">` +
+          `${grid(chosen, role)}${SIZES}`;
+        expect(part(html, "#cal")).toBeNull();
+        expect(part(html, "#z")).toBeNull();
+        expect(part(html, "#s")).toBeNull();
+        expect(part(html, "#o1")).toEqual({ at: "root" });
+        expect(part(html, "#o2")).toEqual({ at: "root" });
+      },
+    );
+
+    it("is one inside any list, where the grid the field names has no cell", () => {
+      const html = (chosen: string) =>
+        `<input ${FIELD} aria-controls="cal" aria-activedescendant="${chosen}">` +
+        `<div id="cal" role="grid"></div>${list(chosen)}`;
+      expect(part(html, "#o1")).toEqual({ at: "root" });
+      expect(part(html, "#lb")).toEqual({ at: "root" });
+    });
+
+    it("is one at a cell in strict mode too", () => {
+      const html = (chosen: string) =>
+        `<input ${FIELD} aria-controls="cal">${grid(chosen)}`;
+      for (const redactInput of [false, true]) {
+        expect(part(html, "#o1", { redactInput })).toEqual({ at: "root" });
+        expect(part(html, "#cal", { redactInput })).toBeNull();
+      }
+    });
+  });
+
+  it("is one at a dialog's button in strict mode as without it", () => {
+    const html = (chosen: string) =>
+      `<input ${FIELD} aria-controls="pop"><div id="pop" role="dialog">` +
+      ["o1", "o2"]
+        .map(
+          (id) =>
+            `<button id="${id}" aria-pressed="${id === chosen}">${id}</button>`,
+        )
+        .join("") +
+      `</div>`;
+    for (const redactInput of [false, true]) {
+      expect(part(html, "#o1", { redactInput })).toEqual({ at: "root" });
+      expect(part(html, "#pop", { redactInput })).toBeNull();
+    }
+  });
+
   it("is one inside any list, where the field names a popup with nothing in it", () => {
     const html = (chosen: string) =>
       `<input ${FIELD} aria-controls="help" aria-activedescendant="${chosen}">` +
@@ -409,29 +468,31 @@ describe("a walk that holds part of a withheld choice", () => {
           .map((shape) => [field, shape] as const),
       ),
     )("answers alike whatever is chosen: %s, %s", (field, shape) => {
+      const modes = field === ORDINARY ? [true] : [false, true];
       for (const [name, link] of Object.entries(LINKS)) {
         if (!withholds(field, shape, name)) continue;
-        const redactInput = field === ORDINARY;
-        const asked = ["o1", "o2"].map((chosen) => {
-          document.body.innerHTML =
-            `${FIELDS[field]!(link(chosen), SHAPES[shape]!(chosen))}` +
-            `<button>Pay</button>`;
-          const all = Array.from(document.body.querySelectorAll("*"));
-          all.forEach((el, n) => el.setAttribute("data-n", String(n)));
-          const scopes: [string, Element, string[]][] = [
-            ["the whole page", document.body, []],
-            ...all.flatMap((el, n): [string, Element, string[]][] => [
-              [`from ${n}`, el, []],
-              [`without ${n}`, document.body, [`[data-n="${n}"]`]],
-            ]),
-          ];
-          return scopes.map(([scope, root, exclude]) => [
-            scope,
-            withheldChoicePart(root, { exclude, redactInput }) ??
-              walk(root, exclude, redactInput),
-          ]);
-        });
-        expect(asked[1], name).toEqual(asked[0]);
+        for (const redactInput of modes) {
+          const asked = ["o1", "o2"].map((chosen) => {
+            document.body.innerHTML =
+              `${FIELDS[field]!(link(chosen), SHAPES[shape]!(chosen))}` +
+              `<button>Pay</button>`;
+            const all = Array.from(document.body.querySelectorAll("*"));
+            all.forEach((el, n) => el.setAttribute("data-n", String(n)));
+            const scopes: [string, Element, string[]][] = [
+              ["the whole page", document.body, []],
+              ...all.flatMap((el, n): [string, Element, string[]][] => [
+                [`from ${n}`, el, []],
+                [`without ${n}`, document.body, [`[data-n="${n}"]`]],
+              ]),
+            ];
+            return scopes.map(([scope, root, exclude]) => [
+              scope,
+              withheldChoicePart(root, { exclude, redactInput }) ??
+                walk(root, exclude, redactInput),
+            ]);
+          });
+          expect(asked[1], `${name}, strict ${redactInput}`).toEqual(asked[0]);
+        }
       }
     });
   });
