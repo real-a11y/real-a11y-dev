@@ -352,4 +352,43 @@ describe("BrowserSession.startTimeline", () => {
     await raw.stop();
     expect(await raw.root!()).toBeNull();
   });
+
+  it("says when its root came to hold part of a withheld choice, asked in the page as focus moves", async () => {
+    // The list is linked to its card field as it opens, and focus goes to
+    // the chosen month: not the one the recording is on.
+    const pay = dataUrl(`<!doctype html><html lang="en"><title>pay</title><main>
+<input id="month" role="combobox" aria-label="Month" autocomplete="cc-exp-month">
+<ul id="lb" role="listbox" aria-label="Month">
+<li id="o2" role="option" tabindex="-1">02</li>
+<li id="o3" role="option" tabindex="0">03</li></ul>
+<button id="open" onclick="month.setAttribute('aria-controls', 'lb'); o3.focus()">Open</button>
+</main></html>`);
+    const page = () =>
+      (session as unknown as { page: import("playwright").Page }).page;
+    await session.open(pay);
+    const watched = await session.startTimeline({
+      root: "#o2",
+      watchPart: true,
+    });
+    expect(watched.sawPart!()).toBe(false);
+    await page().click("#open");
+    await expect.poll(() => watched.sawPart!()).toBe(true);
+    // No line says so: focus never came to the root.
+    expect(watched.events()).toEqual([]);
+    // It stands once a navigation has ended the recording.
+    await session.open(`${origin}/next`);
+    expect(watched.ended()).toBe("navigated");
+    expect(watched.sawPart!()).toBe(true);
+    await watched.stop();
+
+    // Not asked unless told to, nor of a root that holds the whole list.
+    for (const options of [{ root: "#o2" }, { root: "#lb", watchPart: true }]) {
+      await session.open(pay);
+      const timeline = await session.startTimeline(options);
+      await page().click("#open");
+      await page().evaluate(() => new Promise(requestAnimationFrame));
+      expect(timeline.sawPart!()).toBe(false);
+      await timeline.stop();
+    }
+  });
 });

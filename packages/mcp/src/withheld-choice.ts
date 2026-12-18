@@ -71,16 +71,23 @@ export async function withheldChoiceRefusal(
  * any more, is asked nothing: what it kept came from the element that is
  * gone. Never rejects.
  *
+ * The page's recorder asks too, each time focus moves anywhere on the page
+ * (`watchPart`), and what it found stands whatever ended the recording: a
+ * navigation on its way leaves the old page running, and a list that links
+ * itself then is one nothing here could ask about in time.
+ *
  * A handle that can't say which element it is bound to (a session written
  * before `callAtRoot`) is asked by its selector while it records: that is
  * what there is to ask.
  */
 export async function recordingHoldsPart(
   session: Pick<A11ySession, "call">,
-  timeline: Pick<PageTimeline, "callAtRoot" | "ended">,
+  timeline: Pick<PageTimeline, "callAtRoot" | "ended" | "sawPart">,
   { rootSelector, redactInput }: WalkScope,
 ): Promise<boolean> {
-  if (rootSelector === "body" || timeline.ended() !== null) return false;
+  if (rootSelector === "body") return false;
+  if (timeline.sawPart?.()) return true;
+  if (timeline.ended() !== null) return false;
   try {
     if (!timeline.callAtRoot) {
       const scope = { rootSelector, redactInput };

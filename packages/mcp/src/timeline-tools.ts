@@ -466,6 +466,8 @@ function registerStart(ctx: TimelineToolContext): void {
             root: rootSelector,
             redactInput,
             maxEvents: MAX_TIMELINE_EVENTS,
+            // The whole page is part of no choice.
+            watchPart: rootSelector !== "body",
           });
         } catch (err) {
           const refused = pageRootRefusal(err, rootSelector);
@@ -519,7 +521,11 @@ function registerStop(ctx: TimelineToolContext): void {
         // every later start_timeline.
         rec.timeline = undefined;
         const result = await held.timeline.stop();
-        if (held.withheld) return errText(droppedRecordingText(held.root));
+        // Read again after the stop: it settles the page's last block, and
+        // the recorder asks there too.
+        if (held.withheld || held.timeline.sawPart?.()) {
+          return errText(droppedRecordingText(held.root));
+        }
         const redact = typedPatterns(held.typed);
         const url = result.url ?? rec.session.currentUrl();
         const body = [

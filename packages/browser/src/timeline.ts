@@ -102,6 +102,15 @@ export interface PageTimelineOptions {
    */
   onEvents?: (events: readonly TimelineEvent[]) => void;
   /**
+   * Have the page's recorder ask, as it starts and each time focus moves
+   * anywhere on the page, whether the root holds part of a choice the reads
+   * withhold, for {@link PageTimeline.sawPart}. For a surface whose selectors
+   * come from a model (the MCP server): a root that is one option of a
+   * sensitive field's list would say, by a focus line or by none, whether
+   * that option is the chosen one. Default false.
+   */
+  watchPart?: boolean;
+  /**
    * Keep at most this many events in Node; past it,
    * {@link PageTimelineResult.truncated}. A busy `log` region can announce
    * without end. The page's recorder still holds every event until `stop()`.
@@ -178,6 +187,14 @@ export interface PageTimeline {
    * session's handle has {@link PageTimeline.callAtRoot} for it.
    */
   root?(): Promise<ElementHandle<Element> | null>;
+  /**
+   * With {@link PageTimelineOptions.watchPart}: has the page said the root
+   * holds part of a withheld choice? Once true it stays true, whatever the
+   * page does next and however the recording ends. Asked in the page as
+   * each block settles, so it also covers what a navigation already on its
+   * way left no time to ask about from Node.
+   */
+  sawPart?(): boolean;
   /**
    * Run a named export of the page bundle on that element, as
    * `A11ySession.call` runs one on what a selector names: `undefined` where
@@ -321,11 +338,12 @@ function eventsIn(raw: readonly unknown[]): TimelineEvent[] {
 }
 
 /** One binding payload for `token`: a run of events, or the recorder
- *  saying it started; `null` for another's, or for nothing either. */
+ *  saying it started, that its root left the page, or that the root holds
+ *  part of a withheld choice; `null` for another's, or for nothing either. */
 function payloadOf(
   payload: string,
   token: string,
-): { events: TimelineEvent[] } | "started" | "detached" | null {
+): { events: TimelineEvent[] } | "started" | "detached" | "part" | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(payload);
@@ -335,6 +353,7 @@ function payloadOf(
   if (!isRecord(parsed) || parsed.token !== token) return null;
   if (parsed.started === true) return "started";
   if (parsed.ended === "detached") return "detached";
+  if (parsed.part === true) return "part";
   return Array.isArray(parsed.events)
     ? { events: eventsIn(parsed.events) }
     : null;
@@ -446,6 +465,8 @@ class Recording {
   result: Promise<PageTimelineResult> | undefined;
   /** The page has answered `stop()`: no run arrives after this. */
   private answered = false;
+  /** {@link PageTimeline.sawPart}. */
+  part = false;
   /** The page answered the start's first question: until then nothing is
    *  installed, and a page that doesn't answer needs no cleanup asked. */
   private answers = false;
@@ -499,6 +520,7 @@ class Recording {
       announcements: this.options.announcements,
       interactions: this.options.interactions,
       redactInput: Boolean(this.options.redactInput),
+      watchPart: Boolean(this.options.watchPart),
     });
     // Settle which document holds the recorder before handing it over
     // ({@link onBinding}). Bounded: a start that resolved has sent it.
@@ -525,22 +547,7 @@ class Recording {
     // page's list replaces what streamed, so nothing is counted twice.
     if (this.answered || event.name !== this.binding) return;
     const read = payloadOf(event.payload, this.token);
-    if (read === "started") {
-      // CDP reports a session's events in order: a navigation seen before
-      // this came before the start, so the start landed in the document
-      // that navigation brought in, and that document holds the recorder.
-      if (this.ended === "navigated") {
-        this.ended = null;
-        this.navigatedTo = undefined;
-      }
-      this.onStarted?.();
-      return;
-    }
-    if (read === "detached") {
-      // After the runs it hadn't sent: the end comes last.
-      this.ended ??= "detached";
-      return;
-    }
+    if (typeof read === "string") return this.said(read);
     if (this.ended || !read?.events.length) return;
     const kept = this.capped(read.events, this.streamed.length);
     for (const event of kept) this.streamed.push(event);
@@ -551,6 +558,25 @@ class Recording {
       // The caller's to handle; the recording goes on.
     }
   };
+
+  /** The recorder said something that is no run of events. */
+  private said(what: "started" | "detached" | "part"): void {
+    if (what === "part") {
+      this.part = true;
+    } else if (what === "detached") {
+      // After the runs it hadn't sent: the end comes last.
+      this.ended ??= "detached";
+    } else {
+      // CDP reports a session's events in order: a navigation seen before
+      // this came before the start, so the start landed in the document
+      // that navigation brought in, and that document holds the recorder.
+      if (this.ended === "navigated") {
+        this.ended = null;
+        this.navigatedTo = undefined;
+      }
+      this.onStarted?.();
+    }
+  }
 
   /** Every context of the page is gone: the main frame committed a new
    *  document, and the recorder went with the old one. */
@@ -779,5 +805,6 @@ export async function startPageTimeline(
     ended: () => recording.ended,
     stop: () => (recording.result ??= recording.finish()),
     root: () => recording.root(),
+    sawPart: () => recording.part,
   };
 }

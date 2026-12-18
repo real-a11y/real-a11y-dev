@@ -572,6 +572,7 @@ export class BrowserSession implements A11ySession {
         }),
       callAtRoot: <T>(fn: string, args: unknown[] = []) =>
         this.run(() => this.callAtTimelineRoot<T>(timeline, fn, args)),
+      sawPart: () => timeline.sawPart?.() ?? false,
     };
   }
 

@@ -28,6 +28,12 @@ class PartSession {
   askedAtRoot: unknown[] = [];
   /** What ended the recording already. */
   ended: string | null = null;
+  /** The page's recorder said the root holds part of a withheld choice. */
+  sawPart = false;
+  /** What each `startTimeline` was asked for. */
+  started: unknown[] = [];
+  /** Runs as the recording stops, as the page's last block settles then. */
+  onStop = () => {};
   private url: string | undefined;
 
   async open(url: string) {
@@ -59,12 +65,17 @@ class PartSession {
       exclude: exclude.map((selector) => ({ selector, elements: 1 })),
     };
   }
-  async startTimeline() {
+  async startTimeline(options?: unknown) {
     this.walks.push("startTimeline");
+    this.started.push(options);
     return {
       events: () => [],
       ended: () => this.ended,
-      stop: async () => ({ events: [], end: this.ended ?? "stopped" }),
+      sawPart: () => this.sawPart,
+      stop: async () => {
+        this.onStop();
+        return { events: [], end: this.ended ?? "stopped" };
+      },
       ...(this.rooted
         ? {
             callAtRoot: async (fn: string, args: unknown[] = []) => {
@@ -266,6 +277,42 @@ describe("a recording whose root comes to hold part of a withheld choice", () =>
       expect((await call("stop_timeline")).isError).toBe(false);
       // Only `start_timeline` asked the selector.
       expect(session.asked).toHaveLength(1);
+    },
+  );
+
+  it("has the page's recorder watch a root that is not the whole page", async () => {
+    const session = new PartSession();
+    const call = await connect(session);
+    await call("start_timeline", { rootSelector: "#o2" });
+    await call("stop_timeline");
+    await call("start_timeline");
+    await call("click_element", { role: "button", name: "Pay" });
+    expect(session.started).toMatchObject([
+      { root: "#o2", watchPart: true },
+      { root: "body", watchPart: false },
+    ]);
+  });
+
+  it.each([
+    ["while it records", null, false],
+    ["though a navigation ended it since", "navigated", false],
+    ["as it stops", null, true],
+  ])(
+    "is dropped once the page's recorder said its root holds part, %s",
+    async (_, ended, atStop) => {
+      const session = new PartSession();
+      session.rooted = true;
+      const call = await connect(session);
+      await call("start_timeline", { rootSelector: "#o2" });
+      session.ended = ended;
+      if (atStop) session.onStop = () => (session.sawPart = true);
+      else session.sawPart = true;
+      expect(await call("stop_timeline")).toEqual({
+        isError: true,
+        text: DROPPED,
+      });
+      // Not asked again while what the page said stands.
+      expect(session.askedAtRoot).toHaveLength(atStop ? 1 : 0);
     },
   );
 

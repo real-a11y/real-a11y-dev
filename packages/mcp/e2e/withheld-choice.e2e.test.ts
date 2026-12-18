@@ -12,6 +12,9 @@
  * `pnpm test:e2e`.
  */
 
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { BrowserSession } from "@real-a11y-dev/browser";
@@ -117,11 +120,26 @@ const remounts = (chosen: number) => `<!doctype html><html lang="en"><head>
   document.getElementById('lb${chosen}').focus()">Open months</button>
 </main></body></html>`;
 
-/** As {@link late}, but the list opens a while after the click, by itself. */
-const slow = (chosen: number) =>
+/** As {@link late}, but the list opens `ms` after the click, by itself. */
+const slow = (chosen: number, ms = 1500) =>
   late(chosen).replace(
     /onclick="(month\.setAttribute[^"]*)"/,
-    'onclick="setTimeout(() => { $1 }, 1500)"',
+    `onclick="setTimeout(() => { $1 }, ${ms})"`,
+  );
+
+/** How long {@link cartUrl} takes to answer: the page before it runs on
+ *  until then. */
+const CART_DELAY_MS = 2500;
+/** The cart, from a server that takes its time. */
+let cartUrl: string;
+let cartServer: Server;
+
+/** As {@link slow}, with a link to the slow cart: the list opens while the
+ *  navigation is on its way. */
+const leaving = (chosen: number) =>
+  slow(chosen, 1000).replace(
+    '<button id="pay">',
+    `<a href="${cartUrl}">Cart</a><button id="pay">`,
   );
 
 /** A rich-text editor with a pasted link in it. */
@@ -170,11 +188,23 @@ let normal: Awaited<ReturnType<typeof connect>>;
 let strict: Awaited<ReturnType<typeof connect>>;
 
 beforeAll(async () => {
+  cartServer = createServer((_, res) => {
+    setTimeout(() => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(CART);
+    }, CART_DELAY_MS);
+  });
+  await new Promise<void>((resolve) =>
+    cartServer.listen(0, "127.0.0.1", resolve),
+  );
+  const { port } = cartServer.address() as AddressInfo;
+  cartUrl = `http://127.0.0.1:${port}/cart`;
   [normal, strict] = await Promise.all([connect(false), connect(true)]);
 });
 
 afterAll(async () => {
   await Promise.all([normal.close(), strict.close()]);
+  await new Promise((resolve) => cartServer.close(resolve));
 });
 
 /** `ask`'s answer on each of the two pages. */
@@ -346,6 +376,53 @@ describe("the choice a withheld field holds", () => {
     expect(three).toBe(two);
     expect(two).toMatch(/^\[isError\] The recording is dropped: /);
   }, 30_000);
+
+  it("is not answered by a recording a slow navigation ends", async () => {
+    // The page an agent leaves runs on until the next one answers. Its list
+    // links itself and takes focus then: after `open_page` asked, and with
+    // nothing left to ask once the navigation has ended the recording.
+    const [two, three] = await both(normal, leaving, async () => {
+      await normal.call("start_timeline", { rootSelector: "#lb2" });
+      await normal.call("click_element", {
+        role: "button",
+        name: "Open months",
+      });
+      await normal.call("open_page", { url: cartUrl });
+      return normal.call("stop_timeline");
+    });
+    expect(three).toBe(two);
+    expect(two).toMatch(/^\[isError\] The recording is dropped: /);
+  }, 60_000);
+
+  it("is not answered by a recording a slow link ends", async () => {
+    const [two, three] = await both(normal, leaving, async () => {
+      await normal.call("start_timeline", { rootSelector: "#lb2" });
+      await normal.call("click_element", {
+        role: "button",
+        name: "Open months",
+      });
+      await normal.call("click_element", { role: "link", name: "Cart" });
+      // Until the cart has answered, and the recording has ended.
+      await new Promise((resolve) => setTimeout(resolve, CART_DELAY_MS + 1500));
+      return normal.call("stop_timeline");
+    });
+    expect(three).toBe(two);
+    expect(two).toMatch(/^\[isError\] The recording is dropped: /);
+  }, 60_000);
+
+  it("keeps a recording a slow navigation ends, where no list is part of its root", async () => {
+    const [two, three] = await both(normal, leaving, async () => {
+      await normal.call("start_timeline", { rootSelector: "#lb" });
+      await normal.call("click_element", {
+        role: "button",
+        name: "Open months",
+      });
+      await normal.call("open_page", { url: cartUrl });
+      return (await normal.call("stop_timeline")).replace(/http:\S+/, "URL");
+    });
+    expect(three).toBe(two);
+    expect(two).toMatch(/^focus +option "\[redacted\]"\n/);
+  }, 60_000);
 
   it("leaves a recording alone when a later page has an option under its selector", async () => {
     const asked = [];
