@@ -879,9 +879,9 @@ main
   paragraph
     text "An element that holds the whole choice is a root like any other: the popup itself, also inside the combobox that names it, or where a field controls two lists, or a list takes in options from elsewhere with"
     code "aria-owns"
-    text ", what is around all of them. A field that names a list or a grid is taken at its word. One with an active option ("
+    text ", what is around all of them. A field that names a list, a grid or a menu is taken at its word. One with an active option ("
     code "aria-activedescendant"
-    text ") that names no list with options in it, and no grid with cells in it, doesn't say which list is its own, so beside one a root holds every list, grid and menu on the page, or none. That holds for what a card's expiry month or year opens, and with"
+    text ") that names none of those with items in it doesn't say which list is its own, so beside one a root holds every list, grid and menu on the page, or none. That holds for what a card's expiry month or year opens, and with"
     link "REAL_A11Y_REDACT_INPUT=1"
       code "REAL_A11Y_REDACT_INPUT=1"
     text "for every listbox."
