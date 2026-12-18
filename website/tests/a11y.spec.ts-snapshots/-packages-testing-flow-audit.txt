@@ -211,7 +211,12 @@ main
     code "{ states: false }"
     text "matches only when you pass"
     code "expectTree"
-    text "the same options. An expectation written before tree text carried states needs either its blocks added or"
+    text "the same options, and one taken with"
+    link "exclude"
+      code "exclude"
+    text "only with the same list, whose"
+    code "Excluded:"
+    text "lines it opens with. An expectation written before tree text carried states needs either its blocks added or"
     code "{ states: false }"
     text "."
   paragraph

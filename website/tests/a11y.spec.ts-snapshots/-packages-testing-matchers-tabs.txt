@@ -33,11 +33,15 @@ table
 link "assertUniqueInteractiveNames"
 button "Copy Code"
 generic
+link "assert* functions"
+button "Copy Code"
+generic
 link "skippedChecks"
 button "Copy Code"
 generic
 button "Copy Code"
 generic
+link "the audit matchers"
 button "Copy Code"
 generic
 button "Copy Code"
@@ -46,6 +50,8 @@ link "How roles are resolved"
 button "Copy Code"
 generic
 link "tabSequenceSnapshot"
+button "Copy Code"
+generic
 button "Copy Code"
 generic
 link "tabSequenceSnapshot"

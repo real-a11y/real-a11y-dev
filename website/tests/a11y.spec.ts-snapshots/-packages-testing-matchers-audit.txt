@@ -174,6 +174,19 @@ main
   button "Copy Code"
   code "expect(container).toHaveNoUnlabeledInteractive(); expect(container).toHaveValidHeadingOrder(); expect(container).toHaveLabeledDialogs(); expect(container).toHaveValidLandmarks(); expect(container).toHaveUniqueInteractiveNames(); // Negation comes for free expect(brokenContainer).not.toHaveValidLandmarks();"
   paragraph
+    text "Each takes an optional"
+    code "{ exclude }"
+    text ", a list of CSS selectors for what to leave out before it checks, as the"
+    link "assert* functions"
+      code "assert*"
+    text "do:"
+  button "Copy Code"
+  code "// The page, without the dev overlay beside it expect(document.body).toHaveValidHeadingOrder({ exclude: ["#dev-overlay"] });"
+  paragraph
+    text "A root inside the list throws, so"
+    code ".not"
+    text "can't pass on an empty tree."
+  paragraph
     code "toHaveValidHeadingOrder()"
     text "and"
     code "toHaveValidLandmarks()"
@@ -207,7 +220,12 @@ main
     strong "warnings"
     text "don't fail it — only errors do."
   button "Copy Code"
-  code "expect(container).toBeValidA11yTree(); // Negation asserts the tree *does* have an ARIA error expect(brokenContainer).not.toBeValidA11yTree();"
+  code "expect(container).toBeValidA11yTree(); // Negation asserts the tree *does* have an ARIA error expect(brokenContainer).not.toBeValidA11yTree(); // The page, without the dev overlay beside it expect(document.body).toBeValidA11yTree({ exclude: ["#dev-overlay"] });"
+  paragraph
+    code "{ exclude }"
+    text "leaves each match of its CSS selectors out with everything under it, as"
+    link "the audit matchers"
+    text "take it. A root inside the list throws."
   paragraph
     strong "It judges what you authored, not what the platform gives you."
     text "A role that comes from the element rather than a"
@@ -304,6 +322,12 @@ main
     text "checks — when a modal is open, the sequence collapses to just the dialog's controls:"
   button "Copy Code"
   code "await flow(container).findByRole("button", { name: "Delete account" }).click(); expect(container).toHaveTabSequence(['button "Cancel"', 'button "Delete"']);"
+  paragraph
+    text "A second argument,"
+    code "{ exclude }"
+    text ", leaves each match of its CSS selectors out with everything under it, and the sequence is the stops that are left:"
+  button "Copy Code"
+  code "expect(document.body).toHaveTabSequence( ['link "Home"', 'button "New order"', 'link "Privacy"'], { exclude: ["#dev-overlay"] }, );"
   paragraph
     text "A radio group is one token, on its checked radio. A focusable control inside"
     code "aria-hidden="true""

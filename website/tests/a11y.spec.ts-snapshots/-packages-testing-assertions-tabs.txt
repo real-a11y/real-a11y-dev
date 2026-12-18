@@ -1,5 +1,6 @@
 link "collectFindings(root, rules?)"
 link "skippedChecks(root, rules?)"
+link "Leaving a subtree out (exclude)"
 link "listByRole(root, filter)"
 link "assertNoUnlabeledInteractive(root)"
 link "assertHeadingOrder(root)"
@@ -17,6 +18,11 @@ button "Copy Code"
 generic
 button "Copy Code"
 generic
+button "Copy Code"
+generic
+link "skipped"
+link "Assertion matchers"
+link "Leaving a subtree out"
 button "Copy Code"
 generic
 button "Copy Code"
