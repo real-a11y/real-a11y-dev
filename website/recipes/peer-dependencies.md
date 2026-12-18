@@ -15,7 +15,7 @@ Real A11y is a lean dev-time audit suite. It relies on a small set of peers you 
 | `@real-a11y-dev/react` | ≥ 20 | 18 or 19 | — | — |
 | `@real-a11y-dev/testing` | ≥ 20 | — | — | — |
 | `@real-a11y-dev/testing/playwright` | ≥ 20 | — | — | ≥ 1.49 |
-| `@real-a11y-dev/storybook-addon` | ≥ 20 | 18 or 19 | ≥ 8.0 | — |
+| `@real-a11y-dev/storybook-addon` | ≥ 20 | 18 or 19 | 9, 10 or 11 | — |
 | `@real-a11y-dev/cli` | ≥ 22.12 | — | — | ≥ 1.49 (optional) |
 | `@real-a11y-dev/mcp` | ≥ 20 | — | — | ≥ 1.49 |
 
@@ -73,15 +73,15 @@ publishing at 8.6, and `storybook@8` exposes no equivalent subpath. So the
 supported range is **Storybook 9.x, 10.x or 11.x**; 8 and earlier will not work,
 and there is no build that can serve both sides of that split.
 
-The 11 half of that range is written `^11.0.0-0`, not `^11.0.0`. Storybook 11 has
-only published prereleases so far, and npm ranges exclude prereleases unless the
-range itself names one, so `^11.0.0` would have matched nothing you can
-currently install. An advisory CI job re-checks the addon against
-`storybook@next` — `tsc` against Storybook 11's own declarations, plus the tests
-that compose the addon through Storybook's real `definePreview` — and the panel
-was checked by hand on `11.0.0-alpha.8`. Treat 11 support as provisional until
-11 ships stable. A CSF Next preview (`definePreview`, which Storybook 11
-makes the default) has one extra setup line — see
+The 11 half of that range is written `^11.0.0-0`, not `^11.0.0`. Every stable
+11.x matches either way; npm ranges exclude prereleases unless the range itself
+names one, so the `-0` is what lets an 11.x prerelease match too. Advisory CI
+jobs re-check the addon against the stable 11 line and against `storybook@next`
+— `tsc` against Storybook's own declarations, plus the tests that compose the
+addon through Storybook's real `definePreview`. Nothing in CI renders the panel
+on 11; the last check of it by hand was on `11.0.0-alpha.8`. A CSF Next preview
+(`definePreview`, which Storybook 11 makes the default) has one extra setup line
+— see
 [CSF Next](/packages/storybook-addon#csf-next-definepreview).
 
 Note that a **single** `storybook` dependency is all you need now: if

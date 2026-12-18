@@ -25,20 +25,20 @@ standalone packages stopped publishing at 8.6, and `storybook@8` has no
 equivalent subpath — so no single build can serve both. On Storybook 8, stay on
 `@real-a11y-dev/storybook-addon@0.1.0-beta.16`.
 
-Storybook 11 **is** in the peer range, as `^11.0.0-0`. The `-0` is load-bearing:
-Storybook 11 has only published prereleases so far, and a plain `^11.0.0` does
-not match a prerelease — the range would have excluded every Storybook 11 that
-actually exists. An advisory CI job installs `storybook@next` and re-runs the
-addon's type-check, build and tests against it, so a breaking change in 11
-surfaces here rather than in your install.
+Storybook 11 is in the peer range as `^11.0.0-0`. Every stable 11.x matches it,
+and the `-0` lets 11.x prereleases (such as an `11.1.0-alpha`) match too, since
+a plain `^11.0.0` excludes them. Two advisory CI jobs install Storybook and
+re-run the addon's type-check, build and tests against it: one on the stable 11
+line (`storybook@11`), and one on `storybook@next`, so a breaking change in an
+upcoming release surfaces here rather than in your install.
 
 Be precise about what that verifies. `tsc` checks every Storybook API the addon
 uses against 11's own declarations, and the build resolves the same specifiers
 as externals. Of the tests, the ones that carry an 11 signal are those that
 compose the addon through Storybook's real `definePreview` and `composeConfigs`
-— the rest mock the Storybook API. Nothing in CI renders the panel on 11; that
-was checked by hand, on `11.0.0-alpha.8` with Vite, under both a classic and a
-CSF Next preview. Treat 11 support as provisional until 11 ships stable.
+— the rest mock the Storybook API. Nothing in CI renders the panel on 11. The
+last check of the rendered panel by hand was on `11.0.0-alpha.8` with Vite,
+under both a classic and a CSF Next preview, not yet on a stable 11.0.x.
 :::
 
 ---
