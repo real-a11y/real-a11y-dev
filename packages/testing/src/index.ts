@@ -1,12 +1,15 @@
 // Serialization / snapshots — the canonical text format lives in
-// @real-a11y-dev/serialize; re-exported here under this package's
+// @real-a11y-dev/serialize; exported here under this package's
 // snapshot-flavored names (`treeSnapshot` / `outlineSnapshot` /
 // `tabSequenceSnapshot`) so the testing API reads as the three views.
+// `./snapshots` adds one rule: a tree read with `exclude` says so itself.
 export {
-  serializeTree,
-  serializeTree as treeSnapshot,
-  serializeOutline as outlineSnapshot,
-  serializeTabSequence as tabSequenceSnapshot,
+  treeSnapshot,
+  treeSnapshot as serializeTree,
+  outlineSnapshot,
+  tabSequenceSnapshot,
+} from "./snapshots.js";
+export {
   serializeTreeDiff,
   extract,
   // `numberTabStops` is the documented companion to `tabSequenceSnapshot` —

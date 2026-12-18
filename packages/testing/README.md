@@ -106,7 +106,7 @@ Excluded: nextjs-portal
 h1 Orders
 ```
 
-The three snapshots, their boxed forms, every audit helper and its matcher, `toHaveTabSequence`, `toBeValidA11yTree` and `extract` take it. What is left is still the page, so the missing-`<h1>` and missing-`<main>` checks run, where a `container` without the overlay gets them skipped; an `<h1>` inside the list doesn't count. A snapshot opens with one `Excluded:` line per selector, so a changed list shows up in review. A selector that matches nothing is not an error. It is the same option as the CLI's `--exclude`. See [Leaving a subtree out](https://real-a11y.dev/packages/testing/snapshots#leaving-a-subtree-out).
+The three snapshots, their boxed forms, every audit helper and its matcher, `toHaveTabSequence`, `toBeValidA11yTree` and `extract` take it. What is left is still the page, so the missing-`<h1>` and missing-`<main>` checks run, where a `container` without the overlay gets them skipped; an `<h1>` inside the list doesn't count. A snapshot opens with one `Excluded:` line per selector, so a changed list shows up in review, and so does a snapshot of a tree that `extract` read with the list. A selector that matches nothing is not an error. It is the same option as the CLI's `--exclude`. See [Leaving a subtree out](https://real-a11y.dev/packages/testing/snapshots#leaving-a-subtree-out).
 
 ## Assert what an interaction changed
 

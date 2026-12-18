@@ -20,7 +20,7 @@ import { safeGetAttribute, safeMatches, safeTagName } from "./clobber-safe.js";
 import { deepQuerySelectorAll, laidOutIn } from "./flat-tree.js";
 import { headingLevel } from "./heading-level.js";
 import { PANEL_HOST_ATTRIBUTE } from "./overlay-reach.js";
-import { getExplicitRole } from "./role-map.js";
+import { getImplicitRole } from "./role-map.js";
 
 /** What the page's tree showed of its modal dialogs, before anything went. */
 export interface ModalsShown {
@@ -152,13 +152,16 @@ function hidesContent(element: Element): boolean {
   );
 }
 
-/** The element's markup makes it a level 1 heading or a main landmark. */
+/**
+ * The element's markup makes it a level 1 heading or a main landmark. The
+ * role is the one this producer's tree would give it were it not hidden, so
+ * a presentational role the element can't take (it has a `tabindex`, or a
+ * global ARIA attribute) leaves it the heading it is.
+ */
 function isH1OrMain(element: Element): boolean {
-  const tag = safeTagName(element);
-  const role = getExplicitRole(element);
-  if ((role ?? tag) === "main") return true;
-  return (
-    (role ?? "heading") === "heading" &&
-    headingLevel(tag, role, safeGetAttribute(element, "aria-level")) === 1
-  );
+  const role = getImplicitRole(element);
+  if (role === "main") return true;
+  if (role !== "heading") return false;
+  const level = safeGetAttribute(element, "aria-level");
+  return headingLevel(safeTagName(element), role, level) === 1;
 }

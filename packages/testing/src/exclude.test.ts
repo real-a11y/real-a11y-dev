@@ -132,6 +132,27 @@ describe("the snapshots, with exclude", () => {
       "Privacy",
     ]);
   });
+
+  it("says what a tree was read without, whether the list is repeated or not", () => {
+    const a11y = extract(page(), "a11y", OUT);
+    const dom = extract(page(), "dom", OUT);
+    expect(treeSnapshot(a11y)).toBe(treeSnapshot(page(), OUT));
+    expect(outlineSnapshot(a11y)).toBe(outlineSnapshot(page(), OUT));
+    expect(tabSequenceSnapshot(dom)).toBe(tabSequenceSnapshot(page(), OUT));
+    expect(boxedTreeSnapshot(a11y).text).toBe(treeSnapshot(page(), OUT));
+    // Other options are kept, and a tree read with no list has no header.
+    expect(treeSnapshot(a11y, { states: false })).toMatch(
+      /^Excluded: #dev-overlay\n\n/,
+    );
+    expect(treeSnapshot(extract(page(), "a11y"))).not.toContain("Excluded:");
+    // A list that is passed must still be the tree's own.
+    expect(() => treeSnapshot(a11y, { exclude: ["#app"] })).toThrow(
+      /needs a tree read with the same list/,
+    );
+    expect(() => treeSnapshot(a11y, { exclude: [] })).toThrow(
+      /needs a tree read with the same list/,
+    );
+  });
 });
 
 describe("the assertions, with exclude", () => {

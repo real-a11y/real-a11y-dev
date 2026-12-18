@@ -44,8 +44,6 @@ import {
 import {
   extract,
   foldTypography,
-  serializeOutline,
-  serializeTabSequence,
   serializeTree,
   splitExcluded,
   type SerializeOptions,
@@ -69,6 +67,11 @@ import {
   type SnapshotView,
 } from "./snapshot-box.js";
 import { bindSnapshotRecorder, isRecording } from "./snapshot-record.js";
+import {
+  outlineSnapshot,
+  tabSequenceSnapshot,
+  treeSnapshot,
+} from "./snapshots.js";
 import { computedAriaAttributes } from "./validated-attrs.js";
 
 // A pre-extracted tree carries its producer provenance (`source`).
@@ -573,7 +576,7 @@ export function boxedTreeSnapshot(
   options?: SerializeOptions,
 ): A11ySnapshotBox {
   return boxPrinted(root, options, {
-    print: serializeTree,
+    print: treeSnapshot,
     mode: options?.mode ?? "a11y",
   });
 }
@@ -590,7 +593,7 @@ export function boxedTabSequenceSnapshot(
   options?: SerializeOptions,
 ): A11ySnapshotBox {
   return boxPrinted(root, options, {
-    print: serializeTabSequence,
+    print: tabSequenceSnapshot,
     // The DOM view, which keeps an `aria-hidden` stop, as the plain print reads.
     mode: "dom",
     view: "tab",
@@ -609,7 +612,7 @@ export function boxedOutlineSnapshot(
   options?: SerializeOptions,
 ): A11ySnapshotBox {
   return boxPrinted(root, options, {
-    print: serializeOutline,
+    print: outlineSnapshot,
     mode: "a11y",
     view: "headings",
   });

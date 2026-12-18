@@ -286,6 +286,16 @@ describe("extractDomTree({ exclude })", () => {
       expect(behind(hidden("inert", neither), ["#tools"])).toBe(false);
     });
 
+    it("reads a presentational role as the tree does: not where it is void", () => {
+      // A tabindex or a global ARIA attribute voids `role="none"`, so the
+      // element is the heading or the landmark its tag makes it.
+      const exclude = ["#dialog", "#tools"];
+      const heading = `<h1 role="none" tabindex="0">Page</h1>`;
+      expect(behind(hidden("inert", heading), exclude)).toBe(true);
+      const landmark = `<main role="presentation" aria-live="polite"></main>`;
+      expect(behind(hidden("inert", landmark), exclude)).toBe(true);
+    });
+
     it("does not count one that no slot takes, in a shadow host", () => {
       document.body.innerHTML = `<div id="app" inert><div id="host"><h1>Unslotted</h1></div></div>
         ${dialog}<aside id="tools"><button>Switch</button></aside>`;

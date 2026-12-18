@@ -295,6 +295,24 @@ test.describe("exclude with a dialog the page marks modal, tree against tree", (
       said: ["Missing <h1>", "Missing <main>"],
     },
     {
+      name: "the hidden <h1> has a presentational role its tabindex voids: not checked",
+      html:
+        `<div id="app" inert><h1 role="none" tabindex="0">Page</h1></div>` +
+        dialog +
+        tools,
+      exclude: ["#dialog", "#tools"],
+      said: ["Not checked: Missing <h1>", "Not checked: Missing <main>"],
+    },
+    {
+      name: "the hidden <h1> and <main> are presentational: checked, and missing",
+      html:
+        `<div id="app" inert><main role="none"><h1 role="none">Page</h1></main></div>` +
+        dialog +
+        tools,
+      exclude: ["#dialog", "#tools"],
+      said: ["Missing <h1>", "Missing <main>"],
+    },
+    {
       name: "nothing matched: the page behind the dialog is not checked",
       html: app("inert") + dialog,
       exclude: ["#not-mounted"],
