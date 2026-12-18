@@ -37,7 +37,7 @@ import {
   type SessionManager,
   type SessionRecord,
 } from "./sessions.js";
-import { registerTimelineTools } from "./timeline-tools.js";
+import { markIfWithheld, registerTimelineTools } from "./timeline-tools.js";
 import { errText, pageTitle, READ_ONLY, text } from "./tool-output.js";
 
 export {
@@ -326,6 +326,9 @@ export function buildServer(
       session,
     }) =>
       withSession(session, async (rec) => {
+        // Leaving the page ends a recording, and one that has ended is asked
+        // nothing more: ask now, while the element it is bound to is here.
+        await markIfWithheld(rec, redactInput);
         const info = await rec.session.open(url, {
           waitUntil,
           settleMs,

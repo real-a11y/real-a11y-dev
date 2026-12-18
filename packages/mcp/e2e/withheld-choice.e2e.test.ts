@@ -117,6 +117,13 @@ const remounts = (chosen: number) => `<!doctype html><html lang="en"><head>
   document.getElementById('lb${chosen}').focus()">Open months</button>
 </main></body></html>`;
 
+/** As {@link late}, but the list opens a while after the click, by itself. */
+const slow = (chosen: number) =>
+  late(chosen).replace(
+    /onclick="(month\.setAttribute[^"]*)"/,
+    'onclick="setTimeout(() => { $1 }, 1500)"',
+  );
+
 /** A rich-text editor with a pasted link in it. */
 const editor = (chosen: number) => `<!doctype html><html lang="en"><head>
 <title>Notes</title></head><body><main><h1>Notes</h1>
@@ -321,6 +328,24 @@ describe("the choice a withheld field holds", () => {
     expect(three).toBe(two);
     expect(two).toMatch(/^focus +button "Pay"/);
   });
+
+  it("is not answered by a recording the agent leaves the page of", async () => {
+    // The list links itself after the click's own check, and `open_page`
+    // ends the recording before `stop_timeline` can ask.
+    expect(slow(2)).toContain("setTimeout");
+    const [two, three] = await both(normal, slow, async () => {
+      await normal.call("start_timeline", { rootSelector: "#lb2" });
+      await normal.call("click_element", {
+        role: "button",
+        name: "Open months",
+      });
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await normal.open(CART);
+      return normal.call("stop_timeline");
+    });
+    expect(three).toBe(two);
+    expect(two).toMatch(/^\[isError\] The recording is dropped: /);
+  }, 30_000);
 
   it("leaves a recording alone when a later page has an option under its selector", async () => {
     const asked = [];

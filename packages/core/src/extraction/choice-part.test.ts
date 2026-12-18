@@ -191,13 +191,22 @@ describe("a walk that holds part of a withheld choice", () => {
       },
     );
 
-    it("is one inside any list, where the grid the field names has no cell", () => {
-      const html = (chosen: string) =>
-        `<input ${FIELD} aria-controls="cal" aria-activedescendant="${chosen}">` +
-        `<div id="cal" role="grid"></div>${list(chosen)}`;
-      expect(part(html, "#o1")).toEqual({ at: "root" });
-      expect(part(html, "#lb")).toEqual({ at: "root" });
-    });
+    it.each([
+      ["nothing in it", ""],
+      [
+        "only its headers",
+        `<div role="row"><div role="columnheader">Mo</div></div>`,
+      ],
+    ])(
+      "is one inside any list, where the grid the field names has %s",
+      (_, rows) => {
+        const html = (chosen: string) =>
+          `<input ${FIELD} aria-controls="cal" aria-activedescendant="${chosen}">` +
+          `<div id="cal" role="grid">${rows}</div>${list(chosen)}`;
+        expect(part(html, "#o1")).toEqual({ at: "root" });
+        expect(part(html, "#lb")).toEqual({ at: "root" });
+      },
+    );
 
     it("is one at a cell in strict mode too", () => {
       const html = (chosen: string) =>

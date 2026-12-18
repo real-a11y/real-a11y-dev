@@ -68,13 +68,11 @@ const PLAIN_ITEM_POPUPS: ReadonlySet<string> = new Set([
   "menu",
 ]);
 /** What a grid's or a menu's choice is made among, as a list's is among its
- *  options: a row or a cell, a plain menu item. */
+ *  options: a cell, a plain menu item. Not a row or a header: a grid with
+ *  only those holds no choice yet, as a list with no option holds none. */
 const PLAIN_ITEM_ROLES: ReadonlySet<string> = new Set([
-  "row",
   "gridcell",
   "cell",
-  "rowheader",
-  "columnheader",
   "menuitem",
 ]);
 const COMBOBOX: ReadonlySet<string> = new Set(["combobox"]);
@@ -145,8 +143,8 @@ function heldBy(
 
 /**
  * True when one of `pieces` holds something a choice is made among: an
- * option, a tree item, a radio, a row or cell of a grid, or an item of a
- * menu. Which of them is chosen, or active, is not read.
+ * option, a tree item, a radio, a cell of a grid, or an item of a menu.
+ * Which of them is chosen, or active, is not read.
  */
 function holdItems(pieces: Group, { parts }: PageChoices): boolean {
   return parts.some(
@@ -154,7 +152,7 @@ function holdItems(pieces: Group, { parts }: PageChoices): boolean {
       pieces.some((piece) => isWithin(el, piece)) &&
       (hasRole(el, CHOICE_ITEM_ROLES) ||
         (hasRole(el, PLAIN_ITEM_POPUPS) &&
-          deepQuery(el, "[role], tr, td, th").some(
+          deepQuery(el, "[role], td").some(
             (inside) => inside !== el && hasRole(inside, PLAIN_ITEM_ROLES),
           ))),
   );

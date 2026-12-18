@@ -269,6 +269,23 @@ describe("a recording whose root comes to hold part of a withheld choice", () =>
     },
   );
 
+  it("is asked about before open_page leaves its page", async () => {
+    const session = new PartSession();
+    session.rooted = true;
+    const call = await connect(session);
+    await call("start_timeline", { rootSelector: "#o2" });
+    // The page linked its popup by itself, after the last act tool.
+    session.atRoot = { at: "root" };
+    await call("open_page", { url: "https://shop.test/cart" });
+    session.ended = "navigated";
+    session.atRoot = undefined;
+    expect(await call("stop_timeline")).toEqual({
+      isError: true,
+      text: DROPPED,
+    });
+    expect(session.askedAtRoot).toHaveLength(1);
+  });
+
   it.each([[true], [false]])(
     "is asked nothing once the page has ended it (says its element: %s)",
     async (rooted) => {
