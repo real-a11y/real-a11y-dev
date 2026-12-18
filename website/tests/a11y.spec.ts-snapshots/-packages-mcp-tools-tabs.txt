@@ -106,6 +106,10 @@ link "every read withholds"
 button "Copy Code"
 generic
 link "REAL_A11Y_REDACT_INPUT=1"
+link "act tool"
+link "stop_timeline"
+button "Copy Code"
+generic
 link "audit_page"
 link "inspect_page"
 link "view"
@@ -289,6 +293,7 @@ link "stop_timeline"
 link "selector grammar"
 button "Copy Code"
 generic
+link "came to hold part of a withheld choice"
 button "Copy Code"
 generic
 link "A browser on another machine"
