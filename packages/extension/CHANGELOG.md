@@ -19,6 +19,9 @@
 
 ## Unreleased
 
+- Internal refactor, no behaviour change: two steps of the background
+  worker's look after unplaced frames moved to `frame-place-requests.ts`
+  (PR_LINK).
 - Chrome's tree now shows a live region's `live`, `atomic` and `relevant`, and
   a list box, tab list, tree or grid's `multiselectable`, as row badges. A
   property whose value is `false` (`multiselectable=false`, `atomic=false`) gets
