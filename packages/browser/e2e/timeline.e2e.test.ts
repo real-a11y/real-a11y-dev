@@ -315,4 +315,41 @@ describe("BrowserSession.startTimeline", () => {
     expect((await held.stop()).end).toBe("stopped");
     expect((await next.stop()).end).toBe("stopped");
   });
+
+  it("asks the page about the element it is bound to, whatever its selector names by then", async () => {
+    // A list linked to its card field only once it opens.
+    await session.open(
+      dataUrl(`<!doctype html><html lang="en"><title>pay</title><main>
+<input id="month" role="combobox" aria-label="Month" autocomplete="cc-exp-month">
+<div id="pop" hidden><ul id="lb" role="listbox" aria-label="Month">
+<li id="o2" role="option" tabindex="-1">02</li>
+<li id="o3" role="option" tabindex="0">03</li></ul></div>
+<button id="open" onclick="month.setAttribute('aria-controls', 'lb'); pop.hidden = false">Open</button>
+</main></html>`),
+    );
+    const root = "#pop[hidden] #o2, #open";
+    const part = () => timeline.callAtRoot!("withheldChoicePart", [{}]);
+    const timeline = await session.startTimeline({ root });
+    const page = (session as unknown as { page: import("playwright").Page })
+      .page;
+    expect(await part()).toBeNull();
+    await page.click("#open");
+    // The selector names the button now; the recording is still on the option.
+    expect(await session.call("withheldChoicePart", root, [{}])).toBeNull();
+    expect(await part()).toEqual({ at: "root" });
+    // Bound to no element once the page takes it out, or it has stopped.
+    await page.evaluate(() => document.getElementById("o2")!.remove());
+    expect(await part()).toBeUndefined();
+    await timeline.stop();
+    expect(await part()).toBeUndefined();
+
+    const raw = await startPageTimeline(page, {
+      root: "#pop:not([hidden]) #o3",
+    });
+    const bound = await raw.root!();
+    expect(await bound!.evaluate((el) => el.id)).toBe("o3");
+    await bound!.dispose();
+    await raw.stop();
+    expect(await raw.root!()).toBeNull();
+  });
 });

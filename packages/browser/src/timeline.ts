@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 
 import type { TimelineEvent, TimelineModifier } from "@real-a11y-dev/core";
 
-import type { CDPSession, Page } from "playwright";
+import type { CDPSession, ElementHandle, Page } from "playwright";
 
 import type { InPageTimelineOptions } from "./timeline-bundle.js";
 
@@ -168,6 +168,23 @@ export interface PageTimeline {
    * same result.
    */
   stop(): Promise<PageTimelineResult>;
+  /**
+   * The element the recording is bound to, or `null` when the page's
+   * document holds no such recording any more (it ended, or was stopped), or
+   * the element has left the document. What to ask the page about where a
+   * recording's root is meant: the selector it started on can come to name
+   * another element, or none, while it records. The caller disposes of the
+   * handle. Never rejects. On what {@link startPageTimeline} returns; a
+   * session's handle has {@link PageTimeline.callAtRoot} for it.
+   */
+  root?(): Promise<ElementHandle<Element> | null>;
+  /**
+   * Run a named export of the page bundle on that element, as
+   * `A11ySession.call` runs one on what a selector names: `undefined` where
+   * {@link PageTimeline.root} is `null`. Only on a handle from
+   * `BrowserSession.startTimeline`, which has the page bundle to call.
+   */
+  callAtRoot?<T>(fn: string, args?: unknown[]): Promise<T | undefined>;
 }
 
 /** The global the recorder sends its runs through: random per recording, so
@@ -402,6 +419,16 @@ function stopInPage(
     },
     { token, binding },
   );
+}
+
+/** A handle on the element the recording `token` names is bound to in the
+ *  page's document, or on `null`. */
+function rootInPage(page: Page, token: string) {
+  return page.evaluateHandle((token) => {
+    const api = (globalThis as Record<string, unknown>).__realA11yTimeline__ as
+      { root?: (t: string) => Element | null } | undefined;
+    return api && typeof api.root === "function" ? api.root(token) : null;
+  }, token);
 }
 
 /** One recording's Node side: the CDP session its runs arrive on, and what
@@ -684,6 +711,24 @@ class Recording {
     };
   }
 
+  /** {@link PageTimeline.root}. */
+  async root(): Promise<ElementHandle<Element> | null> {
+    if (this.ended !== null || this.answered) return null;
+    if (this.page.isClosed() || this.crashed) return null;
+    try {
+      const handle = await Promise.race([
+        rootInPage(this.page, this.token),
+        this.crash,
+      ]);
+      const element = handle.asElement();
+      if (!element) await handle.dispose();
+      return element;
+    } catch {
+      // The document went as it was asked: it holds no recording now.
+      return null;
+    }
+  }
+
   /** After a failed start: stop whatever did start, and take the binding's
    *  global back off the main frame, as far as the page still answers. */
   async abandon(): Promise<void> {
@@ -733,5 +778,6 @@ export async function startPageTimeline(
     events: () => [...recording.streamed],
     ended: () => recording.ended,
     stop: () => (recording.result ??= recording.finish()),
+    root: () => recording.root(),
   };
 }

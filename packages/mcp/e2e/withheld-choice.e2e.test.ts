@@ -98,6 +98,7 @@ const late = (chosen: number) => `<!doctype html><html lang="en"><head>
 <button onclick="month.setAttribute('aria-controls', 'lb'); pop.hidden = false;
   document.getElementById('lb${chosen}').focus()">Open months</button>
 <button onclick="month.removeAttribute('aria-controls'); pop.hidden = true">Close months</button>
+<button id="pay">Pay</button>
 </main></body></html>`;
 
 /** A rich-text editor with a pasted link in it. */
@@ -264,6 +265,45 @@ describe("the choice a withheld field holds", () => {
     });
     expect(three).toBe(two);
     expect(two).toMatch(/^focus +option "\[redacted\]"/);
+  });
+
+  it.each([
+    ["names nothing", "#pop[hidden] #lb2"],
+    ["names another element", "#pop[hidden] #lb2, button:last-child"],
+  ])(
+    "is not answered by a recording whose selector %s once the list is open",
+    async (_, rootSelector) => {
+      const [two, three] = await both(normal, late, async () => {
+        const started = await normal.call("start_timeline", { rootSelector });
+        expect(started).toMatch(/^Recording a timeline/);
+        await normal.call("click_element", {
+          role: "button",
+          name: "Open months",
+        });
+        return normal.call("stop_timeline", { events: true });
+      });
+      expect(three).toBe(two);
+      // The element the recording started on is asked, not the selector again.
+      expect(two).toMatch(/^\[isError\] The recording is dropped: /);
+    },
+  );
+
+  it("keeps a recording whose selector names part of a choice only later", async () => {
+    // It started on the Pay button. Once the list is open the selector's
+    // first match is an option, and the recording never heard that one.
+    const [two, three] = await both(normal, late, async () => {
+      await normal.call("start_timeline", {
+        rootSelector: "#pop:not([hidden]) #lb2, #pay",
+      });
+      await normal.call("click_element", {
+        role: "button",
+        name: "Open months",
+      });
+      await normal.call("focus_element", { role: "button", name: "Pay" });
+      return normal.call("stop_timeline");
+    });
+    expect(three).toBe(two);
+    expect(two).toMatch(/^focus +button "Pay"/);
   });
 
   it("is not placed in its list by the tab order or a recording", async () => {

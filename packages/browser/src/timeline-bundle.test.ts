@@ -13,6 +13,7 @@ import * as bundle from "./timeline-bundle.js";
 const CONSUMERS: Record<string, string> = {
   start: "timeline.ts startPageTimeline()",
   stop: "timeline.ts startPageTimeline().stop()",
+  root: "timeline.ts startPageTimeline().root()",
 };
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -66,6 +67,29 @@ describe("start / stop", () => {
     expect(bundle.stop("u")).toBeNull();
     expect(bundle.stop("t")).toEqual([]);
     expect(bundle.stop("t")).toBeNull();
+  });
+
+  it("says which element it is bound to, whatever the selector names by then", () => {
+    document.body.innerHTML = `<main><p id="a" hidden>One</p><p id="b">Two</p></main>`;
+    const bound = document.getElementById("a")!;
+    bundle.start({ selector: "p[hidden]", token: "t" });
+    expect(bundle.root("t")).toBe(bound);
+    expect(bundle.root("u")).toBeNull();
+    // The selector names nothing now, then the other paragraph.
+    bound.hidden = false;
+    expect(bundle.root("t")).toBe(bound);
+    document.getElementById("b")!.hidden = true;
+    expect(bundle.root("t")).toBe(bound);
+    bundle.stop("t");
+    expect(bundle.root("t")).toBeNull();
+  });
+
+  it("is bound to no element once the root has left the document", async () => {
+    document.body.innerHTML = `<main id="old"></main>`;
+    bundle.start({ selector: "main", token: "t" });
+    document.getElementById("old")!.replaceWith(document.createElement("main"));
+    await tick();
+    expect(bundle.root("t")).toBeNull();
   });
 
   it("holds one recording per document", () => {

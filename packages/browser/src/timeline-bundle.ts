@@ -212,6 +212,17 @@ export function start(options: InPageTimelineOptions): void {
 }
 
 /**
+ * The element the recording `token` names is bound to, or `null` when this
+ * document holds no such recording, or the element has left it. What to ask
+ * about where a recording's root is meant: the selector it started on can
+ * come to name another element, or none, while it records.
+ */
+export function root(token: string): Element | null {
+  if (!active || active.token !== token) return null;
+  return isConnected?.call(active.root) === false ? null : active.root;
+}
+
+/**
  * Stop the recording `token` names and return every event it recorded, or
  * `null` when this document holds no such recording: a navigation replaced
  * the document it started in, or it was stopped already. A recording whose

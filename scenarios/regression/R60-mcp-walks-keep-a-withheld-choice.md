@@ -91,7 +91,8 @@ and compare the answers.
 9. On the `-loose` pair: `get_tab_order { rootSelector: "#o2" }`, then
    `get_tab_order { exclude: ["#o3"] }`
 10. On the `-late` pair: `start_timeline { rootSelector: "#o2" }` →
-    `click_element { role: "button", name: "Open months" }` → `stop_timeline`
+    `click_element { role: "button", name: "Open months" }` → `stop_timeline`,
+    then the same three calls with `rootSelector: "#lb[hidden] #o2"`
 
 ## Expected
 
@@ -120,7 +121,8 @@ and compare the answers.
   dropped: while it ran, rootSelector "#o2" came to hold part of a choice every
   read withholds, and where focus went would say what was chosen. Record an
   element that holds the whole field, its popup included, or omit rootSelector
-  for the whole page.`
+  for the whole page.` The second recording answers the same, with its own
+  selector in the message
 
 ## Why this exists
 
@@ -142,6 +144,9 @@ Step 10 is the question asked later. Many comboboxes name their list only
 while it is open, so a recording that began inside one option of a closed list
 passed the check, and then saw focus arrive, or not, when the list opened. The
 root is asked about again after each act tool and when the recording stops.
+The element is asked, not the selector a second time: `#lb[hidden] #o2` names
+that option only while the list is closed, so asking the selector again found
+nothing to refuse and the recording was read.
 
 Step 7 is the same walk's other difference from the tree: its text came back as
 the page wrote it, so an accessible name could carry a terminal escape to

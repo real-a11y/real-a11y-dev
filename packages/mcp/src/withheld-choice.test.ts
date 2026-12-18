@@ -19,6 +19,10 @@ class PartSession {
   /** What the in-page check answers, or throws. */
   part: unknown = null;
   stops = 'button "Pay"';
+  /** What the check answers for the element a recording is bound to;
+   *  `undefined` for a recording bound to none any more. */
+  atRoot: unknown;
+  askedAtRoot: unknown[] = [];
   private url: string | undefined;
 
   async open(url: string) {
@@ -56,6 +60,11 @@ class PartSession {
       events: () => [],
       ended: () => null,
       stop: async () => ({ events: [], end: "stopped" }),
+      callAtRoot: async (fn: string, args: unknown[] = []) => {
+        this.askedAtRoot.push([fn, ...args]);
+        if (this.atRoot instanceof Error) throw this.atRoot;
+        return this.atRoot;
+      },
     };
   }
 }
@@ -205,8 +214,51 @@ describe("a recording whose root comes to hold part of a withheld choice", () =>
     const call = await connect(session);
     await call("start_timeline");
     session.part = { at: "root" };
+    session.atRoot = { at: "root" };
     expect((await call("stop_timeline")).isError).toBe(false);
     expect(session.asked).toEqual([]);
+    expect(session.askedAtRoot).toEqual([]);
+  });
+
+  it("is asked about the element it is bound to, not its selector again", async () => {
+    const session = new PartSession();
+    const call = await connect(session, true);
+    await call("start_timeline", { rootSelector: "#o2" });
+    // `#pop[hidden] #o2`: once the popup is open the selector names nothing.
+    session.part = new Error('rootSelector "#o2" matched no element.');
+    session.atRoot = { at: "root" };
+    expect(await call("stop_timeline")).toEqual({
+      isError: true,
+      text: DROPPED,
+    });
+    expect(session.askedAtRoot).toEqual([
+      ["withheldChoicePart", { redactInput: true }],
+    ]);
+    // Only `start_timeline` asked the selector.
+    expect(session.asked).toHaveLength(1);
+  });
+
+  it("is kept when its element holds none, whatever its selector names by then", async () => {
+    const session = new PartSession();
+    const call = await connect(session);
+    await call("start_timeline", { rootSelector: "#o2" });
+    session.part = { at: "root" };
+    session.atRoot = null;
+    expect((await call("stop_timeline")).isError).toBe(false);
+  });
+
+  it("is asked about by its selector once it is bound to no element", async () => {
+    for (const gone of [undefined, new Error("page.evaluate: Target closed")]) {
+      const session = new PartSession();
+      const call = await connect(session);
+      await call("start_timeline", { rootSelector: "#o2" });
+      session.atRoot = gone;
+      session.part = { at: "root" };
+      expect(await call("stop_timeline")).toEqual({
+        isError: true,
+        text: DROPPED,
+      });
+    }
   });
 });
 

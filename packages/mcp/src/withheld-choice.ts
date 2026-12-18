@@ -6,13 +6,14 @@
  * answer with no such selector: the chosen option is its list's one tab stop,
  * and where focus goes when the list opens, so a walk inside `#option-3` has
  * something in it only when that is the one. The page is asked first, and the
- * refusal is the same whichever option is chosen. A recording's page is asked
+ * refusal is the same whichever option is chosen. A recording is asked about
  * again after each act tool and before it is read, since a popup can mount
- * once it runs. The reads of Chromium's tree need none of this: they list
- * every option alike.
+ * once it runs: the element it is bound to, not its selector a second time.
+ * The reads of Chromium's tree need none of this: they list every option
+ * alike.
  */
 
-import type { A11ySession } from "@real-a11y-dev/browser";
+import type { A11ySession, PageTimeline } from "@real-a11y-dev/browser";
 import type { ChoicePart } from "@real-a11y-dev/core";
 import { shownSelector } from "@real-a11y-dev/snapshot";
 
@@ -58,6 +59,43 @@ export async function withheldChoiceRefusal(
     );
   }
   return undefined;
+}
+
+/**
+ * Whether a running recording's root holds part of a withheld choice now.
+ * The element the recorder is bound to is asked, not its selector again:
+ * `#popup[hidden] #month-3` names that element only until the popup opens,
+ * and nothing, or another element, after. Where the recording is bound to no
+ * element any more (the page replaced the root, or the document) or can't
+ * say which, the selector is what is left to ask of what the page became.
+ * Never rejects: a page that can't be asked has ended the recording, which
+ * says so itself.
+ */
+export async function recordingHoldsPart(
+  session: Pick<A11ySession, "call">,
+  timeline: Pick<PageTimeline, "callAtRoot">,
+  { rootSelector, redactInput }: WalkScope,
+): Promise<boolean> {
+  if (rootSelector === "body") return false;
+  try {
+    const part = await timeline.callAtRoot?.<ChoicePart | null>(
+      "withheldChoicePart",
+      [{ redactInput }],
+    );
+    if (part !== undefined) return part !== null;
+  } catch {
+    // The page didn't answer for the element: the selector is asked.
+  }
+  try {
+    const refusal = await withheldChoiceRefusal(session, {
+      rootSelector,
+      redactInput,
+    });
+    return refusal !== undefined;
+  } catch {
+    // Nothing to ask: the root or the page is gone.
+    return false;
+  }
 }
 
 /**
