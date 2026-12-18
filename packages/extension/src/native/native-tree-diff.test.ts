@@ -298,19 +298,22 @@ describe("compareNativeNodes", () => {
     ]);
   });
 
-  it("compares the rows a row controls in any order", () => {
+  it("compares the rows a row controls in author order, as core's diff does", () => {
     const controls = (ids: string[]) => ({ relations: { controls: ids } });
-    expect(compare(controls(["b", "a"]), controls(["a", "b"]))).toEqual([]);
+    expect(compare(controls(["a", "b"]), controls(["a", "b"]))).toEqual([]);
+    expect(compare(controls(["a", "b"]), controls(["b", "a"]))).toStrictEqual([
+      { field: "relations.controls", before: "a b", after: "b a" },
+    ]);
     expect(compare(controls([]), {})).toEqual([]);
     expect(compare({}, controls([]))).toEqual([]);
   });
 
-  it("gives the rows a row controls sorted and space-separated", () => {
+  it("gives the rows a row controls space-separated", () => {
     const controls = (ids: string[]) => ({ relations: { controls: ids } });
     expect(
-      compare(controls(["c", "a"]), controls(["b", "c", "a"])),
+      compare(controls(["c", "a"]), controls(["c", "b", "a"])),
     ).toStrictEqual([
-      { field: "relations.controls", before: "a c", after: "a b c" },
+      { field: "relations.controls", before: "c a", after: "c b a" },
     ]);
     expect(compare({}, controls(["panel"]))).toStrictEqual([
       { field: "relations.controls", after: "panel" },

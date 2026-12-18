@@ -355,3 +355,20 @@ describe("indexControlLinks", () => {
     expect(inferred.has("btn")).toBe(true);
   });
 });
+
+describe("indexControlLinks", () => {
+  it("lists a target once, however many times it was named", () => {
+    const { forward, reverse } = indexControlLinks([
+      {
+        id: "t",
+        role: "button",
+        controls: ["p", "p"],
+        expanded: false,
+        hidden: false,
+      },
+      { id: "p", role: "region", controls: [], expanded: false, hidden: false },
+    ]);
+    expect(forward.get("t")).toEqual(["p"]);
+    expect(reverse.get("p")).toEqual(["t"]);
+  });
+});
