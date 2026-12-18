@@ -64,6 +64,9 @@ import {
   isChoiceState,
   normalizeNativeAX,
   nativeAXFacets,
+  nativeAXRelations,
+  nativeNodeId,
+  relationsWithin,
   serializeNativeAX,
   graftNativeFrame,
   isNativeIframeRole,
@@ -497,6 +500,8 @@ export function buildNativeTree(
     return inField ? "field" : "none";
   };
 
+  // The nodes whose choice is withheld, which no `activedescendant` names.
+  const choiceWithheldIds = new Set<string>();
   let nodes = new Map<string, SemanticNode>();
   for (const nn of skeleton) {
     const source = sourceById.get(nn.id);
@@ -513,7 +518,10 @@ export function buildNativeTree(
     const withheld = source
       ? choiceWithheld(source, nn.role, states, enriched)
       : "none";
-    if (withheld !== "none") dropChoiceStates(states, nn.role, withheld);
+    if (withheld !== "none") {
+      dropChoiceStates(states, nn.role, withheld);
+      choiceWithheldIds.add(nn.id);
+    }
 
     // What a screen reader announces — never in strict mode, and `[redacted]`
     // for anything the sensitivity policy covers.
@@ -580,6 +588,25 @@ export function buildNativeTree(
     }
   }
 
+  // Third: the relations, now every row exists to be named. A target takes its
+  // source's frame (an IDREF never crosses a document).
+  for (const nn of skeleton) {
+    const source = sourceById.get(nn.id);
+    if (!source) continue;
+    const relations = nativeAXRelations(
+      source.raw,
+      (backendId) => `${nativeNodeId(backendId)}${source.document.suffix}`,
+      (id) => nodes.has(id),
+    );
+    // ADR-0001: an active descendant singles out one item.
+    if (relations?.activedescendant?.some((id) => choiceWithheldIds.has(id))) {
+      delete relations.activedescendant;
+    }
+    if (relations && Object.keys(relations).length > 0) {
+      nodes.get(nn.id)!.a11y.relations = relations;
+    }
+  }
+
   // Scoped to one element: cut here, once every row is classified and
   // wired, so a scoped tree holds the whole-document tree's own rows. What
   // is left has one root, the element's row, so nothing below makes another.
@@ -603,6 +630,11 @@ export function buildNativeTree(
     idOf: nativeIdOf,
   });
   nodes = left.nodes;
+
+  // A relation names only rows the tree still holds after the cuts above.
+  for (const node of nodes.values()) {
+    node.a11y = relationsWithin(node, (id) => nodes.has(id));
+  }
 
   // Core's `normalizeNativeAX` drops the `RootWebArea` and generic/ignored
   // html/body wrappers, so ANY page whose body has more than one kept child —
