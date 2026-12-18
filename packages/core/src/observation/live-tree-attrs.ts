@@ -12,6 +12,7 @@ import {
   safeShadowRoot,
   safeTagName,
 } from "../extraction/clobber-safe.js";
+import { expandedState, getElementRefs } from "../extraction/dom-extractor.js";
 import {
   deepQuerySelectorAll,
   flatParentElement,
@@ -23,6 +24,7 @@ import {
   FIELD_TAGS,
   isSensitiveField,
 } from "../extraction/sensitivity.js";
+import type { SemanticNode } from "../types.js";
 
 /**
  * Attributes whose change creates or breaks accessibility references.
@@ -40,6 +42,12 @@ export const REFERENCE_ATTRS = new Set([
   // An owner can be the required context that keeps an owned listitem,
   // option or treeitem its role, and the owned element can be anywhere.
   "aria-owns",
+  // A relation keeps a `generic` it resolves from folding away, and the
+  // target can be anywhere in the tree.
+  "aria-controls",
+  "aria-details",
+  "aria-errormessage",
+  "aria-flowto",
 ]);
 
 /** The attributes that make or clear a choice (core's `isChosen`). */
@@ -234,6 +242,18 @@ function hasPopupRelation(element: Element): boolean {
 }
 
 /**
+ * True when `attr` is `aria-invalid` on an element that has an
+ * `aria-errormessage`: its message is a relation only while it is invalid,
+ * and the message can be anywhere in the tree.
+ */
+export function movesErrorMessage(target: Element, attr: string): boolean {
+  return (
+    attr === "aria-invalid" &&
+    safeGetAttribute(target, "aria-errormessage") !== null
+  );
+}
+
+/**
  * True when a change to `attr` costs a full re-extraction: a reference
  * attribute ({@link REFERENCE_ATTRS}), and in strict mode `contenteditable`.
  * A region that becomes an editor (or stops being one) withholds its text
@@ -300,3 +320,31 @@ export const IMAGE_RENDERING_ATTRS = new Set([
   "open", // a closed <details> hides the image
   "aria-hidden",
 ]);
+
+/**
+ * Add every recorded control naming a popover, or something else it may
+ * invoke, whose expanded state no longer matches its node. A popover shows
+ * and hides with no attribute or event on the controls that invoke it, and
+ * one can stop invoking with no mutation of its own: its target removed, or
+ * no longer a popover. It reads a few attributes per such control, far
+ * cheaper than re-extracting them all.
+ *
+ * The attributes find an invoker linked from script too: setting its
+ * `popoverTargetElement` or `commandForElement` sets the attribute to "",
+ * as the browser e2e pins.
+ */
+export function addMovedInvokers(
+  domNodes: ReadonlyMap<string, SemanticNode>,
+  dirty: Set<Element>,
+): void {
+  const refs = getElementRefs();
+  for (const [id, node] of domNodes) {
+    const tag = node.dom?.tagName;
+    if (tag !== "button" && tag !== "input") continue;
+    const el = refs.get(id);
+    if (!el?.hasAttribute("popovertarget") && !el?.hasAttribute("commandfor"))
+      continue;
+    if (expandedState(el, node.a11y.role) !== node.a11y.states["expanded"])
+      dirty.add(el);
+  }
+}

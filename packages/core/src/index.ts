@@ -230,15 +230,23 @@ export {
   a11yPropertyInfo,
   ariaAttributeOfProperty,
   nativePropertyKey,
+  RELATION_ATTRIBUTES,
+  RELATION_KEYS,
 } from "./a11y-properties.js";
 export type {
   A11yPropertyInfo,
   A11yPropertyProducers,
+  RelationKey,
 } from "./a11y-properties.js";
 export {
   NATIVE_AX_STATE_PROPERTIES,
   nativeAXFacets,
 } from "./native/ax-facets.js";
+export {
+  nativeAXRelations,
+  nativeAXRelatedIds,
+} from "./native/ax-relations.js";
+export type { RawNativeAXRelationNode } from "./native/ax-relations.js";
 export type { RawNativeAXFacetNode } from "./native/ax-facets.js";
 // Frames in a native tree: the id scheme of a node in an out-of-process frame
 // and the graft of a frame's nodes under its row (@internal).

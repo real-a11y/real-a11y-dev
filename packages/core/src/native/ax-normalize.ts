@@ -21,6 +21,8 @@
 import { TEXT_RUN_ROLE } from "../text-run.js";
 import { collapseAscii } from "../utils/ascii-whitespace.js";
 
+import { nativeAXRelatedIds } from "./ax-relations.js";
+
 import {
   mapNativeAXRole,
   mapNativeDateTimeRole,
@@ -133,6 +135,9 @@ function keepsUnnamedGeneric(
 ): boolean {
   return (
     isEditingRoot(node, byId) ||
+    // The source or a target of a relation it resolves: a reference needs an
+    // accessible object to point at, and Chromium exposes the generic.
+    (node.role?.value === "generic" && relatedOf(byId).has(node.nodeId)) ||
     carriesValue(node) ||
     (node.role?.value === "form" && isFocusable(node))
   );
@@ -174,6 +179,27 @@ function isKept(
     );
   }
   return true;
+}
+
+/**
+ * The raw nodes by `nodeId`, plus which of them are the source or a target of
+ * a relation they resolve ({@link nativeAXRelatedIds}), which the keep rules
+ * read through the map they already take.
+ */
+class RawNodeIndex extends Map<string, RawNativeAXNode> {
+  readonly related: ReadonlySet<string>;
+  constructor(rawNodes: RawNativeAXNode[]) {
+    super(rawNodes.map((n) => [n.nodeId, n]));
+    this.related = nativeAXRelatedIds(rawNodes);
+  }
+}
+
+const NO_RELATED: ReadonlySet<string> = new Set();
+
+function relatedOf(
+  byId: ReadonlyMap<string, RawNativeAXNode>,
+): ReadonlySet<string> {
+  return byId instanceof RawNodeIndex ? byId.related : NO_RELATED;
 }
 
 function idOf(node: RawNativeAXNode): string {
@@ -407,7 +433,7 @@ export function normalizeNativeAX(
       typeof element === "number" ? inputTypeOf?.(element) : undefined,
     );
   };
-  const byId = new Map(rawNodes.map((n) => [n.nodeId, n]));
+  const byId = new RawNodeIndex(rawNodes);
   const out: NativeAXNode[] = [];
   const rawOf = new Map<NativeAXNode, RawNativeAXNode>();
 

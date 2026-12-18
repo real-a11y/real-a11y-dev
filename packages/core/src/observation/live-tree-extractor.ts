@@ -10,7 +10,6 @@ import {
 } from "../extraction/clobber-safe.js";
 import {
   containsOverlaySignal,
-  expandedState,
   extractDomTree,
   getDescendantText,
   getElementRefs,
@@ -27,6 +26,7 @@ import {
   flatParent,
   isRenderedInFlatTree,
 } from "../extraction/flat-tree.js";
+import { resolveRelationsIn } from "../extraction/relations.js";
 import type { ExtractionResult, SemanticNode, TreeChange } from "../types.js";
 import { getNodeId } from "../utils/id-generator.js";
 import { warnOutsideProduction } from "../utils/warn.js";
@@ -35,6 +35,8 @@ import {
   forcesFullExtraction,
   IMAGE_RENDERING_ATTRS,
   bringsSensitivePopup,
+  addMovedInvokers,
+  movesErrorMessage,
   movesSensitiveChoice,
   SCOPE_ATTRS,
 } from "./live-tree-attrs.js";
@@ -234,6 +236,7 @@ export class LiveTreeExtractor {
           const attr = m.attributeName ?? "";
           if (
             forcesFullExtraction(attr, this.redactInput) ||
+            movesErrorMessage(target, attr) ||
             movesSensitiveChoice(target, attr, m.oldValue)
           ) {
             needsFull = true;
@@ -304,7 +307,7 @@ export class LiveTreeExtractor {
       // clicked) moves what the whole popup reads: a full read.
       if (this.movedNativeStates(dirty)) return this.extract();
       addValueReaders(dirty, (el) => this.nameRelevantAncestor(el));
-      this.addMovedInvokers(dirty);
+      addMovedInvokers(this.domNodes, dirty);
     }
 
     // At most ONE resolveEffectiveRoot() per refresh regardless of batch size:
@@ -404,6 +407,11 @@ export class LiveTreeExtractor {
 
     this.focusedId = this.resolveFocused();
 
+    // What a relation resolves to depends on the whole map, which the patches
+    // above changed: a target shown or hidden, a source that gained one.
+    const base = this.effectiveRoot ?? this.root;
+    resolveRelationsIn(base, this.domNodes, getElementRefs(), this.redactInput);
+
     if (this.mode === "a11y") {
       const { domNodes, rootId, focusedId, source } = this;
       const a11y = buildA11yTree(domNodes, rootId, focusedId, source);
@@ -412,31 +420,6 @@ export class LiveTreeExtractor {
     }
 
     return this.currentResult();
-  }
-
-  /**
-   * Add every recorded control naming a popover, or something else it may
-   * invoke, whose expanded state no longer matches its node. A popover shows
-   * and hides with no attribute or event on the controls that invoke it, and
-   * one can stop invoking with no mutation of its own: its target removed, or
-   * no longer a popover. It reads a few attributes per such control, far
-   * cheaper than re-extracting them all.
-   *
-   * The attributes find an invoker linked from script too: setting its
-   * `popoverTargetElement` or `commandForElement` sets the attribute to "",
-   * as the browser e2e pins.
-   */
-  private addMovedInvokers(dirty: Set<Element>): void {
-    const refs = getElementRefs();
-    for (const [id, node] of this.domNodes) {
-      const tag = node.dom?.tagName;
-      if (tag !== "button" && tag !== "input") continue;
-      const el = refs.get(id);
-      if (!el?.hasAttribute("popovertarget") && !el?.hasAttribute("commandfor"))
-        continue;
-      if (expandedState(el, node.a11y.role) !== node.a11y.states["expanded"])
-        dirty.add(el);
-    }
   }
 
   private adoptResult(result: ExtractionResult): void {

@@ -55,6 +55,11 @@ const EXTRA_OBSERVED_ATTRIBUTES = [
   // Points a sensitive field into its popup, whose choice it then withholds
   // (choice-withholding); not a global attribute, so not spread below.
   "aria-activedescendant",
+  // The rest of the relations: each decides what `a11y.relations` holds.
+  // `aria-controls` is a key attribute already.
+  "aria-details",
+  "aria-errormessage",
+  "aria-flowto",
   // Inputs to a field's announced value (ADR-0001) that nothing else watches:
   // a range widget's spoken text, an <option>'s label (its <select>'s value),
   // and a <progress>/<meter>'s value, which is reflected as this attribute.
