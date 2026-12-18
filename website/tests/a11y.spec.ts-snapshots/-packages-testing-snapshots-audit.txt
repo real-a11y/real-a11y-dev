@@ -478,9 +478,11 @@ main
       strong "A string that is not a selector throws"
       code "Invalid exclude: "!!"."
   paragraph
-    text "It works on a DOM root. An already-extracted tree must have been read with the same list, or the helper throws rather than print a header the tree doesn't match: build it with"
+    text "It works on a DOM root. An already-extracted tree says what it was read without, so"
+    code "treeSnapshot(extract(root, "a11y", { exclude }))"
+    text "opens with the same lines and the list need not be repeated. A list passed with a tree must be the one it was read with, or the helper throws rather than print a header the tree doesn't match."
     code "extract(root, mode, { exclude })"
-    text ", whose"
+    text "builds such a tree, and its"
     code "source.exclude"
     text "records each selector and how many elements it matched."
     code "outlineSnapshot"
