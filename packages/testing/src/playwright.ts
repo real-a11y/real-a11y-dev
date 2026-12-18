@@ -560,6 +560,10 @@ type PageResult =
 /** A {@link PageCall} as it crosses into the page. */
 type PageCallArg = Omit<PageCall, "redact"> & {
   redact?: { source: string; flags: string }[];
+  /** `fn` is a view, which takes options, and not an assertion. Decided
+   *  here and not in the page, where a string method is the page's to
+   *  redefine: an assertion read as a view would lose strict mode. */
+  view: boolean;
 };
 
 /**
@@ -613,7 +617,7 @@ function callBundle(input: unknown): PageResult {
   if (a.exclude.length > 0) read.exclude = a.exclude;
   if (a.redactInput) read.redactInput = true;
   type Bundled = (this: unknown, ...args: unknown[]) => unknown;
-  if (!a.fn.endsWith("Snapshot")) {
+  if (!a.view) {
     // An assertion takes no option, so it gets the tree: a name is built
     // at extraction, the one place strict mode can keep a value out of it.
     const tree = (ra!.extractA11yTree as Bundled).call(ra, root, read);
@@ -652,6 +656,7 @@ async function callInPage(
     ...call,
     // A `RegExp` arrives in the page as `{}`, so each crosses as its parts.
     redact: redact?.map((re) => ({ source: re.source, flags: re.flags })),
+    view: call.fn.endsWith("Snapshot"),
   };
   const run = () => page.evaluate(callBundle, arg) as Promise<PageResult>;
 

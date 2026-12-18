@@ -29,7 +29,7 @@
   {
     "name": "@real-a11y-dev/testing (esm)",
     "path": "packages/testing/dist/index.js",
-    "limit": "45.7 KB",
+    "limit": "45.8 KB",
     "gzip": true
   },
   {
@@ -42,7 +42,7 @@
   {
     "name": "@real-a11y-dev/testing/matchers (esm)",
     "path": "packages/testing/dist/matchers.js",
-    "limit": "53.1 KB",
+    "limit": "53.2 KB",
     "gzip": true
   },
   {
