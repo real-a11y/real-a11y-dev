@@ -1,3 +1,4 @@
+import { RELATION_KEYS, type RelationKey } from "../a11y-properties.js";
 import type { SemanticNode } from "../types.js";
 
 import { nodesOf, type QueryInput } from "./types.js";
@@ -9,6 +10,13 @@ export interface NodeChange {
   after: SemanticNode;
   /** List of dot-paths that differ (e.g. `"a11y.name"`, `"a11y.states.expanded"`). */
   changes: string[];
+  /**
+   * The nodes the changed `a11y.relations.<key>` lists name, by id, each from
+   * the tree that holds it (`after` first): what a serializer needs to say a
+   * target by its role and name, since an id is stable but means nothing to a
+   * reader. Absent when no relation changed.
+   */
+  targets?: ReadonlyMap<string, SemanticNode>;
 }
 
 /** Result of `diffTrees`. */
@@ -62,6 +70,42 @@ function scalarChanges(before: SemanticNode, after: SemanticNode): string[] {
   return changes;
 }
 
+function sameIds(a: string[] | undefined, b: string[] | undefined): boolean {
+  return (
+    (a?.length ?? 0) === (b?.length ?? 0) &&
+    (a ?? []).every((id, i) => id === b![i])
+  );
+}
+
+/** The nodes a change's relation paths name, from `after`'s tree or else `before`'s. */
+function relationTargets(
+  before: SemanticNode,
+  after: SemanticNode,
+  changes: string[],
+  trees: {
+    before: ReadonlyMap<string, SemanticNode>;
+    after: ReadonlyMap<string, SemanticNode>;
+  },
+): Map<string, SemanticNode> | undefined {
+  const targets = new Map<string, SemanticNode>();
+  for (const path of changes) {
+    const key = path.startsWith("a11y.relations.")
+      ? (path.slice("a11y.relations.".length) as RelationKey)
+      : undefined;
+    if (!key) continue;
+    for (const [node, tree] of [
+      [after, trees.after],
+      [before, trees.before],
+    ] as const) {
+      for (const id of node.a11y.relations?.[key] ?? []) {
+        const target = trees.after.get(id) ?? tree.get(id);
+        if (target) targets.set(id, target);
+      }
+    }
+  }
+  return targets.size > 0 ? targets : undefined;
+}
+
 /** Fields we consider observable for a change diff. */
 function collectChanges(before: SemanticNode, after: SemanticNode): string[] {
   const changes = scalarChanges(before, after);
@@ -75,6 +119,13 @@ function collectChanges(before: SemanticNode, after: SemanticNode): string[] {
     after.a11y.properties,
   )) {
     changes.push(`a11y.properties.${k}`);
+  }
+
+  // Relations compare by node id: ids are stable while the page lives.
+  for (const key of RELATION_KEYS) {
+    if (!sameIds(before.a11y.relations?.[key], after.a11y.relations?.[key])) {
+      changes.push(`a11y.relations.${key}`);
+    }
   }
 
   // Structural: child list change (different length or different ids in order)
@@ -113,7 +164,17 @@ export function diffTrees(before: QueryInput, after: QueryInput): TreeDiff {
     }
     const changes = collectChanges(beforeNode, afterNode);
     if (changes.length) {
-      changed.push({ id, before: beforeNode, after: afterNode, changes });
+      const targets = relationTargets(beforeNode, afterNode, changes, {
+        before: beforeNodes,
+        after: afterNodes,
+      });
+      changed.push({
+        id,
+        before: beforeNode,
+        after: afterNode,
+        changes,
+        ...(targets ? { targets } : {}),
+      });
     }
   }
 
