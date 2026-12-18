@@ -256,10 +256,41 @@ export function withholdInsideSensitive(
   // through `aria-controls` keeps what its own read decided, and a node never
   // read (an option) reads as withheld, as it would absent.
   walk(
-    [...fields.flatMap((field) => field.controls ?? []), ...controlled],
+    [
+      ...fields.flatMap((field) => field.relations?.controls ?? []),
+      ...controlled,
+    ],
     (node) => {
       node.valueWithheld ??= true;
       dropChoiceStates(node.states, node.role);
     },
   );
+  // Then no row names an item whose choice is now withheld.
+  dropWithheldActiveDescendants(nodes);
+}
+
+/**
+ * Drop `activedescendant` from every row whose target's choice is withheld
+ * (ADR-0001): it singles out one item of a sensitive field's choice, which is
+ * what `valueWithheld` on the item says must not be singled out. A target
+ * never read as a field has no verdict and keeps the relation. `controls` to
+ * a sensitive popup stays: it names the popup, not the choice.
+ *
+ * Run by {@link withholdInsideSensitive}, once the choices are withheld. Exported for its tests.
+ *
+ * @internal
+ */
+export function dropWithheldActiveDescendants(
+  nodes: readonly EnrichedNativeNode[],
+): void {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  for (const node of nodes) {
+    const target = node.relations?.activedescendant?.[0];
+    if (target === undefined || byId.get(target)?.valueWithheld !== true) {
+      continue;
+    }
+    const { activedescendant: _dropped, ...rest } = node.relations!;
+    if (Object.keys(rest).length > 0) node.relations = rest;
+    else delete node.relations;
+  }
 }

@@ -16,6 +16,8 @@
  * @internal
  */
 
+import type { RelationKey } from "../a11y-properties.js";
+
 /** An `<iframe>` element's row: the role the native tree prints for it
  *  (`html-iframe`, HTML-AAM §3.5.55), or one of Chromium's raw tokens, which
  *  code reading the raw payload meets. */
@@ -80,7 +82,8 @@ export interface NativeGraftNode {
   id: string;
   childIds: string[];
   depth: number;
-  controls?: string[];
+  /** The relations a node holds, each target a row id of its own document. */
+  relations?: Partial<Record<RelationKey, string[]>>;
 }
 
 /** `node` with every id it holds suffixed by `suffix` — a frame's own
@@ -94,8 +97,15 @@ export function withNativeIdSuffix<T extends NativeGraftNode>(
     ...node,
     id: `${node.id}${suffix}`,
     childIds: node.childIds.map((id) => `${id}${suffix}`),
-    ...(node.controls
-      ? { controls: node.controls.map((id) => `${id}${suffix}`) }
+    ...(node.relations
+      ? {
+          relations: Object.fromEntries(
+            Object.entries(node.relations).map(([key, ids]) => [
+              key,
+              ids.map((id) => `${id}${suffix}`),
+            ]),
+          ),
+        }
       : {}),
   };
 }

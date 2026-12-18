@@ -399,7 +399,7 @@ export function NativeTreeView({
 
   // `aria-controls`, both ways, through the same index as the shared panel's:
   // a row lists the rows it controls (Chromium's own relation,
-  // `node.controls`) and the rows that control it, plus a "likely" link the
+  // `node.relations.controls`) and the rows that control it, plus a "likely" link the
   // `aria-haspopup` heuristic infers for a trigger with none. The heuristic
   // pairs by document order, so the walk is a pre-order one from the root.
   const controlsIndex = useMemo(() => {
@@ -411,7 +411,7 @@ export function NativeTreeView({
       links.push({
         id: node.id,
         role: node.role,
-        controls: (node.controls ?? []).filter((t) => nodes.has(t)),
+        controls: (node.relations?.controls ?? []).filter((t) => nodes.has(t)),
         haspopup: node.properties?.["haspopup"],
         expanded: node.states?.["expanded"] === true,
         // A native tree holds only what Chromium exposes.

@@ -45,10 +45,11 @@ export type EnrichedNativeNode = NativeAXNode &
      *  redacted. Present only for a value-bearing role that actually has
      *  one set. */
     placeholder?: string;
-    /** Native ids of the nodes this one controls (`aria-controls`, as
-     *  Chromium resolves it) that are themselves in the tree — see
-     *  {@link nativeControls}. Absent when there are none. */
-    controls?: string[];
+    /** The IDREF relations (`controls`, `details`, `errormessage`, `flowto`,
+     *  `activedescendant`) as the ids of rows in the tree, as core's
+     *  `nativeAXRelations` reads them from Chromium's own resolution. Absent
+     *  when no key resolves. */
+    relations?: A11yInfo["relations"];
     /**
      * Whether this field's value (and which of its options is chosen) must
      * be withheld from anything shown: true for a sensitive field, for one
