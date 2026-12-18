@@ -39,37 +39,23 @@ const HASPOPUP_TO_ROLE: Record<string, string> = {
 };
 
 /**
- * Walk every node, resolve `aria-controls` references against DOM ids in the
- * same tree, and return forward/reverse adjacency maps.
- *
- * Limitations:
- *   - DOM-id collisions across iframes are resolved last-write-wins. In
- *     practice `aria-controls` references stay within a single document, and
- *     cross-frame disclosure patterns are rare; revisit if a real case
- *     surfaces.
- *   - References to elements that aren't in the extracted tree (filtered out
- *     by the a11y view, hidden, etc.) are silently dropped.
+ * Walk every node, read its resolved `a11y.relations.controls`, and return
+ * forward/reverse adjacency maps. Targets that aren't in the tree (hidden,
+ * filtered out of the view) were dropped when the relation was resolved.
  */
 export function buildControlsIndex(
   nodes: Map<string, SemanticNode>,
 ): ControlsIndex {
-  const domIdToTreeId = new Map<string, string>();
-  for (const [treeId, node] of nodes) {
-    const domId = node.dom?.attributes["id"];
-    if (domId) domIdToTreeId.set(domId, treeId);
-  }
-
   const links: ControlLinkSource[] = [];
   for (const [treeId, node] of nodes) {
-    const raw = node.dom?.attributes["aria-controls"] ?? "";
     links.push({
       id: treeId,
       role: node.a11y.role,
-      controls: raw
-        .split(/\s+/)
-        .filter(Boolean)
-        .map((domId) => domIdToTreeId.get(domId))
-        .filter((id): id is string => id !== undefined),
+      // Already resolved to this tree's node ids, in the source's own id
+      // scope, so two shadow roots that both use `id="x"` do not collide.
+      controls: (node.a11y.relations?.controls ?? []).filter((id) =>
+        nodes.has(id),
+      ),
       haspopup: node.dom?.attributes["aria-haspopup"],
       expanded: node.dom?.attributes["aria-expanded"] === "true",
       hidden: node.dom?.isHidden === true,

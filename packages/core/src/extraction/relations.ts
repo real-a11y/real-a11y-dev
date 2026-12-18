@@ -1,0 +1,170 @@
+/**
+ * The DOM producer's reader for `a11y.relations`: `aria-controls`,
+ * `aria-details`, `aria-errormessage`, `aria-flowto` and
+ * `aria-activedescendant`, resolved to the ids of nodes the tree holds.
+ *
+ * Resolution runs over a finished DOM-view map (a whole extraction, or a live
+ * extractor's map after its patches), because what a target resolves to
+ * depends on the whole tree: a target that is hidden or absent from it is
+ * dropped. The a11y view then filters each list to its own nodes
+ * (`buildA11yTree`).
+ */
+import {
+  RELATION_ATTRIBUTES,
+  RELATION_KEYS,
+  type RelationKey,
+} from "../a11y-properties.js";
+import type { SemanticNode } from "../types.js";
+
+import { elementById } from "./aria-owner.js";
+import { withReadIndexes } from "./choice-withholding.js";
+import { safeGetAttribute } from "./clobber-safe.js";
+import { idScope } from "./flat-tree.js";
+import { withholdsChoiceItem } from "./strict-mode.js";
+
+/** The attributes {@link resolveRelations} reads, for the observer. */
+export const RELATION_ATTRIBUTE_NAMES: readonly string[] = RELATION_KEYS.map(
+  (key) => RELATION_ATTRIBUTES[key],
+);
+
+/** The lookups a resolution needs from the extraction's element map. */
+interface RelationRefs {
+  get(id: string): Element | undefined;
+  findId(element: Element): string | undefined;
+}
+
+/** Whether `value` is an `aria-invalid` that is set and not false. */
+function isInvalid(value: string | boolean | undefined): boolean {
+  return value !== undefined && value !== false && value !== "false";
+}
+
+/**
+ * Set `a11y.relations` on every node of `nodes` that has resolvable targets,
+ * and clear it on every other. Idempotent. A target resolves when its id names
+ * an element in the source's own id scope (the first, for a duplicated id),
+ * that has a node in `nodes` and is exposed to AT. Not following ARIA element
+ * reflection (`el.ariaControlsElements`) is deliberate: no other DOM-producer
+ * reference follows it either.
+ */
+export function resolveRelations(
+  nodes: Map<string, SemanticNode>,
+  refs: RelationRefs,
+  redactInput = false,
+): void {
+  const context: Resolution = { nodes, refs, redactInput };
+  for (const [id, node] of nodes) {
+    const element = refs.get(id);
+    const relations: Partial<Record<RelationKey, string[]>> = {};
+    if (element) {
+      for (const key of RELATION_KEYS) {
+        const raw = safeGetAttribute(element, RELATION_ATTRIBUTES[key]);
+        if (raw === null) continue;
+        // WAI-ARIA 1.2: user agents MUST NOT expose `aria-errormessage` for
+        // an object that is not invalid.
+        if (key === "errormessage" && !isInvalid(node.a11y.states["invalid"])) {
+          continue;
+        }
+        const ids = targetIds(element, raw, key, context);
+        if (ids.length > 0) relations[key] = ids;
+      }
+    }
+    if (Object.keys(relations).length > 0) node.a11y.relations = relations;
+    else delete node.a11y.relations;
+  }
+}
+
+/** What one resolution reads. */
+interface Resolution {
+  nodes: Map<string, SemanticNode>;
+  refs: RelationRefs;
+  redactInput: boolean;
+}
+
+function targetIds(
+  source: Element,
+  raw: string,
+  key: RelationKey,
+  { nodes, refs, redactInput }: Resolution,
+): string[] {
+  const tokens = raw.split(/[ \t\n\f\r]+/).filter(Boolean);
+  const scope = idScope(source);
+  const out: string[] = [];
+  // `aria-activedescendant` takes a single IDREF.
+  for (const token of key === "activedescendant"
+    ? tokens.slice(0, 1)
+    : tokens) {
+    const target = elementById(scope, token);
+    const targetId = target ? refs.findId(target) : undefined;
+    const node = targetId ? nodes.get(targetId) : undefined;
+    if (!targetId || !node || !node.a11y.isExposedToAT) continue;
+    // ADR-0001: an active descendant singles out one item, which is what
+    // `choiceWithheld` says must not be singled out.
+    if (
+      key === "activedescendant" &&
+      (node.a11y.choiceWithheld ||
+        withholdsChoiceItem(target!, node.a11y.role, redactInput))
+    ) {
+      continue;
+    }
+    out.push(targetId);
+  }
+  return out;
+}
+
+/**
+ * {@link resolveRelations} for an extraction rooted at `root`, with the
+ * extraction's read indexes so each id lookup is not a scan.
+ */
+export function resolveRelationsIn(
+  root: Element,
+  nodes: Map<string, SemanticNode>,
+  refs: RelationRefs,
+  redactInput: boolean,
+): void {
+  withReadIndexes(root, () => resolveRelations(nodes, refs, redactInput));
+}
+
+/**
+ * The ids of the nodes that are a source or a target of a relation they
+ * resolve: a `generic` among them is not folded away, since a reference needs
+ * an accessible object to point at.
+ */
+export function relatedNodeIds(
+  nodes: ReadonlyMap<string, SemanticNode>,
+): Set<string> {
+  const related = new Set<string>();
+  for (const [id, node] of nodes) {
+    const relations = node.a11y.relations;
+    if (!relations) continue;
+    related.add(id);
+    for (const key of RELATION_KEYS) {
+      for (const target of relations[key] ?? []) related.add(target);
+    }
+  }
+  return related;
+}
+
+/**
+ * `node`'s relations with the targets `has` doesn't hold left out, or the
+ * node's own `a11y` when nothing is left out. Never mutates `node`: a view's
+ * node shares its `a11y` with the DOM view's.
+ */
+export function relationsWithin(
+  node: SemanticNode,
+  has: (id: string) => boolean,
+): SemanticNode["a11y"] {
+  const relations = node.a11y.relations;
+  if (!relations) return node.a11y;
+  const kept: Partial<Record<RelationKey, string[]>> = {};
+  let changed = false;
+  for (const key of RELATION_KEYS) {
+    const ids = relations[key];
+    if (!ids) continue;
+    const within = ids.filter(has);
+    if (within.length !== ids.length) changed = true;
+    if (within.length > 0) kept[key] = within;
+  }
+  if (!changed) return node.a11y;
+  const { relations: _dropped, ...rest } = node.a11y;
+  return Object.keys(kept).length > 0 ? { ...rest, relations: kept } : rest;
+}
