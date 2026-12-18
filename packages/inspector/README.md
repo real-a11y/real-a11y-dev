@@ -30,8 +30,9 @@ const inspector = createInspector({
 // Mount the tree view
 inspector.mount();
 
-// Switch view mode
+// Switch view mode, and read the one on screen (the user's pick, or the last set)
 inspector.setViewMode("dom");
+inspector.getViewMode(); // "dom"
 
 // Clean up
 inspector.destroy();
@@ -43,7 +44,7 @@ inspector.destroy();
 |--------|------|---------|-------------|
 | `root` | `Element` | required | The DOM element to extract the tree from |
 | `container` | `Element` | required | The element to render the tree view into |
-| `viewMode` | `"dom" \| "a11y" \| "tab"` | `"a11y"` | Initial tree view mode |
+| `viewMode` | `"dom" \| "a11y" \| "tab"` | `"a11y"` | The view the panel starts on. After that it is the user's pick in the toolbar or the last `setViewMode()`, whichever came later; `getViewMode()` reads it, and `refresh()`, `setRoot()`, `getTree()` and a later `mount()` follow it |
 | `interactive` | `boolean` | `true` | Enable interactive actions (click, navigate, etc.) |
 | `theme` | `"light" \| "dark" \| "auto"` | `"auto"` | Color theme |
 | `mount` | `"shadow" \| "light"` | `"shadow"` | Shadow DOM isolation (recommended) or light DOM |
@@ -55,6 +56,7 @@ inspector.destroy();
 | `defaultShowFullNames` | `boolean` | `false` | Start the tree with names in full, widening to fit the longest and scrolling sideways, instead of ending a long name in an ellipsis. Only where the panel starts: the user switches it from the toolbar's Settings (⚙), and their choice then holds for the life of the page, in every inspector on it: those open follow it at once, and it holds through `refresh()`, `setRoot()` and every later `createInspector()`. |
 | `styleNonce` | `string` | — | CSP nonce applied to the injected `<style>` element. |
 | `onNodeSelect` | `(node) => void` | — | Callback when a node is selected |
+| `onViewModeChange` | `(mode) => void` | — | Called when the user picks another view in the toolbar, with that view. Not called for `setViewMode()`, nor for a press of the view already showing |
 | `onAction` | `(request, result) => void` | — | Callback when an action is dispatched, with the dispatcher's own result. Check `result.success` — a failed action reports `{ success: false, error }` (e.g. the element left the DOM). Not called when nothing was dispatched (`interactive: false`, or a focus-moving action gated by `focusHostOnActivate`). |
 
 ## License

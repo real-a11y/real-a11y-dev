@@ -88,11 +88,11 @@ main
       row
         cell "mode"
           code "mode"
-        cell ""a11y" | "dom""
-          code ""a11y" | "dom""
+        cell ""a11y" | "dom" | "tab""
+          code ""a11y" | "dom" | "tab""
         cell ""a11y""
           code ""a11y""
-        cell "Tree extraction mode. Can be changed at runtime."
+        cell "The view the panel starts on. A new value switches the panel to it; in between, the user's pick in the toolbar holds, through a remount the other props cause too."
       row
         cell "mount"
           code "mount"
@@ -185,6 +185,15 @@ main
           code "(node: SemanticNode) => void"
         cell "—"
         cell "Called when a tree node is selected."
+      row
+        cell "onViewModeChange"
+          code "onViewModeChange"
+        cell "(mode: TreeViewMode) => void"
+          code "(mode: TreeViewMode) => void"
+        cell "—"
+        cell "Called when the user picks another view in the toolbar (DOM, A11Y or TAB), with that view. Not called for a change of mode. Feed it back into mode to control the view."
+          code "mode"
+          code "mode"
       row
         cell "onAction"
           code "onAction"
@@ -295,7 +304,7 @@ main
     code "enablePicker"
     text ", or"
     code "markChanges"
-    text "remounts the navigator (selection, expansion, and other in-panel UI state reset); changing"
+    text "remounts the navigator (selection, expansion, and other in-panel UI state reset, but the view the user picked stays); changing"
     code "mode"
     text "uses the imperative"
     code "setViewMode()"
@@ -311,6 +320,8 @@ main
     code "onNodeSelect"
     text "/"
     code "onAction"
+    text "/"
+    code "onViewModeChange"
     text "always invoke the latest callback the parent passed (stable wrappers over refs — recreating the prop each render does not leave a stale closure)."
   heading "Moving and resizing the floating panel" (level 3)
   paragraph "Every way to move or resize the panel works with a mouse, touch or pen, and from the keyboard:"

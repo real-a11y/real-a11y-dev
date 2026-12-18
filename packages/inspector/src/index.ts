@@ -46,15 +46,22 @@ export interface InspectorInstance {
   unmount(): void;
   /** Alias for `unmount()` — retained for backwards compatibility. */
   destroy(): void;
-  /** Switch between DOM and A11Y view modes. */
+  /** Switch the panel to the DOM, A11Y or TAB view. */
   setViewMode(mode: TreeViewMode): void;
+  /**
+   * The view the panel shows: the last one the user picked in its toolbar,
+   * or set through `setViewMode()`, whichever came later.
+   */
+  getViewMode(): TreeViewMode;
   /** Swap the observed root element without tearing down the instance. */
   setRoot(root: Element): void;
   /** Force a fresh extraction of the current root (e.g. after a test mutation). */
   refresh(): void;
   /**
-   * Read the current extraction result without rendering. Useful from tests
-   * or from a host app that wants the tree data alongside the UI.
+   * Extract the tree of the view on screen again, without rendering: the DOM
+   * view's tree in DOM, the A11Y view's in A11Y and TAB (the TAB view lists
+   * its stops beside that tree). Useful from tests, or from a host app that
+   * wants the tree data alongside the UI.
    */
   getTree(): ExtractionResult;
 }
@@ -95,9 +102,14 @@ export function createInspector(
     styleNonce,
     onNodeSelect,
     onAction,
+    onViewModeChange,
   } = config;
 
   let currentRoot = config.root;
+  // The view on screen: set by `setViewMode()` and by the user's pick in the
+  // toolbar, whichever came later. Per instance: two panels on one page may
+  // show different views. It seeds the panel on every render, so `setRoot()`
+  // and a later `mount()` keep it.
   let currentViewMode = viewMode;
   let mounted = false;
   // Whether mount() put the panel marker on the container. One already there
@@ -170,6 +182,14 @@ export function createInspector(
     return renderTarget;
   }
 
+  function pickViewMode(mode: TreeViewMode) {
+    currentViewMode = mode;
+    // Hand the pick back as `initialViewMode`, so the next `setViewMode()`
+    // is a change the panel sees, whatever the API set before.
+    renderTree();
+    onViewModeChange?.(mode);
+  }
+
   function renderTree() {
     if (!mounted) return;
     const target = ensureRenderTarget();
@@ -196,6 +216,7 @@ export function createInspector(
         // another: every open panel shows it.
         showFullNames: fullNamesChoice().on ?? defaultShowFullNames,
         onShowFullNamesChange: rememberShowFullNames,
+        onViewModeChange: pickViewMode,
         onNodeSelect,
         onAction,
       }),
@@ -262,6 +283,10 @@ export function createInspector(
     setViewMode(mode: TreeViewMode) {
       currentViewMode = mode;
       renderTree();
+    },
+
+    getViewMode() {
+      return currentViewMode;
     },
 
     setRoot(root: Element) {

@@ -139,6 +139,12 @@ export interface TreeViewProps {
    * any update's is, and nothing else in the panel starts over.
    */
   refreshKey?: number;
+  /**
+   * Called when the user picks another view in the toolbar, with that view.
+   * Not called when `initialViewMode` changes, nor for a press of the view
+   * already showing.
+   */
+  onViewModeChange?: (mode: TreeViewMode) => void;
   /** Callback when a node is selected */
   onNodeSelect?: (node: SemanticNode) => void;
   /**
@@ -165,6 +171,7 @@ export function TreeView({
   showFullNames,
   onShowFullNamesChange,
   refreshKey,
+  onViewModeChange,
   onNodeSelect,
   onAction,
 }: TreeViewProps) {
@@ -180,6 +187,17 @@ export function TreeView({
   useEffect(() => {
     setViewMode(initialViewMode);
   }, [initialViewMode]);
+  // The user's pick in the toolbar. The host hears of it, so that a host
+  // keeping the view (the inspector does) can pass it back as
+  // `initialViewMode`; a later prop change then reaches the panel again.
+  const pickViewMode = useCallback(
+    (mode: TreeViewMode) => {
+      if (mode === viewMode) return;
+      setViewMode(mode);
+      onViewModeChange?.(mode);
+    },
+    [viewMode, onViewModeChange],
+  );
   const [treeData, setTreeData] = useState<ExtractionResult | null>(null);
   // The DOM view, for the TAB view only: it keeps a focusable control inside
   // `aria-hidden`, which the a11y view drops. Set in tab mode alone.
@@ -431,7 +449,7 @@ export function TreeView({
       treeData={treeData}
       tabData={tabData}
       viewMode={viewMode}
-      onViewModeChange={setViewMode}
+      onViewModeChange={pickViewMode}
       theme={theme}
       changes={shownChanges(changes, markChanges)}
       enableDiff={enableDiff}

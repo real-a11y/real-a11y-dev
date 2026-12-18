@@ -16,7 +16,7 @@
   {
     "name": "@real-a11y-dev/inspector (esm)",
     "path": "packages/inspector/dist/index.js",
-    "limit": "60.1 KB",
+    "limit": "60.2 KB",
     "gzip": true
   },
   {

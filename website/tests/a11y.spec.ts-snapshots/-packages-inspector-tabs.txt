@@ -13,6 +13,9 @@ link "Keep it out of production"
 button "Copy Code"
 generic
 table
+link "getViewMode()"
+button "Copy Code"
+generic
 button "Copy Code"
 generic
 button "Copy Code"
