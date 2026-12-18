@@ -81,6 +81,25 @@ The keys marked `dom` are DOM-only because Chromium's accessibility tree never s
 
 The native tree's `haspopup` was spelled `hasPopup` before this release; rename it in any code that reads a native tree's `a11y.properties`. The printed tree text is unchanged for a native tree, except that a node whose `roledescription` is only whitespace no longer prints one. A DOM tree now prints these keys too: `haspopup`, `roledescription` and the others show in a node's `{…}` block, and a tree item or a tree grid row prints `(level N)`. Two values follow the spec rather than Chromium: an invalid `aria-live` is no live region in a DOM tree (Chromium passes the token through), and an `aria-relevant` with no valid token is `additions text` there (Chromium passes the token through). The one known difference is a `<select>`, whose `haspopup` is `listbox` (its combobox default) in a DOM tree and `menu` in Chromium's.
 
+### Relations
+
+`aria-controls`, `aria-details`, `aria-errormessage`, `aria-flowto` and `aria-activedescendant` point at other elements by `id`. A tree resolves them for you: a node's `a11y.relations` holds, for each of those keys (`controls`, `details`, `errormessage`, `flowto`, `activedescendant`), the ids of the nodes it names, in the order the author wrote them with duplicates kept. `activedescendant` holds at most one id. Both producers carry them.
+
+```ts
+const combo = findByRole(tree, "combobox", { name: "Country" });
+combo.a11y.relations;
+// { controls: ["sn-12"], activedescendant: ["sn-14"] }
+```
+
+- **Absent, never empty.** A key is missing when no target resolves, and `relations` is missing when no key is set.
+- **Hidden targets are dropped.** A target that is `display:none`, `hidden`, `aria-hidden`, `visibility:hidden` or `inert`, missing, outside the tree you read or in another id scope (a shadow root's ids are its own) names nothing, as in Core-AAM 1.2 §3.6.2.
+- **`errormessage` only while invalid.** WAI-ARIA 1.2 says it must not be exposed for an object that is not invalid.
+- **`activedescendant` follows the choice policy.** It is dropped where its target's choice is withheld, in strict mode too, since it would single out one option.
+- **A referenced `generic` stays.** A `generic` that is the source or a target of a relation it resolves is kept as a row in both producers, as Chromium keeps it. A disclosure button's panel shows as `generic` when nothing else gives it a role.
+- **Element reflection is not followed.** Chromium resolves `el.ariaControlsElements = [...]`, which can reach out of a shadow root; the DOM producer, like every reference it resolves, reads the attributes only.
+
+Relations are data, not tree text: the `{…}` block does not print them. A diff does, by role and name: `~ combobox "Country": a11y.relations.activedescendant option "Spain" → option "France"`.
+
 ---
 
 ## How roles are resolved
