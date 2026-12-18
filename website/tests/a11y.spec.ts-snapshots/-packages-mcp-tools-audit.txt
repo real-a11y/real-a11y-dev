@@ -894,7 +894,7 @@ main
     text "leaves the page, and when"
     link "stop_timeline"
       code "stop_timeline"
-    text "reads it, whatever its selector matches by then. After a navigation, or once the page has replaced that element, there is nothing more to ask: the lines kept came from before. One whose root came to hold part of such a choice meanwhile is dropped, and"
+    text "reads it, whatever its selector matches by then. The recorder asks the same in the page each time focus moves, wherever to, so a list that links itself while the page is on its way out is found too. After a navigation, or once the page has replaced that element, there is nothing more to ask: the lines kept came from before. One whose root came to hold part of such a choice meanwhile is dropped, and"
     code "stop_timeline"
     text "answers with a tool error in place of its lines:"
   button "Copy Code"
