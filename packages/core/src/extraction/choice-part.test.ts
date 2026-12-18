@@ -209,6 +209,22 @@ describe("a walk that holds part of a withheld choice", () => {
     });
   });
 
+  it("holds the whole of a named menu of plain items, beside another list", () => {
+    const html = (chosen: string) =>
+      `<input ${FIELD} aria-controls="menu" aria-activedescendant="${chosen}">` +
+      `<div id="menu" role="menu">` +
+      ["o1", "o2"]
+        .map(
+          (id) =>
+            `<div id="${id}" role="menuitem" tabindex="${id === chosen ? 0 : -1}">${id}</div>`,
+        )
+        .join("") +
+      `</div><ul id="z" role="listbox"><li id="s" role="option">S</li></ul>`;
+    expect(part(html, "#menu")).toBeNull();
+    expect(part(html, "#z")).toBeNull();
+    expect(part(html, "#o1")).toEqual({ at: "root" });
+  });
+
   it("is one at a dialog's button in strict mode as without it", () => {
     const html = (chosen: string) =>
       `<input ${FIELD} aria-controls="pop"><div id="pop" role="dialog">` +

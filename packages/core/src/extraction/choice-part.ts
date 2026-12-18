@@ -61,14 +61,21 @@ const hasRole = (element: Element, roles: ReadonlySet<string>): boolean =>
   tokensOf(element, "role").some((role) => roles.has(role.toLowerCase()));
 
 const OPTION: ReadonlySet<string> = new Set(["option"]);
-const GRID: ReadonlySet<string> = new Set(["grid", "treegrid"]);
-/** What a grid's choice is made among, as a list's is among its options. */
-const GRID_ITEM_ROLES: ReadonlySet<string> = new Set([
+/** The popups whose items may have a role that marks no choice. */
+const PLAIN_ITEM_POPUPS: ReadonlySet<string> = new Set([
+  "grid",
+  "treegrid",
+  "menu",
+]);
+/** What a grid's or a menu's choice is made among, as a list's is among its
+ *  options: a row or a cell, a plain menu item. */
+const PLAIN_ITEM_ROLES: ReadonlySet<string> = new Set([
   "row",
   "gridcell",
   "cell",
   "rowheader",
   "columnheader",
+  "menuitem",
 ]);
 const COMBOBOX: ReadonlySet<string> = new Set(["combobox"]);
 const LIST_BOX: ReadonlySet<string> = new Set(["listbox"]);
@@ -138,17 +145,17 @@ function heldBy(
 
 /**
  * True when one of `pieces` holds something a choice is made among: an
- * option, a tree item, a radio, or a row or cell of a grid. Which of them is
- * chosen, or active, is not read.
+ * option, a tree item, a radio, a row or cell of a grid, or an item of a
+ * menu. Which of them is chosen, or active, is not read.
  */
 function holdItems(pieces: Group, { parts }: PageChoices): boolean {
   return parts.some(
     (el) =>
       pieces.some((piece) => isWithin(el, piece)) &&
       (hasRole(el, CHOICE_ITEM_ROLES) ||
-        (hasRole(el, GRID) &&
+        (hasRole(el, PLAIN_ITEM_POPUPS) &&
           deepQuery(el, "[role], tr, td, th").some(
-            (inside) => inside !== el && hasRole(inside, GRID_ITEM_ROLES),
+            (inside) => inside !== el && hasRole(inside, PLAIN_ITEM_ROLES),
           ))),
   );
 }
@@ -186,8 +193,8 @@ const namedBy = (host: Element): Element[][] =>
  * names no popup that stays the same from one choice to the next. Any list on
  * the page may then be it, so they are one group together: those the page
  * gives a role, since a native drop-down or radio is no popup. Where the
- * active option is, is never asked: a field that names a list or a grid with
- * items in it is taken at its word.
+ * active option is, is never asked: a field that names a list, a grid or a
+ * menu with items in it is taken at its word.
  */
 function groupsOf(host: Element, page: PageChoices): Group[] {
   const named = namedBy(host);
