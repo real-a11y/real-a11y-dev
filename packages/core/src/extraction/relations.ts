@@ -18,9 +18,15 @@ import type { SemanticNode } from "../types.js";
 
 import { elementById } from "./aria-owner.js";
 import { withReadIndexes } from "./choice-withholding.js";
-import { safeGetAttribute, safeMatches } from "./clobber-safe.js";
+import {
+  safeContains,
+  safeGetAttribute,
+  safeMatches,
+  safeOwnerDocument,
+} from "./clobber-safe.js";
 import { deepQuerySelectorAll, idScope } from "./flat-tree.js";
 import { withholdsChoiceItem } from "./strict-mode.js";
+import { isHiddenOnlyByVisibility } from "./visibility-hidden.js";
 
 /** The attributes {@link resolveRelations} reads, for the observer. */
 export const RELATION_ATTRIBUTE_NAMES: readonly string[] = RELATION_KEYS.map(
@@ -92,6 +98,37 @@ export function resolveRelations(
   }
 }
 
+/**
+ * Whether `node`, and every ancestor in the tree, is exposed to AT. The DOM
+ * view keeps what `aria-hidden` hides, and marks only the element that carries
+ * the attribute, so a target inside a hidden wrapper is found by its parents.
+ * An ancestor hidden by `visibility:hidden` alone doesn't hide a child that
+ * sets `visibility:visible`, as in the a11y view's own projection.
+ */
+function exposedInTree(
+  node: SemanticNode,
+  nodes: ReadonlyMap<string, SemanticNode>,
+  refs: RelationRefs,
+): boolean {
+  // The target itself must be exposed. Only an ancestor hidden by
+  // `visibility:hidden` is passed through, since a child can set it visible.
+  if (!node.a11y.isExposedToAT) return false;
+  const seen = new Set<string>();
+  for (
+    let cur: SemanticNode | undefined = node.parentId
+      ? nodes.get(node.parentId)
+      : undefined;
+    cur && !seen.has(cur.id);
+    cur = cur.parentId ? nodes.get(cur.parentId) : undefined
+  ) {
+    seen.add(cur.id);
+    if (cur.a11y.isExposedToAT) continue;
+    const element = refs.get(cur.id);
+    if (!element || !isHiddenOnlyByVisibility(element)) return false;
+  }
+  return true;
+}
+
 /** What one resolution reads. */
 interface Resolution {
   nodes: Map<string, SemanticNode>;
@@ -115,13 +152,14 @@ function targetIds(
     const target = elementById(scope, token);
     const targetId = target ? refs.findId(target) : undefined;
     const node = targetId ? nodes.get(targetId) : undefined;
-    if (!targetId || !node || !node.a11y.isExposedToAT) continue;
-    // ADR-0001: an active descendant singles out one item, which is what
-    // `choiceWithheld` says must not be singled out.
+    if (!targetId || !node || !exposedInTree(node, nodes, refs)) continue;
+    // ADR-0001: a link to one item of a withheld choice singles it out, which
+    // is what `choiceWithheld` says must not be singled out. Whatever the key:
+    // `aria-controls` naming the chosen option says as much as the active
+    // descendant does. A link to the popup around the items stays.
     if (
-      key === "activedescendant" &&
-      (node.a11y.choiceWithheld ||
-        withholdsChoiceItem(target!, node.a11y.role, redactInput))
+      node.a11y.choiceWithheld ||
+      withholdsChoiceItem(target!, node.a11y.role, redactInput)
     ) {
       continue;
     }
@@ -146,9 +184,20 @@ export function resolveRelationsIn(
   redactInput: boolean,
 ): void {
   const sources = new Set<string>();
-  for (const el of [root, ...deepQuerySelectorAll(root, SOURCE_SELECTOR)]) {
+  // From the document, not from `root`: a scope inside a shadow root can hold
+  // light-DOM controls that a slot assigns to it, which no walk down from
+  // `root` meets. Only elements the extraction walked have an id to find.
+  const top = safeOwnerDocument(root).documentElement;
+  // `contains` stops at a shadow boundary; `isConnected` does not.
+  const from =
+    top && (root.isConnected || safeContains(top, root)) ? top : root;
+  for (const el of [root, ...deepQuerySelectorAll(from, SOURCE_SELECTOR)]) {
     const id = refs.findId(el);
-    if (id && (el !== root || safeMatches(el, SOURCE_SELECTOR))) {
+    if (
+      id &&
+      nodes.has(id) &&
+      (el !== root || safeMatches(el, SOURCE_SELECTOR))
+    ) {
       sources.add(id);
     }
   }

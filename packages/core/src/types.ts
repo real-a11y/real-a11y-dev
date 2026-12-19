@@ -103,8 +103,9 @@ export interface A11yInfo {
    * invalid (WAI-ARIA 1.2: user agents MUST NOT expose it for
    * `aria-invalid="false"`). Both producers resolve an IDREF attribute in the
    * source's own id scope; ARIA element reflection is not followed. Every id
-   * is a key of the same tree's `nodes`, in every view. `activedescendant` is
-   * dropped wherever its target's choice is withheld (ADR-0001).
+   * is a key of the same tree's `nodes`, in every view. A link to one
+   * item of a withheld choice is dropped under any key (ADR-0001); a link to the
+   * popup around the items stays.
    *
    * `owns`, `labelledby` and `describedby` are not relations here: structure,
    * the name and the description carry them already.

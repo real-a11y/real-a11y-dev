@@ -119,3 +119,100 @@ describe("a generic a relation resolves", () => {
     expect(nativeAXRelatedIds(nodes).size).toBe(0);
   });
 });
+
+describe("a generic a relation resolves, and what it hides from the nodes around it", () => {
+  const idrefs = (...ids: number[]) => ({
+    type: "idrefList",
+    relatedNodes: ids.map((backendDOMNodeId) => ({ backendDOMNodeId })),
+  });
+
+  it("keeps an unnamed form a relation names, as it keeps an unnamed generic", () => {
+    const raw: RawNativeAXNode[] = [
+      {
+        nodeId: "1",
+        role: { value: "RootWebArea" },
+        childIds: ["2", "3"],
+        backendDOMNodeId: 1,
+      },
+      {
+        nodeId: "2",
+        parentId: "1",
+        role: { value: "button" },
+        name: { value: "More" },
+        backendDOMNodeId: 10,
+        properties: [{ name: "controls", value: idrefs(11) }],
+      } as RawNativeAXNode,
+      {
+        nodeId: "3",
+        parentId: "1",
+        role: { value: "form" },
+        name: { value: "" },
+        backendDOMNodeId: 11,
+        childIds: ["4"],
+      },
+      {
+        nodeId: "4",
+        parentId: "3",
+        role: { value: "button" },
+        name: { value: "Go" },
+        backendDOMNodeId: 12,
+      },
+    ];
+    expect(normalizeNativeAX(raw).map((n) => [n.id, n.role])).toContainEqual([
+      "ax-dom-11",
+      "generic",
+    ]);
+  });
+
+  it("still names a list item from the text of the wrapper a relation keeps", () => {
+    const raw = (withRelation: boolean): RawNativeAXNode[] => [
+      {
+        nodeId: "1",
+        role: { value: "RootWebArea" },
+        childIds: ["2", "3"],
+        backendDOMNodeId: 1,
+      },
+      {
+        nodeId: "2",
+        parentId: "1",
+        role: { value: "button" },
+        name: { value: "More" },
+        backendDOMNodeId: 10,
+        ...(withRelation
+          ? { properties: [{ name: "controls", value: idrefs(12) }] }
+          : {}),
+      } as RawNativeAXNode,
+      {
+        nodeId: "3",
+        parentId: "1",
+        role: { value: "listitem" },
+        name: { value: "" },
+        backendDOMNodeId: 11,
+        childIds: ["4"],
+      },
+      {
+        nodeId: "4",
+        parentId: "3",
+        role: { value: "generic" },
+        name: { value: "" },
+        backendDOMNodeId: 12,
+        childIds: ["5"],
+      },
+      {
+        nodeId: "5",
+        parentId: "4",
+        role: { value: "StaticText" },
+        name: { value: "Alpha" },
+        backendDOMNodeId: 13,
+      },
+    ];
+    const item = (withRelation: boolean) =>
+      normalizeNativeAX(raw(withRelation)).find((n) => n.role === "listitem");
+    expect(item(false)?.name).toBe("Alpha");
+    expect(item(true)?.name).toBe("Alpha");
+    // The wrapper is still a row the relation can name.
+    expect(normalizeNativeAX(raw(true)).map((n) => n.id)).toContain(
+      "ax-dom-12",
+    );
+  });
+});

@@ -64,7 +64,9 @@ import {
   isChoiceState,
   normalizeNativeAX,
   nativeAXFacets,
+  CHOICE_ITEM_ROLES,
   nativeAXRelations,
+  RELATION_KEYS,
   nativeNodeId,
   relationsWithin,
   serializeNativeAX,
@@ -521,6 +523,15 @@ export function buildNativeTree(
     if (withheld !== "none") {
       dropChoiceStates(states, nn.role, withheld);
       choiceWithheldIds.add(nn.id);
+    } else if (
+      source?.document.prepared.sensitivity.choiceReach.has(
+        source.raw.nodeId,
+      ) &&
+      CHOICE_ITEM_ROLES.has(nn.role)
+    ) {
+      // An item of the choice with no state of its own to withhold is still
+      // one a link must not single out.
+      choiceWithheldIds.add(nn.id);
     }
 
     // What a screen reader announces — never in strict mode, and `[redacted]`
@@ -598,9 +609,14 @@ export function buildNativeTree(
       (backendId) => `${nativeNodeId(backendId)}${source.document.suffix}`,
       (id) => nodes.has(id),
     );
-    // ADR-0001: an active descendant singles out one item.
-    if (relations?.activedescendant?.some((id) => choiceWithheldIds.has(id))) {
-      delete relations.activedescendant;
+    // ADR-0001: a link to one item of a withheld choice singles it out, as
+    // any key: `controls` naming the chosen option says which it is. A link
+    // to the popup around the items names no choice and stays.
+    for (const key of RELATION_KEYS) {
+      const ids = relations?.[key]?.filter((id) => !choiceWithheldIds.has(id));
+      if (!relations || !ids || ids.length === relations[key]!.length) continue;
+      if (ids.length > 0) relations[key] = ids;
+      else delete relations[key];
     }
     if (relations && Object.keys(relations).length > 0) {
       nodes.get(nn.id)!.a11y.relations = relations;

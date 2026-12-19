@@ -9,6 +9,8 @@
  */
 
 import {
+  CHOICE_ITEM_ROLES,
+  RELATION_KEYS,
   cleanAXText,
   dropChoiceStates,
   REDACTED_VALUE,
@@ -266,31 +268,38 @@ export function withholdInsideSensitive(
     },
   );
   // Then no row names an item whose choice is now withheld.
-  dropWithheldActiveDescendants(nodes);
+  dropWithheldChoiceLinks(nodes);
 }
 
 /**
- * Drop `activedescendant` from every row whose target's choice is withheld
- * (ADR-0001): it singles out one item of a sensitive field's choice, which is
- * what `valueWithheld` on the item says must not be singled out. A target
- * never read as a field has no verdict and keeps the relation. `controls` to
- * a sensitive popup stays: it names the popup, not the choice.
+ * Drop, from every row's relations, each target that is one item of a choice
+ * withheld (ADR-0001): a link to it singles out one item, which is what
+ * `valueWithheld` on the item says must not be singled out. Any key counts:
+ * `aria-controls` naming the chosen option says which is chosen as much as
+ * `aria-activedescendant` does. A link to the popup around the items stays,
+ * as it names no choice, and so does one to a node never read as withheld.
  *
- * Run by {@link withholdInsideSensitive}, once the choices are withheld. Exported for its tests.
+ * Run by {@link withholdInsideSensitive}, once the choices are withheld.
+ * Exported for its tests.
  *
  * @internal
  */
-export function dropWithheldActiveDescendants(
+export function dropWithheldChoiceLinks(
   nodes: readonly EnrichedNativeNode[],
 ): void {
   const byId = new Map(nodes.map((n) => [n.id, n]));
+  const singlesOut = (id: string): boolean => {
+    const target = byId.get(id);
+    return target?.valueWithheld === true && CHOICE_ITEM_ROLES.has(target.role);
+  };
   for (const node of nodes) {
-    const target = node.relations?.activedescendant?.[0];
-    if (target === undefined || byId.get(target)?.valueWithheld !== true) {
-      continue;
+    if (!node.relations) continue;
+    const kept: NonNullable<EnrichedNativeNode["relations"]> = {};
+    for (const key of RELATION_KEYS) {
+      const ids = node.relations[key]?.filter((id) => !singlesOut(id));
+      if (ids && ids.length > 0) kept[key] = ids;
     }
-    const { activedescendant: _dropped, ...rest } = node.relations!;
-    if (Object.keys(rest).length > 0) node.relations = rest;
+    if (Object.keys(kept).length > 0) node.relations = kept;
     else delete node.relations;
   }
 }
