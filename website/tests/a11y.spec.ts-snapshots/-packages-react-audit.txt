@@ -172,6 +172,14 @@ main
           code "false"
         cell "Start the tree with names in full, widening to fit the longest and scrolling sideways, instead of ending a long name in an ellipsis. Only where the panel starts: the user switches it from the toolbar's Settings (⚙), and their choice holds for the life of the page, in every navigator on it, whatever remounts the component."
       row
+        cell "exclude"
+          code "exclude"
+        cell "string[]"
+          code "string[]"
+        cell "—"
+        cell "CSS selectors for what is on the page but is not the page's: a dev overlay, a chat widget. Every match in the root's document is left out of the panel's tree with everything under it, in each view. An overlay the list names never widens the tree to the whole page, and a change inside one reads nothing again. The panel lists each selector over the tree with how many elements it matched; none is no error. The list is compared by what it holds, so an array written inline is fine; a list that changes remounts the panel. See Leaving a dev overlay out."
+          link "Leaving a dev overlay out"
+      row
         cell "styleNonce"
           code "styleNonce"
         cell "string"
@@ -429,6 +437,31 @@ main
       text "The panel is inside the dialog now, so an Escape pressed in it, on a tree row or to close its Settings menu, also asks the dialog to close, and a modal"
       code "<dialog>"
       text "closes. (In the search field, an Escape that clears the text doesn't.) The panel doesn't cancel the key, so close its menus by clicking while a dialog holds it."
+  heading "Leaving a dev overlay out" (level 3)
+  paragraph
+    text "A dev overlay or a chat widget mounted beside your app is on the page without being the page's. A status region or a menu in it also"
+    link "widens the tree to the whole page"
+    text ", since nothing in the markup tells it from your app's own portal. Name it in"
+    code "exclude"
+    text ":"
+  button "Copy Code"
+  code "<SemanticNavigator root={rootRef} floating exclude={["#dev-overlay", ".chat-widget"]} />"
+  paragraph
+    text "Every match goes from the tree with everything under it, the tree is no longer widened for it, and its changes read nothing again. The panel says what it left out over the tree,"
+    code "Excluded: #dev-overlay (1 element)"
+    text ", and a selector that matches nothing yet reads"
+    code "(0 elements)"
+    text "until its overlay mounts. The inspector's"
+    link "Leaving part of the page out"
+    text "has the rest: where selectors are matched, and what a modal dialog in the list does."
+  paragraph
+    text "The hooks take no"
+    code "exclude"
+    text ":"
+    code "useSemanticTree"
+    text "and"
+    code "useActiveModal"
+    text "read the root as it is."
   paragraph
     text "Why"
     code "highlightOnHover"
