@@ -392,15 +392,15 @@ async function readCandidate(
   }
   const backendNodeId = backendNodeIdFrom(node.id);
   if (backendNodeId === null) return;
-  const read = await readFieldValue(transport, backendNodeId, objectGroup);
-  verdicts.set(node.id, read);
+  const verdict = await readFieldValue(transport, backendNodeId, objectGroup);
+  verdicts.set(node.id, verdict);
   // A field whose value is withheld — sensitive, or one whose in-page
   // read failed, which may be — has nothing inside it say which of it
   // is chosen either.
-  if (fieldValueWithheld(read)) reads.sensitiveIds.push(node.id);
+  if (fieldValueWithheld(verdict)) reads.sensitiveIds.push(node.id);
   reads.facetsById.set(node.id, {
-    ...fieldFacets(node.role, axValue, read),
-    valueWithheld: fieldValueWithheld(read),
+    ...fieldFacets(node.role, axValue, verdict),
+    valueWithheld: fieldValueWithheld(verdict),
   });
 }
 

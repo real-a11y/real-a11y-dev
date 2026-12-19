@@ -125,5 +125,4 @@ export function enrichDocumentNodes(
   );
 
   return enriched;
-  return enriched;
 }
