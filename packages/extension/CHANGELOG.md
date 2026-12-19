@@ -34,7 +34,7 @@
   modal dialog had hidden the page once a read leaves elements out
   (`exclude`), and the bundled serializers can open a snapshot with what its
   read left out. No view of the extension asks for either
-  ([#PR_NUMBER](https://github.com/real-a11y/real-a11y-dev/pull/PR_NUMBER)).
+  ([#907](https://github.com/real-a11y/real-a11y-dev/pull/907)).
 - Chrome's tree now shows a live region's `live`, `atomic` and `relevant`, and
   a list box, tab list, tree or grid's `multiselectable`, as row badges. A
   property whose value is `false` (`multiselectable=false`, `atomic=false`) gets
