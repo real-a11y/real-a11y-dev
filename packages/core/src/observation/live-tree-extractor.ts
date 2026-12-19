@@ -28,15 +28,17 @@ import {
   type ExcludeOption,
   type Exclusion,
 } from "../extraction/exclude.js";
-import {
-  deepQuerySelectorAll,
-  flatParent,
-  isRenderedInFlatTree,
-} from "../extraction/flat-tree.js";
+import { flatParent, isRenderedInFlatTree } from "../extraction/flat-tree.js";
+import { mapsUsedWithin } from "../extraction/image-map.js";
 import type { ExtractionResult, SemanticNode, TreeChange } from "../types.js";
 import { getNodeId } from "../utils/id-generator.js";
 import { warnOutsideProduction } from "../utils/warn.js";
 
+import {
+  invokersIn,
+  partsRadioGroup,
+  reachedAcross,
+} from "./left-out-reach.js";
 import {
   forcesFullExtraction,
   IMAGE_RENDERING_ATTRS,
@@ -110,6 +112,10 @@ export class LiveTreeExtractor {
    */
   private scopeRoot: Element;
 
+  /** Whether the last full extraction parted a radio button group, some of
+   *  its radios left out and some not ({@link partsRadioGroup}). */
+  private parted = false;
+
   /** Who refers to which id, in the tree's scope. */
   private readonly referrers = new ReferrerIndex();
   /** The name host a change at `el` reaches: see {@link nameHostAround}. */
@@ -136,6 +142,7 @@ export class LiveTreeExtractor {
     // meaningful. The duplicated resolution is a tiny fraction of a full walk.
     this.exclusion = exclusionOf(this.root, this.exclude);
     this.scopeRoot = resolveEffectiveRoot(this.root, this.exclusion.elements);
+    this.parted = partsRadioGroup(this.scopeRoot, this.exclusion.elements);
     const result = extractDomTree(this.root, {
       redactInput: this.redactInput,
       exclude: this.exclude,
@@ -218,10 +225,11 @@ export class LiveTreeExtractor {
   /**
    * Which of `leftOut`, elements this tree leaves out, it still reads from:
    * one inside a name host or a field, one holding an element that something
-   * in the tree refers to, or a label for a control in it. A change inside
-   * one of those moves a node of the tree, and only {@link refresh} finds
-   * which; a change inside any other moves nothing, so the observer need not
-   * report it.
+   * in the tree refers to, or a label for a control in it, or one that
+   * decides something else of a node out here (`reachedAcross`). A
+   * change inside one of those moves a node of the tree, and only
+   * {@link refresh} finds which; a change inside any other moves nothing, so
+   * the observer need not report it.
    *
    * The reach is the splice's own (its index of referrers, the name host
    * around, `expandDependencies`), asked of each element as a whole, so the
@@ -232,8 +240,11 @@ export class LiveTreeExtractor {
     try {
       return withAriaOwnerIndex(() => {
         this.referrers.rebuild(this.effectiveRoot ?? this.root);
-        const read = new Set<Element>();
+        // No name or value, but read all the same: an owner, a popover, a
+        // radio in there that a node out here answers to.
+        const read = reachedAcross(this.effectiveRoot ?? this.root, leftOut);
         for (const el of leftOut) {
+          if (read.has(el)) continue;
           const dirty = new Set<Element>([
             el,
             this.hostOf(el),
@@ -267,6 +278,16 @@ export class LiveTreeExtractor {
     // What a tree with something left out says of a modal dialog
     // (`source.behindModal`) is read from the whole of it.
     if (this.source?.behindModal !== undefined) return this.extract();
+    // A radio group with radios on both sides has one tab stop, and a whole
+    // read marks the radios it keeps when the cut took it. Which radio holds
+    // it moves with no event or mutation (`checked` set by script), and one
+    // left out has no node here to tell by.
+    if (
+      this.parted ||
+      partsRadioGroup(this.effectiveRoot ?? this.root, this.exclusion.elements)
+    ) {
+      return this.extract();
+    }
 
     // Rebuild reference indexes from the live DOM so we can expand the dirty
     // region to cover accessibility dependencies (aria-labelledby, label[for]).
@@ -335,7 +356,11 @@ export class LiveTreeExtractor {
           // updates and visibility-affecting changes like aria-hidden/class.
           dirty.add(target);
           if (IMAGE_RENDERING_ATTRS.has(attr)) {
-            for (const map of this.mapsUsedWithin(target)) dirty.add(map);
+            for (const map of mapsUsedWithin(
+              target,
+              this.effectiveRoot ?? this.root,
+            ))
+              dirty.add(map);
           }
           // A name-affecting attribute (aria-label, role, alt, title, …) on a
           // descendant also changes the accessible name of an enclosing
@@ -505,19 +530,9 @@ export class LiveTreeExtractor {
    * one can stop invoking with no mutation of its own: its target removed, or
    * no longer a popover. It reads a few attributes per such control, far
    * cheaper than re-extracting them all.
-   *
-   * The attributes find an invoker linked from script too: setting its
-   * `popoverTargetElement` or `commandForElement` sets the attribute to "",
-   * as the browser e2e pins.
    */
   private addMovedInvokers(dirty: Set<Element>): void {
-    const refs = getElementRefs();
-    for (const [id, node] of this.domNodes) {
-      const tag = node.dom?.tagName;
-      if (tag !== "button" && tag !== "input") continue;
-      const el = refs.get(id);
-      if (!el?.hasAttribute("popovertarget") && !el?.hasAttribute("commandfor"))
-        continue;
+    for (const [el, node] of invokersIn(this.domNodes)) {
       if (expandedState(el, node.a11y.role) !== node.a11y.states["expanded"])
         dirty.add(el);
     }
@@ -647,31 +662,6 @@ export class LiveTreeExtractor {
     }
 
     return false;
-  }
-
-  /**
-   * The `<map>`s used by an `<img usemap>` that is `el` or inside it, wherever
-   * in the extraction scope they sit, shadow roots included. Images inside a
-   * shadow root use no map (see image-map.ts), so a light-DOM search is enough
-   * for them.
-   */
-  private mapsUsedWithin(el: Element): Element[] {
-    // Any restyled element is asked, and a <form> can shadow `matches`.
-    const images = safeMatches(el, "img[usemap]")
-      ? [el]
-      : Array.from(el.querySelectorAll("img[usemap]"));
-    const names = new Set<string>();
-    for (const img of images) {
-      const usemap = safeGetAttribute(img, "usemap") ?? "";
-      if (usemap.startsWith("#")) names.add(usemap.slice(1));
-    }
-    if (names.size === 0) return [];
-    return deepQuerySelectorAll(this.effectiveRoot ?? this.root, "map").filter(
-      (map) =>
-        [safeGetAttribute(map, "name"), safeGetAttribute(map, "id")].some(
-          (name) => name !== null && names.has(name),
-        ),
-    );
   }
 
   private expandDependencies(dirty: Set<Element>): void {

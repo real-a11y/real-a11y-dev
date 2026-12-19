@@ -123,6 +123,9 @@ const OBSERVED_ATTRIBUTES = [
     ...EXTRA_OBSERVED_ATTRIBUTES,
   ]),
 ];
+const SHOWN_ATTRIBUTES: ReadonlySet<string | null> = new Set(
+  OBSERVED_ATTRIBUTES,
+);
 
 /**
  * Events that change a form control without a mutation, each re-extracting
@@ -367,16 +370,7 @@ export class DomObserver {
     // overlay updates) still pass through normally.
     this.observer = new MutationObserver((mutations) => this.hear(mutations));
 
-    this.observer.observe(this.root, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: OBSERVED_ATTRIBUTES,
-      // What a `role` was: the live refresh asks whether it named a combobox.
-      attributeOldValue: true,
-      characterData: true, // catches text node updates (streaming content)
-      characterDataOldValue: false,
-    });
+    this.observer.observe(this.root, this.contentInit());
 
     // Form-control values live in the .value property, not in DOM attributes
     // or child nodes, so MutationObserver cannot see typing. Listen for
@@ -691,16 +685,7 @@ export class DomObserver {
     if (this.portalContentObservers.has(portal)) return;
 
     const observer = new MutationObserver((mutations) => this.hear(mutations));
-    observer.observe(portal, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: OBSERVED_ATTRIBUTES,
-      // What a `role` was: the live refresh asks whether it named a combobox.
-      attributeOldValue: true,
-      characterData: true,
-      characterDataOldValue: false,
-    });
+    observer.observe(portal, this.contentInit());
     this.portalContentObservers.set(portal, observer);
 
     // Typing inside the portal — like the primary root, `input`/`change`
@@ -811,26 +796,53 @@ export class DomObserver {
   }
 
   /**
+   * What the observer of `root`, and of each overlay beside it, asks for.
+   * Text updates count (streaming content), and so does what a `role` was:
+   * the live refresh asks whether it named a combobox.
+   *
+   * Of attributes, the ones a read shows. With a list of things to leave out
+   * (`exclude`), every one: a selector can match by any attribute
+   * (`[data-dev-overlay]`), so any can be the change that makes an element
+   * one to leave out, or ends it.
+   */
+  private contentInit(): MutationObserverInit {
+    return {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      ...(this.leftOut.listed ? {} : { attributeFilter: OBSERVED_ATTRIBUTES }),
+      attributeOldValue: true,
+      characterData: true,
+      characterDataOldValue: false,
+    };
+  }
+
+  /**
    * Take a batch of mutations: store the ones to deliver when the debounce
    * fires, and arm it. Internal-sentinel mutations are filtered out because
    * the callback should not react to the inspector's own overlays. One inside
    * what the tree leaves out is not delivered either, but still arms the
-   * debounce, for the look `flushChange` takes then.
+   * debounce, for the look `flushChange` takes then. So does an attribute no
+   * read shows, heard only because there is a list: it moves nothing unless
+   * it moved what the list names, which that look finds.
    */
   private hear(mutations: MutationRecord[]): void {
     let kept = false;
-    let dropped = false;
+    let look = false;
     for (const m of mutations) {
       if (isInternalMutation(m, this.internalIds)) continue;
-      if (this.leftOut.drops(m.target)) {
-        dropped = true;
+      if (
+        (m.type === "attributes" && !SHOWN_ATTRIBUTES.has(m.attributeName)) ||
+        this.leftOut.drops(m.target)
+      ) {
+        look = true;
       } else {
         this.pendingMutations.push(m);
         kept = true;
       }
     }
-    if (dropped) this.pendingLook = true;
-    if (kept || dropped) this.scheduleChange(kept);
+    if (look) this.pendingLook = true;
+    if (kept || look) this.scheduleChange(kept);
   }
 
   /** Fire the change callback and clear both the debounce and ceiling timers. */

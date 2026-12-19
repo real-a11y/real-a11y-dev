@@ -43,6 +43,11 @@ export class LeftOutWatch {
     private readonly tree?: LeftOutTree,
   ) {}
 
+  /** Whether the tree has a list at all: with none, nothing is left out. */
+  get listed(): boolean {
+    return Boolean(this.tree?.exclude.length);
+  }
+
   /** Look again, and say whether any of it moved since the last look. */
   look(): boolean {
     if (!this.tree?.exclude.length) return false;

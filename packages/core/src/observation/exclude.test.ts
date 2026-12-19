@@ -119,6 +119,27 @@ describe("LiveTreeExtractor({ exclude })", () => {
     ]);
   });
 
+  it("stays empty for a root in the list when a toast mounts beside it", async () => {
+    overlay().remove();
+    const watched = watch(app(), ["#app"]);
+    expect(watched.live.extract().nodes.size).toBe(0);
+
+    // An overlay that is none of the list's: it widens any root that is read.
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div role="status" id="toast">Saved</div><p>Beside the root</p>`,
+    );
+    await settle();
+    const tree = watched.refresh();
+
+    expect(rows(tree)).toEqual([]);
+    expect(tree.source?.exclude).toEqual([{ selector: "#app", elements: 1 }]);
+    expect(tree.nodes).toEqual(
+      extractA11yTree(app(), { exclude: ["#app"] }).nodes,
+    );
+    watched.stop();
+  });
+
   it("leaves a match inside the root out of the first read and of every refresh", async () => {
     const watched = watch(document.body);
     const live = watched.live;
@@ -192,6 +213,29 @@ describe("LiveTreeExtractor({ exclude })", () => {
     expect(tree.source?.exclude).toEqual([
       { selector: ".devtools", elements: 0 },
     ]);
+    watched.stop();
+  });
+
+  it("cuts an element once a data attribute makes it match, and shows it once it goes", async () => {
+    const watched = watch(document.body, ["[data-dev-overlay]"]);
+    let tree = watched.live.extract();
+    const follow = async (): Promise<ExtractionResult> => {
+      await settle();
+      for (const change of watched.changes.splice(0)) {
+        tree = watched.live.refresh(change);
+      }
+      return tree;
+    };
+    expect(rows(tree)).toContain("button Toggle panel");
+
+    overlay().setAttribute("data-dev-overlay", "");
+    expect(rows(await follow())).not.toContain("button Toggle panel");
+    expect(tree.source?.exclude).toEqual([
+      { selector: "[data-dev-overlay]", elements: 1 },
+    ]);
+
+    overlay().removeAttribute("data-dev-overlay");
+    expect(rows(await follow())).toContain("button Toggle panel");
     watched.stop();
   });
 
@@ -429,6 +473,41 @@ describe("DomObserver, with exclude", () => {
     document.getElementById("status")!.textContent = "5 queries";
     await settle();
     expect(onTreeChange).toHaveBeenCalledTimes(3);
+  });
+
+  it("hears an attribute it otherwise would not, when a selector matches by it", async () => {
+    observe(document.body, ["[data-dev-overlay]"]);
+
+    // Nothing else changes with it: no class, no child.
+    overlay().setAttribute("data-dev-overlay", "");
+    await settle();
+    expect(onTreeChange).toHaveBeenCalledTimes(1);
+    expect(onTreeChange.mock.calls[0][0]).toEqual({ full: true });
+
+    overlay().removeAttribute("data-dev-overlay");
+    await settle();
+    expect(onTreeChange).toHaveBeenCalledTimes(2);
+    expect(onTreeChange.mock.calls[1][0]).toEqual({ full: true });
+  });
+
+  it("reports nothing for such an attribute when no selector comes to match", async () => {
+    observe(document.body, ["[data-dev-overlay]"]);
+
+    app().setAttribute("data-theme", "dark");
+    document.getElementById("refresh")!.setAttribute("data-pressed", "");
+    await settle();
+
+    expect(onTreeChange).not.toHaveBeenCalled();
+  });
+
+  it("does not hear such an attribute with no list", async () => {
+    const records = vi.spyOn(MutationObserver.prototype, "observe");
+    observe(document.body, []);
+
+    expect(records.mock.calls[0][1]?.attributeFilter).toContain("class");
+    overlay().setAttribute("data-dev-overlay", "");
+    await settle();
+    expect(onTreeChange).not.toHaveBeenCalled();
   });
 
   it("asks for a whole read when a modal dialog opens inside what is left out", async () => {

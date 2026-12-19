@@ -7,6 +7,7 @@ import {
   safeQuerySelectorAll,
   safeTextContent,
 } from "./clobber-safe.js";
+import { flatParentElement } from "./flat-tree.js";
 import { isOutOfReach } from "./overlay-reach.js";
 import {
   getCachedComputedStyle,
@@ -431,7 +432,9 @@ export function containsOverlaySignal(el: Element): boolean {
  *
  * `excluded` is what the caller asked to leave out. An overlay in it never
  * widens the root. A modal dialog in it still takes the scope: the page
- * behind it is inert all the same.
+ * behind it is inert all the same. A root in it, or inside one of them, is
+ * not widened for any overlay: the read holds nothing, and widening would
+ * read the rest of the page in its place.
  */
 export function resolveEffectiveRoot(
   root: Element,
@@ -472,6 +475,16 @@ export function resolveEffectiveRoot(
   const activeModal = findActiveModal(doc);
   if (activeModal && safeContains(doc, root)) return activeModal;
 
+  if (excluded && isWithin(root, excluded)) return root;
   const overlayScope = findPortalOverlay(doc, root, excluded);
   return overlayScope?.contains(root) ? overlayScope : root;
+}
+
+/** Whether `element` is one of `elements`, or inside one in the flat tree,
+ *  where a shadow root's content is inside its host. */
+function isWithin(element: Element, elements: ReadonlySet<Element>): boolean {
+  for (let el: Element | null = element; el; el = flatParentElement(el)) {
+    if (elements.has(el)) return true;
+  }
+  return false;
 }

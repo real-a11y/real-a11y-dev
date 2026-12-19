@@ -41,6 +41,17 @@ function referencedElement(
 }
 
 /**
+ * The elements `element` names in `popovertarget` and `commandfor`, popovers
+ * or not: what a change to one of them can make it show and hide, or stop.
+ */
+export function namedByInvoker(element: Element): Element[] {
+  return [
+    referencedElement(element, "popovertarget", "popoverTargetElement"),
+    referencedElement(element, "commandfor", "commandForElement"),
+  ].filter((named): named is Element => named != null);
+}
+
+/**
  * True for a submit button: an `<input>` of type submit or image, or a
  * `<button>` of type submit. A `<button>` with a missing or invalid type is
  * one too, unless it has a `commandfor`, which makes it a plain button.

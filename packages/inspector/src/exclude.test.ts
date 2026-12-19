@@ -49,9 +49,9 @@ function mount(
 }
 
 const panel = () => container.shadowRoot!;
-/** The panel's rows, as the text each shows. */
+/** The panel's rows, as the text each shows: a tree's, or the TAB view's. */
 const panelText = () =>
-  panel().querySelector('[role="tree"], [role="list"]')?.textContent ?? "";
+  panel().querySelector('[role="tree"], [role="listbox"]')?.textContent ?? "";
 /** The lines of the panel's note on what it left out. */
 const excludedLines = () =>
   Array.from(panel().querySelectorAll(".sn-excluded li")).map((li) =>
@@ -108,16 +108,23 @@ describe("createInspector({ exclude })", () => {
     ).toBeTruthy();
   });
 
-  it.each(["dom", "tab"] as const)(
-    "leaves it out of the %s view too",
-    async (viewMode) => {
-      mount(document.body, ["#dev-overlay"], viewMode);
-      await waitUntil(() => panelText().includes("Refresh"));
+  it.each([
+    // Each view, a row of the page's, and the overlay's it would show.
+    ["dom", "<main>", "dev-overlay"],
+    ["tab", "Refresh", "Toggle panel"],
+  ] as const)("leaves it out of the %s view too", async (view, kept, gone) => {
+    mount(document.body, undefined, view);
+    await waitUntil(() => panelText().includes(gone));
+    expect(panelText()).toContain(gone);
+    nav!.unmount();
 
-      expect(panelText()).not.toContain("Toggle panel");
-      expect(excludedLines()).toEqual(["Excluded: #dev-overlay (1 element)"]);
-    },
-  );
+    mount(document.body, ["#dev-overlay"], view);
+    await waitUntil(() => panelText().includes(kept));
+
+    expect(panelText()).toContain(kept);
+    expect(panelText()).not.toContain(gone);
+    expect(excludedLines()).toEqual(["Excluded: #dev-overlay (1 element)"]);
+  });
 
   it("leaves it out of getTree(), with or without a mount", () => {
     const instance = createInspector({
@@ -208,6 +215,62 @@ describe("createInspector({ exclude })", () => {
 
     expect(excludedLines()).toEqual(["Excluded: #dev-overlay (1 element)"]);
     expect(panelText()).not.toContain("Toggle panel");
+  });
+
+  it("shows nothing for a root in the list, whatever mounts beside it", async () => {
+    overlay().remove();
+    const instance = mount(app(), ["#app"]);
+    await waitUntil(() => excludedLines().length > 0);
+    expect(panelText()).toBe("Empty tree");
+
+    // A toast that is none of the list's widens any root there is to read.
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div role="status" id="toast">Saved</div>`,
+    );
+    await pastDebounce();
+
+    expect(panelText()).toBe("Empty tree");
+    expect(excludedLines()).toEqual(["Excluded: #app (1 element)"]);
+    expect(instance.getTree().nodes.size).toBe(0);
+  });
+
+  it("follows a selector that matches by a data attribute", async () => {
+    mount(document.body, ["[data-dev-overlay]"]);
+    await waitUntil(() => panelText().includes("Toggle panel"));
+
+    // The attribute alone: no class, no child and no text changes with it.
+    overlay().setAttribute("data-dev-overlay", "");
+    await waitUntil(() => !panelText().includes("Toggle panel"));
+    expect(panelText()).toContain("Orders");
+    expect(excludedLines()).toEqual([
+      "Excluded: [data-dev-overlay] (1 element)",
+    ]);
+
+    overlay().removeAttribute("data-dev-overlay");
+    await waitUntil(() => panelText().includes("Toggle panel"));
+    expect(excludedLines()).toEqual([
+      "Excluded: [data-dev-overlay] (0 elements)",
+    ]);
+  });
+
+  it("gives a kept radio no tab stop when its group's is left out", async () => {
+    overlay().innerHTML = `<input type="radio" name="plan" aria-label="Pro" checked>`;
+    app().insertAdjacentHTML(
+      "beforeend",
+      `<input type="radio" name="plan" id="basic" aria-label="Basic">`,
+    );
+    mount(document.body, ["#dev-overlay"], "tab");
+    await waitUntil(() => panelText().includes("Refresh"));
+    expect(panelText()).toContain("Refresh");
+    expect(panelText()).not.toContain("Basic");
+
+    // A new name for it reads it again: still no stop.
+    document.getElementById("basic")!.setAttribute("aria-label", "Basic plan");
+    await pastDebounce();
+
+    expect(panelText()).toContain("Refresh");
+    expect(panelText()).not.toContain("Basic");
   });
 
   it("holds the list as it was given", async () => {
