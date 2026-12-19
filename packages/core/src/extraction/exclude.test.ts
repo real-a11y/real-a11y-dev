@@ -305,6 +305,30 @@ describe("extractDomTree({ exclude })", () => {
       }
     });
 
+    it("keeps a page behind a showModal() dialog in a shadow root hidden", () => {
+      // The read moves to a modal dialog it finds, and finds none inside a
+      // shadow root: that one is a row of the page's own tree.
+      const behindShadowed = (how: string, exclude: string[]) => {
+        document.body.innerHTML = `<div id="app" ${how}><main><h1>Page</h1></main></div>
+          <div id="host"></div>`;
+        document
+          .querySelector("#host")!
+          .attachShadow({ mode: "open" }).innerHTML =
+          `<dialog open aria-modal="true" aria-label="Edit"><button>Save</button></dialog>`;
+        return extractDomTree(document.body, { exclude }).source?.behindModal;
+      };
+      // Marked by the page alone, what it hid is what went.
+      expect(behindShadowed("inert", ["#app"])).toBe(false);
+      expect(behindShadowed("", ["#app"])).toBe(false);
+      // Opened with showModal(), it hides the page with no mark on it.
+      makeModal("dialog");
+      expect(behindShadowed("inert", ["#app"])).toBeUndefined();
+      expect(behindShadowed("inert", ["main"])).toBeUndefined();
+      expect(behindShadowed("", ["#app"])).toBeUndefined();
+      // The dialog went with its host: the page it took is not there to check.
+      expect(behindShadowed("", ["#app", "#host"])).toBe(true);
+    });
+
     it("reads a heading's level and a landmark's role from its markup", () => {
       const page = `<div role="main"><h2 aria-level="1">Page</h2></div>`;
       const html = hidden("inert", page);

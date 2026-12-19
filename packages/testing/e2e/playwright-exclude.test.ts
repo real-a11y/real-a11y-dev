@@ -391,6 +391,34 @@ test.describe("exclude with a dialog the page marks modal, tree against tree", (
     }
   });
 
+  for (const how of ["inert", ""]) {
+    test(`the ${how || "unmarked"} page left out from behind a showModal() dialog in a shadow root: not checked`, async ({
+      page,
+    }) => {
+      // The in-page read moves to a modal dialog it finds, and finds none
+      // inside a shadow root: the dialog is a row of the page's tree there.
+      await page.setContent(`<div id="app" ${how}><main><h1>Page</h1></main></div>
+        <div id="host"></div>
+        <script>
+          const shadow = document.getElementById("host").attachShadow({ mode: "open" });
+          shadow.innerHTML = '<dialog aria-label="Edit"><button>Save</button></dialog>';
+          shadow.querySelector("dialog").showModal();
+        </script>`);
+      // A list that leaves part of an unmarked page in is another matter: the
+      // in-page read does not know the browser hides what stays.
+      const lists = how ? [["#app"], ["main"], ["h1", "main"]] : [["#app"]];
+      for (const exclude of lists) {
+        for (const tree of TREES) {
+          const sn = await attach(page, { tree, exclude });
+          expect(await pageChecks(sn), `${tree} ${exclude.join()}`).toEqual([
+            "Not checked: Missing <h1>",
+            "Not checked: Missing <main>",
+          ]);
+        }
+      }
+    });
+  }
+
   test("a showModal() dialog left out: the page behind it is not checked", async ({
     page,
   }) => {

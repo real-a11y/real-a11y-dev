@@ -20,6 +20,7 @@ import { safeGetAttribute, safeMatches, safeTagName } from "./clobber-safe.js";
 import { deepQuerySelectorAll, laidOutIn } from "./flat-tree.js";
 import { headingLevel } from "./heading-level.js";
 import { PANEL_HOST_ATTRIBUTE } from "./overlay-reach.js";
+import { isModal } from "./overlay-scope.js";
 import { getImplicitRole } from "./role-map.js";
 
 /** What the page's tree showed of its modal dialogs, before anything went. */
@@ -105,6 +106,8 @@ export function behindModalOf(
   // can: a page is hidden behind the dialogs when it hides an <h1> or a
   // <main> that is not in what was left out.
   const behind =
+    // Unless the browser is what hides it, with no mark on the page to read.
+    blocksPage(shown.dialogs) ||
     hidesPage(
       shown.root,
       (element) => excluded.has(element) || notThePages(element),
@@ -114,6 +117,19 @@ export function behindModalOf(
     // that hides them only in what was left out has nothing behind a dialog.
     (!shown.beside && !hidesPage(shown.root, notThePages));
   return behind === left.some(isModalDialog) ? undefined : behind;
+}
+
+/**
+ * One of `dialogs` was opened with `showModal()`, which hides all of the
+ * page beside it whatever the page marks, so the document can't say what it
+ * took. A read moves to such a dialog where it finds one
+ * (`resolveEffectiveRoot`), and is then no tree of the page's. One inside a
+ * shadow root it doesn't find, and that is the one that shows as a row here.
+ */
+function blocksPage(dialogs: ReadonlySet<Element>): boolean {
+  return [...dialogs].some(
+    (dialog) => safeTagName(dialog) === "dialog" && isModal(dialog),
+  );
 }
 
 /** Every element whose markup could make it an `<h1>` or a `<main>`. */
