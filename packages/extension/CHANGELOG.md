@@ -22,7 +22,7 @@
 - Internal refactor, no behaviour change: the native read's field reads are
   split into named steps and the enrichment that follows them moved out of
   `native-core.ts`, to meet the size budget
-  ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
+  ([#909](https://github.com/real-a11y/real-a11y-dev/pull/909)).
 - Internal refactor, no behaviour change: the role-filtered list and the TAB
   view work out where an arrow key, Home or End moves the selection in one
   shared helper
