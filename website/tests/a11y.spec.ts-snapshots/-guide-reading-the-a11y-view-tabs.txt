@@ -17,6 +17,8 @@ link "How roles are resolved"
 table
 link "Content inside a web component is missing or stale"
 table
+button "Copy Code"
+generic
 table
 link "presentational roles conflict resolution"
 link "Accessible Names"

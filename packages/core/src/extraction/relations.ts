@@ -184,14 +184,21 @@ export function resolveRelationsIn(
   redactInput: boolean,
 ): void {
   const sources = new Set<string>();
-  // From the document, not from `root`: a scope inside a shadow root can hold
-  // light-DOM controls that a slot assigns to it, which no walk down from
-  // `root` meets. Only elements the extraction walked have an id to find.
+  // From the document, not only from `root`: a scope inside a shadow root can
+  // hold light-DOM controls that a slot assigns to it, which no walk down from
+  // `root` meets. And from `root` too, since a closed shadow root's inside is
+  // not reachable from the document. Only elements the extraction walked have
+  // an id to find.
   const top = safeOwnerDocument(root).documentElement;
   // `contains` stops at a shadow boundary; `isConnected` does not.
   const from =
     top && (root.isConnected || safeContains(top, root)) ? top : root;
-  for (const el of [root, ...deepQuerySelectorAll(from, SOURCE_SELECTOR)]) {
+  const found = new Set([
+    root,
+    ...deepQuerySelectorAll(from, SOURCE_SELECTOR),
+    ...(from === root ? [] : deepQuerySelectorAll(root, SOURCE_SELECTOR)),
+  ]);
+  for (const el of found) {
     const id = refs.findId(el);
     if (
       id &&

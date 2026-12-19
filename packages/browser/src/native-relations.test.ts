@@ -169,3 +169,63 @@ describe("a link to one item of a withheld choice (native producer)", () => {
     expect(controlsOf([23])).toEqual(["ax-dom-23"]);
   });
 });
+
+describe("a link to a cell of a withheld grid choice (native producer)", () => {
+  const raw = (target: number) =>
+    [
+      { nodeId: "1", childIds: ["2", "3"], role: { value: "RootWebArea" } },
+      {
+        nodeId: "2",
+        parentId: "1",
+        role: { value: "combobox" },
+        name: { value: "Expiry" },
+        value: { value: "04" },
+        backendDOMNodeId: 20,
+        properties: [
+          { name: "activedescendant", value: idref(target) },
+          { name: "controls", value: idref(21) },
+        ],
+      },
+      {
+        nodeId: "3",
+        parentId: "1",
+        childIds: ["4"],
+        role: { value: "grid" },
+        name: { value: "Months" },
+        backendDOMNodeId: 21,
+      },
+      // A cell carrying no state of its own: nothing to withhold, and still
+      // the one a link would single out.
+      {
+        nodeId: "4",
+        parentId: "3",
+        role: { value: "gridcell" },
+        name: { value: "04" },
+        backendDOMNodeId: 22,
+      },
+    ] as RawNodes;
+  const dom = (tagName: string, attributes: Record<string, string> = {}) => ({
+    tagName,
+    attributes,
+  });
+  const read = (autocomplete?: string) =>
+    buildNativeTree(
+      raw(22),
+      new Map([
+        [20, dom("input", autocomplete ? { autocomplete } : {})],
+        [21, dom("div")],
+        [22, dom("div")],
+      ]),
+    ).nodes.get("ax-dom-20")?.a11y.relations;
+
+  it("drops the link to the cell and keeps the one to the grid", () => {
+    expect(read("cc-exp")).toEqual({ controls: ["ax-dom-21"] });
+  });
+
+  it("keeps both on an ordinary field", () => {
+    expect(read()).toEqual({
+      controls: ["ax-dom-21"],
+      activedescendant: ["ax-dom-22"],
+    });
+  });
+});
