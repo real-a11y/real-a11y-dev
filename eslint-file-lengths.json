@@ -1,5 +1,5 @@
 {
-  "packages/extension/src/background.ts": 673,
+  "packages/extension/src/background.ts": 663,
   "packages/extension/src/content.ts": 530,
   "packages/extension/src/native/debugger-session.ts": 570,
   "packages/extension/src/native/native-core.ts": 824,
