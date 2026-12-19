@@ -94,7 +94,7 @@ combo.a11y.relations;
 - **Absent, never empty.** A key is missing when no target resolves, and `relations` is missing when no key is set.
 - **Hidden targets are dropped.** A target that is `display:none`, `hidden`, `aria-hidden`, `visibility:hidden` or `inert`, missing, outside the tree you read or in another id scope (a shadow root's ids are its own) names nothing, as in Core-AAM 1.2 §3.6.2.
 - **`errormessage` only while invalid.** WAI-ARIA 1.2 says it must not be exposed for an object that is not invalid.
-- **`activedescendant` follows the choice policy.** It is dropped where its target's choice is withheld, in strict mode too, since it would single out one option.
+- **Links follow the choice policy.** A link to one item of a withheld choice is dropped, under any key and in strict mode too, since it would single out one option (`aria-activedescendant`, or `aria-controls` naming the chosen option). A link to the popup around the items stays.
 - **A referenced `generic` stays.** A `generic` that is the source or a target of a relation it resolves is kept as a row in both producers, as Chromium keeps it. A disclosure button's panel shows as `generic` when nothing else gives it a role.
 - **Element reflection is not followed.** Chromium resolves `el.ariaControlsElements = [...]`, which can reach out of a shadow root; the DOM producer, like every reference it resolves, reads the attributes only.
 

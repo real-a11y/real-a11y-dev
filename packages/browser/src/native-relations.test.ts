@@ -108,3 +108,64 @@ describe("a11y.relations (native producer)", () => {
     }
   });
 });
+
+describe("a link to one item of a withheld choice (native producer)", () => {
+  const raw = (controls: number[]) =>
+    [
+      { nodeId: "1", childIds: ["2"], role: { value: "RootWebArea" } },
+      {
+        nodeId: "2",
+        parentId: "1",
+        childIds: ["3"],
+        role: { value: "combobox" },
+        name: { value: "Expiry month" },
+        value: { value: "04" },
+        backendDOMNodeId: 20,
+        properties: [{ name: "controls", value: idref(...controls) }],
+      },
+      {
+        nodeId: "3",
+        parentId: "2",
+        childIds: ["4", "5"],
+        role: { value: "listbox" },
+        name: { value: "Months" },
+        backendDOMNodeId: 21,
+      },
+      ...["01", "04"].map((label, i) => ({
+        nodeId: String(4 + i),
+        parentId: "3",
+        role: { value: "option" },
+        name: { value: label },
+        properties: [{ name: "selected", value: { value: label === "04" } }],
+        backendDOMNodeId: 22 + i,
+      })),
+    ] as RawNodes;
+  const dom = (tagName: string, attributes: Record<string, string> = {}) => ({
+    tagName,
+    attributes,
+  });
+  const enrichment = (autocomplete?: string) =>
+    new Map([
+      [20, dom("select", autocomplete ? { autocomplete } : {})],
+      [21, dom("div")],
+      [22, dom("option")],
+      [23, dom("option")],
+    ]);
+  const controlsOf = (controls: number[], autocomplete?: string) =>
+    buildNativeTree(raw(controls), enrichment(autocomplete)).nodes.get(
+      "ax-dom-20",
+    )?.a11y.relations?.controls;
+
+  it("is dropped when a sensitive field names the chosen option, so the link does not say which is chosen", () => {
+    expect(controlsOf([23], "cc-exp-month")).toBeUndefined();
+    expect(controlsOf([22], "cc-exp-month")).toBeUndefined();
+  });
+
+  it("still names the popup around the items", () => {
+    expect(controlsOf([21], "cc-exp-month")).toEqual(["ax-dom-21"]);
+  });
+
+  it("keeps the link on an ordinary field", () => {
+    expect(controlsOf([23])).toEqual(["ax-dom-23"]);
+  });
+});

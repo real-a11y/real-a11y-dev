@@ -15,7 +15,7 @@ combo.a11y.relations;
 // { controls: ["sn-12"], activedescendant: ["sn-14"] }
 ```
 
-Each key holds a list of node ids of the same tree, in author order with duplicates kept (`aria-controls="a nope b a"` gives `[a, b, a]`); `activedescendant` holds at most one. A key is absent when no target resolves, and `relations` is absent when no key is set. A target that is hidden (`display:none`, `hidden`, `aria-hidden`, `visibility:hidden`, `inert`), missing, outside the tree's root or in another id scope (a shadow root's ids are its own) is dropped. `errormessage` is set only while the source is invalid. `aria-activedescendant` is dropped wherever the target's choice is withheld, in strict mode too. ARIA element reflection (`el.ariaControlsElements = [...]`) is followed by Chromium and not by the DOM producer, as for every other reference it resolves.
+Each key holds a list of node ids of the same tree, in author order with duplicates kept (`aria-controls="a nope b a"` gives `[a, b, a]`); `activedescendant` holds at most one. A key is absent when no target resolves, and `relations` is absent when no key is set. A target that is hidden (`display:none`, `hidden`, `aria-hidden`, `visibility:hidden`, `inert`), missing, outside the tree's root or in another id scope (a shadow root's ids are its own) is dropped. `errormessage` is set only while the source is invalid. A link to one item of a withheld choice is dropped under any key (`aria-activedescendant`, and `aria-controls` naming the chosen option), in strict mode too; a link to the popup around the items stays. ARIA element reflection (`el.ariaControlsElements = [...]`) is followed by Chromium and not by the DOM producer, as for every other reference it resolves.
 
 What this changes for you:
 

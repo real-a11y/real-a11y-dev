@@ -37,7 +37,7 @@ import {
   type FrameSession,
   type PageFieldRead,
 } from "./native-core.js";
-import { dropWithheldActiveDescendants } from "./native-field-values.js";
+import { dropWithheldChoiceLinks } from "./native-field-values.js";
 import {
   cdpPageKeys,
   type CdpDomNode,
@@ -2206,40 +2206,39 @@ describe("fieldFacets", () => {
   });
 });
 
-describe("dropWithheldActiveDescendants", () => {
+describe("dropWithheldChoiceLinks", () => {
   const withRows = (
     id: string,
     childIds: string[],
     extra: Partial<EnrichedNativeNode>,
   ): EnrichedNativeNode => ({ ...node(id, childIds), ...extra });
-
   const rows = (): EnrichedNativeNode[] => [
     withRows("combo", ["lb"], {
       role: "combobox",
-      relations: { controls: ["lb"], activedescendant: ["o2"] },
+      relations: { controls: ["lb", "o2"], activedescendant: ["o2"] },
     }),
     withRows("lb", ["o1", "o2"], { role: "listbox", valueWithheld: true }),
     withRows("o1", [], { role: "option" }),
     withRows("o2", [], { role: "option", valueWithheld: true }),
   ];
 
-  it("drops the active descendant whose choice is withheld, and keeps controls", () => {
+  it("drops a link to a withheld item under any key, and keeps the popup", () => {
     const nodes = rows();
-    dropWithheldActiveDescendants(nodes);
+    dropWithheldChoiceLinks(nodes);
     expect(nodes[0]!.relations).toEqual({ controls: ["lb"] });
   });
 
   it("removes the relations when nothing else is left", () => {
     const nodes = rows();
-    nodes[0]!.relations = { activedescendant: ["o2"] };
-    dropWithheldActiveDescendants(nodes);
+    nodes[0]!.relations = { activedescendant: ["o2"], flowto: ["o2"] };
+    dropWithheldChoiceLinks(nodes);
     expect(nodes[0]).not.toHaveProperty("relations");
   });
 
-  it("keeps an active descendant whose item was never read as withheld", () => {
+  it("keeps a link to an item never read as withheld", () => {
     const nodes = rows();
     nodes[0]!.relations = { activedescendant: ["o1"] };
-    dropWithheldActiveDescendants(nodes);
+    dropWithheldChoiceLinks(nodes);
     expect(nodes[0]!.relations).toEqual({ activedescendant: ["o1"] });
   });
 });

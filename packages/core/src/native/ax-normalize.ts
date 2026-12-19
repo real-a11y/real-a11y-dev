@@ -132,12 +132,15 @@ function isFocusable(node: RawNativeAXNode): boolean {
 function keepsUnnamedGeneric(
   node: RawNativeAXNode,
   byId: ReadonlyMap<string, RawNativeAXNode>,
+  withRelations: boolean,
 ): boolean {
   return (
     isEditingRoot(node, byId) ||
     // The source or a target of a relation it resolves: a reference needs an
     // accessible object to point at, and Chromium exposes the generic.
-    (node.role?.value === "generic" && relatedOf(byId).has(node.nodeId)) ||
+    (withRelations &&
+      ruleRole(node) === "generic" &&
+      relatedOf(byId).has(node.nodeId)) ||
     carriesValue(node) ||
     (node.role?.value === "form" && isFocusable(node))
   );
@@ -146,6 +149,7 @@ function keepsUnnamedGeneric(
 function isKept(
   node: RawNativeAXNode,
   byId: ReadonlyMap<string, RawNativeAXNode>,
+  withRelations = true,
 ): boolean {
   const role = ruleRole(node);
   if (node.ignored || role === "" || NATIVE_AX_DROP_ROLES.has(role)) {
@@ -166,7 +170,7 @@ function isKept(
   if (NATIVE_AX_DROP_UNLESS_NAMED.has(role)) {
     return (
       collapseWhitespace(node.name?.value ?? "") !== "" ||
-      keepsUnnamedGeneric(node, byId)
+      keepsUnnamedGeneric(node, byId, withRelations)
     );
   }
   if (NATIVE_AX_DROP_WHEN_BARE.has(role)) {
@@ -331,7 +335,9 @@ function promotionSource(
 ): RawNativeAXNode | undefined {
   for (const childId of node.childIds ?? []) {
     const child = byId.get(childId);
-    if (!child || isKept(child, byId)) continue;
+    // A generic kept only for a relation still hands its text up: the name a
+    // node reads from it is the one it read before the relation named it.
+    if (!child || isKept(child, byId, false)) continue;
     // A dropped node's value is no more its ancestor's name than its own. (A
     // role-less `<div contenteditable>` is kept, not dropped, so the `isKept`
     // check above already stops there; this guards any other value carrier.)
@@ -447,7 +453,8 @@ export function normalizeNativeAX(
       known = (raw.childIds ?? []).some((childId) => {
         const child = byId.get(childId);
         return (
-          child !== undefined && (isKept(child, byId) || hasKeptBelow(child))
+          child !== undefined &&
+          (isKept(child, byId, false) || hasKeptBelow(child))
         );
       });
       keptBelow.set(raw.nodeId, known);

@@ -219,4 +219,53 @@ describe("a11y.relations (DOM producer)", () => {
       }
     });
   });
+
+  describe("what the tree hides above a target", () => {
+    it("drops a target inside an aria-hidden wrapper, in the DOM view too", () => {
+      const { out } = relationsOf(
+        `<button id="s" aria-controls="t">x</button>` +
+          `<div aria-hidden="true"><div id="t" role="region" aria-label="R">r</div></div>`,
+      );
+      expect(out["s"]).toBeUndefined();
+    });
+
+    it("keeps a visible child of a visibility:hidden wrapper", () => {
+      const { out } = relationsOf(
+        `<button id="s" aria-controls="t">x</button>` +
+          `<div style="visibility:hidden"><div id="t" role="region" aria-label="R" style="visibility:visible">r</div></div>`,
+      );
+      expect(out["s"]).toEqual({ controls: ["t"] });
+    });
+  });
+
+  it("finds a control a slot assigns into a scope rooted inside a shadow root", () => {
+    document.body.innerHTML =
+      `<div id="host"><button id="s" aria-controls="p">More</button>` +
+      `<div id="p" role="region" aria-label="More information"></div></div>`;
+    const root = document
+      .getElementById("host")!
+      .attachShadow({ mode: "open" });
+    root.innerHTML = `<main id="scope"><slot></slot></main>`;
+    const tree = extractDomTree(root.getElementById("scope")!);
+    const labelOf = (id: string) => getElementRefs().get(id)?.id;
+    const source = [...tree.nodes.values()].find((n) => labelOf(n.id) === "s")!;
+    expect((source.a11y.relations?.controls ?? []).map(labelOf)).toEqual(["p"]);
+  });
+
+  describe("a link to one item of a withheld choice", () => {
+    const field = (controls: string) =>
+      `<input role="combobox" id="c" aria-label="Month" aria-expanded="true" aria-controls="${controls}" autocomplete="cc-exp-month">` +
+      `<ul role="listbox" id="lb" aria-label="Months">` +
+      `<li role="option" id="o1" aria-selected="false">01</li>` +
+      `<li role="option" id="o2" aria-selected="true">02</li></ul>`;
+
+    it("is dropped for any key, aria-controls included, so the field does not say which is chosen", () => {
+      expect(relationsOf(field("o2")).out["c"]).toBeUndefined();
+      expect(relationsOf(field("o1")).out["c"]).toBeUndefined();
+    });
+
+    it("still names the popup around the items", () => {
+      expect(relationsOf(field("lb")).out["c"]).toEqual({ controls: ["lb"] });
+    });
+  });
 });
