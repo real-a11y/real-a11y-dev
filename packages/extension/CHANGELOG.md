@@ -19,6 +19,9 @@
 
 ## Unreleased
 
+- Internal refactor, no behaviour change: two steps of the background
+  worker's look after unplaced frames moved to `frame-place-requests.ts`
+  ([#905](https://github.com/real-a11y/real-a11y-dev/pull/905)).
 - The TAB view no longer says where a stop stands in its list when its name is
   withheld: an item in the popup of a password or payment field reads
   `option "[redacted]"` with no `roledescription`, in a copied view too

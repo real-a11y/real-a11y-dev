@@ -7,6 +7,10 @@ import {
   mergeFrameTrees,
   unplacedFrames,
 } from "./frame-merger.js";
+import {
+  askParentsToResend,
+  forgetPlacedFrames,
+} from "./frame-place-requests.js";
 import { recoverMissingFrames } from "./frame-recovery.js";
 import { registerNativeMode, releaseDebugger } from "./native/index.js";
 import {
@@ -218,20 +222,7 @@ function askForFramePlaces(
   const parents = new Set<number>();
   // How long until the next frame still waiting is due, if any is.
   let wait: number | undefined;
-  // A frame placed since starts over if it is ever unplaced again. One
-  // with no tree at the moment hasn't been placed, nor one whose parent has
-  // none: a fresh request dropped them, the merge says nothing of the frame
-  // until both are back, and what is known of it holds when they are.
-  const still = new Set(unplaced);
-  for (const [frameId, place] of state.askedPlaces) {
-    if (
-      !still.has(frameId) &&
-      state.frames.has(frameId) &&
-      state.frames.has(place.parent)
-    ) {
-      state.askedPlaces.delete(frameId);
-    }
-  }
+  forgetPlacedFrames(state, unplaced);
   for (const frameId of unplaced) {
     const mark = state.frames.get(frameId)?.owner;
     const parent = frameInfoMap.get(frameId)?.parentFrameId;
@@ -253,13 +244,7 @@ function askForFramePlaces(
       wait = Math.min(wait ?? left, left);
     }
   }
-  for (const frameId of parents) {
-    chrome.tabs.sendMessage(tabId, { type: "RESEND_TREE" }, { frameId }, () => {
-      if (chrome.runtime.lastError) {
-        /* the parent went away between the merge and the send */
-      }
-    });
-  }
+  askParentsToResend(tabId, parents);
   // One check per tab, when the next frame is due: a page adding frames in
   // a stream doesn't stack them, and each check sets the one after it.
   if (wait !== undefined && state.placeTimer === null) {
