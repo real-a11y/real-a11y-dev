@@ -64,6 +64,12 @@ export { POPUP_CHOICE_ROLES } from "./extraction/sensitivity.js";
 // the live page outside core: audit's finding locators.
 export { insideEditor, withholdsState } from "./extraction/strict-mode.js";
 export { withAriaOwnerIndex } from "./extraction/aria-owner.js";
+// @internal — whether a walk's root or exclusions split a withheld choice,
+// for the page bundle: the MCP server asks before it walks.
+export {
+  withheldChoicePart,
+  type ChoicePart,
+} from "./extraction/choice-part.js";
 // @internal — whether a field's references or labels lend its name text, read
 // as the tree reads them, for audit's `label-title-only`, which must agree.
 export { isLabelled } from "./extraction/accessible-name.js";

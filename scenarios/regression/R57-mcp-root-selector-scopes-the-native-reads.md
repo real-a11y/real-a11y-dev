@@ -88,7 +88,8 @@ built server (`node packages/mcp/dist/index.js`) and drive it over stdio:
     `audit_page { rootSelector: "form:has(input:placeholder-shown)" }`,
     `get_tab_order { rootSelector: "form:has(:checked)" }`,
     `start_timeline { rootSelector: ":is(main, :\\63 hecked)" }` (the JSON
-    string for `:is(main, :\63 hecked)`), then
+    string for `:is(main, :\63 hecked)`),
+    `get_semantic_tree { rootSelector: "main [tabindex='0']" }`, then
     `get_semantic_tree { rootSelector: "main form:has(> button)" }`
 18. Edit step 12's export so its page's `"root"` is `"option:checked"`,
     `import_checkpoint` it as `edited`, then `diff_findings { name: "edited" }`
@@ -159,12 +160,12 @@ built server (`node packages/mcp/dist/index.js`) and drive it over stdio:
   out.``; the tab order's says ``Pass a narrower `rootSelector` to scope the
   walk, or `exclude` to leave parts of the page out of it.`` Neither carries the
   other's
-- **17** — four tool errors (`isError`), the same on both servers, each
+- **17** — five tool errors (`isError`), the same on both servers, each
   `rootSelector "…" uses <part>. A rootSelector says what an element is and
   where it is, never what state it is in: …`, the parts `[value]`,
-  `:placeholder-shown`, `:checked` and `:checked`: the escape is read as
-  Chromium reads it. No tree, no finding, no tab stop and no recording, and
-  `4921` in none of them. The fifth is the form's scoped tree, as in step 2.
+  `:placeholder-shown`, `:checked`, `:checked` and `[tabindex]`: the escape is
+  read as Chromium reads it. No tree, no finding, no tab stop and no recording, and
+  `4921` in none of them. The sixth is the form's scoped tree, as in step 2.
   From step 1 on, every `rootSelector` description, `get_tab_order`'s and
   `start_timeline`'s too, ends with what a selector may name
 - **18** — the import succeeds: an artifact is kept as written. The diff is a

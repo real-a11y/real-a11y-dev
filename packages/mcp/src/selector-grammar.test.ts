@@ -63,7 +63,7 @@ describe("refusedSelectorPart", () => {
     // An escaped quote keeps the string open to the end, there as here.
     "[title='a\\'] :checked",
   ])("takes %s", (selector) => {
-    expect(refusedSelectorPart(selector)).toBeUndefined();
+    expect(refusedSelectorPart(selector, false)).toBeUndefined();
   });
 
   it.each([
@@ -105,6 +105,20 @@ describe("refusedSelectorPart", () => {
     ["[aria-valuenow='3']", "[aria-valuenow]"],
     ["[aria-valuetext]", "[aria-valuetext]"],
     ["[aria-invalid=true]", "[aria-invalid]"],
+    // And those that can point at the chosen item.
+    ['[role=option][tabindex="0"]', "[tabindex]"],
+    ["li:not([tabindex='-1'])", "[tabindex]"],
+    ["[autofocus]", "[autofocus]"],
+    ['[aria-activedescendant="o2"]', "[aria-activedescendant]"],
+    ["[aria-controls=o2]", "[aria-controls]"],
+    ["[aria-describedby=o2]", "[aria-describedby]"],
+    ["[aria-details=o2]", "[aria-details]"],
+    ["[aria-errormessage=o2]", "[aria-errormessage]"],
+    ["[aria-flowto=o2]", "[aria-flowto]"],
+    ["[aria-labelledby~=o2]", "[aria-labelledby]"],
+    ["[aria-labeledby]", "[aria-labeledby]"],
+    ["[aria-owns=o2]", "[aria-owns]"],
+    ["#o2[aria-description]", "[aria-description]"],
     ["[*|value]", "[value]"],
     ["[ns|value]", "[value]"],
     ["[value|=en]", "[value]"],
@@ -112,7 +126,7 @@ describe("refusedSelectorPart", () => {
     // An unclosed block closes at the end of the input, to Chromium too.
     ["input[value", "[value]"],
   ])("refuses %s for %s", (selector, part) => {
-    expect(refusedSelectorPart(selector)).toBe(part);
+    expect(refusedSelectorPart(selector, false)).toBe(part);
   });
 
   it.each([
@@ -125,7 +139,7 @@ describe("refusedSelectorPart", () => {
     ["form:has([value])", "[value]"],
     [":is(main, :not(:has(input[aria-checked])))", "[aria-checked]"],
   ])("holds what %s nests to the same grammar", (selector, part) => {
-    expect(refusedSelectorPart(selector)).toBe(part);
+    expect(refusedSelectorPart(selector, false)).toBe(part);
   });
 
   it.each([
@@ -141,7 +155,7 @@ describe("refusedSelectorPart", () => {
     [":/**/checked", ":checked"],
     ["[/* x */value]", "[value]"],
   ])("reads %s as Chromium does", (selector, part) => {
-    expect(refusedSelectorPart(selector)).toBe(part);
+    expect(refusedSelectorPart(selector, false)).toBe(part);
   });
 
   it.each([
@@ -154,7 +168,7 @@ describe("refusedSelectorPart", () => {
     [':is([title="x\n], :checked)', ":checked"],
     [":where(url(x) y, :checked)", ":checked"],
   ])("finds the part a forgiving list keeps in %j", (selector, part) => {
-    expect(refusedSelectorPart(selector)).toBe(part);
+    expect(refusedSelectorPart(selector, false)).toBe(part);
   });
 
   it("agrees with what the descriptions and the remedy say it refuses", () => {
@@ -168,7 +182,7 @@ describe("refusedSelectorPart", () => {
       const refused = named(a ?? b ?? "");
       expect(refused.length, prose).toBeGreaterThan(4);
       for (const part of refused) {
-        expect(refusedSelectorPart(`p${part}`), part).toBe(part);
+        expect(refusedSelectorPart(`p${part}`, false), part).toBe(part);
       }
       const taken = named(prose.split(refusedPart)[0]!).filter(
         // `:nth-*` and the like name a family, not one pseudo-class.
@@ -177,17 +191,33 @@ describe("refusedSelectorPart", () => {
       expect(taken.length, prose).toBeGreaterThan(2);
       for (const part of taken) {
         expect(
-          refusedSelectorPart(`p${part.replace("()", "(a)")}`),
+          refusedSelectorPart(`p${part.replace("()", "(a)")}`, false),
           part,
         ).toBeUndefined();
       }
     }
   });
 
+  it.each(["href", "src", "poster", "id"])(
+    "refuses [%s] in strict mode, and only there",
+    (name) => {
+      const selector = `[contenteditable] a[${name}^="https://x.test/?token=a"]`;
+      expect(refusedSelectorPart(selector, false)).toBeUndefined();
+      expect(refusedSelectorPart(selector, true)).toBe(
+        `[${name}], which strict mode (REAL_A11Y_REDACT_INPUT=1) withholds inside a rich-text editor`,
+      );
+    },
+  );
+
+  it("takes an id selector in strict mode, and refuses what it always does", () => {
+    expect(refusedSelectorPart("#a[name=b] .c", true)).toBeUndefined();
+    expect(refusedSelectorPart("input:checked", true)).toBe(":checked");
+  });
+
   it("leaves a colon with no name after it to the browser", () => {
     // Neither is a pseudo-class to Chromium: both are invalid selectors.
-    expect(refusedSelectorPart("a:")).toBeUndefined();
-    expect(refusedSelectorPart("a: checked")).toBeUndefined();
+    expect(refusedSelectorPart("a:", false)).toBeUndefined();
+    expect(refusedSelectorPart("a: checked", false)).toBeUndefined();
   });
 });
 
@@ -205,8 +235,8 @@ class RecordingSession implements A11ySession {
   currentUrl() {
     return this.url || undefined;
   }
-  async call<T>(_fn: string, rootSelector: string) {
-    this.calls.push(rootSelector);
+  async call<T>(fn: string, rootSelector: string) {
+    this.calls.push(`${fn}(${rootSelector})`);
     return "" as T;
   }
   async snapshot() {
@@ -299,13 +329,17 @@ describe("the tools that take a rootSelector", () => {
     expect(session.calls).toEqual([]);
 
     await run("get_tab_order", { rootSelector: "main > form" });
-    expect(session.calls).toEqual(["main > form"]);
+    expect(session.calls).toEqual([
+      "withheldChoicePart(main > form)",
+      "tabSequenceSnapshot(main > form)",
+    ]);
   });
 
   it("start_timeline refuses one before anything is recorded", async () => {
     const res = await run("start_timeline", { rootSelector: "input:checked" });
     expect(res.isError).toBe(true);
     expect(textOf(res)).toBe(REFUSED);
+    expect(session.calls).toEqual([]);
     expect(session.timelines).toBe(0);
   });
 
@@ -369,7 +403,7 @@ describe("the tools that take a rootSelector", () => {
         properties: Record<string, { description?: string }>;
       };
       expect(schema.properties.rootSelector?.description, name).toContain(
-        "A selector on what a field holds or what was chosen in it",
+        "A selector on what a field holds, what was chosen in it, or what points at the choice",
       );
     }
   });

@@ -61,6 +61,11 @@ export interface HeldTimeline {
    * promises never to echo what it typed, so `stop_timeline` masks it.
    */
   typed: string[];
+  /**
+   * The root came to hold part of a withheld choice while it recorded
+   * (`markIfWithheld`): `stop_timeline` drops the recording.
+   */
+  withheld?: true;
 }
 
 /**

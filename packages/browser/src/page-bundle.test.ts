@@ -40,6 +40,9 @@ const CONSUMERS: Record<string, string> = {
   checkpointTree: "cli/mcp via session.call()",
   diffSinceCheckpoint: "cli/mcp via session.call()",
 
+  // Asked before the MCP server walks from, or leaves out, what a model named.
+  withheldChoicePart: "mcp via session.call()",
+
   // testing/playwright evalFn() — the Vitest/Jest assertion matchers.
   assertNoUnlabeledInteractive: "testing/playwright evalFn()",
   assertHeadingOrder: "testing/playwright evalFn()",

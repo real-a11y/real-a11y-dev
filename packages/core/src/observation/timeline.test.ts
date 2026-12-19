@@ -196,6 +196,30 @@ describe("startTimeline", () => {
     });
   });
 
+  it("says each time focus comes to rest somewhere else, in the root or outside it", async () => {
+    document.body.innerHTML = `<button id="a">A</button><main><button id="b">B</button></main><button id="c">C</button>`;
+    let moves = 0;
+    const lines: TimelineEvent[] = [];
+    const recording = startTimeline(document.querySelector("main")!, {
+      onFocusMove: () => moves++,
+      onEvents: (events) => lines.push(...events),
+    });
+    // Between two elements outside the root: no line, and still a move.
+    byId("a").focus();
+    await tick();
+    byId("c").focus();
+    await tick();
+    expect([moves, lines.length]).toEqual([2, 0]);
+    byId("b").focus();
+    await tick();
+    expect([moves, lines.length]).toEqual([3, 1]);
+    // Focus that stays put is no move.
+    byId("b").focus();
+    await tick();
+    expect(moves).toBe(3);
+    recording.stop();
+  });
+
   it("hands onEvents where focus starts, then each run of events as its block settles", async () => {
     document.body.innerHTML = `<main><button id="a">A</button><button id="b">B</button><p role="status" id="s"></p></main>`;
     byId("a").focus();

@@ -20,6 +20,7 @@
 
 import {
   startTimeline,
+  withheldChoicePart,
   type TimelineEvent,
   type TimelineRecording,
 } from "@real-a11y-dev/core";
@@ -34,11 +35,21 @@ export interface InPageTimelineOptions {
   /**
    * A global function, such as one `Runtime.addBinding` installs, to hand
    * the recording's payloads to, as JSON: `{ token, started: true }` once
-   * it runs, `{ token, events }` for each run, and `{ token, ended:
-   * "detached" }` if the page replaced the root. Omitted, events wait for
-   * {@link stop}.
+   * it runs, `{ token, events }` for each run, `{ token, ended:
+   * "detached" }` if the page replaced the root, and `{ token, part: true }`
+   * with {@link watchPart}. Omitted, events wait for {@link stop}.
    */
   binding?: string;
+  /**
+   * Ask, as the recording starts and each time focus moves anywhere on the
+   * page, whether the root holds part of a choice the reads withhold
+   * (`withheldChoicePart`), and say so through the binding, once. Asked
+   * wherever focus went, in the root or not, so the answer says how the page
+   * is built and not where its chosen option is. Asked in the page, as the
+   * block settles: a navigation already on its way leaves no time to ask
+   * from outside. Needs `binding`.
+   */
+  watchPart?: boolean;
   focus?: boolean;
   announcements?: boolean;
   /** Record clicks, keys that type no text, and typing. Default true. */
@@ -97,6 +108,9 @@ interface Active {
   watch: MutationObserver;
   /** Its events, once the root left the document and it stopped. */
   final?: readonly TimelineEvent[];
+  /** With `watchPart`: has the root been found to hold part of a withheld
+   *  choice, and the binding told? `undefined` when nothing watches. */
+  part?: boolean;
 }
 
 /** The one recording in this document. */
@@ -138,6 +152,24 @@ function deliver(rec: Active, payload: unknown): void {
   } catch {
     // The page's to break; the recording goes on.
   }
+}
+
+/**
+ * Ask whether the root holds part of a withheld choice now, and say so
+ * through the binding the first time it does ({@link
+ * InPageTimelineOptions.watchPart}). Reads how the page is built, never
+ * which option is chosen or where focus is.
+ */
+function askPart(rec: Active, redactInput: boolean | undefined): void {
+  if (rec.part !== false) return;
+  try {
+    if (!withheldChoicePart(rec.root, { redactInput })) return;
+  } catch {
+    // Nothing to say of a page that can't be read.
+    return;
+  }
+  rec.part = true;
+  deliver(rec, { token: rec.token, part: true });
 }
 
 /**
@@ -192,6 +224,7 @@ export function start(options: InPageTimelineOptions): void {
     announcements: options.announcements,
     interactions: options.interactions,
     redactInput: options.redactInput,
+    onFocusMove: () => askPart(rec, options.redactInput),
     ...(send
       ? {
           onEvents: (events: readonly TimelineEvent[]) => {
@@ -209,6 +242,21 @@ export function start(options: InPageTimelineOptions): void {
   // navigations Node sees, and ahead of every run: `onEvents` is first
   // called after `startTimeline` returns.
   deliver(rec, { token, started: true });
+  if (options.watchPart && send) {
+    rec.part = false;
+    askPart(rec, options.redactInput);
+  }
+}
+
+/**
+ * The element the recording `token` names is bound to, or `null` when this
+ * document holds no such recording, or the element has left it. What to ask
+ * about where a recording's root is meant: the selector it started on can
+ * come to name another element, or none, while it records.
+ */
+export function root(token: string): Element | null {
+  if (!active || active.token !== token) return null;
+  return isConnected?.call(active.root) === false ? null : active.root;
 }
 
 /**

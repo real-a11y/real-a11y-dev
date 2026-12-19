@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 
 import type { TimelineEvent, TimelineModifier } from "@real-a11y-dev/core";
 
-import type { CDPSession, Page } from "playwright";
+import type { CDPSession, ElementHandle, Page } from "playwright";
 
 import type { InPageTimelineOptions } from "./timeline-bundle.js";
 
@@ -102,6 +102,15 @@ export interface PageTimelineOptions {
    */
   onEvents?: (events: readonly TimelineEvent[]) => void;
   /**
+   * Have the page's recorder ask, as it starts and each time focus moves
+   * anywhere on the page, whether the root holds part of a choice the reads
+   * withhold, for {@link PageTimeline.sawPart}. For a surface whose selectors
+   * come from a model (the MCP server): a root that is one option of a
+   * sensitive field's list would say, by a focus line or by none, whether
+   * that option is the chosen one. Default false.
+   */
+  watchPart?: boolean;
+  /**
    * Keep at most this many events in Node; past it,
    * {@link PageTimelineResult.truncated}. A busy `log` region can announce
    * without end. The page's recorder still holds every event until `stop()`.
@@ -168,6 +177,31 @@ export interface PageTimeline {
    * same result.
    */
   stop(): Promise<PageTimelineResult>;
+  /**
+   * The element the recording is bound to, or `null` when the page's
+   * document holds no such recording any more (it ended, or was stopped), or
+   * the element has left the document. What to ask the page about where a
+   * recording's root is meant: the selector it started on can come to name
+   * another element, or none, while it records. The caller disposes of the
+   * handle. Never rejects. On what {@link startPageTimeline} returns; a
+   * session's handle has {@link PageTimeline.callAtRoot} for it.
+   */
+  root?(): Promise<ElementHandle<Element> | null>;
+  /**
+   * With {@link PageTimelineOptions.watchPart}: has the page said the root
+   * holds part of a withheld choice? Once true it stays true, whatever the
+   * page does next and however the recording ends. Asked in the page as
+   * each block settles, so it also covers what a navigation already on its
+   * way left no time to ask about from Node.
+   */
+  sawPart?(): boolean;
+  /**
+   * Run a named export of the page bundle on that element, as
+   * `A11ySession.call` runs one on what a selector names: `undefined` where
+   * {@link PageTimeline.root} is `null`. Only on a handle from
+   * `BrowserSession.startTimeline`, which has the page bundle to call.
+   */
+  callAtRoot?<T>(fn: string, args?: unknown[]): Promise<T | undefined>;
 }
 
 /** The global the recorder sends its runs through: random per recording, so
@@ -304,11 +338,12 @@ function eventsIn(raw: readonly unknown[]): TimelineEvent[] {
 }
 
 /** One binding payload for `token`: a run of events, or the recorder
- *  saying it started; `null` for another's, or for nothing either. */
+ *  saying it started, that its root left the page, or that the root holds
+ *  part of a withheld choice; `null` for another's, or for nothing either. */
 function payloadOf(
   payload: string,
   token: string,
-): { events: TimelineEvent[] } | "started" | "detached" | null {
+): { events: TimelineEvent[] } | "started" | "detached" | "part" | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(payload);
@@ -318,6 +353,7 @@ function payloadOf(
   if (!isRecord(parsed) || parsed.token !== token) return null;
   if (parsed.started === true) return "started";
   if (parsed.ended === "detached") return "detached";
+  if (parsed.part === true) return "part";
   return Array.isArray(parsed.events)
     ? { events: eventsIn(parsed.events) }
     : null;
@@ -404,6 +440,16 @@ function stopInPage(
   );
 }
 
+/** A handle on the element the recording `token` names is bound to in the
+ *  page's document, or on `null`. */
+function rootInPage(page: Page, token: string) {
+  return page.evaluateHandle((token) => {
+    const api = (globalThis as Record<string, unknown>).__realA11yTimeline__ as
+      { root?: (t: string) => Element | null } | undefined;
+    return api && typeof api.root === "function" ? api.root(token) : null;
+  }, token);
+}
+
 /** One recording's Node side: the CDP session its runs arrive on, and what
  *  has arrived. */
 class Recording {
@@ -419,6 +465,8 @@ class Recording {
   result: Promise<PageTimelineResult> | undefined;
   /** The page has answered `stop()`: no run arrives after this. */
   private answered = false;
+  /** {@link PageTimeline.sawPart}. */
+  part = false;
   /** The page answered the start's first question: until then nothing is
    *  installed, and a page that doesn't answer needs no cleanup asked. */
   private answers = false;
@@ -472,6 +520,7 @@ class Recording {
       announcements: this.options.announcements,
       interactions: this.options.interactions,
       redactInput: Boolean(this.options.redactInput),
+      watchPart: Boolean(this.options.watchPart),
     });
     // Settle which document holds the recorder before handing it over
     // ({@link onBinding}). Bounded: a start that resolved has sent it.
@@ -498,22 +547,7 @@ class Recording {
     // page's list replaces what streamed, so nothing is counted twice.
     if (this.answered || event.name !== this.binding) return;
     const read = payloadOf(event.payload, this.token);
-    if (read === "started") {
-      // CDP reports a session's events in order: a navigation seen before
-      // this came before the start, so the start landed in the document
-      // that navigation brought in, and that document holds the recorder.
-      if (this.ended === "navigated") {
-        this.ended = null;
-        this.navigatedTo = undefined;
-      }
-      this.onStarted?.();
-      return;
-    }
-    if (read === "detached") {
-      // After the runs it hadn't sent: the end comes last.
-      this.ended ??= "detached";
-      return;
-    }
+    if (typeof read === "string") return this.said(read);
     if (this.ended || !read?.events.length) return;
     const kept = this.capped(read.events, this.streamed.length);
     for (const event of kept) this.streamed.push(event);
@@ -524,6 +558,25 @@ class Recording {
       // The caller's to handle; the recording goes on.
     }
   };
+
+  /** The recorder said something that is no run of events. */
+  private said(what: "started" | "detached" | "part"): void {
+    if (what === "part") {
+      this.part = true;
+    } else if (what === "detached") {
+      // After the runs it hadn't sent: the end comes last.
+      this.ended ??= "detached";
+    } else {
+      // CDP reports a session's events in order: a navigation seen before
+      // this came before the start, so the start landed in the document
+      // that navigation brought in, and that document holds the recorder.
+      if (this.ended === "navigated") {
+        this.ended = null;
+        this.navigatedTo = undefined;
+      }
+      this.onStarted?.();
+    }
+  }
 
   /** Every context of the page is gone: the main frame committed a new
    *  document, and the recorder went with the old one. */
@@ -684,6 +737,24 @@ class Recording {
     };
   }
 
+  /** {@link PageTimeline.root}. */
+  async root(): Promise<ElementHandle<Element> | null> {
+    if (this.ended !== null || this.answered) return null;
+    if (this.page.isClosed() || this.crashed) return null;
+    try {
+      const handle = await Promise.race([
+        rootInPage(this.page, this.token),
+        this.crash,
+      ]);
+      const element = handle.asElement();
+      if (!element) await handle.dispose();
+      return element;
+    } catch {
+      // The document went as it was asked: it holds no recording now.
+      return null;
+    }
+  }
+
   /** After a failed start: stop whatever did start, and take the binding's
    *  global back off the main frame, as far as the page still answers. */
   async abandon(): Promise<void> {
@@ -733,5 +804,7 @@ export async function startPageTimeline(
     events: () => [...recording.streamed],
     ended: () => recording.ended,
     stop: () => (recording.result ??= recording.finish()),
+    root: () => recording.root(),
+    sawPart: () => recording.part,
   };
 }

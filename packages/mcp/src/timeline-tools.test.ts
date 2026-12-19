@@ -381,7 +381,7 @@ describe("start_timeline / stop_timeline", () => {
       "Recording a timeline on https://example.com/app (root: main). Act on the page, then call stop_timeline to read what happened, in order.",
     );
     expect(session.starts).toEqual([
-      { root: "main", redactInput: false, maxEvents: 10_000 },
+      { root: "main", redactInput: false, maxEvents: 10_000, watchPart: true },
     ]);
     const typed = textOf(
       await call(client, "type_text", {
@@ -489,7 +489,7 @@ describe("start_timeline / stop_timeline", () => {
     expect(again.isError).toBe(true);
     expect(textOf(again)).toMatch(/already recording.*stop_timeline/);
     expect(session.starts).toEqual([
-      { root: "body", redactInput: false, maxEvents: 10_000 },
+      { root: "body", redactInput: false, maxEvents: 10_000, watchPart: false },
     ]);
   });
 

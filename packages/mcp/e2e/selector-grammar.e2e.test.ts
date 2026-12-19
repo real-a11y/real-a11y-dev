@@ -21,6 +21,8 @@ import { refusedSelectorPart } from "../src/selector-grammar.js";
 // A form a user fills in. The PIN mirrors its value into its `value`
 // attribute on every keystroke, as React does for a controlled input; the
 // ARIA checkbox flips `aria-checked` when clicked, as a widget library does.
+// The expiry year is an ARIA combobox: the field points at its active option,
+// the option is the list's one tab stop, and a button is named by it.
 const FORM = `<!doctype html><html lang="en"><head><title>Pay</title></head><body>
 <form id="f" aria-label="Card">
   <input id="pin" type="password" placeholder="PIN" pattern="\\d{4}" required
@@ -34,7 +36,31 @@ const FORM = `<!doctype html><html lang="en"><head><title>Pay</title></head><bod
     onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') === 'true' ? 'false' : 'true')">Opt in</div>
   <div id="note" contenteditable="true" aria-label="Note"></div>
   <input id="dir" dir="auto" aria-label="Name">
+  <input id="year" autocomplete="cc-exp-year" role="combobox" aria-label="Year"
+    aria-expanded="true" aria-controls="years" aria-activedescendant="y1">
+  <ul id="years" role="listbox" aria-label="Years">
+    <li id="y1" role="option" tabindex="0" autofocus>2027</li>
+    <li id="y2" role="option" tabindex="-1">2028</li>
+  </ul>
+  <button id="sum" type="button" aria-labelledby="y1" aria-describedby="y1">Sum</button>
+  <div id="rel" role="group" aria-controls="y1" aria-owns="y1" aria-labeledby="y1"
+    aria-details="y1" aria-errormessage="y1" aria-flowto="y1"></div>
 </form>
+<script>
+  const pick = (chosen, other) => {
+    chosen.tabIndex = 0;
+    other.tabIndex = -1;
+    other.removeAttribute("autofocus");
+    chosen.setAttribute("autofocus", "");
+    year.setAttribute("aria-activedescendant", chosen.id);
+    for (const el of [sum, rel]) {
+      for (const { name, value } of [...el.attributes]) {
+        if (value === other.id) el.setAttribute(name, chosen.id);
+      }
+    }
+  };
+  y2.onclick = () => pick(y2, y1);
+</script>
 </body></html>`;
 
 /** What a user does between the two states. */
@@ -47,6 +73,7 @@ async function fillIn(page: Page): Promise<void> {
   await page.click("#note");
   await page.keyboard.type("hi");
   await page.fill("#dir", "שלום");
+  await page.click("#y2");
 }
 
 const TARGETS = [
@@ -60,6 +87,11 @@ const TARGETS = [
   "#aria",
   "#note",
   "#dir",
+  "#year",
+  "#y1",
+  "#y2",
+  "#sum",
+  "#rel",
 ];
 
 /** What each target can be asked about: its state, and its structure. */
@@ -89,6 +121,17 @@ const PROBES = [
   "[selected]",
   "[aria-checked=true]",
   "[aria-checked=false]",
+  '[tabindex="0"]',
+  "[autofocus]",
+  "[aria-activedescendant=y2]",
+  "[aria-labelledby=y2]",
+  "[aria-describedby=y2]",
+  "[aria-controls=y2]",
+  "[aria-owns=y2]",
+  "[aria-labeledby=y2]",
+  "[aria-details=y2]",
+  "[aria-errormessage=y2]",
+  "[aria-flowto=y2]",
   // Inside the grammar: what an element is and where it is.
   ":first-child",
   ":last-child",
@@ -199,6 +242,17 @@ describe("the selector grammar, against Chromium", () => {
       "#aria[aria-checked=true]",
       "#note:empty",
       "#dir:dir(rtl)",
+      '#y2[tabindex="0"]',
+      "#y2[autofocus]",
+      "#year[aria-activedescendant=y2]",
+      "#sum[aria-labelledby=y2]",
+      "#sum[aria-describedby=y2]",
+      "#rel[aria-controls=y2]",
+      "#rel[aria-owns=y2]",
+      "#rel[aria-labeledby=y2]",
+      "#rel[aria-details=y2]",
+      "#rel[aria-errormessage=y2]",
+      "#rel[aria-flowto=y2]",
     ]) {
       expect(changes(selector), selector).toBe(true);
       expect(refusedSelectorPart(selector), selector).toBeDefined();
