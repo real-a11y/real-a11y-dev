@@ -121,6 +121,21 @@ export interface SemanticNavigatorProps {
    * then holds for the life of the page, whatever remounts the component.
    */
   defaultShowFullNames?: boolean;
+  /**
+   * CSS selectors for what is on the page but not the page's: a dev overlay,
+   * a chat widget. Every match in the root's document goes from the panel's
+   * tree with everything under it, in each view. A match inside a shadow root
+   * or a frame is not found. An overlay in the list never widens the tree to
+   * `<body>`, and a change inside one reads nothing again. The panel lists
+   * each selector over the tree with how many elements it matched: none is no
+   * error, since an overlay is often not there yet. A string that is not a
+   * selector throws when the panel mounts.
+   *
+   * The list is compared by what it holds, so `exclude={["#dev-overlay"]}`
+   * written inline is fine. A list that changes remounts the panel, as the
+   * other props do.
+   */
+  exclude?: readonly string[];
   /** Optional CSP nonce applied to the injected style. */
   styleNonce?: string;
 
@@ -620,6 +635,7 @@ export function SemanticNavigator({
   enablePicker = false,
   markChanges = true,
   defaultShowFullNames = false,
+  exclude,
   styleNonce,
   onNodeSelect,
   onAction,
@@ -687,6 +703,10 @@ export function SemanticNavigator({
   // hook order holds when `floating` toggles; inline mode never reads it.
   const containerEl = useTargetElement(container ?? null);
 
+  // By what it holds: `exclude={["#dev-overlay"]}` is a new array on every
+  // render, and must not build a new inspector on each.
+  const excludeKey = JSON.stringify(exclude ?? []);
+
   // Build / tear down when the observed root, mount mode, host, or inspector
   // config flags change. `mode` is intentionally omitted — setViewMode below
   // swaps it without remounting. Callbacks use the stable wrappers above.
@@ -706,6 +726,7 @@ export function SemanticNavigator({
       enablePicker,
       markChanges,
       defaultShowFullNames,
+      exclude: JSON.parse(excludeKey) as string[],
       styleNonce,
       onNodeSelect: handleNodeSelect,
       onAction: handleAction,
@@ -739,6 +760,7 @@ export function SemanticNavigator({
     focusHostOnActivate,
     enablePicker,
     markChanges,
+    excludeKey,
     handleNodeSelect,
     handleAction,
     handleViewModeChange,

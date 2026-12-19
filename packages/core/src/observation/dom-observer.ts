@@ -19,6 +19,8 @@ import { ARIA_STATE_ATTRIBUTES } from "../extraction/element-state.js";
 import { GLOBAL_ARIA_ATTRIBUTES } from "../extraction/role-map.js";
 import type { TreeChange } from "../types.js";
 
+import { LeftOutWatch, type LeftOutTree } from "./left-out.js";
+
 /**
  * Attributes that affect the tree WITHOUT landing on a node as
  * `dom.attributes` / `state` — they steer name and role computation,
@@ -257,6 +259,12 @@ export const DOM_OBSERVER_MAX_WAIT_MS = 1000;
  * Ignores mutations that only involve our own injected elements (the focus
  * highlight overlay and the screen curtain) so the inspector doesn't observe
  * its own side effects and trigger spurious re-extractions.
+ *
+ * Ignores what `exclude` leaves out of the tree as well ({@link LeftOutWatch}):
+ * a change inside an element the list names reports nothing, unless the tree
+ * reads from that element (a name outside computed from inside), or the change
+ * moved where a read would start (a modal dialog opening there takes the
+ * scope) or how many elements a selector names.
  */
 export class DomObserver {
   private observer: MutationObserver | null = null;
@@ -300,6 +308,12 @@ export class DomObserver {
    * MutationRecord that maps into the observed subtree.
    */
   private pendingFull = false;
+  /** What the tree leaves out, as of `start()` and every flush since. */
+  private readonly leftOut: LeftOutWatch;
+  /** Set when a change was dropped for being inside what is left out. */
+  private pendingLook = false;
+  /** Set when anything but a dropped change asked for the next flush. */
+  private pendingAsk = false;
   /** Upper bound on how long a mutation stream may defer a flush. */
   private readonly maxWaitMs: number;
   /** Sentinel ids to filter: always the built-ins, plus any caller additions. */
@@ -311,7 +325,10 @@ export class DomObserver {
     private debounceMs = DOM_OBSERVER_DEBOUNCE_MS,
     internalIds: ReadonlySet<string> = DEFAULT_INTERNAL_IDS,
     maxWaitMs = DOM_OBSERVER_MAX_WAIT_MS,
+    /** The tree this observer reports to, when it leaves something out. */
+    tree?: LeftOutTree,
   ) {
+    this.leftOut = new LeftOutWatch(root, tree);
     // The ceiling can't be shorter than one debounce interval, or it would
     // pre-empt normal debouncing and fire on the leading edge of every burst.
     this.maxWaitMs = Math.max(maxWaitMs, debounceMs);
@@ -343,18 +360,12 @@ export class DomObserver {
     // `stop()` is unaffected, which is how every consumer drives this.
     if (this.observer) return;
 
-    this.observer = new MutationObserver((mutations) => {
-      // If every mutation in this batch came from our own overlay/curtain,
-      // skip the re-extract entirely. Mixed batches (one user mutation +
-      // overlay updates) still pass through normally.
-      const allInternal = mutations.every((m) =>
-        isInternalMutation(m, this.internalIds),
-      );
-      if (allInternal) return;
+    this.leftOut.look();
 
-      this.recordMutations(mutations);
-      this.scheduleChange();
-    });
+    // If every mutation in a batch came from our own overlay/curtain, the
+    // re-extract is skipped entirely. Mixed batches (one user mutation +
+    // overlay updates) still pass through normally.
+    this.observer = new MutationObserver((mutations) => this.hear(mutations));
 
     this.observer.observe(this.root, {
       childList: true,
@@ -389,6 +400,8 @@ export class DomObserver {
         hasInternalAncestor(e.target, this.internalIds)
       )
         return;
+      // A field the tree leaves out: its value moves nothing a read shows.
+      if (e.target instanceof Node && this.leftOut.drops(e.target)) return;
       if (e.target instanceof Element) {
         this.pendingDirtyRoots.push(e.target);
       }
@@ -627,6 +640,8 @@ export class DomObserver {
     this.pendingMutations = [];
     this.pendingDirtyRoots = [];
     this.pendingFull = false;
+    this.pendingLook = false;
+    this.pendingAsk = false;
   }
 
   /**
@@ -675,14 +690,7 @@ export class DomObserver {
     if (safeContains(this.root, portal)) return;
     if (this.portalContentObservers.has(portal)) return;
 
-    const observer = new MutationObserver((mutations) => {
-      const allInternal = mutations.every((m) =>
-        isInternalMutation(m, this.internalIds),
-      );
-      if (allInternal) return;
-      this.recordMutations(mutations);
-      this.scheduleChange();
-    });
+    const observer = new MutationObserver((mutations) => this.hear(mutations));
     observer.observe(portal, {
       childList: true,
       subtree: true,
@@ -783,7 +791,12 @@ export class DomObserver {
     this.scheduleChange();
   }
 
-  private scheduleChange(): void {
+  /**
+   * Arm the next flush. `asked` is false for a change that was dropped: that
+   * flush only looks, and reports if the look found something moved.
+   */
+  private scheduleChange(asked = true): void {
+    if (asked) this.pendingAsk = true;
     // Trailing-edge debounce: reset the quiet-period timer on each change.
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
     this.debounceTimer = setTimeout(() => this.flushChange(), this.debounceMs);
@@ -798,16 +811,26 @@ export class DomObserver {
   }
 
   /**
-   * Store non-internal mutations so they can be delivered to the callback
-   * when the debounce fires. Internal-sentinel mutations are filtered out
-   * because the callback should not react to the inspector's own overlays.
+   * Take a batch of mutations: store the ones to deliver when the debounce
+   * fires, and arm it. Internal-sentinel mutations are filtered out because
+   * the callback should not react to the inspector's own overlays. One inside
+   * what the tree leaves out is not delivered either, but still arms the
+   * debounce, for the look `flushChange` takes then.
    */
-  private recordMutations(mutations: MutationRecord[]): void {
+  private hear(mutations: MutationRecord[]): void {
+    let kept = false;
+    let dropped = false;
     for (const m of mutations) {
-      if (!isInternalMutation(m, this.internalIds)) {
+      if (isInternalMutation(m, this.internalIds)) continue;
+      if (this.leftOut.drops(m.target)) {
+        dropped = true;
+      } else {
         this.pendingMutations.push(m);
+        kept = true;
       }
     }
+    if (dropped) this.pendingLook = true;
+    if (kept || dropped) this.scheduleChange(kept);
   }
 
   /** Fire the change callback and clear both the debounce and ceiling timers. */
@@ -820,6 +843,19 @@ export class DomObserver {
       clearTimeout(this.maxWaitTimer);
       this.maxWaitTimer = null;
     }
+
+    // Before the callback reads the page, so both see it as it is now.
+    const moved = this.leftOut.look();
+    const dropped = this.pendingLook;
+    const asked = this.pendingAsk;
+    this.pendingLook = false;
+    this.pendingAsk = false;
+    // What was dropped changed nothing a read shows, unless it moved the
+    // scope, a count, or what the tree reads from: then nothing short of a
+    // whole read will do.
+    if (dropped && moved) this.pendingFull = true;
+    // Only dropped changes armed this flush, and they moved nothing.
+    if (!asked && !this.pendingFull) return;
 
     const change: TreeChange = {
       mutations: this.pendingMutations.length

@@ -181,6 +181,17 @@ main
           code "setRoot()"
           code "createInspector()"
       row
+        cell "exclude"
+          code "exclude"
+        cell "string[]"
+          code "string[]"
+        cell "—"
+        cell "CSS selectors for what is on the page but is not the page's: a dev overlay, a chat widget. Every match in the root's document is left out of the panel's tree with everything under it, in each view, and out of getTree(). An overlay the list names never widens the tree to the whole page, and a change inside one reads nothing again. The panel lists each selector over the tree with how many elements it matched (Excluded: #dev-overlay (1 element)); none is no error. A match inside a shadow root or a frame is not found. A string that is not a selector throws from createInspector(). See Leaving part of the page out."
+          code "getTree()"
+          code "Excluded: #dev-overlay (1 element)"
+          code "createInspector()"
+          link "Leaving part of the page out"
+      row
         cell "styleNonce"
           code "styleNonce"
         cell "string"
@@ -241,6 +252,51 @@ main
     text "DOM element."
     code "highlightOnHover"
     text "is the safe one to turn on: it only paints an outline over the page. Turn on the other two when the panel is your own inspection tool, and leave them off where end users see it."
+  heading "Leaving part of the page out" (level 3)
+  paragraph
+    text "A dev overlay, a chat widget, a mock-response switcher: on the page, but not the page's. Name them in"
+    code "exclude"
+    text ", a list of CSS selectors, and every match goes from the panel's tree with everything under it, in the DOM, A11Y and TAB views and in"
+    code "getTree()"
+    text ":"
+  button "Copy Code"
+  code "const inspector = createInspector({ root: document.getElementById("app")!, container: panel, exclude: ["#dev-overlay", ".chat-widget"], });"
+  paragraph
+    text "The panel says what it left out over the tree, one line per selector, in the words"
+    link "the command"
+    text "prints over a tree:"
+  button "Copy Code"
+  code "Excluded: #dev-overlay (1 element) Excluded: .chat-widget (0 elements)"
+  paragraph "A selector that matches nothing is no error, since an overlay is often not mounted yet. The count follows it when it mounts."
+  paragraph "Two more things follow from the list:"
+  list
+    listitem
+      strong "The tree is not widened for it."
+      text "A status region or a menu in an overlay beside your root"
+      link "widens the tree to the whole page"
+      text ". One the list names never does."
+    listitem
+      strong "Its changes read nothing again."
+      text "An overlay that redraws itself twice a second costs the panel nothing. The overlay mounting or leaving is still followed, and so is a change that makes an element start or stop matching a selector."
+    listitem
+      strong "What the page takes from it stays current."
+      text "A name is computed from what is on the page, left out or not: a button with"
+      code "aria-labelledby"
+      text "pointing into the overlay is named by the overlay's text, and a heading around a left-out badge reads the badge. The panel follows changes inside such an element, and reads again only what takes its name from there."
+  paragraph
+    text "A row's text preview, the grey text a leaf shows in the DOM view, carries nothing of what is left out. Selectors are matched in the root's document, so a match inside a shadow root or a frame is not found. A string that is not a selector throws"
+    code "Invalid exclude: "##"."
+    text "from"
+    code "createInspector()"
+    text ", and a value that is not an array of strings throws too. The list is the inspector's for as long as it lives: create another inspector for another list."
+  paragraph
+    text "A"
+    code "<dialog>"
+    text "the list names still makes the page behind it inert once it is opened with"
+    code "showModal()"
+    text ", left out or not. The tree is empty while it is open, with the"
+    code "Excluded:"
+    text "lines over it."
   separator
   heading "Instance API" (level 2)
   button "Copy Code"

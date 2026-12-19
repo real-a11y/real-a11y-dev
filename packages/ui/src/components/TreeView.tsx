@@ -140,6 +140,13 @@ export interface TreeViewProps {
    */
   refreshKey?: number;
   /**
+   * CSS selectors for what the tree leaves out: every match in the root's
+   * document, with everything under it (core's `ExcludeOption`). The panel
+   * lists them over the tree. The list is compared by what it holds, so a new
+   * array of the same selectors reads nothing again.
+   */
+  exclude?: readonly string[];
+  /**
    * Called when the user picks another view in the toolbar, with that view.
    * Not called when `initialViewMode` changes, nor for a press of the view
    * already showing.
@@ -156,6 +163,10 @@ export interface TreeViewProps {
   onAction?: (request: ActionRequest, result: ActionResult) => void;
 }
 
+/** A list of selectors as one string, to tell two lists apart by what they
+ *  hold: a caller's list is often a new array on every render. */
+const listKey = (list: readonly string[] = []): string => JSON.stringify(list);
+
 export function TreeView({
   root,
   initialViewMode = "a11y",
@@ -171,10 +182,12 @@ export function TreeView({
   showFullNames,
   onShowFullNamesChange,
   refreshKey,
+  exclude,
   onViewModeChange,
   onNodeSelect,
   onAction,
 }: TreeViewProps) {
+  const excludeKey = listKey(exclude);
   const [viewMode, setViewMode] = useState<TreeViewMode>(initialViewMode);
   // `initialViewMode` seeds the state, but it must also SYNC when it changes
   // after mount — that is how `InspectorInstance.setViewMode()` (and the React
@@ -272,7 +285,11 @@ export function TreeView({
   // storybook-addon wiring landed in #182.
   useEffect(() => {
     const liveMode = viewMode === "dom" ? "dom" : "a11y";
-    const live = new LiveTreeExtractor(root, { mode: liveMode });
+    const leftOut = JSON.parse(excludeKey) as string[];
+    const live = new LiveTreeExtractor(root, {
+      mode: liveMode,
+      exclude: leftOut,
+    });
 
     // The last update: what the next one replaces, for the change marks.
     // Through a read again (`refreshKey`) or a picker turned on or off, the
@@ -305,7 +322,14 @@ export function TreeView({
     dispatcherRef.current = new ActionDispatcher(refs);
     focusManagerRef.current = new FocusManager(refs);
 
-    observerRef.current = new DomObserver(root, flush);
+    observerRef.current = new DomObserver(
+      root,
+      flush,
+      undefined,
+      undefined,
+      undefined,
+      live,
+    );
     observerRef.current.start();
 
     // A picker made afresh starts off, and so does its button: a read again
@@ -336,7 +360,7 @@ export function TreeView({
       pickerRef.current?.teardown();
       pickerRef.current = null;
     };
-  }, [root, viewMode, enablePicker, noteRead, refreshKey]);
+  }, [root, viewMode, enablePicker, noteRead, refreshKey, excludeKey]);
 
   const togglePickMode = useCallback(() => {
     pickerRef.current?.setEnabled(!pickModeOn);

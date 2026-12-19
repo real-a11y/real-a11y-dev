@@ -1,4 +1,5 @@
 import {
+  exclusionOf,
   extractDomTree,
   extractA11yTree,
   PANEL_HOST_ATTRIBUTE,
@@ -66,6 +67,17 @@ export interface InspectorInstance {
   getTree(): ExtractionResult;
 }
 
+/** `config.exclude` as a list of its own, or a refusal of what is not one. */
+function excludeList(exclude: unknown): string[] {
+  if (exclude === undefined) return [];
+  if (Array.isArray(exclude) && exclude.every((s) => typeof s === "string")) {
+    return [...(exclude as string[])];
+  }
+  throw new TypeError(
+    "createInspector: exclude must be an array of CSS selectors.",
+  );
+}
+
 /**
  * Create a Semantic Navigator instance.
  *
@@ -104,6 +116,12 @@ export function createInspector(
     onAction,
     onViewModeChange,
   } = config;
+
+  // Held as it was given: a caller's array changed later changes nothing
+  // here. And refused now, where the caller can catch it, rather than when
+  // the panel first reads the page.
+  const exclude = excludeList(config.exclude);
+  exclusionOf(config.root, exclude);
 
   let currentRoot = config.root;
   // The view on screen: set by `setViewMode()` and by the user's pick in the
@@ -204,6 +222,7 @@ export function createInspector(
         key: `${currentRoot.tagName}-${rootKey}`,
         refreshKey,
         root: currentRoot,
+        exclude,
         initialViewMode: currentViewMode,
         interactive,
         theme,
@@ -302,8 +321,8 @@ export function createInspector(
 
     getTree() {
       return currentViewMode === "dom"
-        ? extractDomTree(currentRoot)
-        : extractA11yTree(currentRoot);
+        ? extractDomTree(currentRoot, { exclude })
+        : extractA11yTree(currentRoot, { exclude });
     },
   };
 

@@ -362,6 +362,17 @@ export interface SemanticNavigatorConfig {
    * `refresh()`, `setRoot()` and every later `createInspector()`.
    */
   defaultShowFullNames?: boolean;
+  /**
+   * CSS selectors for what is on the page but not the page's: a dev overlay,
+   * a chat widget. Every match in the root's document goes from the panel's
+   * tree with everything under it, in each view, and from `getTree()`. A
+   * match inside a shadow root or a frame is not found. An overlay in the
+   * list never widens the tree to `<body>`, and a change inside one reads
+   * nothing again. The panel lists each selector over the tree with how many
+   * elements it matched: none is no error, since an overlay is often not
+   * there yet. A string that is not a selector throws.
+   */
+  exclude?: readonly string[];
   /** Optional CSP nonce applied to the injected `<style>` element. */
   styleNonce?: string;
 
