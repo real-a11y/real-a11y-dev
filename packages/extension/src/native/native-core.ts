@@ -66,7 +66,7 @@ import { fieldsWithin, fieldWalks, type FieldInternals } from "./dom-fields.js";
 import {
   axFacets,
   controlledRegion,
-  nativeControls,
+  nativeRelations,
   nativeIdForBackendNode,
   rootIdOf,
 } from "./native-ax-enrichment.js";
@@ -130,7 +130,7 @@ import {
 // where every caller already finds them.
 export {
   controlledRegion,
-  nativeControls,
+  nativeRelations,
   nativeIdForBackendNode,
   rootIdOf,
   SYNTHETIC_ROOT_ID,
@@ -560,13 +560,13 @@ async function readDocument(
     const { states, properties, description } = raw
       ? axFacets(raw)
       : { states: {}, properties: {}, description: "" };
-    const controls = raw ? nativeControls(raw, keptIds) : [];
+    const relations = raw ? nativeRelations(raw, keptIds) : undefined;
     return {
       ...node,
       states,
       properties,
       description,
-      ...(controls.length > 0 ? { controls } : {}),
+      ...(relations ? { relations } : {}),
       ...facetsById.get(node.id),
     };
   });

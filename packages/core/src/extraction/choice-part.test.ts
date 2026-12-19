@@ -459,7 +459,12 @@ describe("a walk that holds part of a withheld choice", () => {
     const walk = (root: Element, exclude: string[], redactInput: boolean) =>
       JSON.stringify(
         getTabSequence(extractDomTree(root, { exclude, redactInput })).map(
-          ({ a11y }) => a11y,
+          ({ a11y: { relations, ...a11y } }) => ({
+            ...a11y,
+            // A relation names node ids, which count up across extractions of
+            // different pages; which keys a stop has is what it says.
+            ...(relations ? { relations: Object.keys(relations) } : {}),
+          }),
         ),
       );
 

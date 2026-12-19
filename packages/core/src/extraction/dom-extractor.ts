@@ -26,12 +26,7 @@ import {
   withholdPopupDescription,
   withReadIndexes,
 } from "./choice-withholding.js";
-import {
-  safeGetAttribute,
-  safeNodeType,
-  safeOwnerDocument,
-  safeTagName,
-} from "./clobber-safe.js";
+import { safeGetAttribute, safeNodeType, safeTagName } from "./clobber-safe.js";
 import { isEditingHost } from "./editing.js";
 import { getActions } from "./element-actions.js";
 import { cutExcluded, exclusionOf, type ExcludeOption } from "./exclude.js";
@@ -44,6 +39,7 @@ import {
 } from "./field-text.js";
 import { flatChildNodes, flatChildren } from "./flat-tree.js";
 import { hostsNestedDocument, isFocusable } from "./focusability.js";
+import { focusedNodeId, resolveFocusedElement } from "./focused-element.js";
 import { readGeneratedText } from "./generated-content.js";
 import { getHeadingLevel } from "./heading-level.js";
 import * as host from "./host-names.js";
@@ -61,6 +57,7 @@ import {
 } from "./name-spacing.js";
 import { PANEL_HOST_ATTRIBUTE } from "./overlay-reach.js";
 import { resolveEffectiveRoot } from "./overlay-scope.js";
+import { resolveRelationsIn } from "./relations.js";
 import {
   getCachedComputedStyle,
   getImplicitRole,
@@ -554,44 +551,7 @@ export function getElementRefs(): ElementRefMap {
   );
 }
 
-/**
- * Resolve the element that actually holds focus in `doc`, or `null` when
- * nothing meaningful does.
- *
- * Two normalizations matter:
- *  - Focus resting on `<body>`/`<html>` (or `null`) is the *absence* of focus,
- *    not "the body is focused" — treat it as none, so a fresh page produces no
- *    marker and committed snapshots don't churn.
- *  - `document.activeElement` reports the shadow *host* when focus is inside a
- *    shadow tree; descend through nested roots to the real target.
- */
-export function resolveFocusedElement(doc: Document | null): Element | null {
-  if (!doc) return null;
-  let active: Element | null = doc.activeElement;
-  if (!active || active === doc.body || active === doc.documentElement) {
-    return null;
-  }
-  while (active.shadowRoot?.activeElement) {
-    active = active.shadowRoot.activeElement;
-  }
-  return active;
-}
-
-/**
- * The id of the focused element, kept only if that element was captured as a
- * node in `nodes` (i.e. it's inside the extracted subtree). `findId` is a pure
- * reverse lookup — an element never walked in this extraction has no id here,
- * and a stale id from a prior extraction fails the `nodes.has` membership check.
- */
-function focusedNodeId(
-  root: Element,
-  nodes: Map<string, SemanticNode>,
-): string | undefined {
-  const el = resolveFocusedElement(safeOwnerDocument(root));
-  if (!el) return undefined;
-  const id = getElementRefs().findId(el);
-  return id && nodes.has(id) ? id : undefined;
-}
+export { resolveFocusedElement };
 
 /**
  * Options for {@link extractDomTree}. Primarily for internal incremental
@@ -853,9 +813,16 @@ export function extractDomTree(
 
   const excluded = cutExcluded(nodes, startRoot, exclusion, getElementRefs());
 
+  // Relations resolve over the finished map: a target is a node the walk kept
+  // and left exposed. A partial extraction adds to a map someone else owns,
+  // who resolves it once the patches are in.
+  if (!isPartial) {
+    resolveRelationsIn(startRoot, nodes, getElementRefs(), redactInput);
+  }
+
   const focusedId =
     (options.includeFocused ?? !isPartial)
-      ? focusedNodeId(startRoot, nodes)
+      ? focusedNodeId(startRoot, nodes, getElementRefs())
       : undefined;
   return {
     nodes,

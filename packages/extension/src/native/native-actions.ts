@@ -11,6 +11,8 @@
  * one place, not two that can drift.
  */
 
+import type { RelationKey } from "@real-a11y-dev/core";
+
 /**
  * A native tree node, as the `NATIVE_READ` wire response shapes it
  * (`native/index.ts`). Flat and self-contained — no `parentId`, since a
@@ -45,9 +47,10 @@ export type NativeNode = {
    *  `aria-describedby`/`aria-description` resolution. Empty string, not
    *  undefined, when there is none (matches `A11yInfo.description`). */
   description?: string;
-  /** Native ids of the rows this node controls (`aria-controls`, as Chromium
-   *  resolves it), each one present in the tree. Absent for none. */
-  controls?: string[];
+  /** The IDREF relations (`controls`, `details`, `errormessage`, `flowto`,
+   *  `activedescendant`) as the ids of rows present in the tree, as Chromium
+   *  resolves them. Absent when no key resolves. */
+  relations?: Partial<Record<RelationKey, string[]>>;
   /** The field's value is withheld (sensitive, inside a sensitive field, or
    *  unclassified); false only for a field classified as not sensitive.
    *  Absent counts as withheld — see `pickerCurrentOption`. */

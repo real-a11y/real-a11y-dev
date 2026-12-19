@@ -27,6 +27,9 @@ button "Copy Code"
 generic
 button "Copy Code"
 generic
+link "Relations"
+button "Copy Code"
+generic
 button "Copy Code"
 generic
 link "diff defaults"

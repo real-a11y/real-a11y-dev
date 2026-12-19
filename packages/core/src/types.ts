@@ -1,3 +1,5 @@
+import type { RelationKey } from "./a11y-properties.js";
+
 /** Action types that can be dispatched on a tree node */
 export type ActionType =
   | "click"
@@ -86,6 +88,29 @@ export interface A11yInfo {
    * {@link A11yInfo.states}.
    */
   properties: Record<string, string>;
+  /**
+   * The IDREF relations (`aria-controls`, `aria-details`, `aria-errormessage`,
+   * `aria-flowto`, `aria-activedescendant`) as resolved tree-node ids, never
+   * the author's own ids. Each key holds a list in author order, duplicates
+   * kept (`aria-controls="a nope b a"` gives `[a, b, a]`); `activedescendant`
+   * holds at most one id.
+   *
+   * A target that is hidden, missing, outside the tree's root or in another id
+   * scope is dropped (Core-AAM 1.2 §3.6.2: "When the referenced object is not
+   * exposed in the accessibility tree ... the reference is null"). A key is
+   * absent when no target resolves, and `relations` is absent when no key is
+   * set: never an empty list. `errormessage` is set only while the source is
+   * invalid (WAI-ARIA 1.2: user agents MUST NOT expose it for
+   * `aria-invalid="false"`). Both producers resolve an IDREF attribute in the
+   * source's own id scope; ARIA element reflection is not followed. Every id
+   * is a key of the same tree's `nodes`, in every view. A link to one
+   * item of a withheld choice is dropped under any key (ADR-0001); a link to the
+   * popup around the items stays.
+   *
+   * `owns`, `labelledby` and `describedby` are not relations here: structure,
+   * the name and the description carry them already.
+   */
+  relations?: Partial<Record<RelationKey, string[]>>;
   isExposedToAT: boolean;
 }
 

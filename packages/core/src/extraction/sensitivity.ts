@@ -109,6 +109,29 @@ export const POPUP_CHOICE_ROLES: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * The roles of what a choice is made *in*, as against what is chosen: a
+ * popup's list, grid, menu, tree or dialog, and the groups and rows around its
+ * items. A link to one names the popup, not the choice, so a native producer
+ * that cannot tell an item by its states keeps a link to these and drops one
+ * to anything else a withheld choice holds.
+ */
+export const CHOICE_CONTAINER_ROLES: ReadonlySet<string> = new Set([
+  ...POPUP_CHOICE_ROLES,
+  "dialog",
+  "alertdialog",
+  "group",
+  "region",
+  "generic",
+  "list",
+  "tablist",
+  "toolbar",
+  "table",
+  "rowgroup",
+  "row",
+  "document",
+]);
+
+/**
  * The roles whose `checked` marks which item of a set is chosen: an option or
  * tree item that marks its choice with `aria-checked`, a menu's radio and
  * check items, and a radio. A menu's check item is one of its choices, in a
