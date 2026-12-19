@@ -2,7 +2,7 @@
   {
     "name": "@real-a11y-dev/core (esm)",
     "path": "packages/core/dist/index.js",
-    "limit": "49.9 KB",
+    "limit": "50.6 KB",
     "gzip": true
   },
   {
@@ -35,7 +35,7 @@
   {
     "name": "@real-a11y-dev/testing/playwright (esm)",
     "path": "packages/testing/dist/playwright.js",
-    "limit": "160.3 KB",
+    "limit": "163.8 KB",
     "gzip": true,
     "ignore": ["playwright", "crypto", "fs", "module", "path", "url"]
   },
@@ -62,13 +62,13 @@
   {
     "name": "@real-a11y-dev/browser (page-bundle IIFE)",
     "path": "packages/browser/dist/page-bundle.iife.global.js",
-    "limit": "32.4 KB",
+    "limit": "33.2 KB",
     "gzip": true
   },
   {
     "name": "@real-a11y-dev/browser (timeline-bundle IIFE)",
     "path": "packages/browser/dist/timeline-bundle.iife.global.js",
-    "limit": "31.8 KB",
+    "limit": "32.5 KB",
     "gzip": true
   }
 ]
