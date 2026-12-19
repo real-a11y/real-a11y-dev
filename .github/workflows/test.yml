@@ -485,23 +485,28 @@ jobs:
           pnpm typecheck
           pnpm test
 
-  # Storybook 11 is in the addon's peer range as `^11.0.0-0` while 11 is still
-  # prerelease, so this job is what keeps that promise honest: it installs
-  # `storybook@next` and re-runs the addon's type-check, build and tests against
-  # it. The package's own devDependency deliberately stays on the stable latest,
-  # so `verify` gates on the stable path and this job carries the prerelease
-  # risk on its own.
+  # The addon's own devDependency stays on Storybook 10, so `verify` gates on
+  # that line only. This job carries the other two: `11` installs the stable 11
+  # line users install today (the peer range is `^11.0.0-0`), and `next` is an
+  # early warning for whatever Storybook ships next, usually a prerelease the
+  # peer range doesn't admit yet (`^11.0.0-0` admits no `11.1.0-alpha`). Each
+  # entry re-runs the addon's type-check, build and tests against the version
+  # it installed.
   #
   # Advisory by being absent from the `test` aggregate below, NOT by
   # `continue-on-error`: that flag reports the check green even when the job
   # fails, which would have hidden exactly the break this job exists to find.
-  # Left out of the aggregate instead, so an upstream alpha breaking shows up
-  # red here without blocking an unrelated PR. Add it to the aggregate when 11
-  # ships stable and the `-0` comes off the range.
-  storybook-next:
+  # Left out of the aggregate instead, so an upstream break shows up red here
+  # without blocking an unrelated PR. Whether the stable `11` entry joins the
+  # aggregate is a CI-gate decision for the maintainer.
+  storybook-compat:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        storybook: ["11", "next"]
     steps:
       - uses: actions/checkout@v7
 
@@ -518,17 +523,22 @@ jobs:
       - name: Build the addon's workspace dependencies
         run: pnpm --filter "@real-a11y-dev/storybook-addon^..." build
 
-      - name: Install storybook@next
+      - name: Install storybook@${{ matrix.storybook }}
+        env:
+          TAG: ${{ matrix.storybook }}
         run: |
-          pnpm --filter @real-a11y-dev/storybook-addon add -D storybook@next
-          # Assert `next` is still a Storybook 11. Without this, a dist-tag move
-          # makes this job a silent duplicate of `verify` that keeps reporting
-          # green while covering nothing.
+          pnpm --filter @real-a11y-dev/storybook-addon add -D "storybook@$TAG"
+          # Assert the install covers something `verify` doesn't. `11` must be
+          # a stable 11.x; `next` must not be the 10.x line `verify` already
+          # runs. Without this, a dist-tag move makes an entry a silent
+          # duplicate that keeps reporting green while covering nothing new.
           node -e "
             const v = require('./packages/storybook-addon/node_modules/storybook/package.json').version;
-            console.log('storybook@next =', v);
-            if (!/^11\./.test(v)) {
-              console.error('::error::storybook@next is ' + v + ', not 11.x — this job no longer covers Storybook 11.');
+            const tag = process.env.TAG;
+            console.log('storybook@' + tag + ' =', v);
+            const ok = tag === '11' ? /^11\.\d+\.\d+$/.test(v) : !/^(9|10)\./.test(v);
+            if (!ok) {
+              console.error('::error::storybook@' + tag + ' is ' + v + ', which this entry is not meant to cover.');
               process.exit(1);
             }
           "

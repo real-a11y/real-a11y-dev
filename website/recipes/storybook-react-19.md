@@ -13,7 +13,7 @@ description: The one viteFinal tweak some Storybook + React 19 projects need to 
 npm install -D @real-a11y-dev/storybook-addon
 ```
 
-Peer dependencies (`storybook` 9.x or 10.x, your framework package, and React)
+Peer dependencies (`storybook` 9.x, 10.x or 11.x, your framework package, and React)
 must already be installed in your project. Storybook 8 is not supported — see
 [the package page](/packages/storybook-addon#install) for why.
 
@@ -108,6 +108,6 @@ For accessibility-specific CI coverage on Storybook stories, pair it with the Pl
 ## Known constraints
 
 - **Storybook 9.x, 10.x or 11.x** is required. The addon's manager entry imports `storybook/manager-api` and its preview entry imports `storybook/preview-api` — the subpath exports Storybook 9 introduced when it folded the standalone `@storybook/*-api` packages into core. Those packages stopped publishing at 8.6 and `storybook@8` has no equivalent subpath, so 8.x cannot be supported by the same build.
-- **Storybook 11** is in the peer range as `^11.0.0-0` (the `-0` is required for the range to match a prerelease, and 11 has published nothing else so far). An advisory CI job keeps re-checking against `storybook@next` — `tsc` against Storybook 11's own `manager-api`/`preview-api` declarations, plus the tests that compose the addon through Storybook's real `definePreview` — and the panel was checked by hand on `11.0.0-alpha.8`. Provisional until 11 ships stable. With a CSF Next preview, also name the addon in `definePreview` — see [CSF Next](/packages/storybook-addon#csf-next-definepreview).
+- **Storybook 11** is in the peer range as `^11.0.0-0`: every stable 11.x matches, and the `-0` also admits the 11.0.0 prereleases (a later one such as `11.1.0-alpha.2` is outside the range). Advisory CI jobs keep re-checking against the stable 11 line and, as an early warning, against `storybook@next` — `tsc` against Storybook's own `manager-api`/`preview-api` declarations, plus the tests that compose the addon through Storybook's real `definePreview`. Nothing in CI renders the panel on 11; the last check of it by hand was on `11.0.0-alpha.8`. With a CSF Next preview, also name the addon in `definePreview` — see [CSF Next](/packages/storybook-addon#csf-next-definepreview).
 - **React 18 or 19** as a peer. React 19 works with the `viteFinal` override above.
 - **Mixed React versions on the page will fail.** If anything in your Storybook config transitively loads a second copy of React (some legacy addons do this), the manager will crash. Run `npm ls react` — there should be exactly one resolution.

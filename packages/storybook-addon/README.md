@@ -4,9 +4,10 @@ A Storybook panel that shows the semantic tree, heading outline, and tab sequenc
 
 Requires **Storybook 9, 10 or 11**. Storybook 9 folded `@storybook/manager-api`
 and `@storybook/preview-api` into the `storybook` package, so 8.x is not
-supported. Storybook 11 has only published prereleases so far, which is why the
-peer range is `^11.0.0-0` — a plain `^11.0.0` would not match `11.0.0-alpha.8`.
-Support for 11 is provisional until it ships stable.
+supported. The 11 half of the peer range, `^11.0.0-0`, matches every stable 11.x;
+the `-0` also admits the 11.0.0 prereleases, but no later prerelease such as
+`11.1.0-alpha.2`. CI type-checks, builds and tests the addon against the stable 11
+line; nothing in CI renders the panel on 11.
 
 ```sh
 npm install -D @real-a11y-dev/storybook-addon
