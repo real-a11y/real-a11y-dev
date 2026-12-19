@@ -268,4 +268,18 @@ describe("a11y.relations (DOM producer)", () => {
       expect(relationsOf(field("lb")).out["c"]).toEqual({ controls: ["lb"] });
     });
   });
+
+  it("finds a source in a scope inside a connected closed shadow root", () => {
+    document.body.innerHTML = `<div id="host"></div>`;
+    const root = document
+      .getElementById("host")!
+      .attachShadow({ mode: "closed" });
+    root.innerHTML =
+      `<section id="scope"><button id="s" aria-controls="p">More</button>` +
+      `<div id="p" role="region" aria-label="More information"></div></section>`;
+    const tree = extractDomTree(root.getElementById("scope")!);
+    const labelOf = (id: string) => getElementRefs().get(id)?.id;
+    const source = [...tree.nodes.values()].find((n) => labelOf(n.id) === "s")!;
+    expect((source.a11y.relations?.controls ?? []).map(labelOf)).toEqual(["p"]);
+  });
 });

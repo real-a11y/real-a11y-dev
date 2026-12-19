@@ -2228,6 +2228,20 @@ describe("dropWithheldChoiceLinks", () => {
     expect(nodes[0]!.relations).toEqual({ controls: ["lb"] });
   });
 
+  it("drops a link to a cell or a day button the choice holds, and keeps one to a dialog around them", () => {
+    const nodes = [
+      withRows("combo", ["dlg"], {
+        role: "combobox",
+        relations: { controls: ["dlg", "cell"], activedescendant: ["day"] },
+      }),
+      withRows("dlg", ["cell", "day"], { role: "dialog", valueWithheld: true }),
+      withRows("cell", [], { role: "gridcell", valueWithheld: true }),
+      withRows("day", [], { role: "button", valueWithheld: true }),
+    ];
+    dropWithheldChoiceLinks(nodes);
+    expect(nodes[0]!.relations).toEqual({ controls: ["dlg"] });
+  });
+
   it("removes the relations when nothing else is left", () => {
     const nodes = rows();
     nodes[0]!.relations = { activedescendant: ["o2"], flowto: ["o2"] };

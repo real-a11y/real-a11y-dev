@@ -64,7 +64,7 @@ import {
   isChoiceState,
   normalizeNativeAX,
   nativeAXFacets,
-  CHOICE_ITEM_ROLES,
+  CHOICE_CONTAINER_ROLES,
   nativeAXRelations,
   RELATION_KEYS,
   nativeNodeId,
@@ -527,9 +527,10 @@ export function buildNativeTree(
       source?.document.prepared.sensitivity.choiceReach.has(
         source.raw.nodeId,
       ) &&
-      CHOICE_ITEM_ROLES.has(nn.role)
+      !CHOICE_CONTAINER_ROLES.has(nn.role)
     ) {
-      // An item of the choice with no state of its own to withhold is still
+      // Whatever the choice holds that is no popup around the items (an
+      // option or a cell with no state of its own, a day button) is still
       // one a link must not single out.
       choiceWithheldIds.add(nn.id);
     }

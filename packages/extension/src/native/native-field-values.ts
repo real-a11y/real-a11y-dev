@@ -9,7 +9,7 @@
  */
 
 import {
-  CHOICE_ITEM_ROLES,
+  CHOICE_CONTAINER_ROLES,
   RELATION_KEYS,
   cleanAXText,
   dropChoiceStates,
@@ -276,8 +276,9 @@ export function withholdInsideSensitive(
  * withheld (ADR-0001): a link to it singles out one item, which is what
  * `valueWithheld` on the item says must not be singled out. Any key counts:
  * `aria-controls` naming the chosen option says which is chosen as much as
- * `aria-activedescendant` does. A link to the popup around the items stays,
- * as it names no choice, and so does one to a node never read as withheld.
+ * `aria-activedescendant` does. A link to the popup around the items
+ * (`CHOICE_CONTAINER_ROLES`) stays, as it names no choice, and so does one to
+ * a node never read as withheld.
  *
  * Run by {@link withholdInsideSensitive}, once the choices are withheld.
  * Exported for its tests.
@@ -290,7 +291,9 @@ export function dropWithheldChoiceLinks(
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const singlesOut = (id: string): boolean => {
     const target = byId.get(id);
-    return target?.valueWithheld === true && CHOICE_ITEM_ROLES.has(target.role);
+    return (
+      target?.valueWithheld === true && !CHOICE_CONTAINER_ROLES.has(target.role)
+    );
   };
   for (const node of nodes) {
     if (!node.relations) continue;
