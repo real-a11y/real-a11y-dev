@@ -179,6 +179,15 @@ export interface TimelineOptions {
    */
   onEvents?: (events: readonly TimelineEvent[]) => void;
   /**
+   * Called each time the recorder finds focus resting on another element
+   * than at its last read, inside the root or outside it, as that block
+   * settles and before a line for the move is handed to `onEvents`. For a
+   * caller with something to ask of the page wherever focus goes: asked only
+   * where a line is written, the asking would say that one was. It must not
+   * throw: the recorder is in the middle of a block.
+   */
+  onFocusMove?: () => void;
+  /**
    * Strict mode (ADR-0001's `redactInput`): no rich-text editor content in
    * any event, and no choice a strict tab order withholds.
    *

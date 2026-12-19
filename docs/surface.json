@@ -2061,14 +2061,14 @@
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
             "exclude": {
-              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds or what was chosen in it (:checked, [value], [aria-checked]) is refused, as in `rootSelector`.",
+              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
               "items": {
                 "type": "string"
               },
               "type": "array"
             },
             "rootSelector": {
-              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.",
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.",
               "type": "string"
             },
             "rules": {
@@ -2110,7 +2110,7 @@
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
             "exclude": {
-              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds or what was chosen in it (:checked, [value], [aria-checked]) is refused, as in `rootSelector`.",
+              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
               "items": {
                 "type": "string"
               },
@@ -2123,7 +2123,7 @@
               "type": "string"
             },
             "rootSelector": {
-              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.",
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.",
               "type": "string"
             },
             "rules": {
@@ -2178,14 +2178,14 @@
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
             "exclude": {
-              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds or what was chosen in it (:checked, [value], [aria-checked]) is refused, as in `rootSelector`.",
+              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
               "items": {
                 "type": "string"
               },
               "type": "array"
             },
             "rootSelector": {
-              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.",
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.",
               "type": "string"
             },
             "session": {
@@ -2211,7 +2211,7 @@
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
             "exclude": {
-              "description": "CSS selectors for what to leave out when finding the target, as the reads' `exclude`. Pass the list your reads and checkpoint_tree were given, and role, name and nth pick from the same tree. A target inside what it leaves out is refused, never acted on. The timeline still covers the whole page. Name elements by what they are and where they are, never by their state: a selector on what a field holds or what was chosen in it (:checked, [value], [aria-checked]) is refused, as in `rootSelector`.",
+              "description": "CSS selectors for what to leave out when finding the target, as the reads' `exclude`. Pass the list your reads and checkpoint_tree were given, and role, name and nth pick from the same tree. A target inside what it leaves out is refused, never acted on. The timeline still covers the whole page. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
               "items": {
                 "type": "string"
               },
@@ -2407,7 +2407,7 @@
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
             "exclude": {
-              "description": "CSS selectors for what to leave out when finding the target, as the reads' `exclude`. Pass the list your reads and checkpoint_tree were given, and role, name and nth pick from the same tree. A target inside what it leaves out is refused, never acted on. The timeline still covers the whole page. Name elements by what they are and where they are, never by their state: a selector on what a field holds or what was chosen in it (:checked, [value], [aria-checked]) is refused, as in `rootSelector`.",
+              "description": "CSS selectors for what to leave out when finding the target, as the reads' `exclude`. Pass the list your reads and checkpoint_tree were given, and role, name and nth pick from the same tree. A target inside what it leaves out is refused, never acted on. The timeline still covers the whole page. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
               "items": {
                 "type": "string"
               },
@@ -2453,14 +2453,14 @@
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
             "exclude": {
-              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds or what was chosen in it (:checked, [value], [aria-checked]) is refused, as in `rootSelector`.",
+              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
               "items": {
                 "type": "string"
               },
               "type": "array"
             },
             "rootSelector": {
-              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.",
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.",
               "type": "string"
             },
             "session": {
@@ -2485,7 +2485,7 @@
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
             "exclude": {
-              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds or what was chosen in it (:checked, [value], [aria-checked]) is refused, as in `rootSelector`.",
+              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
               "items": {
                 "type": "string"
               },
@@ -2497,7 +2497,7 @@
               "type": "boolean"
             },
             "rootSelector": {
-              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.",
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.",
               "type": "string"
             },
             "session": {
@@ -2527,7 +2527,7 @@
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
             "exclude": {
-              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds or what was chosen in it (:checked, [value], [aria-checked]) is refused, as in `rootSelector`.",
+              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
               "items": {
                 "type": "string"
               },
@@ -2535,7 +2535,7 @@
             },
             "rootSelector": {
               "default": "body",
-              "description": "CSS selector for the extraction root. Defaults to 'body'. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.",
+              "description": "CSS selector for the extraction root. Defaults to 'body'. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.",
               "type": "string"
             },
             "session": {
@@ -2601,7 +2601,7 @@
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
             "exclude": {
-              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds or what was chosen in it (:checked, [value], [aria-checked]) is refused, as in `rootSelector`.",
+              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
               "items": {
                 "type": "string"
               },
@@ -2613,7 +2613,7 @@
               "type": "boolean"
             },
             "rootSelector": {
-              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.",
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.",
               "type": "string"
             },
             "rules": {
@@ -2680,7 +2680,7 @@
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
             "exclude": {
-              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds or what was chosen in it (:checked, [value], [aria-checked]) is refused, as in `rootSelector`.",
+              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
               "items": {
                 "type": "string"
               },
@@ -2699,7 +2699,7 @@
               "type": "string"
             },
             "rootSelector": {
-              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.",
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.",
               "type": "string"
             },
             "session": {
@@ -2823,7 +2823,7 @@
           "properties": {
             "rootSelector": {
               "default": "body",
-              "description": "CSS selector for what to record: only what happens inside it. Defaults to 'body'. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds or what was chosen in it (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked]) is refused, since every read withholds that.",
+              "description": "CSS selector for what to record: only what happens inside it. Defaults to 'body'. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.",
               "type": "string"
             },
             "session": {
@@ -2844,7 +2844,7 @@
           "openWorldHint": false,
           "readOnlyHint": false
         },
-        "description": "Stop the recording start_timeline began and return it, one line per event in the order the page made them: `focus     button \"New draft\"` (focus moved there), `focus     (none)` (focus dropped to the page), `announce  status \"Draft deleted.\"` (a live region spoke), `click     button \"Delete draft\"` (a click landed there), `press     Escape` (a key that types no text), `type      textbox \"Search\"` (typing went into that field, never what was typed), with `[hidden]` on a focused node assistive tech can't reach. Says so when a navigation, a closed page or a replaced root ended the recording first; the lines before that are kept. Text type_text typed meanwhile reads [REDACTED]. Pass events=true for the same events as JSON too.",
+        "description": "Stop the recording start_timeline began and return it, one line per event in the order the page made them: `focus     button \"New draft\"` (focus moved there), `focus     (none)` (focus dropped to the page), `announce  status \"Draft deleted.\"` (a live region spoke), `click     button \"Delete draft\"` (a click landed there), `press     Escape` (a key that types no text), `type      textbox \"Search\"` (typing went into that field, never what was typed), with `[hidden]` on a focused node assistive tech can't reach. Says so when a navigation, a closed page or a replaced root ended the recording first; the lines before that are kept. A recording whose root came to hold part of a withheld choice while it ran is dropped, as a tool error. Text type_text typed meanwhile reads [REDACTED]. Pass events=true for the same events as JSON too.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
@@ -2876,7 +2876,7 @@
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
             "exclude": {
-              "description": "CSS selectors for what to leave out when finding the target, as the reads' `exclude`. Pass the list your reads and checkpoint_tree were given, and role, name and nth pick from the same tree. A target inside what it leaves out is refused, never acted on. The timeline still covers the whole page. Name elements by what they are and where they are, never by their state: a selector on what a field holds or what was chosen in it (:checked, [value], [aria-checked]) is refused, as in `rootSelector`.",
+              "description": "CSS selectors for what to leave out when finding the target, as the reads' `exclude`. Pass the list your reads and checkpoint_tree were given, and role, name and nth pick from the same tree. A target inside what it leaves out is refused, never acted on. The timeline still covers the whole page. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
               "items": {
                 "type": "string"
               },

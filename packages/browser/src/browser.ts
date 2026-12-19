@@ -570,7 +570,41 @@ export class BrowserSession implements A11ySession {
           if (this.timeline === timeline) this.timeline = undefined;
           return timeline.stop();
         }),
+      callAtRoot: <T>(fn: string, args: unknown[] = []) =>
+        this.run(() => this.callAtTimelineRoot<T>(timeline, fn, args)),
+      sawPart: () => timeline.sawPart?.() ?? false,
     };
+  }
+
+  /**
+   * {@link call} on the element `timeline` is bound to, not on what its
+   * selector names by now: `undefined` when it is bound to none any more.
+   */
+  private async callAtTimelineRoot<T>(
+    timeline: PageTimeline,
+    fn: string,
+    args: unknown[],
+  ): Promise<T | undefined> {
+    const page = this.requirePage();
+    await this.ensureInjected(page);
+    const root = (await timeline.root?.()) ?? null;
+    if (!root) return undefined;
+    try {
+      return (await page.evaluate(
+        ({ fn, root, args }) => {
+          const ra = (globalThis as Record<string, unknown>).__realA11y__ as
+            | Record<string, (root: Element, ...rest: unknown[]) => unknown>
+            | undefined;
+          if (!ra || typeof ra[fn] !== "function") {
+            throw new Error(`Real A11y bundle has no "${fn}" on the page.`);
+          }
+          return ra[fn](root, ...args) as unknown;
+        },
+        { fn, root, args },
+      )) as T;
+    } finally {
+      await root.dispose().catch(() => {});
+    }
   }
 
   /** Stop the session's recording, if a caller left one running. */

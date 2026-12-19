@@ -146,8 +146,8 @@ class TimelineRecorder {
 
   constructor(
     private readonly root: Element,
-    private readonly options: Required<Omit<TimelineOptions, "onEvents">> &
-      Pick<TimelineOptions, "onEvents">,
+    private readonly options: TimelineOptions &
+      Required<Omit<TimelineOptions, "onEvents" | "onFocusMove">>,
   ) {
     this.doc = safeOwnerDocument(root);
     this.scope = new RootScope(root, this.doc);
@@ -504,6 +504,8 @@ class TimelineRecorder {
     // Same element as last read: no move, and no extraction to find that out.
     if (element === this.seen) return null;
     this.seen = element;
+    // Wherever it rests now, in the root or not.
+    this.options.onFocusMove?.();
     this.listenInside(element);
     const named =
       early?.el === element
@@ -752,9 +754,9 @@ export function startTimeline(
   const problem = timelineProblem(root, options);
   if (problem) throw new TypeError(`startTimeline: ${problem}`);
   const { focus = true, announcements = true, interactions = true } = options;
-  const { onEvents } = options;
   const recorder = new TimelineRecorder(root, {
-    ...{ focus, announcements, interactions, onEvents },
+    ...options,
+    ...{ focus, announcements, interactions },
     // Any truthy value: a privacy switch never fails open.
     redactInput: Boolean(options.redactInput),
   });

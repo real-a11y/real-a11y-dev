@@ -168,15 +168,19 @@ export class RootSelectorRefused extends Error {
  */
 export function grammarRefusal(
   selector: string | undefined,
+  redactInput: boolean,
 ): RootRefusal | undefined {
   if (selector === undefined) return undefined;
-  const part = refusedSelectorPart(selector);
+  const part = refusedSelectorPart(selector, redactInput);
   return part === undefined ? undefined : { reason: "grammar", selector, part };
 }
 
 /** {@link grammarRefusal}, thrown: for the paths that already catch one. */
-export function assertGrammar(selector: string | undefined): void {
-  const refusal = grammarRefusal(selector);
+export function assertGrammar(
+  selector: string | undefined,
+  redactInput: boolean,
+): void {
+  const refusal = grammarRefusal(selector, redactInput);
   if (refusal)
     throw new RootSelectorRefused(selector ?? "", refusal.part ?? "");
 }

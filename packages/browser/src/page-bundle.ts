@@ -54,6 +54,7 @@ export {
   getOutline,
   getTabSequence,
   linearize,
+  withheldChoicePart,
 } from "@real-a11y-dev/core";
 
 /**

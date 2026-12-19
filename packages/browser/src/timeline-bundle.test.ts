@@ -13,6 +13,7 @@ import * as bundle from "./timeline-bundle.js";
 const CONSUMERS: Record<string, string> = {
   start: "timeline.ts startPageTimeline()",
   stop: "timeline.ts startPageTimeline().stop()",
+  root: "timeline.ts startPageTimeline().root()",
 };
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -68,6 +69,29 @@ describe("start / stop", () => {
     expect(bundle.stop("t")).toBeNull();
   });
 
+  it("says which element it is bound to, whatever the selector names by then", () => {
+    document.body.innerHTML = `<main><p id="a" hidden>One</p><p id="b">Two</p></main>`;
+    const bound = document.getElementById("a")!;
+    bundle.start({ selector: "p[hidden]", token: "t" });
+    expect(bundle.root("t")).toBe(bound);
+    expect(bundle.root("u")).toBeNull();
+    // The selector names nothing now, then the other paragraph.
+    bound.hidden = false;
+    expect(bundle.root("t")).toBe(bound);
+    document.getElementById("b")!.hidden = true;
+    expect(bundle.root("t")).toBe(bound);
+    bundle.stop("t");
+    expect(bundle.root("t")).toBeNull();
+  });
+
+  it("is bound to no element once the root has left the document", async () => {
+    document.body.innerHTML = `<main id="old"></main>`;
+    bundle.start({ selector: "main", token: "t" });
+    document.getElementById("old")!.replaceWith(document.createElement("main"));
+    await tick();
+    expect(bundle.root("t")).toBeNull();
+  });
+
   it("holds one recording per document", () => {
     document.body.innerHTML = `<main></main>`;
     bundle.start({ selector: "main", token: "t" });
@@ -108,6 +132,85 @@ describe("start / stop", () => {
     document.getElementById("a")!.focus();
     await tick();
     expect(JSON.stringify(bundle.stop("t"))).not.toMatch(/secret/);
+  });
+});
+
+describe("watchPart", () => {
+  /** A card's expiry month, and a list of months its field comes to name
+   *  only once `link()` runs, as a popup that opens late does. */
+  const months = (chosen: number) =>
+    `<input id="m" role="combobox" autocomplete="cc-exp-month">` +
+    `<button id="open">Open</button><ul id="lb" role="listbox">` +
+    [1, 2, 3]
+      .map(
+        (n) =>
+          `<li id="o${n}" role="option" tabindex="${n === chosen ? 0 : -1}" aria-selected="${n === chosen}">0${n}</li>`,
+      )
+      .join("") +
+    `</ul><button id="pay">Pay</button>`;
+  const link = () =>
+    document.getElementById("m")!.setAttribute("aria-controls", "lb");
+
+  /** What the binding is told besides its runs, for a recording on
+   *  `selector` over a page that links its list and focuses the chosen
+   *  month. */
+  async function told(selector: string, chosen: number, watchPart = true) {
+    document.body.innerHTML = months(chosen);
+    const sent: string[] = [];
+    g.__send = (payload: string) => sent.push(payload);
+    bundle.start({ selector, token: "t", binding: "__send", watchPart });
+    document.getElementById("open")!.focus();
+    await tick();
+    link();
+    document.getElementById(`o${chosen}`)!.focus();
+    await tick();
+    document.getElementById("pay")!.focus();
+    await tick();
+    bundle.stop("t");
+    return sent
+      .map((p) => JSON.parse(p) as Record<string, unknown>)
+      .filter((p) => !("events" in p));
+  }
+
+  it("says once that the root came to hold part of a withheld choice, wherever focus went", async () => {
+    const part = [
+      { token: "t", started: true },
+      { token: "t", part: true },
+    ];
+    // The same for the month the root is and for another: the page is
+    // asked how it is built, not where its chosen option is.
+    expect(await told("#o2", 2)).toEqual(part);
+    expect(await told("#o2", 3)).toEqual(part);
+  });
+
+  it.each([["body"], ["#lb"], ["#pay"]])(
+    "says nothing for a root that holds the whole choice or none of it, %s",
+    async (selector) => {
+      expect(await told(selector, 2)).toEqual([{ token: "t", started: true }]);
+    },
+  );
+
+  it("says so as it starts, on a root that is part of one already", () => {
+    document.body.innerHTML = months(2);
+    link();
+    const sent: string[] = [];
+    g.__send = (payload: string) => sent.push(payload);
+    bundle.start({
+      selector: "#o3",
+      token: "t",
+      binding: "__send",
+      watchPart: true,
+    });
+    expect(sent.map((p) => JSON.parse(p) as unknown)).toEqual([
+      { token: "t", started: true },
+      { token: "t", part: true },
+    ]);
+  });
+
+  it("asks nothing unless told to", async () => {
+    expect(await told("#o2", 2, false)).toEqual([
+      { token: "t", started: true },
+    ]);
   });
 });
 

@@ -106,14 +106,16 @@ function withoutValue(a11y: SemanticNode["a11y"]): SemanticNode["a11y"] {
   return rest;
 }
 
-/** The attributes a withheld stop keeps: what places it, none that names it. */
+/** The attributes a withheld stop keeps: none that names it. */
 const STOP_ATTRIBUTES = ["tabindex", "role", "type"] as const;
 
 /**
  * `node` as the tab order shows it: where it says a choice, with no name,
- * description, value, text or naming attribute (`aria-label`, `id`, `name`, `class`)
- * to tell it by. The panels' search filters on the text, so a search for the
- * chosen option would otherwise still find it.
+ * description, value, text, property or naming attribute (`aria-label`, `id`,
+ * `name`, `class`) to tell it by. The panels' search filters on the text, so a
+ * search for the chosen option would otherwise still find it. A property
+ * places it as well as a name does: the third of twelve months
+ * (`posinset`), the fourth column of a date grid (`colindex`).
  *
  * @internal Also for any other view that singles one node out, such as
  * the timeline recorder naming the focused node. Not a stability promise.
@@ -131,6 +133,7 @@ export function asStop(node: SemanticNode): SemanticNode {
       ...withoutValue(node.a11y),
       name: REDACTED_VALUE,
       description: "",
+      properties: {},
     },
     ...(node.dom
       ? {

@@ -24,6 +24,7 @@ import {
   excludedLines,
   projectNativeTree,
   projectSnapshot,
+  sanitizeText,
 } from "@real-a11y-dev/snapshot";
 import { z } from "zod";
 
@@ -56,6 +57,7 @@ import {
   text,
   underLines,
 } from "./tool-output.js";
+import { withheldChoiceRefusal } from "./withheld-choice.js";
 
 /** What the inspection tools borrow from `buildServer`'s closure. */
 export interface InspectToolContext {
@@ -235,7 +237,8 @@ function registerHeadingOutline(ctx: InspectToolContext): void {
 /**
  * The tab sequence, and what was left out of it. A walk that leaves something
  * out goes through `snapshot()`, the in-page read that reports how many
- * elements each selector matched; any other is the call it always was.
+ * elements each selector matched; any other is the call it always was. Both
+ * are cleaned here: the page wrote the names.
  */
 async function tabOrder(
   rec: SessionRecord,
@@ -247,7 +250,7 @@ async function tabOrder(
     const seq = await rec.session.call<string>("tabSequenceSnapshot", root, [
       printed,
     ]);
-    return { seq, excluded: [] };
+    return { seq: sanitizeText(seq), excluded: [] };
   }
   const snapshot = await rec.session.snapshot(root, options);
   return {
@@ -279,12 +282,18 @@ function registerTabOrder(ctx: InspectToolContext): void {
     async ({ rootSelector, exclude, states, session }) => {
       // Before the session, as every read refuses one: the walk would
       // answer by whether it found the element.
-      const refused = grammarRefusal(rootSelector);
+      const refused = grammarRefusal(rootSelector, redactInput);
       if (refused) return errText(rootRefusalText(refused));
-      const refusedEntry = excludeGrammarRefusal(exclude);
+      const refusedEntry = excludeGrammarRefusal(exclude, redactInput);
       if (refusedEntry) return errText(excludeRefusalText(refusedEntry));
       return withSession(session, async (rec) => {
         try {
+          const part = await withheldChoiceRefusal(rec.session, {
+            rootSelector,
+            exclude,
+            redactInput,
+          });
+          if (part) return part;
           const { seq, excluded } = await tabOrder(rec, rootSelector, {
             values: liveValues,
             redactInput,

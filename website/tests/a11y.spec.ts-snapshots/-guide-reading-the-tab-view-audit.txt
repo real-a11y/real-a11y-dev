@@ -131,7 +131,7 @@ main
     code "[redacted]"
     text ", since under a roving"
     code "tabindex"
-    text "the popup's one stop is its chosen item, and its name would say what the field holds. Search can't find it by its text either."
+    text "the popup's one stop is its chosen item, and its name, or its place in its list, would say what the field holds. Search can't find it by its text either."
   separator
   heading "What to check" (level 2)
   heading "Order matches the visual flow" (level 3)

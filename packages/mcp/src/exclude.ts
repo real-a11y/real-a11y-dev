@@ -18,7 +18,7 @@ import { grammarRemedy, refusedSelectorPart } from "./selector-grammar.js";
 
 /** What an `exclude` selector may say, for the parameter's description. */
 const GRAMMAR =
-  "Name elements by what they are and where they are, never by their state: a selector on what a field holds or what was chosen in it (:checked, [value], [aria-checked]) is refused, as in `rootSelector`.";
+  "Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.";
 
 /** What a read or a checkpoint leaves out. */
 export const excludeSelectors = z
@@ -71,9 +71,10 @@ export class ExcludeRefused extends Error {
 /** The refusal of the first entry outside the selector grammar, if any. */
 export function excludeGrammarRefusal(
   exclude: readonly string[] | undefined,
+  redactInput: boolean,
 ): ExcludeRefusal | undefined {
   for (const selector of exclude ?? []) {
-    const part = refusedSelectorPart(selector);
+    const part = refusedSelectorPart(selector, redactInput);
     if (part !== undefined) return { reason: "grammar", selector, part };
   }
   return undefined;
@@ -82,8 +83,9 @@ export function excludeGrammarRefusal(
 /** {@link excludeGrammarRefusal}, thrown: for the paths that catch one. */
 export function assertExcludeGrammar(
   exclude: readonly string[] | undefined,
+  redactInput: boolean,
 ): void {
-  const refusal = excludeGrammarRefusal(exclude);
+  const refusal = excludeGrammarRefusal(exclude, redactInput);
   if (refusal) throw new ExcludeRefused(refusal);
 }
 
