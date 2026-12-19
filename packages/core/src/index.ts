@@ -45,6 +45,12 @@ export {
   type ExtractDomTreeOptions,
   type RedactInputOption,
 } from "./extraction/dom-extractor.js";
+export {
+  isLeftOut,
+  requireRootKept,
+  requireSameExclude,
+  type ExcludeOption,
+} from "./extraction/exclude.js";
 // The field-value sensitivity policy (ADR-0001), one for every producer.
 export {
   holdsEnteredValue,

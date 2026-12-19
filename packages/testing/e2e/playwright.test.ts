@@ -935,6 +935,32 @@ test.describe("contenteditable rich-text widgets", () => {
       expect(message).not.toContain("EDITOR-SECRET");
   });
 
+  test("strict mode on an assertion does not rest on the page's own String methods", async ({
+    page,
+  }) => {
+    // Whether a call is an assertion, which reads a strict tree, or a view is
+    // settled before the call crosses into the page. A page that redefines a
+    // string method must not turn the one into the other.
+    await page.setContent(`<main><h1>Inbox</h1>
+      <div contenteditable="true" aria-label="Message"><h3></h3></div>
+    </main>`);
+    await page.evaluate(() => {
+      document.querySelector("h3")!.textContent = "EDITOR-" + "SECRET plan";
+      String.prototype.endsWith = () => true;
+      String.prototype.startsWith = () => true;
+      String.prototype.includes = () => true;
+    });
+    for (const tree of ["dom", "native"] as const) {
+      const sn = await attach(page, { tree, redactInput: true });
+      const message = await sn.assertHeadingOrder().then(
+        () => "passed",
+        (error: Error) => error.message,
+      );
+      expect(message, tree).toContain("is h3");
+      expect(message, tree).not.toContain("EDITOR-SECRET");
+    }
+  });
+
   test("strict mode on the DOM tree treats a designMode document as one editor", async ({
     page,
   }) => {
@@ -1144,7 +1170,7 @@ test.describe("rootSelector that matches nothing", () => {
   test("assertions reject instead of running against the whole body", async ({
     page,
   }) => {
-    // Same contract on the evalFn path that every assertion helper routes
+    // Same contract on the path that every assertion helper routes
     // through — a typo'd selector must not quietly pass by auditing everything.
     const sn = await attach(page, {
       tree: "dom",

@@ -48,6 +48,7 @@ test("page heading structure", async ({ page }) => {
 | `rootSelector` | `string` | `"body"` | CSS selector for the audit root element, with either tree. See [Narrowing the root](#narrowing-the-root). |
 | `tree` | `"native" \| "dom"` | `"native"` | Which producer builds the tree: Chromium's own, or the one this package builds in the page. See [Auditing the native tree](#auditing-the-native-tree). |
 | `redactInput` | `boolean` | `false` | Withhold every field value and all rich-text editor content, with either tree. See [Strict mode](#strict-mode-redactinput). |
+| `exclude` | `string[]` | `[]` | CSS selectors for what to leave out of every read, with either tree: each match, with everything under it. See [Leaving a subtree out](#leaving-a-subtree-out-exclude). |
 
 ## Narrowing the root
 
@@ -60,6 +61,26 @@ await sn.assertNoUnlabeledInteractive();
 The selector is resolved as `document.querySelector` resolves it: the first match in the page's own document, never inside a shadow root or an `<iframe>`. One that matches nothing rejects on the first read with `rootSelector "#nope" matched no element.`, and never falls back to the whole page.
 
 It works with either tree. With the native tree, the default, the scope follows Chromium's tree and never widens to the page; see [Scoping to a root](#scoping-to-a-root-rootselector).
+
+## Leaving a subtree out (`exclude`)
+
+```ts
+const sn = await attach(page, { exclude: ["#dev-overlay", "nextjs-portal"] });
+await sn.assertHeadingOrder();                            // the page, without the overlay
+expect(await sn.tabSequenceSnapshot()).toMatchSnapshot(); // the stops that are left
+```
+
+`exclude` is a list of CSS selectors. Every element one of them matches is left out of every read the handle makes, with everything under it: the three snapshots, the DOM view and the five assertions. It is for what is on the page and not the page's, such as a framework's dev overlay or a chat widget. It is the same option as the CLI's [`--exclude`](/packages/cli/commands#exclude-selector) and the jsdom helpers' [`exclude`](/packages/testing/snapshots#leaving-a-subtree-out).
+
+- **It works with either tree.** The native tree is read whole and each match's rows are cut from it, with what Chromium puts under them: a shadow host's content, an `<iframe>`'s document. The tab sequence and `treeSnapshot({ mode: "dom" })`, which walk the page, leave the same elements out of the walk.
+- **What is left is still the page**, where a `rootSelector` that holds everything but the overlay is one element. `assertHeadingOrder()` and `assertLandmarkStructure()` check the whole page, and what was left out doesn't count: a page whose only `<h1>` is inside the list rejects with `Missing <h1>`.
+- **Each snapshot says what its read left out.** It opens with one `Excluded: <selector>` line per selector, then a blank line, so a changed list shows in the snapshot. The line carries no count: the snapshot is the same whether or not the overlay was mounted.
+- **Selectors match as `document.querySelectorAll` matches them**: in the page's own document, never inside a shadow root or an `<iframe>`, and again on each read. One that matches nothing is not an error, since an overlay is often not mounted yet.
+- **A name that reads text from what was left out is kept**, as through `aria-labelledby`.
+- **A string that is not a selector rejects** on the first read: `exclude "!!" is not a valid CSS selector.` Anything but an array of strings makes `attach()` itself reject.
+- **A `rootSelector` inside the list rejects**: `rootSelector "#dev-overlay button" names an element inside what exclude leaves out.`
+
+With a modal dialog open, both trees decide the page checks the same way, as [the jsdom helpers do](/packages/testing/assertions#leaving-a-subtree-out-exclude). `recordTimeline()` takes no list: it records the page as it is.
 
 ## Auditing the native tree
 

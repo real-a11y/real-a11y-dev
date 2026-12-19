@@ -121,6 +121,7 @@
             "A11yTimeline",
             "ActionResult",
             "ActionType",
+            "AuditOptions",
             "ChangeSpec",
             "ChangedMatcher",
             "ExtractionResult",

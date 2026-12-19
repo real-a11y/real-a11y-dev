@@ -125,7 +125,7 @@ The first `role="dialog"` or `role="alertdialog"` in document order is treated a
 
 ### `expectTree` — caveat
 
-`expectTree` re-serializes the tree with `treeSnapshot`'s **default options** unless you pass your own: no `redact`, `mode: "a11y"`, generic nodes flattened, and each node's [states block](/packages/testing/snapshots#what-a-line-carries) printed (`checkbox "Email me" {checked=false}`). A snapshot captured via `treeSnapshot(root, { redact: [...] })`, `{ mode: "dom" }` or `{ states: false }` matches only when you pass `expectTree` the same options. An expectation written before tree text carried states needs either its blocks added or `{ states: false }`.
+`expectTree` re-serializes the tree with `treeSnapshot`'s **default options** unless you pass your own: no `redact`, `mode: "a11y"`, generic nodes flattened, and each node's [states block](/packages/testing/snapshots#what-a-line-carries) printed (`checkbox "Email me" {checked=false}`). A snapshot captured via `treeSnapshot(root, { redact: [...] })`, `{ mode: "dom" }` or `{ states: false }` matches only when you pass `expectTree` the same options, and one taken with [`exclude`](/packages/testing/snapshots#leaving-a-subtree-out) only with the same list, whose `Excluded:` lines it opens with. An expectation written before tree text carried states needs either its blocks added or `{ states: false }`.
 
 A mismatch names the **first differing line** (with a couple of lines of context). It does not dump both full trees.
 

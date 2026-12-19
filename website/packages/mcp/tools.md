@@ -192,7 +192,7 @@ The selector is read as Chromium reads it, so an escape (`:\63 hecked`), a comme
 rootSelector "input:checked" uses :checked. A rootSelector says what an element is and where it is, never what state it is in: …
 ```
 
-No grammar can close a page that copies a choice into an attribute or a class of its own (`data-state="checked"`, `.is-filled`): this closes the platform's own. The CLI's `--root` and `--exclude` and the Playwright adapter's `rootSelector` are the operator's and the test author's own input, and take any selector.
+No grammar can close a page that copies a choice into an attribute or a class of its own (`data-state="checked"`, `.is-filled`): this closes the platform's own. The CLI's `--root` and `--exclude` and the Playwright adapter's `rootSelector` and `exclude` are the operator's and the test author's own input, and take any selector.
 
 The page is read whole and then cut at the element:
 

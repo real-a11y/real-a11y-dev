@@ -25,6 +25,7 @@ import {
   assertLandmarkStructure,
   assertUniqueInteractiveNames,
   A11yAssertionError,
+  type AuditOptions,
 } from "@real-a11y-dev/audit";
 import type { ExtractionResult, SemanticNode } from "@real-a11y-dev/core";
 import {
@@ -33,6 +34,8 @@ import {
   getTabSequence,
   isGhostStop,
   isDatalistCombobox,
+  isLeftOut,
+  requireRootKept,
   resolveRoleToken,
   selectRoleFromAttributes,
   withAriaOwnerIndex,
@@ -41,9 +44,8 @@ import {
 import {
   extract,
   foldTypography,
-  serializeOutline,
-  serializeTabSequence,
   serializeTree,
+  splitExcluded,
   type SerializeOptions,
 } from "@real-a11y-dev/serialize";
 import {
@@ -65,6 +67,11 @@ import {
   type SnapshotView,
 } from "./snapshot-box.js";
 import { bindSnapshotRecorder, isRecording } from "./snapshot-record.js";
+import {
+  outlineSnapshot,
+  tabSequenceSnapshot,
+  treeSnapshot,
+} from "./snapshots.js";
 import { computedAriaAttributes } from "./validated-attrs.js";
 
 // A pre-extracted tree carries its producer provenance (`source`).
@@ -145,8 +152,9 @@ function runAssertion(
  * so a focusable control inside `aria-hidden` is listed, its token ending in
  * ` [aria-hidden]`: keyboard focus lands there and a screen reader says nothing.
  */
-function tabTokens(root: Element): string[] {
-  const tree = extract(root, "dom");
+function tabTokens(root: Element, { exclude }: AuditOptions): string[] {
+  requireRootKept("toHaveTabSequence", root, exclude);
+  const tree = extract(root, "dom", { exclude });
   return getTabSequence(tree).map((n) => {
     const name = n.a11y.name ? ` "${n.a11y.name}"` : "";
     const ghost = isGhostStop(n) ? " [aria-hidden]" : "";
@@ -158,9 +166,10 @@ function toHaveTabSequence(
   this: MatcherContext,
   received: unknown,
   expected: string[],
+  options: AuditOptions = {},
 ): MatcherResult {
   requireElement(received, "toHaveTabSequence");
-  const actual = tabTokens(received);
+  const actual = tabTokens(received, options);
   // Compare with typography folded so a hand-typed straight quote matches a
   // rendered curly one (a name like `link "Don't save"`). The message still
   // shows the raw tokens, so the committed record stays faithful.
@@ -400,11 +409,17 @@ function foldedDiscards(dom: Tree, a11y: Tree): ValidatedNode[] {
  * nesting, presentational-children misuse). Advisory warnings don't fail the
  * matcher.
  */
-function toBeValidA11yTree(received: unknown): MatcherResult {
+function toBeValidA11yTree(
+  received: unknown,
+  { exclude }: AuditOptions = {},
+): MatcherResult {
   requireElement(received, "toBeValidA11yTree");
+  // A root inside what is left out has nothing to be wrong: `.not` aside, the
+  // matcher would pass on it.
+  requireRootKept("toBeValidA11yTree", received, exclude);
   // One walk, both views: the a11y view is what gets validated, and the DOM
   // view still holds the nodes it folded away.
-  const dom = extract(received, "dom");
+  const dom = extract(received, "dom", { exclude });
   const a11y = buildA11yTree(dom.nodes, dom.rootId, dom.focusedId);
   // One set of per-extraction indexes for the conversion, which asks of
   // each option whether the tree withheld its state (withheldSuppliedAttrs):
@@ -484,7 +499,8 @@ function toMatchA11yContract(
       states: writes.states,
     });
   } else if (typeof received === "string") {
-    targetText = received;
+    // A snapshot read with `exclude` opens with what it left out: no node.
+    targetText = splitExcluded(received).view;
   } else {
     // Throw, don't return `pass: false` — see `requireElement`. This matcher
     // takes either shape, so it can't use that helper directly.
@@ -506,34 +522,38 @@ function toMatchA11yContract(
 // ─── the matcher bundle ──────────────────────────────────────────────────────
 
 export const a11yMatchers = {
-  toHaveNoUnlabeledInteractive(received: unknown) {
+  toHaveNoUnlabeledInteractive(received: unknown, options?: AuditOptions) {
     return runAssertion(
       received,
-      assertNoUnlabeledInteractive,
+      (root) => assertNoUnlabeledInteractive(root, options),
       "toHaveNoUnlabeledInteractive",
     );
   },
-  toHaveValidHeadingOrder(received: unknown) {
+  toHaveValidHeadingOrder(received: unknown, options?: AuditOptions) {
     return runAssertion(
       received,
-      assertHeadingOrder,
+      (root) => assertHeadingOrder(root, options),
       "toHaveValidHeadingOrder",
     );
   },
-  toHaveLabeledDialogs(received: unknown) {
-    return runAssertion(received, assertDialogsLabeled, "toHaveLabeledDialogs");
-  },
-  toHaveValidLandmarks(received: unknown) {
+  toHaveLabeledDialogs(received: unknown, options?: AuditOptions) {
     return runAssertion(
       received,
-      assertLandmarkStructure,
+      (root) => assertDialogsLabeled(root, options),
+      "toHaveLabeledDialogs",
+    );
+  },
+  toHaveValidLandmarks(received: unknown, options?: AuditOptions) {
+    return runAssertion(
+      received,
+      (root) => assertLandmarkStructure(root, options),
       "toHaveValidLandmarks",
     );
   },
-  toHaveUniqueInteractiveNames(received: unknown) {
+  toHaveUniqueInteractiveNames(received: unknown, options?: AuditOptions) {
     return runAssertion(
       received,
-      assertUniqueInteractiveNames,
+      (root) => assertUniqueInteractiveNames(root, options),
       "toHaveUniqueInteractiveNames",
     );
   },
@@ -556,7 +576,7 @@ export function boxedTreeSnapshot(
   options?: SerializeOptions,
 ): A11ySnapshotBox {
   return boxPrinted(root, options, {
-    print: serializeTree,
+    print: treeSnapshot,
     mode: options?.mode ?? "a11y",
   });
 }
@@ -573,7 +593,7 @@ export function boxedTabSequenceSnapshot(
   options?: SerializeOptions,
 ): A11ySnapshotBox {
   return boxPrinted(root, options, {
-    print: serializeTabSequence,
+    print: tabSequenceSnapshot,
     // The DOM view, which keeps an `aria-hidden` stop, as the plain print reads.
     mode: "dom",
     view: "tab",
@@ -592,7 +612,7 @@ export function boxedOutlineSnapshot(
   options?: SerializeOptions,
 ): A11ySnapshotBox {
   return boxPrinted(root, options, {
-    print: serializeOutline,
+    print: outlineSnapshot,
     mode: "a11y",
     view: "headings",
   });
@@ -612,8 +632,13 @@ function boxPrinted(
   { print, mode, view }: Printing,
 ): A11ySnapshotBox {
   // Anything but a tree or an element goes to `print` as it came, so its
-  // input check throws the same error with the recorder on as off.
-  if (!isRecording() || !(isTree(root) || isElement(root))) {
+  // input check throws the same error with the recorder on as off. So does a
+  // root inside what `exclude` leaves out, which `print` refuses in its name.
+  if (
+    !isRecording() ||
+    !(isTree(root) || isElement(root)) ||
+    (isElement(root) && isLeftOut(root, options?.exclude))
+  ) {
     return boxSnapshot(print(root, options));
   }
   // Recording: read the page once, now, and print the text from that read,
@@ -621,7 +646,10 @@ function boxPrinted(
   // before the box is snapshotted.
   const tree = isTree(root)
     ? root
-    : extract(root, mode, { redactInput: Boolean(options?.redactInput) });
+    : extract(root, mode, {
+        redactInput: Boolean(options?.redactInput),
+        exclude: options?.exclude,
+      });
   return boxSnapshot(print(tree, options), () => ({
     kind: "tree",
     tree,
@@ -706,24 +734,28 @@ export function registerA11yMatchers(
 // again, and TypeScript could not prove the two signatures identical (TS2320).
 
 export interface A11yMatchers<R = unknown> {
-  /** Every interactive node, and every treeitem, tooltip, meter and progressbar, has a non-empty accessible name. */
-  toHaveNoUnlabeledInteractive(): R;
+  /**
+   * Every interactive node, and every treeitem, tooltip, meter and progressbar, has a non-empty accessible name.
+   * `options.exclude` leaves parts of the page out first, here and in the
+   * six matchers below: see {@link AuditOptions}.
+   */
+  toHaveNoUnlabeledInteractive(options?: AuditOptions): R;
   /** Exactly one `<h1>` and no skipped heading levels. */
-  toHaveValidHeadingOrder(): R;
+  toHaveValidHeadingOrder(options?: AuditOptions): R;
   /** Every dialog/alertdialog has an accessible name. */
-  toHaveLabeledDialogs(): R;
+  toHaveLabeledDialogs(options?: AuditOptions): R;
   /** Exactly one `main`; at most one `banner`/`contentinfo`. */
-  toHaveValidLandmarks(): R;
+  toHaveValidLandmarks(options?: AuditOptions): R;
   /**
    * No two buttons, links, checkboxes or switches share an accessible name,
    * nor two radios, options, tabs, menu items or tree items in one container.
    * Links to the same `href` may.
    */
-  toHaveUniqueInteractiveNames(): R;
+  toHaveUniqueInteractiveNames(options?: AuditOptions): R;
   /** Focusable nodes, in Tab order, equal the given `role "name"` tokens. */
-  toHaveTabSequence(expected: string[]): R;
+  toHaveTabSequence(expected: string[], options?: AuditOptions): R;
   /** The extracted a11y tree has no ARIA errors (roles, names, relationships). */
-  toBeValidA11yTree(): R;
+  toBeValidA11yTree(options?: AuditOptions): R;
   /**
    * The tree (a DOM Element, extracted on the spot, or a serialized string)
    * satisfies an authored a11y contract — containment by default, `strict` for

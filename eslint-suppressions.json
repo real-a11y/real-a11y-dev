@@ -297,11 +297,6 @@
       "count": 1
     }
   },
-  "packages/testing/src/playwright.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "packages/ui/src/components/FilteredList.tsx": {
     "max-lines-per-function": {
       "count": 1

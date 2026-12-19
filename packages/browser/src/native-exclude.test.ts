@@ -276,6 +276,19 @@ describe("buildNativeTree — with exclude", () => {
       ax(21, "dialog", "Settings", [31], modal),
       ax(31, "button", "Close"),
     ]);
+    /** An element of the DOM walk. */
+    const el = (
+      backendNodeId: number,
+      nodeName: string,
+      attributes: string[] = [],
+      children: DomNode[] = [],
+    ): DomNode => ({
+      backendNodeId,
+      nodeType: 1,
+      nodeName,
+      attributes,
+      children,
+    });
 
     it("says the page was behind it when it was all there was", () => {
       const tree = buildNativeTree(
@@ -299,19 +312,6 @@ describe("buildNativeTree — with exclude", () => {
         ax(11, "heading", "Orders"),
         ax(21, "dialog", "Cookies", [], modal),
       ]);
-      /** An element of the DOM walk. */
-      const el = (
-        backendNodeId: number,
-        nodeName: string,
-        attributes: string[] = [],
-        children: DomNode[] = [],
-      ): DomNode => ({
-        backendNodeId,
-        nodeType: 1,
-        nodeName,
-        attributes,
-        children,
-      });
       /** What the read says with `ids` left out, and `elements` in the DOM. */
       const said = (
         ids: number[],
@@ -355,6 +355,69 @@ describe("buildNativeTree — with exclude", () => {
       it("takes no account of this project's own panel", () => {
         expect(said([99], [], [10, 11])).toBeUndefined();
         expect(said([21], [], [10, 11])).toBe(true);
+      });
+    });
+
+    describe("with nothing beside it", () => {
+      const alone = linked([
+        ax(1, "RootWebArea", "Page", [21]),
+        ax(21, "dialog", "Cookies", [31], modal),
+        ax(31, "button", "OK"),
+      ]);
+      /** An app the page hides behind its dialog, as element 50. */
+      const app = (...inside: DomNode[]) =>
+        el(50, "DIV", ["inert", ""], inside);
+      const said = (ids: number[], elements: DomNode[], rows = alone) => {
+        const document = { children: [el(2, "HTML", [], elements)] };
+        const { exclude } = excluding(...ids);
+        return buildNativeTree(rows, walked(ALL), "159", {
+          exclude: { ...exclude!, document },
+        }).source?.behindModal;
+      };
+
+      it("says the page wasn't hidden when the hidden page is what it left out", () => {
+        const page = [app(el(51, "MAIN", [], [el(52, "H1")]))];
+        expect(said([50, 51, 52], page)).toBe(false);
+        // With the dialog gone too, the rows show no dialog: nothing to say.
+        expect(said([50, 51, 52, 21, 31], page)).toBeUndefined();
+      });
+
+      it("leaves it to the dialog while any of the hidden page is the page's", () => {
+        const page = [app(el(51, "MAIN"), el(52, "H1"))];
+        expect(said([52], page)).toBeUndefined();
+        expect(said([99], page)).toBeUndefined();
+        expect(said([52, 21, 31], page)).toBe(true);
+      });
+
+      it("reads a page that hides neither as it does with no list", () => {
+        // A page can be its dialog alone, for all the document says.
+        const page = [el(50, "DIV", [], [el(51, "MAIN", [], [el(52, "H1")])])];
+        expect(said([50, 51, 52], page)).toBeUndefined();
+        expect(said([50, 51, 52, 21, 31], page)).toBe(true);
+        expect(said([60], [app(el(60, "P"))])).toBeUndefined();
+      });
+
+      it("keeps a page behind a showModal() dialog hidden, whatever went", () => {
+        // Chromium's own reason on what the dialog blocks. Such a dialog hides
+        // the page with no mark on it, so a hidden overlay left out is no
+        // sign that nothing else is behind it.
+        const blocked = linked([
+          ax(1, "RootWebArea", "Page", [2]),
+          ax(2, "none", "", [21], {
+            ignored: true,
+            ignoredReasons: [{ name: "activeModalDialog" }],
+          } as Partial<RawNode>),
+          ax(21, "dialog", "Cookies", [31], modal),
+          ax(31, "button", "OK"),
+        ]);
+        const page = [
+          el(50, "DIV", [], [el(51, "MAIN")]),
+          el(60, "ASIDE", ["aria-hidden", "true"], [el(61, "H1")]),
+        ];
+        expect(said([60, 61], page, blocked)).toBeUndefined();
+        expect(said([60, 61, 21, 31], page, blocked)).toBe(true);
+        // The same rows from a dialog the app marked: only the overlay hid one.
+        expect(said([60, 61], page)).toBe(false);
       });
     });
   });

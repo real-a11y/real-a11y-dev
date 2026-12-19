@@ -81,6 +81,33 @@ test("login form is fully labeled", () => {
 
 The missing-`<h1>` and missing-`<main>` checks say something about the page, so they can't run while a modal dialog is open (the rest of the page is out of the tree) or on a `container` that is one element of the page and holds neither. They are skipped, never passed: `skippedChecks(root)` lists them next to `collectFindings`, each with its `reason` (`"modal"` or `"scoped"`), and `assertHeadingOrder` / `assertLandmarkStructure` throw with a `Not checked:` line saying why. Pass `document.body` to check the page.
 
+## Leave a dev overlay out
+
+A page in development carries things that aren't the page: a framework's dev overlay, a mock-response switcher, a chat widget. `exclude` takes a list of CSS selectors and leaves every match out of the read, with everything under it:
+
+```ts
+import {
+  assertHeadingOrder,
+  outlineSnapshot,
+  tabSequenceSnapshot,
+} from "@real-a11y-dev/testing";
+
+const out = { exclude: ["#dev-overlay", "nextjs-portal"] };
+
+assertHeadingOrder(document.body, out); // the page, without the overlay
+expect(outlineSnapshot(document.body, out)).toMatchSnapshot();
+expect(tabSequenceSnapshot(document.body, out)).toMatchSnapshot();
+```
+
+```
+Excluded: #dev-overlay
+Excluded: nextjs-portal
+
+h1 Orders
+```
+
+The three snapshots, their boxed forms, every audit helper and its matcher, `toHaveTabSequence`, `toBeValidA11yTree` and `extract` take it. What is left is still the page, so the missing-`<h1>` and missing-`<main>` checks run, where a `container` without the overlay gets them skipped; an `<h1>` inside the list doesn't count. A snapshot opens with one `Excluded:` line per selector, so a changed list shows up in review, and so does a snapshot of a tree that `extract` read with the list. A selector that matches nothing is not an error. It is the same option as the CLI's `--exclude`. See [Leaving a subtree out](https://real-a11y.dev/packages/testing/snapshots#leaving-a-subtree-out).
+
 ## Assert what an interaction changed
 
 Capture the tree before, interact, then diff — assert the **effect** of the interaction (options appearing, `aria-expanded` flipping, focus moving), not just one element's final state:
@@ -204,7 +231,7 @@ test("home page a11y", async ({ page }) => {
 
 `sn.recordTimeline(root?, options?)` records the [timeline](#record-the-order-a-user-meets-things-in) in the real page: the same recorder, options and lines, injected only while it records. `root` is a CSS selector (default the handle's `rootSelector`), and `stop()` resolves to the same box, whose `.text` Playwright's `toMatchSnapshot` takes. A navigation ends the recording and keeps what came before, with a closing line saying so. See [Recording a timeline](https://real-a11y.dev/packages/testing/playwright#recording-a-timeline).
 
-`attach(page)` audits Chromium's own accessibility tree, the one Chrome gives assistive technology, read over CDP. It reaches structure no in-page walk can, such as a `<video controls>`'s play/scrubber/mute controls in its closed user-agent shadow root, and it reads the page's iframes — each frame's document under its `html-iframe` row, in whichever process Chromium runs it. `rootSelector` scopes it to one element and what it holds in Chromium's tree, never widening to the page. `tabSequenceSnapshot()` and `treeSnapshot({ mode: "dom" })` walk the page itself, since only the page holds the tab order and the DOM. Pass `{ tree: "dom" }` for the tree this package builds in the page instead: it is the one to use in Firefox or WebKit, or on a `Frame`, where `attach()` otherwise rejects, and the one a snapshot committed before 0.1.0-beta.27 holds. See the [Playwright adapter docs](https://real-a11y.dev/packages/testing/playwright#auditing-the-native-tree). Add `redactInput: true`, with either tree, for the strict mode — no field value and no rich-text editor content in any snapshot, assertion message or timeline line, the same as the CLI's `--redact-input`.
+`attach(page)` audits Chromium's own accessibility tree, the one Chrome gives assistive technology, read over CDP. It reaches structure no in-page walk can, such as a `<video controls>`'s play/scrubber/mute controls in its closed user-agent shadow root, and it reads the page's iframes — each frame's document under its `html-iframe` row, in whichever process Chromium runs it. `rootSelector` scopes it to one element and what it holds in Chromium's tree, never widening to the page. `tabSequenceSnapshot()` and `treeSnapshot({ mode: "dom" })` walk the page itself, since only the page holds the tab order and the DOM. Pass `{ tree: "dom" }` for the tree this package builds in the page instead: it is the one to use in Firefox or WebKit, or on a `Frame`, where `attach()` otherwise rejects, and the one a snapshot committed before 0.1.0-beta.27 holds. See the [Playwright adapter docs](https://real-a11y.dev/packages/testing/playwright#auditing-the-native-tree). Add `exclude: ["#dev-overlay"]`, with either tree, to [leave a subtree out](https://real-a11y.dev/packages/testing/playwright#leaving-a-subtree-out-exclude) of every read the handle makes. Add `redactInput: true`, with either tree, for the strict mode — no field value and no rich-text editor content in any snapshot, assertion message or timeline line, the same as the CLI's `--redact-input`.
 
 ## Docs
 

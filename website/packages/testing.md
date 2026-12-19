@@ -175,12 +175,13 @@ New to the idea of snapshotting the accessibility tree? Start with the concept: 
 - **Test an interaction** (open a menu, submit a form, dismiss a modal) → [Flow API](/packages/testing/flow).
 - **Assert what an interaction _changed_** (options appeared, `aria-expanded` flipped, focus moved) → [`capture` + `a11yDiff` or `flow().expectChanges`](/packages/testing/flow#asserting-what-an-interaction-changed).
 - **Assert the order a user meets things in** (focus dropping to the page, a status shown and cleared, a message before or after a focus move), beside the keys, clicks and typing that caused it → [`recordTimeline`](/packages/testing/flow#recording-what-happened-in-between), in jsdom or, [on the Playwright handle](/packages/testing/playwright#recording-a-timeline), in a real browser. `stopAllTimelines()` stops every `recordTimeline` recorder still running (not the Playwright handle's), for an `afterEach`.
+- **Leave a dev overlay, a mock switcher or a chat widget out of a test** → `exclude`, a list of CSS selectors: an option of [the snapshots](/packages/testing/snapshots#leaving-a-subtree-out), a last argument of [the assertions](/packages/testing/assertions#leaving-a-subtree-out-exclude) (type `AuditOptions`) and their matchers, and an option of [`attach()`](/packages/testing/playwright#leaving-a-subtree-out-exclude). What is left is still the page, so the page-level checks run.
 - **See what a snapshot holds beyond its text** (states, tab stops, a diff marked on the tree) → the [snapshot report](/packages/testing/snapshots#the-snapshot-report).
 - **Audit a real, rendered page** (not jsdom) → [Playwright adapter](/packages/testing/playwright).
 
 ## The semantic tree
 
-Every helper above reads the same tree. `extract(root, mode?)` builds it from a DOM element, in `"a11y"` mode (the default) or `"dom"`, and returns an `ExtractionResult`:
+Every helper above reads the same tree. `extract(root, mode?, options?)` builds it from a DOM element, in `"a11y"` mode (the default) or `"dom"`, and returns an `ExtractionResult`. Its options are `redactInput`, for [strict mode](/packages/testing/snapshots#strict-mode), and `exclude`, to [leave a subtree out](/packages/testing/snapshots#leaving-a-subtree-out):
 
 ```ts
 interface ExtractionResult {
@@ -191,6 +192,7 @@ interface ExtractionResult {
     producer: "dom" | "native";
     chrome?: string;             // native: the Chromium version it was read from
     redactInput?: true;          // built in strict mode
+    exclude?: { selector: string; elements: number }[]; // what the read left out
     document?: string;           // native: the document it was read from
   };
 }

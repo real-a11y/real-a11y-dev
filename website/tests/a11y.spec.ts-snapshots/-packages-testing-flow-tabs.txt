@@ -19,6 +19,7 @@ link "Asserting what an interaction changed"
 button "Copy Code"
 generic
 link "states block"
+link "exclude"
 button "Copy Code"
 generic
 link "/matchers"

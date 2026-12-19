@@ -755,6 +755,8 @@ main
     code "--exclude"
     text "and the Playwright adapter's"
     code "rootSelector"
+    text "and"
+    code "exclude"
     text "are the operator's and the test author's own input, and take any selector."
   paragraph "The page is read whole and then cut at the element:"
   list

@@ -4,6 +4,7 @@ h1 Snapshots
     h3 What a line carries
     h3 Field values
     h3 Strict mode
+    h3 Leaving a subtree out
     h3 Using redact
       h4 Without redact — the snapshot flakes
       h4 With redact — stable structure, masked text

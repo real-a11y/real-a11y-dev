@@ -16,6 +16,7 @@ link "Focus marker"
 link "Field values"
 link "What a line carries"
 link "Strict mode"
+link "Leaving a subtree out"
 button "Copy Code"
 generic
 table
@@ -31,6 +32,19 @@ generic
 link "Playwright adapter's"
 button "Copy Code"
 generic
+link "--exclude"
+link "exclude"
+link "Playwright adapter's"
+button "Copy Code"
+generic
+button "Copy Code"
+generic
+link "boxed snapshots"
+link "flow().expectTree"
+link "toMatchA11yContract"
+link "Leaving a subtree out (exclude)"
+link "toBeValidA11yTree"
+link "toHaveTabSequence"
 button "Copy Code"
 generic
 button "Copy Code"

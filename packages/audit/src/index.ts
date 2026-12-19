@@ -6,6 +6,8 @@ import {
   isExtractionResult,
   isLabelled,
   linearize,
+  requireRootKept,
+  requireSameExclude,
   ROLE_FILTER_GROUPS,
   treeInputError,
   type ExtractionResult,
@@ -225,12 +227,33 @@ export interface Finding {
 function toTree(
   root: Element | ExtractionResult,
   fn: string,
+  { exclude }: AuditOptions = {},
 ): ExtractionResult {
   if (typeof Element !== "undefined" && root instanceof Element) {
-    return extractA11yTree(root);
+    requireRootKept(fn, root, exclude);
+    return extractA11yTree(root, { exclude });
   }
-  if (isExtractionResult(root)) return root;
-  throw treeInputError(fn, root);
+  if (!isExtractionResult(root)) throw treeInputError(fn, root);
+  requireSameExclude(fn, root, exclude);
+  return root;
+}
+
+/** What every helper here takes besides the page and the rules. */
+export interface AuditOptions {
+  /**
+   * CSS selectors for what to leave out before anything is checked: every
+   * match in the root's document, with everything under it. For what is on
+   * the page and not the page's, such as a dev overlay or a chat widget.
+   *
+   * What is left is still the page, so a check of the whole page runs, and
+   * what was left out doesn't count toward it: a page whose only `<h1>` went
+   * is reported as missing one.
+   *
+   * Given an element, it is read without them; one inside what they name
+   * throws. Given a tree, the tree must have been read with the same list
+   * (its `source.exclude`), or this throws.
+   */
+  exclude?: readonly string[];
 }
 
 /**
@@ -349,13 +372,15 @@ function dialogLabeledFindings(
  *              snapshot** other views (serialized tree, outline, tab order) use,
  *              so a multi-view report can't be internally inconsistent.
  * @param rules Which rules to run. Defaults to {@link ALL_RULES}.
+ * @param options `exclude`: what to leave out first. See {@link AuditOptions}.
  */
 export function collectFindings(
   root: Element | ExtractionResult,
   rules: readonly A11yRule[] = ALL_RULES,
+  options: AuditOptions = {},
 ): Finding[] {
   requireRules(rules, "collectFindings");
-  return runRules(toTree(root, "collectFindings"), rules).findings;
+  return runRules(toTree(root, "collectFindings", options), rules).findings;
 }
 
 /**
@@ -370,13 +395,15 @@ export function collectFindings(
  *
  * @param root  The same element or tree passed to `collectFindings`.
  * @param rules The same rules. Defaults to {@link ALL_RULES}.
+ * @param options The same options.
  */
 export function skippedChecks(
   root: Element | ExtractionResult,
   rules: readonly A11yRule[] = ALL_RULES,
+  options: AuditOptions = {},
 ): SkippedCheck[] {
   requireRules(rules, "skippedChecks");
-  return runRules(toTree(root, "skippedChecks"), rules).skipped;
+  return runRules(toTree(root, "skippedChecks", options), rules).skipped;
 }
 
 /**
@@ -387,9 +414,10 @@ export function skippedChecks(
 export function auditTree(
   root: Element | ExtractionResult,
   rules: readonly A11yRule[] = ALL_RULES,
+  options: AuditOptions = {},
 ): { findings: Finding[]; skipped: SkippedCheck[] } {
   requireRules(rules, "auditTree");
-  return runRules(toTree(root, "auditTree"), rules);
+  return runRules(toTree(root, "auditTree", options), rules);
 }
 
 /** Run `rules` over `tree` once, for both the findings and the skips. */
@@ -476,11 +504,11 @@ function nothingMatched(
 export function listByRole(
   root: Element | ExtractionResult,
   filter: RoleFilter,
-  options: { values?: boolean } = {},
+  options: { values?: boolean } & AuditOptions = {},
 ): string {
   const roles = ROLE_FILTER_GROUPS[filter];
   if (!roles) return `(unknown filter "${filter}")`;
-  const tree = toTree(root, "listByRole");
+  const tree = toTree(root, "listByRole", options);
   const lines: string[] = [];
   // Counted here rather than from `linearize(tree).length` so the denominator is
   // exactly the set that was tested — if the walk ever starts skipping nodes,
@@ -540,8 +568,9 @@ export function formatFindings(findings: Finding[]): string {
 export function assertRules(
   root: Element | ExtractionResult,
   rules: readonly A11yRule[],
+  options: AuditOptions = {},
 ): void {
-  assertRulesAs(root, rules, "assertRules");
+  assertRulesAs(root, rules, "assertRules", options);
 }
 
 /**
@@ -555,9 +584,10 @@ function assertRulesAs(
   root: Element | ExtractionResult,
   rules: readonly A11yRule[],
   fn: string,
+  options: AuditOptions,
 ): void {
   requireRules(rules, fn);
-  const { findings, skipped } = runRules(toTree(root, fn), rules);
+  const { findings, skipped } = runRules(toTree(root, fn, options), rules);
   // A check that didn't run never passes: the page may still lack what it
   // looks for. The findings come first, then one line per skipped check.
   if (findings.length || skipped.length) {
@@ -573,27 +603,31 @@ function assertRulesAs(
  */
 export function assertNoUnlabeledInteractive(
   root: Element | ExtractionResult,
+  options: AuditOptions = {},
 ): void {
-  assertRulesAs(
-    root,
-    ["no-unlabeled-interactive"],
-    "assertNoUnlabeledInteractive",
-  );
+  const rules = ["no-unlabeled-interactive"] as const;
+  assertRulesAs(root, rules, "assertNoUnlabeledInteractive", options);
 }
 
 /**
  * Heading structure sanity check: exactly one `h1` and no skipped levels.
  */
-export function assertHeadingOrder(root: Element | ExtractionResult): void {
-  assertRulesAs(root, ["heading-order"], "assertHeadingOrder");
+export function assertHeadingOrder(
+  root: Element | ExtractionResult,
+  options: AuditOptions = {},
+): void {
+  assertRulesAs(root, ["heading-order"], "assertHeadingOrder", options);
 }
 
 /**
  * Every dialog must have an accessible name (via `aria-label`, labelledby, or
  * a visible title child).
  */
-export function assertDialogsLabeled(root: Element | ExtractionResult): void {
-  assertRulesAs(root, ["dialog-labeled"], "assertDialogsLabeled");
+export function assertDialogsLabeled(
+  root: Element | ExtractionResult,
+  options: AuditOptions = {},
+): void {
+  assertRulesAs(root, ["dialog-labeled"], "assertDialogsLabeled", options);
 }
 
 /**
@@ -602,8 +636,10 @@ export function assertDialogsLabeled(root: Element | ExtractionResult): void {
  */
 export function assertLandmarkStructure(
   root: Element | ExtractionResult,
+  options: AuditOptions = {},
 ): void {
-  assertRulesAs(root, ["landmark-structure"], "assertLandmarkStructure");
+  const rules = ["landmark-structure"] as const;
+  assertRulesAs(root, rules, "assertLandmarkStructure", options);
 }
 
 /**
@@ -614,12 +650,10 @@ export function assertLandmarkStructure(
  */
 export function assertUniqueInteractiveNames(
   root: Element | ExtractionResult,
+  options: AuditOptions = {},
 ): void {
-  assertRulesAs(
-    root,
-    ["unique-interactive-names"],
-    "assertUniqueInteractiveNames",
-  );
+  const rules = ["unique-interactive-names"] as const;
+  assertRulesAs(root, rules, "assertUniqueInteractiveNames", options);
 }
 
 export { A11yAssertionError };

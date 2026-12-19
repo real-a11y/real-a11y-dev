@@ -1,6 +1,7 @@
 link "Install"
 link "attach(page, options?)"
 link "Narrowing the root"
+link "Leaving a subtree out (exclude)"
 link "Auditing the native tree"
 link "Recording a timeline"
 link "Testing that assertions fail on broken pages"
@@ -22,9 +23,15 @@ table
 link "Narrowing the root"
 link "Auditing the native tree"
 link "Strict mode"
+link "Leaving a subtree out"
 button "Copy Code"
 generic
 link "Scoping to a root"
+button "Copy Code"
+generic
+link "--exclude"
+link "exclude"
+link "the jsdom helpers do"
 button "Copy Code"
 generic
 button "Copy Code"

@@ -17,6 +17,7 @@ twin:
   - R34
   - R36
   - R37
+  - R61
 covers:
   - packages.@real-a11y-dev/testing
 notion: "https://app.notion.com/p/3aa1c354b0b5816e80fbe1e24385353b"
@@ -40,7 +41,10 @@ the monorepo; if a step is missing from the docs, that is the finding.
    - a legacy page with the defects real pages carry (an image link with no `alt`, a
      placeholder-only field, a heading skip, no `<main>`);
    - one assertion scoped to a **subtree** while the status region is mounted, and one
-     while an unrelated modal is open.
+     while an unrelated modal is open;
+   - the accessible page again with a dev overlay beside the app (an `<aside>` holding a
+     skipped heading level and an unnamed button), asserted and snapshotted with
+     `exclude` naming the overlay, in jsdom and through `attach()` (twin: R61).
 
    Optionally add one test against `https://real-a11y.dev` — a live site changes with
    every deploy, so it can't carry step 5
@@ -67,6 +71,10 @@ the monorepo; if a step is missing from the docs, that is the finding.
   defect the beta.19 dogfood filed, not a new one: through 0.1.0-beta.24 for a status
   beside the root, through 0.1.0-beta.25 for a modal or a status in another child of
   `<body>`
+- **3**, the overlay — from testing 0.1.0-beta.27, the page passes with the overlay
+  excluded and fails without, in jsdom and through the handle, and each snapshot opens
+  with an `Excluded:` line naming the selector. On 0.1.0-beta.26 and older there is no
+  `exclude`, and the overlay's defects are reported: the old behaviour, not a fail
 - Snapshots are stable across runs
 - Every deliberate failure produces a message that names the offending element — someone
   new to the library should be able to act on it without reading source. Through

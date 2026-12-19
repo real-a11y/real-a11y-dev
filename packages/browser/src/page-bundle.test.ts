@@ -30,11 +30,13 @@ const CONSUMERS: Record<string, string> = {
   // BrowserSession.snapshot() — one extraction, four views, in a single evaluate.
   extractViews: "browser.ts snapshot()",
   extractDomTree: "direct __realA11y__ callers (the e2e suites)",
-  extractA11yTree: "direct __realA11y__ callers (the e2e suites)",
+  extractA11yTree:
+    "testing/playwright callInPage() + direct __realA11y__ callers (the e2e suites)",
   collectFindings: "browser.ts snapshot()",
-  treeSnapshot: "browser.ts snapshot() + testing/playwright treeSnapshot()",
-  outlineSnapshot: "browser.ts snapshot() + testing/playwright evalFn()",
-  tabSequenceSnapshot: "browser.ts snapshot() + testing/playwright evalFn()",
+  treeSnapshot: "browser.ts snapshot() + testing/playwright callInPage()",
+  outlineSnapshot: "browser.ts snapshot() + testing/playwright callInPage()",
+  tabSequenceSnapshot:
+    "browser.ts snapshot() + testing/playwright callInPage()",
 
   // BrowserSession.call(fn, …) — the CLI and MCP tree checkpoints.
   checkpointTree: "cli/mcp via session.call()",
@@ -43,12 +45,12 @@ const CONSUMERS: Record<string, string> = {
   // Asked before the MCP server walks from, or leaves out, what a model named.
   withheldChoicePart: "mcp via session.call()",
 
-  // testing/playwright evalFn() — the Vitest/Jest assertion matchers.
-  assertNoUnlabeledInteractive: "testing/playwright evalFn()",
-  assertHeadingOrder: "testing/playwright evalFn()",
-  assertDialogsLabeled: "testing/playwright evalFn()",
-  assertLandmarkStructure: "testing/playwright evalFn()",
-  assertUniqueInteractiveNames: "testing/playwright evalFn()",
+  // testing/playwright callInPage() — the Vitest/Jest assertion matchers.
+  assertNoUnlabeledInteractive: "testing/playwright callInPage()",
+  assertHeadingOrder: "testing/playwright callInPage()",
+  assertDialogsLabeled: "testing/playwright callInPage()",
+  assertLandmarkStructure: "testing/playwright callInPage()",
+  assertUniqueInteractiveNames: "testing/playwright callInPage()",
 
   // Thrown by the assert* helpers inside the page. Exported so a caller
   // evaluating the IIFE directly can identify what it caught; the class itself

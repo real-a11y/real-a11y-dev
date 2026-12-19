@@ -8,6 +8,8 @@ navigation "On this page"
     listitem
       link "Narrowing the root"
     listitem
+      link "Leaving a subtree out (exclude)"
+    listitem
       link "Auditing the native tree"
     listitem
       link "Recording a timeline"
@@ -98,6 +100,15 @@ main
           code "false"
         cell "Withhold every field value and all rich-text editor content, with either tree. See Strict mode."
           link "Strict mode"
+      row
+        cell "exclude"
+          code "exclude"
+        cell "string[]"
+          code "string[]"
+        cell "[]"
+          code "[]"
+        cell "CSS selectors for what to leave out of every read, with either tree: each match, with everything under it. See Leaving a subtree out."
+          link "Leaving a subtree out"
   heading "Narrowing the root" (level 2)
   button "Copy Code"
   code "// Audit only the main content area const sn = await attach(page, { rootSelector: "main" }); await sn.assertNoUnlabeledInteractive();"
@@ -113,6 +124,78 @@ main
     text "It works with either tree. With the native tree, the default, the scope follows Chromium's tree and never widens to the page; see"
     link "Scoping to a root"
     text "."
+  heading "Leaving a subtree out (exclude)" (level 2)
+    code "exclude"
+  button "Copy Code"
+  code "const sn = await attach(page, { exclude: ["#dev-overlay", "nextjs-portal"] }); await sn.assertHeadingOrder(); // the page, without the overlay expect(await sn.tabSequenceSnapshot()).toMatchSnapshot(); // the stops that are left"
+  paragraph
+    code "exclude"
+    text "is a list of CSS selectors. Every element one of them matches is left out of every read the handle makes, with everything under it: the three snapshots, the DOM view and the five assertions. It is for what is on the page and not the page's, such as a framework's dev overlay or a chat widget. It is the same option as the CLI's"
+    link "--exclude"
+      code "--exclude"
+    text "and the jsdom helpers'"
+    link "exclude"
+      code "exclude"
+    text "."
+  list
+    listitem
+      strong "It works with either tree."
+      text "The native tree is read whole and each match's rows are cut from it, with what Chromium puts under them: a shadow host's content, an"
+      code "<iframe>"
+      text "'s document. The tab sequence and"
+      code "treeSnapshot({ mode: "dom" })"
+      text ", which walk the page, leave the same elements out of the walk."
+    listitem
+      strong "What is left is still the page"
+      text ", where a"
+      code "rootSelector"
+      text "that holds everything but the overlay is one element."
+      code "assertHeadingOrder()"
+      text "and"
+      code "assertLandmarkStructure()"
+      text "check the whole page, and what was left out doesn't count: a page whose only"
+      code "<h1>"
+      text "is inside the list rejects with"
+      code "Missing <h1>"
+      text "."
+    listitem
+      strong "Each snapshot says what its read left out."
+      text "It opens with one"
+      code "Excluded: <selector>"
+      text "line per selector, then a blank line, so a changed list shows in the snapshot. The line carries no count: the snapshot is the same whether or not the overlay was mounted."
+    listitem
+      strong
+        text "Selectors match as"
+        code "document.querySelectorAll"
+        text "matches them"
+      text ": in the page's own document, never inside a shadow root or an"
+      code "<iframe>"
+      text ", and again on each read. One that matches nothing is not an error, since an overlay is often not mounted yet."
+    listitem
+      strong "A name that reads text from what was left out is kept"
+      text ", as through"
+      code "aria-labelledby"
+      text "."
+    listitem
+      strong "A string that is not a selector rejects"
+      text "on the first read:"
+      code "exclude "!!" is not a valid CSS selector."
+      text "Anything but an array of strings makes"
+      code "attach()"
+      text "itself reject."
+    listitem
+      strong
+        text "A"
+        code "rootSelector"
+        text "inside the list rejects"
+      text ":"
+      code "rootSelector "#dev-overlay button" names an element inside what exclude leaves out."
+  paragraph
+    text "With a modal dialog open, both trees decide the page checks the same way, as"
+    link "the jsdom helpers do"
+    text "."
+    code "recordTimeline()"
+    text "takes no list: it records the page as it is."
   heading "Auditing the native tree" (level 2)
   paragraph
     text "By default"

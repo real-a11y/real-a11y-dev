@@ -10,10 +10,12 @@ import {
   isGhostStop,
   isExtractionResult,
   linearize,
+  requireSameExclude,
   treeInputError,
 } from "@real-a11y-dev/core";
 
-import { extract } from "./extract.js";
+import { splitExcluded, underExcluded } from "./excluded-header.js";
+import { extractFor } from "./extract.js";
 import { carriesState, statesBlock } from "./states-block.js";
 
 /** A DOM root to extract from, or an already-extracted tree. */
@@ -67,6 +69,21 @@ export interface SerializeOptions {
    * built at extraction, and nothing here could take a value back out of it.
    */
   redactInput?: boolean;
+  /**
+   * CSS selectors for what to leave out of the read: every match in the
+   * root's document, with everything under it. For what is on the page and
+   * not the page's, such as a dev overlay or a chat widget. The same option
+   * as the CLI's `--exclude` and the native producer's `nativeTree({ exclude })`.
+   *
+   * Given a DOM root, it extracts without them, and the tree's
+   * `source.exclude` says what went; a root inside one throws. Given a tree,
+   * the tree must have been read with the same list, or this throws: nothing
+   * here could take more out of it.
+   *
+   * The text then opens with one `Excluded: <selector>` line per selector and
+   * a blank line, so a snapshot says what its read left out.
+   */
+  exclude?: readonly string[];
 }
 
 /**
@@ -173,13 +190,16 @@ function toTree(
   input: SerializeInput,
   mode: "a11y" | "dom",
   fn: string,
-  redactInput = false,
+  { redactInput, exclude }: Pick<SerializeOptions, "redactInput" | "exclude">,
 ): ExtractionResult {
   // Any truthy value, as the extractor reads it: one answer to "was strict
   // mode asked for", whichever branch runs.
   const strict = Boolean(redactInput);
-  if (isDomRoot(input)) return extract(input, mode, { redactInput: strict });
+  if (isDomRoot(input)) {
+    return extractFor(fn, input, mode, { redactInput: strict, exclude });
+  }
   if (!isExtractionResult(input)) throw treeInputError(fn, input);
+  requireSameExclude(fn, input, exclude);
   // A privacy option that silently did nothing would be worse than none.
   if (strict && input.source?.redactInput !== true) {
     throw new TypeError(
@@ -247,7 +267,7 @@ export function serializeTree(
     states = true,
   } = options;
   const redact = ensureGlobalFlags(options.redact);
-  const tree = toTree(input, mode, "serializeTree", options.redactInput);
+  const tree = toTree(input, mode, "serializeTree", options);
   const block = blockWriter(states, redact);
   const focusedId = markFocus ? tree.focusedId : undefined;
 
@@ -275,7 +295,7 @@ export function serializeTree(
       `${indent}${nodeLabel(node, redact, values)}${block(node)}${focusSuffix}`,
     );
   }
-  return lines.join("\n");
+  return underExcluded(lines.join("\n"), options.exclude);
 }
 
 /**
@@ -288,17 +308,15 @@ export function serializeOutline(
 ): string {
   const { markFocus = true } = options;
   const redact = ensureGlobalFlags(options.redact);
-  const tree = toTree(input, "a11y", "serializeOutline", options.redactInput);
+  const tree = toTree(input, "a11y", "serializeOutline", options);
   const focusedId = markFocus ? tree.focusedId : undefined;
   const entries = getOutline(tree);
-  if (entries.length === 0) return "(no headings)";
-  return entries
-    .map((e) => {
-      const marker = e.id === focusedId ? " [focused]" : "";
-      const name = redactText(e.name, redact);
-      return `${"  ".repeat(Math.max(0, e.level - 1))}h${e.level} ${name}${marker}`;
-    })
-    .join("\n");
+  const lines = entries.map((e) => {
+    const marker = e.id === focusedId ? " [focused]" : "";
+    const name = redactText(e.name, redact);
+    return `${"  ".repeat(Math.max(0, e.level - 1))}h${e.level} ${name}${marker}`;
+  });
+  return underExcluded(lines.join("\n") || "(no headings)", options.exclude);
 }
 
 /**
@@ -331,22 +349,17 @@ export function serializeTabSequence(
   const redact = ensureGlobalFlags(options.redact);
   // The DOM view, which keeps a focusable control inside `aria-hidden`; the
   // a11y view drops it, so a ghost stop could never show.
-  const tree = toTree(
-    input,
-    "dom",
-    "serializeTabSequence",
-    options.redactInput,
-  );
+  const tree = toTree(input, "dom", "serializeTabSequence", options);
   const line = tabStopWriter(redact, values, states);
   const focusedId = markFocus ? tree.focusedId : undefined;
-  const seq = getTabSequence(tree);
-  if (seq.length === 0) return "(nothing focusable)";
-  return seq
-    .map(
-      (n) =>
-        `${line(n)}${isGhostStop(n) ? " [aria-hidden]" : ""}${n.id === focusedId ? " [focused]" : ""}`,
-    )
-    .join("\n");
+  const stops = getTabSequence(tree).map(
+    (n) =>
+      `${line(n)}${isGhostStop(n) ? " [aria-hidden]" : ""}${n.id === focusedId ? " [focused]" : ""}`,
+  );
+  return underExcluded(
+    stops.join("\n") || "(nothing focusable)",
+    options.exclude,
+  );
 }
 
 /** One tab stop's line, `role "name" = "value" {states}`, with no marker.
@@ -395,11 +408,13 @@ export function serializeTabStop(
  * The `(nothing focusable)` sentinel and empty input pass through unchanged.
  */
 export function numberTabStops(tabs: string): string {
-  if (tabs === "" || tabs === "(nothing focusable)") return tabs;
-  return tabs
+  // A sequence read with `exclude` opens with what it left out: no stop.
+  const { header, view } = splitExcluded(tabs);
+  if (view === "" || view === "(nothing focusable)") return tabs;
+  const numbered = view
     .split("\n")
-    .map((line, i) => `${String(i + 1).padStart(2, "0")}. ${line}`)
-    .join("\n");
+    .map((line, i) => `${String(i + 1).padStart(2, "0")}. ${line}`);
+  return header + numbered.join("\n");
 }
 
 // ─── tree diff ───────────────────────────────────────────────────────────────
