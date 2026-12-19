@@ -21,10 +21,14 @@ import type { ElementRefMap } from "../utils/element-ref.js";
 
 import {
   safeMatches,
+  safeNodeType,
   safeOwnerDocument,
+  safeParentElement,
   safeQuerySelectorAll,
+  safeRootNode,
 } from "./clobber-safe.js";
 import { behindModalOf, modalsShown } from "./exclude-modal.js";
+import { getDescendantText, type DescendantTextMemo } from "./field-text.js";
 import { flatParentElement } from "./flat-tree.js";
 import { isModal } from "./overlay-scope.js";
 
@@ -70,13 +74,60 @@ export function exclusionOf(
   return { matched, elements };
 }
 
-/** Is `element` one of `excluded`, or inside one in the flat tree, where a
- *  shadow root's content is inside its host? */
-function isExcluded(element: Element, excluded: ReadonlySet<Element>): boolean {
-  for (let el: Element | null = element; el; el = flatParentElement(el)) {
-    if (excluded.has(el)) return true;
+/**
+ * The one of `excluded` that `node` is, or is inside in the flat tree, where
+ * a shadow root's content is inside its host.
+ */
+export function excludedAround(
+  node: Node,
+  excluded: ReadonlySet<Element>,
+): Element | undefined {
+  if (excluded.size === 0) return undefined;
+  let el =
+    safeNodeType(node) === 1 ? (node as Element) : safeParentElement(node);
+  for (; el; el = flatParentElement(el)) {
+    if (excluded.has(el)) return el;
   }
-  return false;
+  return undefined;
+}
+
+function isExcluded(element: Element, excluded: ReadonlySet<Element>): boolean {
+  return excludedAround(element, excluded) !== undefined;
+}
+
+/**
+ * Whether a list that named `element` at the last look names it still, as
+ * {@link exclusionOf} finds it: in its document's own tree.
+ */
+export function stillExcluded(
+  element: Element,
+  selectors: readonly string[],
+): boolean {
+  return (
+    safeRootNode(element) === safeOwnerDocument(element) &&
+    selectors.some((selector) => safeMatches(element, selector))
+  );
+}
+
+/** Whether two looks at one page found the same elements to leave out, and
+ *  as many of them for each selector. */
+export function sameExclusion(a: Exclusion, b: Exclusion): boolean {
+  return (
+    a.elements.size === b.elements.size &&
+    a.matched.every(
+      (entry, index) => entry.elements === b.matched[index]?.elements,
+    ) &&
+    [...a.elements].every((element) => b.elements.has(element))
+  );
+}
+
+/** Whether one of `excluded` is one of `regions`, or inside one. */
+export function holdsExcluded(
+  regions: readonly Element[],
+  excluded: ReadonlySet<Element>,
+): boolean {
+  const within = new Set(regions);
+  return [...excluded].some((element) => isExcluded(element, within));
 }
 
 /**
@@ -168,6 +219,46 @@ function cutElements(
 }
 
 /**
+ * A memo for text previews (`getDescendantText`) in which each of `elements`
+ * holds no text, so no preview read with it carries what a tree leaves out.
+ */
+export function previewsWithout(
+  elements: ReadonlySet<Element>,
+): DescendantTextMemo {
+  const memo: DescendantTextMemo = new WeakMap();
+  for (const element of elements) {
+    memo.set(element, { lead: false, text: "", more: false });
+  }
+  return memo;
+}
+
+/**
+ * Read again, without what was cut, the text preview of each element around
+ * it (`dom.descendantText`). An element whose only content went is a leaf
+ * now, and a leaf's preview is what a panel shows on its row. A preview that
+ * was kept empty stays so: strict mode keeps none, and neither does a media
+ * element.
+ */
+function renewPreviews(
+  nodes: Map<string, SemanticNode>,
+  elements: ReadonlySet<Element>,
+  refs: ElementRefMap,
+): void {
+  const memo = previewsWithout(elements);
+  const done = new Set<Element>();
+  for (const element of elements) {
+    let around = flatParentElement(element);
+    for (; around && !done.has(around); around = flatParentElement(around)) {
+      done.add(around);
+      const id = refs.findId(around);
+      const node = id === undefined ? undefined : nodes.get(id);
+      if (!node?.dom?.descendantText) continue;
+      node.dom.descendantText = getDescendantText(around, memo);
+    }
+  }
+}
+
+/**
  * Take every excluded element's node out of `nodes`, with everything under
  * it. Nothing is left when `root`, where the walk started, is one or sits
  * inside one. Returns what the tree's `source` says about it.
@@ -190,6 +281,7 @@ export function cutExcluded(
   // What the page showed of its modal dialogs, read before any of it goes.
   const shown = elements.size > 0 ? modalsShown(nodes, root, refs) : undefined;
   cutElements(nodes, elements, refs);
+  renewPreviews(nodes, elements, refs);
   const behindModal = shown && behindModalOf(shown, nodes, elements);
   return {
     exclude: matched,

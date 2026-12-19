@@ -596,6 +596,48 @@ describe("<SemanticNavigator />", () => {
     }, WAIT);
   });
 
+  it("leaves `exclude` out of the tree, without widening for it or remounting for a list written inline", async () => {
+    // A dev overlay portaled to <body>: its status region widens the tree to
+    // <body> unless the list names it.
+    function App({ exclude }: { exclude?: string[] }) {
+      const rootRef = useRef<HTMLDivElement>(null);
+      return (
+        <>
+          {createPortal(
+            <aside id="dev-overlay">
+              <p role="status">3 queries</p>
+            </aside>,
+            document.body,
+          )}
+          <div ref={rootRef}>
+            <button>Go</button>
+          </div>
+          <SemanticNavigator root={rootRef} exclude={exclude} />
+        </>
+      );
+    }
+    const { container, rerender } = render(<App exclude={["#dev-overlay"]} />);
+    const host = divAt(container, 1);
+    const tree = await findInPanel(host, '[role="tree"]');
+
+    expect(tree.textContent).toContain("Go");
+    expect(tree.textContent).not.toContain("3 queries");
+    expect(
+      host.shadowRoot!.querySelector(".sn-excluded")!.textContent,
+    ).toContain("Excluded: #dev-overlay (1 element)");
+
+    // A new array holding the same selectors: the same panel.
+    rerender(<App exclude={["#dev-overlay"]} />);
+    expect(host.shadowRoot!.querySelector('[role="tree"]')).toBe(tree);
+
+    // Another list is another panel, and this one widens to the overlay.
+    rerender(<App />);
+    await waitFor(() => {
+      expect(host.shadowRoot!.textContent).toContain("3 queries");
+      expect(host.shadowRoot!.querySelector(".sn-excluded")).toBeNull();
+    }, WAIT);
+  });
+
   it("colours the floating panel's frame by `theme`, live under `auto`", async () => {
     // The frame used to be white with a light title bar whatever `theme` was,
     // so a dark tree sat in a white frame. jsdom has no matchMedia, so a stub

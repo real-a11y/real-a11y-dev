@@ -62,6 +62,7 @@ Returns an `InspectorInstance`.
 | `enablePicker` | `boolean` | `false` | Surface a DevTools-style "select an element in the page" picker (toolbar button + Ctrl/Cmd+Shift+C); off by default because it captures document-level clicks. A pick selects the picked element's row in the view that is showing. In the TAB view a pick inside a tab stop (an icon in a link) selects that tab stop, and a pick that is no tab stop leaves the selection alone; the panel says which in a status line. With a role filter on, a pick works the same way on its rows, and a pick with no row there clears the filter and selects the row in the tree. |
 | `markChanges` | `boolean` | `true` | Mark what each update of the tree changed: new and changed rows keep a coloured edge, flash as they come and say what changed, a bar under the tree counts it and lists the rows removed, Alt+N and Alt+Shift+N go from change to change, and what a click, a key or an action of the user's changed is said to a screen reader. `false` marks nothing until the toolbar's checkpoint (⎌) is pressed, which marks everything since. |
 | `defaultShowFullNames` | `boolean` | `false` | Start the tree with names in full, widening to fit the longest and scrolling sideways, instead of ending a long name in an ellipsis. Only where the panel starts: the user switches it from the toolbar's Settings (⚙), and their choice then holds for the life of the page, in every inspector on it: those open follow it at once, and it holds through `refresh()`, `setRoot()` and every later `createInspector()`. |
+| `exclude` | `string[]` | — | CSS selectors for what is on the page but is not the page's: a dev overlay, a chat widget. Every match in the root's document is left out of the panel's tree with everything under it, in each view, and out of `getTree()`. An overlay the list names never widens the tree to the whole page, and a change inside one reads nothing again. The panel lists each selector over the tree with how many elements it matched (`Excluded: #dev-overlay (1 element)`); none is no error. A match inside a shadow root or a frame is not found. A string that is not a selector throws from `createInspector()`. See [Leaving part of the page out](#leaving-part-of-the-page-out). |
 | `styleNonce` | `string` | — | CSP nonce applied to injected `<style>` elements. |
 | `onNodeSelect` | `(node) => void` | — | Callback when a node is selected. |
 | `onViewModeChange` | `(mode) => void` | — | Called when the user picks another view in the toolbar (DOM, A11Y or TAB), with that view. Not called for `setViewMode()`, nor for a press of the view already showing. Keep it to restore the user's view in a later `createInspector()`, as `viewMode`. |
@@ -78,6 +79,37 @@ The panel marks what each update of the tree changed, so opening a menu shows th
 ::: tip Why `highlightOnHover` / `scrollHostOnSelect` / `focusHostOnActivate` default to false
 The inspector renders into the same document as your app, so activating a tree row could steal focus from the panel or scroll the page underneath you. The panel itself stays fully interactive either way — selection, chip navigation, keyboard movement — what's gated is the side effect on the *real* DOM element. `highlightOnHover` is the safe one to turn on: it only paints an outline over the page. Turn on the other two when the panel is your own inspection tool, and leave them off where end users see it.
 :::
+
+### Leaving part of the page out
+
+A dev overlay, a chat widget, a mock-response switcher: on the page, but not the page's. Name them in `exclude`, a list of CSS selectors, and every match goes from the panel's tree with everything under it, in the DOM, A11Y and TAB views and in `getTree()`:
+
+```ts
+const inspector = createInspector({
+  root: document.getElementById("app")!,
+  container: panel,
+  exclude: ["#dev-overlay", ".chat-widget"],
+});
+```
+
+The panel says what it left out over the tree, one line per selector, in the words [the command](/packages/cli) prints over a tree:
+
+```text
+Excluded: #dev-overlay (1 element)
+Excluded: .chat-widget (0 elements)
+```
+
+A selector that matches nothing is no error, since an overlay is often not mounted yet. The count follows it when it mounts.
+
+Two more things follow from the list:
+
+- **The tree is not widened for it.** A status region or a menu in an overlay beside your root [widens the tree to the whole page](/guide/troubleshooting#my-snapshot-contains-the-whole-page-not-the-component-i-passed). One the list names never does.
+- **Its changes read nothing again.** An overlay that redraws itself twice a second costs the panel nothing. The overlay mounting or leaving is still followed, and so is a change that makes an element start or stop matching a selector.
+- **What the page takes from it stays current.** A name is computed from what is on the page, left out or not: a button with `aria-labelledby` pointing into the overlay is named by the overlay's text, and a heading around a left-out badge reads the badge. The panel follows changes inside such an element, and reads again only what takes its name from there.
+
+A row's text preview, the grey text a leaf shows in the DOM view, carries nothing of what is left out. Selectors are matched in the root's document, so a match inside a shadow root or a frame is not found. A string that is not a selector throws `Invalid exclude: "##".` from `createInspector()`, and a value that is not an array of strings throws too. The list is the inspector's for as long as it lives: create another inspector for another list.
+
+A `<dialog>` the list names still makes the page behind it inert once it is opened with `showModal()`, left out or not. The tree is empty while it is open, with the `Excluded:` lines over it.
 
 ---
 
