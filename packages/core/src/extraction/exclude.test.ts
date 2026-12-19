@@ -277,6 +277,34 @@ describe("extractDomTree({ exclude })", () => {
       },
     );
 
+    it.each([`aria-hidden="true"`, "inert"])(
+      "says the page was not hidden when the page hidden by %s is what went",
+      (how) => {
+        // No overlay beside the dialog: its rows were the tree's only ones
+        // before the cut too, and what they hid is not the page's any more.
+        const html = `<div id="app" ${how}><main><h1>Page</h1></main></div>${dialog}`;
+        expect(behind(html, ["#app"])).toBe(false);
+        expect(behind(html, ["main"])).toBe(false);
+        // With the dialog gone too, the rows show no dialog: nothing to say.
+        expect(behind(html, ["#app", "#dialog"])).toBeUndefined();
+        // Only its heading went: a <main> is still hidden behind the dialog.
+        expect(behind(html, ["h1"])).toBeUndefined();
+        expect(behind(html, ["h1", "#dialog"])).toBe(true);
+      },
+    );
+
+    it("reads a page that hides neither as it does with no list", () => {
+      // The dialog is all the tree shows, and what went hid no <h1> or
+      // <main>: a page behind the dialog, for all anyone can tell.
+      for (const gone of [
+        `<div id="gone" aria-hidden="true"><p>Loading</p></div>`,
+        `<div id="gone" hidden></div>`,
+      ]) {
+        expect(behind(gone + dialog, ["#gone"])).toBeUndefined();
+        expect(behind(gone + dialog, ["#gone", "#dialog"])).toBe(true);
+      }
+    });
+
     it("reads a heading's level and a landmark's role from its markup", () => {
       const page = `<div role="main"><h2 aria-level="1">Page</h2></div>`;
       const html = hidden("inert", page);

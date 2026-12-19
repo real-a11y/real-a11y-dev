@@ -176,8 +176,8 @@ function frameContent(tree: ExtractionResult): Set<string> {
  *
  * A read that was asked to leave something out (`exclude`) says it itself
  * where what went is why the tree can't (`source.behindModal`): the dialog,
- * or all the page showed beside one. Anything else left out changes nothing
- * here: the tree is still the page's, without it.
+ * all the page showed beside one, or all it hid behind one. Anything else
+ * left out changes nothing here: the tree is still the page's, without it.
  */
 function modalOpen(
   tree: ExtractionResult,

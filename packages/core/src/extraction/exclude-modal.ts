@@ -85,10 +85,10 @@ export function modalsShown(
 }
 
 /**
- * Whether a modal dialog had hidden the page, where what is left of `nodes`
- * after `excluded` went would say otherwise. `undefined` when the tree shows
- * which: a row of the page's own is still there, or the dialog is and the page
- * was hidden behind it.
+ * Whether a modal dialog hides any of the page that is not in `excluded`,
+ * where what is left of `nodes` after the cut would say otherwise.
+ * `undefined` when the tree shows which: a row of the page's own is still
+ * there, or the dialog is and the page is hidden behind it.
  */
 export function behindModalOf(
   shown: ModalsShown,
@@ -97,18 +97,22 @@ export function behindModalOf(
 ): boolean | undefined {
   const { rows: left } = rowsOf(nodes, shown.rootId);
   if (!left.every((row) => shown.ofModals.has(row.id))) return undefined;
-  // With nothing beside the dialogs, the page was hidden. With something, the
-  // rows can't say: a dev overlay beside an app made inert gives the same
-  // ones as a page that held nothing but what was left out.
+  const notThePages = (element: Element): boolean =>
+    shown.dialogs.has(element) ||
+    safeGetAttribute(element, PANEL_HOST_ATTRIBUTE) !== null;
+  // The rows can't say: a dev overlay beside an app made inert gives the same
+  // ones as a page that held nothing but what was left out. The document
+  // can: a page is hidden behind the dialogs when it hides an <h1> or a
+  // <main> that is not in what was left out.
   const behind =
-    !shown.beside ||
     hidesPage(
       shown.root,
-      (element) =>
-        excluded.has(element) ||
-        shown.dialogs.has(element) ||
-        safeGetAttribute(element, PANEL_HOST_ATTRIBUTE) !== null,
-    );
+      (element) => excluded.has(element) || notThePages(element),
+    ) ||
+    // With nothing beside the dialogs, a page that hides neither anywhere
+    // reads as it does with no list: hidden, for all the tree can show. One
+    // that hides them only in what was left out has nothing behind a dialog.
+    (!shown.beside && !hidesPage(shown.root, notThePages));
   return behind === left.some(isModalDialog) ? undefined : behind;
 }
 

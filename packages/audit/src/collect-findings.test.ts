@@ -1534,6 +1534,41 @@ describe("a tree read with part of the page left out", () => {
   });
 });
 
+describe("a page hidden behind its own dialog, read with part of it left out", () => {
+  const PAGE_RULES = ["heading-order", "landmark-structure"] as const;
+  const DIALOG = `<div role="dialog" aria-modal="true" aria-label="Edit order"><button>Save</button></div>`;
+  const checks = (html: string, exclude: string[]) => {
+    const tree = extractDomTree(page(html), { exclude });
+    return {
+      missing: collectFindings(tree, [...PAGE_RULES]).map(
+        (f) => /Missing <\w+>/.exec(f.message)?.[0],
+      ),
+      skipped: skippedChecks(tree, [...PAGE_RULES]).map((s) => s.reason),
+    };
+  };
+  const hiddenPage = `<div id="app" inert><main><h1>Orders</h1></main></div>`;
+
+  it("can't say what the page lacks while what it hides is still the page's", () => {
+    const skipped = { missing: [], skipped: ["modal", "modal"] };
+    expect(checks(hiddenPage + DIALOG, [])).toEqual(skipped);
+    expect(checks(hiddenPage + DIALOG, ["#not-mounted"])).toEqual(skipped);
+    expect(checks(hiddenPage + DIALOG, ["h1"])).toEqual(skipped);
+  });
+
+  it("says what the page lacks when the hidden page is what was left out", () => {
+    // Nothing is behind the dialog now: the two checks run, as they do on
+    // the same page with the dialog closed.
+    const missing = {
+      missing: ["Missing <h1>", "Missing <main>"],
+      skipped: [],
+    };
+    expect(checks(hiddenPage + DIALOG, ["#app"])).toEqual(missing);
+    expect(
+      checks(`<div id="app"><main><h1>Orders</h1></main></div>`, ["#app"]),
+    ).toEqual(missing);
+  });
+});
+
 describe("a tree scoped to one element: the absence checks are skipped, not failed", () => {
   const NOT_H1 =
     "Not checked: Missing <h1> — the tree was read from one element, not the whole page, so it can't say whether the page has one. Read the whole page to check.";

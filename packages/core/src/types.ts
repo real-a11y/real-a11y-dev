@@ -184,13 +184,14 @@ export interface TreeSource {
    */
   exclude?: readonly ExcludedSelector[];
   /**
-   * Whether an open modal dialog had taken the rest of the page out of the
-   * accessibility tree, where what `exclude` left out is why the tree would
-   * say otherwise. `true`: it had, and the dialog is what went, so a missing
-   * `<h1>` would read as the page's when the page was never there to look at.
-   * `false`: it hadn't, and what went was all there was beside the dialog, so
-   * the page that was there would read as hidden. Absent when the tree itself
-   * shows which. Both producers say it, of a whole page's tree.
+   * Whether an open modal dialog hides any of the page that was asked about,
+   * where what `exclude` left out is why the tree would say otherwise.
+   * `true`: one does, and the dialog is what went, so a missing `<h1>` would
+   * read as the page's when the page was never there to look at. `false`:
+   * none does. What went was all there was beside the dialog, or all that
+   * was hidden behind it, so what is left would read as a page hidden.
+   * Absent when the tree itself shows which. Both producers say it, of a
+   * whole page's tree.
    */
   behindModal?: boolean;
   /**

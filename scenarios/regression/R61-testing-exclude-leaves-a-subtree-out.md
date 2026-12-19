@@ -74,7 +74,8 @@ In Chromium, once with `attach(page, { tree: "dom", ...out })` and once with
     a `role="dialog" aria-modal="true"` beside it and an overlay beside both. On
     a handle that leaves the dialog and the overlay out: `assertHeadingOrder()`
     and `assertLandmarkStructure()`. Then the same two on a page whose app is
-    not hidden, from a handle that leaves the app out
+    not hidden, from a handle that leaves the app out. Then on the first page
+    with no overlay, from a handle that leaves the `inert` app out
 
 ## Expected
 
@@ -110,7 +111,9 @@ In Chromium, once with `attach(page, { tree: "dom", ...out })` and once with
 - **14** — on both trees, the first page says `Not checked: Missing <h1>` and
   `Not checked: Missing <main>`: the page is there, hidden behind a dialog the
   read left out. The second says `Missing <h1>` and `Missing <main>` as
-  findings: the page was never hidden, and all of it is what went
+  findings: the page was never hidden, and all of it is what went. So does
+  the third: what the dialog hid is what went, so nothing of the page is
+  behind it
 
 ## Why this exists
 

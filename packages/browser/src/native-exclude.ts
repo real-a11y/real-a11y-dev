@@ -277,10 +277,16 @@ interface LeftOut {
  * Whether the page was hidden behind the open `modals`, when every row
  * `beside` them was left out.
  *
- * It was if there was no such row. With one, the rows can't say: a dev overlay
- * beside an app made inert gives the same ones as a page that had nothing but
- * what was left out. The DOM can: see {@link domHidesPage}. This project's own
+ * The rows can't say: a dev overlay beside an app made inert gives the same
+ * ones as a page that had nothing but what was left out. The DOM can: see
+ * {@link domHidesPage}, asked of what was not left out. This project's own
  * panel is no part of the page, so it changes nothing.
+ *
+ * With no such row, a page that hides no `<h1>` or `<main>` anywhere reads as
+ * it does with no list: hidden, for all the tree can show. One that hides them
+ * only in what was left out has nothing behind a dialog. That is a page its
+ * app hid: a `showModal()` dialog hides the page with no mark on it, so the
+ * document can't say what it took, and such a page stays hidden.
  */
 function hidBehind<D extends TreeDocument>(
   modals: readonly SemanticNode[],
@@ -292,11 +298,30 @@ function hidBehind<D extends TreeDocument>(
     id !== undefined && enrichment.get(id)?.panel === true;
   const idOf = (row: SemanticNode): number | undefined =>
     sourceOf(row.id)?.raw.backendDOMNodeId;
-  if (!exclude || beside.every((row) => isPanel(idOf(row)))) return true;
+  if (!exclude) return true;
   const dialogs = new Set(modals.map(idOf));
-  return domHidesPage(
+  const notThePages = (id: number): boolean => dialogs.has(id) || isPanel(id);
+  const kept = domHidesPage(
     exclude.document,
-    (id) => exclude.ids.has(id) || dialogs.has(id) || isPanel(id),
+    (id) => exclude.ids.has(id) || notThePages(id),
+  );
+  if (kept || !beside.every((row) => isPanel(idOf(row)))) return kept;
+  if (documents[0].prepared.nodes.some(isBlockedByModal)) return true;
+  return !domHidesPage(exclude.document, notThePages);
+}
+
+/**
+ * Chromium left the node out for a dialog opened with `showModal()`: the
+ * reason it gives for what such a dialog blocks, and for nothing an
+ * `aria-modal` one stands over.
+ */
+function isBlockedByModal(raw: RawAXNode): boolean {
+  const { ignoredReasons } = raw as {
+    ignoredReasons?: readonly { name?: string }[];
+  };
+  return (
+    ignoredReasons?.some((reason) => reason.name === "activeModalDialog") ??
+    false
   );
 }
 

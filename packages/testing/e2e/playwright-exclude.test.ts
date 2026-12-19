@@ -313,6 +313,30 @@ test.describe("exclude with a dialog the page marks modal, tree against tree", (
       said: ["Missing <h1>", "Missing <main>"],
     },
     {
+      name: "the inert page went from behind a dialog with nothing beside it: checked, and missing",
+      html: app("inert") + dialog,
+      exclude: ["#app"],
+      said: ["Missing <h1>", "Missing <main>"],
+    },
+    {
+      name: "the aria-hidden page went from behind a dialog with nothing beside it: checked, and missing",
+      html: app(`aria-hidden="true"`) + dialog,
+      exclude: ["#app"],
+      said: ["Missing <h1>", "Missing <main>"],
+    },
+    {
+      name: "only the hidden <h1> went, and its <main> is still behind the dialog: not checked",
+      html: app("inert") + dialog,
+      exclude: ["h1"],
+      said: ["Not checked: Missing <h1>", "Not checked: Missing <main>"],
+    },
+    {
+      name: "what went hid nothing, from a page that is its dialog alone: not checked",
+      html: `<div id="mount" hidden></div>` + dialog,
+      exclude: ["#mount"],
+      said: ["Not checked: Missing <h1>", "Not checked: Missing <main>"],
+    },
+    {
       name: "nothing matched: the page behind the dialog is not checked",
       html: app("inert") + dialog,
       exclude: ["#not-mounted"],
@@ -329,6 +353,43 @@ test.describe("exclude with a dialog the page marks modal, tree against tree", (
       }
     });
   }
+
+  test("the page behind a showModal() dialog left out: not checked, since nothing on it says it is hidden", async ({
+    page,
+  }) => {
+    await page.setContent(`<div id="app"><main><h1>Page</h1></main></div>
+      <dialog aria-label="Tools"><button>Close</button></dialog>
+      <script>document.querySelector("dialog").showModal()</script>`);
+    for (const tree of TREES) {
+      const sn = await attach(page, { tree, exclude: ["#app"] });
+      expect(await pageChecks(sn), tree).toEqual([
+        "Not checked: Missing <h1>",
+        "Not checked: Missing <main>",
+      ]);
+    }
+  });
+
+  test("a hidden overlay left out from behind a showModal() dialog: the page is still behind it, not checked", async ({
+    page,
+  }) => {
+    // The dialog hides the page with no mark on it, so the one mark there is,
+    // on the overlay, is no sign that nothing else is behind the dialog.
+    await page.setContent(`<div id="app"><main><h1>Page</h1></main></div>
+      <aside id="tools" aria-hidden="true"><h1>Dev tools</h1></aside>
+      <dialog aria-label="Edit"><button>Save</button></dialog>
+      <script>document.querySelector("dialog").showModal()</script>`);
+    for (const exclude of [["#tools"], ["#tools", "h1"], ["#app", "#tools"]]) {
+      for (const tree of TREES) {
+        for (const redactInput of [false, true]) {
+          const sn = await attach(page, { tree, exclude, redactInput });
+          expect(await pageChecks(sn), `${tree} ${exclude.join()}`).toEqual([
+            "Not checked: Missing <h1>",
+            "Not checked: Missing <main>",
+          ]);
+        }
+      }
+    }
+  });
 
   test("a showModal() dialog left out: the page behind it is not checked", async ({
     page,

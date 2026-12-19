@@ -219,6 +219,29 @@ describe("an aria-modal dialog and what it stood beside", () => {
     ).toEqual({ missing: ["Missing <h1>"], skipped: [] });
   });
 
+  it("reports what the page lacks when the page hidden behind the dialog is what is left out", async () => {
+    const reported = {
+      missing: ["Missing <h1>", "Missing <main>"],
+      skipped: [],
+    };
+    const skipped = { missing: [], skipped: ["modal", "modal"] };
+    const page = `<main><h1>Orders</h1></main>`;
+    for (const how of ["inert", `aria-hidden="true"`]) {
+      // Nothing beside the dialog, before the cut or after it.
+      const body = `<div id="app" ${how}>${page}</div>${COOKIES}`;
+      expect(await checks(body, [])).toEqual(skipped);
+      expect(await checks(body, ["#app"])).toEqual(reported);
+      // Its heading alone: a <main> is still hidden behind the dialog.
+      expect(await checks(body, ["h1"])).toEqual(skipped);
+    }
+    // A showModal() dialog hides the page with no mark on it, so there the
+    // page reads as it does with no list.
+    const top = `<div id="app">${page}</div><dialog id="edit" aria-label="Edit"><button>Save</button></dialog>
+      <script>document.getElementById("edit").showModal();</script>`;
+    expect(await checks(top, [])).toEqual(skipped);
+    expect(await checks(top, ["#app"])).toEqual(skipped);
+  });
+
   it("isn't taken in by a hidden icon or backdrop beside the dialog", async () => {
     const reported = {
       missing: ["Missing <h1>", "Missing <main>"],
