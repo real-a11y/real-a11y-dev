@@ -19,6 +19,10 @@
 
 ## Unreleased
 
+- Internal refactor, no behaviour change: the role-filtered list and the TAB
+  view work out where an arrow key, Home or End moves the selection in one
+  shared helper
+  ([#904](https://github.com/real-a11y/real-a11y-dev/pull/904)).
 - Internal refactor, no behaviour change: two steps of the background
   worker's look after unplaced frames moved to `frame-place-requests.ts`
   ([#905](https://github.com/real-a11y/real-a11y-dev/pull/905)).

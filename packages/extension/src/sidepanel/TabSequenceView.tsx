@@ -23,6 +23,7 @@ import {
   useEffect,
 } from "preact/hooks";
 
+import { listNavIndex } from "./list-nav.js";
 import { handleListScopeKey } from "./scope.js";
 
 function tabindexOf(node: DomSemanticNode): number | null {
@@ -132,31 +133,15 @@ export function TabSequenceView({
       // act on the page.
       if (handleListScopeKey(e, { scoped: false })) return;
 
+      const moved = listNavIndex(e.key, selectedIndex, items.length);
+      if (moved !== null) {
+        e.preventDefault();
+        typeAhead.current.clear();
+        selectAt(moved);
+        return;
+      }
+
       switch (e.key) {
-        case "ArrowDown": {
-          e.preventDefault();
-          typeAhead.current.clear();
-          selectAt(Math.min(selectedIndex + 1, items.length - 1));
-          break;
-        }
-        case "ArrowUp": {
-          e.preventDefault();
-          typeAhead.current.clear();
-          selectAt(Math.max(selectedIndex - 1, 0));
-          break;
-        }
-        case "Home": {
-          e.preventDefault();
-          typeAhead.current.clear();
-          selectAt(0);
-          break;
-        }
-        case "End": {
-          e.preventDefault();
-          typeAhead.current.clear();
-          selectAt(items.length - 1);
-          break;
-        }
         case "Enter": {
           e.preventDefault();
           typeAhead.current.clear();
