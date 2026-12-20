@@ -14,6 +14,13 @@ button "Copy Code"
 generic
 table
 link "getViewMode()"
+link "Leaving part of the page out"
+button "Copy Code"
+generic
+link "the command"
+button "Copy Code"
+generic
+link "widens the tree to the whole page"
 button "Copy Code"
 generic
 button "Copy Code"

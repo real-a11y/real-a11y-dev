@@ -9,7 +9,9 @@ status: Active
 validFrom: "react ≥ 0.1.0-beta.11 · inspector ≥ 0.1.0-beta.11, from the registry on the `beta` tag. Next.js App Router specifically — a client-only SPA doesn't exercise the SSR risk"
 validUntil: ""
 expected: "installs into a fresh Next.js App Router project, renders client-side, no hydration/SSR errors"
-twin: R20
+twin:
+  - R20
+  - R62
 covers:
   - packages.@real-a11y-dev/react
   - packages.@real-a11y-dev/inspector
@@ -52,6 +54,9 @@ template turned on (16.4 enables `cacheComponents`). Then install
 8. Repeat 2–5 against the production build
 9. Try mounting it in a Server Component and read the error — under `next dev` **and**
    `next build`, which report it differently
+10. Portal a dev overlay into `<body>` from the page, `<aside id="dev-overlay">` with a
+    `<p role="status">` whose text a timer changes twice a second, and pass
+    `exclude={["#dev-overlay"]}` to the navigator, written inline. Then take the prop away
 
 ## Expected
 
@@ -76,6 +81,12 @@ template turned on (16.4 enables `cacheComponents`). Then install
   does not
 - **9** — a clear error or documented guidance, not an inscrutable stack trace, in dev and
   in `next build`
+- **10** — on react ≥ 0.1.0-beta.27, the panel reads `Excluded: #dev-overlay (1 element)`
+  over a tree that holds nothing of the overlay, and the tree is the page's own: the
+  overlay's status region does not widen it. The ticking text marks no row changed, and the
+  panel does not flicker or lose its place: an inline list is not a new list on each
+  render. With the prop gone the overlay's rows are back, changing twice a second. On react
+  0.1.0-beta.26 and older the prop is ignored: the old behaviour, not a fail
 
 ## Why this exists
 
@@ -89,6 +100,10 @@ failure here blocks the largest single group of adopters.
 
 Step 7 matters independently: dev-mode React is forgiving in ways production isn't, so "works in
 dev" is not evidence.
+
+Step 10 is the twin of **R62**: a dev overlay is what a Next.js app in development has, and
+`exclude` is what keeps it out of the panel. The jsdom tests can't show a panel that
+re-renders with every tick; a running app can.
 
 The panel-contains-the-page check in **2** and the controls in **4** came from the beta.19
 dogfood. Every earlier run passed **2** on a panel that was visibly there and observed nothing:

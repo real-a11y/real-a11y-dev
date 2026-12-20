@@ -5,6 +5,7 @@ h1 @real-a11y-dev/react
     h3 Props
     h3 Moving and resizing the floating panel
     h3 Inspecting a modal dialog
+    h3 Leaving a dev overlay out
   h2 useSemanticTree(rootRef, options?)
     h3 Concurrent-mode safety
   h2 useActiveModal(rootRef)

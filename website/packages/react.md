@@ -63,6 +63,7 @@ function App() {
 | `enablePicker` | `boolean` | `false` | Surface a DevTools-style element picker (⦿ button + Ctrl/Cmd+Shift+C). A pick selects the picked element's row in the view that is showing. In the TAB view a pick inside a tab stop (an icon in a link) selects that tab stop, and a pick that is no tab stop leaves the selection alone; the panel says which in a status line. With a role filter on, a pick works the same way on its rows, and a pick with no row there clears the filter and selects the row in the tree. |
 | `markChanges` | `boolean` | `true` | Mark what each update of the tree changed, and say what a click, a key or an action of the user's changed (see [the inspector's _What changed_](/packages/inspector#what-changed)). `false` marks nothing until the toolbar's checkpoint (⎌) is pressed. |
 | `defaultShowFullNames` | `boolean` | `false` | Start the tree with names in full, widening to fit the longest and scrolling sideways, instead of ending a long name in an ellipsis. Only where the panel starts: the user switches it from the toolbar's Settings (⚙), and their choice holds for the life of the page, in every navigator on it, whatever remounts the component. |
+| `exclude` | `string[]` | — | CSS selectors for what is on the page but is not the page's: a dev overlay, a chat widget. Every match in the root's document is left out of the panel's tree with everything under it, in each view. An overlay the list names never widens the tree to the whole page, and a change inside one reads nothing again. The panel lists each selector over the tree with how many elements it matched; none is no error. The list is compared by what it holds, so an array written inline is fine; a list that changes remounts the panel. See [Leaving a dev overlay out](#leaving-a-dev-overlay-out). |
 | `styleNonce` | `string` | — | CSP nonce for injected styles (mount-only — not updated on later prop changes). |
 | `onNodeSelect` | `(node: SemanticNode) => void` | — | Called when a tree node is selected. |
 | `onViewModeChange` | `(mode: TreeViewMode) => void` | — | Called when the user picks another view in the toolbar (DOM, A11Y or TAB), with that view. Not called for a change of `mode`. Feed it back into `mode` to control the view. |
@@ -122,6 +123,22 @@ Moving the panel remounts it, so its position, size, selection and expansion sta
 - **A containing block.** A `transform`, `filter`, `perspective`, `backdrop-filter`, `contain` or `will-change` on the dialog or an ancestor (a dialog's enter animation, say) makes that element the panel's containing block: the panel is placed, and clipped, within its box rather than the viewport.
 - **Light dismiss by geometry.** The panel is a child of the dialog but drawn outside its box, so a handler that closes the dialog on a click outside `dialog.getBoundingClientRect()` closes it on every click in the panel. Have it skip events from inside the panel: `if (event.target.closest("[data-real-a11y-panel]")) return;`.
 - **Escape.** The panel is inside the dialog now, so an Escape pressed in it, on a tree row or to close its Settings menu, also asks the dialog to close, and a modal `<dialog>` closes. (In the search field, an Escape that clears the text doesn't.) The panel doesn't cancel the key, so close its menus by clicking while a dialog holds it.
+
+### Leaving a dev overlay out
+
+A dev overlay or a chat widget mounted beside your app is on the page without being the page's. A status region or a menu in it also [widens the tree to the whole page](/guide/troubleshooting#my-snapshot-contains-the-whole-page-not-the-component-i-passed), since nothing in the markup tells it from your app's own portal. Name it in `exclude`:
+
+```tsx
+<SemanticNavigator
+  root={rootRef}
+  floating
+  exclude={["#dev-overlay", ".chat-widget"]}
+/>
+```
+
+Every match goes from the tree with everything under it, the tree is no longer widened for it, and its changes read nothing again. The panel says what it left out over the tree, `Excluded: #dev-overlay (1 element)`, and a selector that matches nothing yet reads `(0 elements)` until its overlay mounts. The inspector's [Leaving part of the page out](/packages/inspector#leaving-part-of-the-page-out) has the rest: where selectors are matched, and what a modal dialog in the list does.
+
+The hooks take no `exclude`: `useSemanticTree` and `useActiveModal` read the root as it is.
 
 ::: tip Why `highlightOnHover` / `scrollHostOnSelect` / `focusHostOnActivate` default to false
 `<SemanticNavigator />` renders into the same document as your app, so activating a tree row could steal focus from the panel or scroll the page underneath you. The panel itself stays fully interactive either way — row selection, cross-link chip navigation, keyboard movement — what's gated is the side effect on the *real* DOM element. `highlightOnHover` is the safe one to turn on: it only paints an outline over the page. Turn on the other two when the panel is your own inspection tool, and leave them off where end users see it.

@@ -879,6 +879,14 @@ main
       text "removed and"
       code "~"
       text "changed lines coloured."
+    listitem
+      strong "What a tree was read without."
+      text "A snapshot taken with"
+      link "exclude"
+        code "exclude"
+      text "lists each selector over its tree, with how many elements it matched in that run:"
+      code "Excluded: #dev-overlay (1 element)"
+      text ". The text beside it opens with the same lines, less the count."
   paragraph
     text "Its"
     code ".snap"

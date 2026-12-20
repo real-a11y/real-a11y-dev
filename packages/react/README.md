@@ -27,6 +27,8 @@ function App() {
 
 A modal dialog puts a floating panel in `document.body` out of reach, as it does the rest of the page: `showModal()` makes it inert, and a library that sets `aria-hidden` on `<body>`'s other children hides it from screen readers and Tab. Pass the open dialog as `container` (`container={open ? dialog : null}`) to portal the panel into it. See [Inspecting a modal dialog](https://real-a11y.dev/packages/react#inspecting-a-modal-dialog).
 
+A dev overlay or a chat widget beside your app is not the page's. Name it in `exclude` (`exclude={["#dev-overlay"]}`): the panel leaves it out of the tree, says so over the tree, never widens the tree to the whole page for it, and reads nothing again when it changes. See [Leaving a dev overlay out](https://real-a11y.dev/packages/react#leaving-a-dev-overlay-out).
+
 ## What's in the box
 
 - `<SemanticNavigator />` — drop-in tree panel (inline or floating mode, Shadow DOM isolated)

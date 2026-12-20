@@ -43,6 +43,7 @@ import { useSearch } from "../hooks/useSearch.js";
 import { useHiddenChanges } from "../hooks/useTreeChanges.js";
 import { useTreeKeyboard } from "../hooks/useTreeKeyboard.js";
 import { useVirtualTree } from "../hooks/useVirtualTree.js";
+import { makeLinkLabel } from "../link-label.js";
 import { isEmptyTreeChanges } from "../tree-changes-diff.js";
 import {
   CHANGE_KEYSHORTCUTS,
@@ -53,6 +54,7 @@ import {
 
 import { expandAncestors, getVisibleNodeIds } from "../visible-rows.js";
 
+import { ExcludedNote } from "./ExcludedNote.js";
 import { FilteredList } from "./FilteredList.js";
 import { PickStatus } from "./PickStatus.js";
 import { TabSequenceView } from "./TabSequenceView.js";
@@ -81,14 +83,6 @@ export interface ControlsLink {
   label: string;
   /** True when the link came from the haspopup heuristic, not aria-controls. */
   inferred: boolean;
-}
-
-function makeLinkLabel(node: SemanticNode): string {
-  const role = node.a11y.role;
-  const name = node.a11y.name;
-  if (!name) return role;
-  const truncated = name.length > 24 ? name.slice(0, 24) + "…" : name;
-  return `${role} "${truncated}"`;
 }
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -632,6 +626,7 @@ export function TreePanel({
       />
       {changes && <ChangeNoticeRegion notice={marks.view.notice} />}
       {enablePicker && <PickStatus notice={pickNotice} />}
+      <ExcludedNote exclude={treeData.source?.exclude} />
       <div
         ref={isTreeBranch ? containerRef : undefined}
         class="sn-tree-container"

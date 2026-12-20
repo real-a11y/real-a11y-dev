@@ -46,6 +46,7 @@ export {
   type RedactInputOption,
 } from "./extraction/dom-extractor.js";
 export {
+  exclusionOf,
   isLeftOut,
   requireRootKept,
   requireSameExclude,

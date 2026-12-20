@@ -14,12 +14,17 @@ button "Copy Code"
 generic
 table
 link "the inspector's What changed"
+link "Leaving a dev overlay out"
 link "Moving and resizing the floating panel"
 link "Inspecting a modal dialog"
 table
 link "inert"
 button "Copy Code"
 generic
+link "widens the tree to the whole page"
+button "Copy Code"
+generic
+link "Leaving part of the page out"
 button "Copy Code"
 generic
 table

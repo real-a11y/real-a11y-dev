@@ -207,6 +207,22 @@ describe("extractDomTree({ exclude })", () => {
       const tree = read(overlay, ["#menu"], { root: "#root" });
       expect(tree.nodes.get(tree.rootId)?.dom?.attributes?.id).toBe("root");
     });
+
+    it("does not widen from a root it leaves out: that reads nothing", () => {
+      const tree = read(overlay, ["#root"], { root: "#root" });
+      expect(tree.nodes.size).toBe(0);
+      expect(tree.rootId).toBe("");
+      expect(tree.source?.exclude).toEqual([
+        { selector: "#root", elements: 1 },
+      ]);
+    });
+
+    it("does not widen from a root inside what it leaves out", () => {
+      const inside = `<section id="shell">${overlay}</section>
+        <div role="status">Saved</div>`;
+      const tree = read(inside, ["#shell"], { root: "#root" });
+      expect(tree.nodes.size).toBe(0);
+    });
   });
 
   describe("with a modal dialog open", () => {

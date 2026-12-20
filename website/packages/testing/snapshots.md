@@ -377,6 +377,7 @@ The page is one self-contained file. It opens from disk, needs no server, and wo
 - **A tab sequence or an outline on its view.** A `boxedTabSequenceSnapshot()` opens its tree on the TAB view, and a `boxedOutlineSnapshot()` on the headings filter, each badged `tabs` or `outline` in the list. The rest of the tree is a click away. A view that wouldn't list exactly what the text printed opens on the tree instead, badged `tree`: an outline of a DOM-view tree that holds headings AT can't reach, which the filter would list, or a record that leaves a stop or a heading out ([What it records](#what-it-records)).
 - **A diff on the tree it describes.** The after tree opens with what changed marked: new rows, changed rows with the field that changed (a description, the order of a row's children and where focus went among them), and a count of rows removed. The before tree is one click away.
 - **The snapshot's text** beside it, as the `.snap` holds it, its `+` added, `-` removed and `~` changed lines coloured.
+- **What a tree was read without.** A snapshot taken with [`exclude`](#leaving-a-subtree-out) lists each selector over its tree, with how many elements it matched in that run: `Excluded: #dev-overlay (1 element)`. The text beside it opens with the same lines, less the count.
 
 Its `.snap` text is still what a test asserts. The report only shows a snapshot, and never fails a run. The page a snapshot was taken of is gone, so nothing in the report clicks, types or selects.
 

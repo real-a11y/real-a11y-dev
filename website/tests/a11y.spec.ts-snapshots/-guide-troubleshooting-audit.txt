@@ -226,6 +226,18 @@ main
         code "toMatchA11yContract"
       text "instead of a full snapshot. It is containment-matched, so it holds the part you care about and ignores everything the pivot dragged in."
     listitem "Or render the component with no app-level toaster/announcer mounted, which is usually a test-setup change rather than a product one."
+    listitem
+      text "Or name the overlay in"
+      code "exclude"
+      text ", when it is not the page's to begin with: a dev overlay, a chat widget. What the list names is left out of the tree, and the tree is never widened for it. In a test that is"
+      code "treeSnapshot(container, { exclude: ["#dev-overlay"] })"
+      text "; for the panel,"
+      code "createInspector({ exclude })"
+      text "and"
+      code "<SemanticNavigator exclude={…} />"
+      text "("
+      link "Leaving part of the page out"
+      text "). The tree says what it left out. Keep it for what should not be read at all: a toast your users hear is part of what the component does."
   paragraph
     text "A root that is"
     strong "not in the document"

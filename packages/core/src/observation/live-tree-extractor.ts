@@ -6,6 +6,7 @@ import {
   safeMatches,
   safeNodeType,
   safeParentElement,
+  safeQuerySelectorAll,
   safeTagName,
 } from "../extraction/clobber-safe.js";
 import {
@@ -14,23 +15,30 @@ import {
   extractDomTree,
   getDescendantText,
   getElementRefs,
-  htmlAamNameOwner,
-  isNameFromContentHost,
   resolveEffectiveRoot,
   resolveFocusedElement,
-  textRunHost,
   type RedactInputOption,
 } from "../extraction/dom-extractor.js";
-import type { DescendantTextMemo } from "../extraction/field-text.js";
 import {
-  deepQuerySelectorAll,
-  flatParent,
-  isRenderedInFlatTree,
-} from "../extraction/flat-tree.js";
+  excludedAround,
+  exclusionOf,
+  holdsExcluded,
+  previewsWithout,
+  sameExclusion,
+  type ExcludeOption,
+  type Exclusion,
+} from "../extraction/exclude.js";
+import { flatParent, isRenderedInFlatTree } from "../extraction/flat-tree.js";
+import { mapsUsedWithin } from "../extraction/image-map.js";
 import type { ExtractionResult, SemanticNode, TreeChange } from "../types.js";
 import { getNodeId } from "../utils/id-generator.js";
 import { warnOutsideProduction } from "../utils/warn.js";
 
+import {
+  invokersIn,
+  partsRadioGroup,
+  reachedAcross,
+} from "./left-out-reach.js";
 import {
   forcesFullExtraction,
   IMAGE_RENDERING_ATTRS,
@@ -38,17 +46,18 @@ import {
   movesSensitiveChoice,
   SCOPE_ATTRS,
 } from "./live-tree-attrs.js";
+import { nameHostAround } from "./name-host.js";
+import { ReferrerIndex } from "./referrer-index.js";
 import {
   addLabelledControls,
   addMovedLabel,
   addMovedNativeStates,
   type WithheldStates,
   addValueReaders,
-  closesName,
-  withinBody,
 } from "./value-readers.js";
 
-export interface LiveTreeExtractorOptions extends RedactInputOption {
+export interface LiveTreeExtractorOptions
+  extends RedactInputOption, ExcludeOption {
   /** "a11y" (default) or "dom". */
   mode?: "dom" | "a11y";
 }
@@ -72,6 +81,14 @@ export class LiveTreeExtractor {
   public mode: "dom" | "a11y";
   /** Strict mode, for every extraction, full or partial: see {@link RedactInputOption}. */
   private readonly redactInput: boolean;
+  /** What every read leaves out: see {@link ExcludeOption}. */
+  readonly exclude: readonly string[];
+  /**
+   * What `exclude` named at the last full extraction, which is all the tree
+   * was cut of: a splice re-reads a region whole, so it is only for a batch
+   * that left this as it was, and touched nothing holding any of it.
+   */
+  private exclusion: Exclusion = { matched: [], elements: new Set() };
   /** Withheld native states, by control (see `addMovedNativeStates`). */
   private readonly choices: WithheldStates = new WeakMap();
   private domNodes = new Map<string, SemanticNode>();
@@ -95,9 +112,15 @@ export class LiveTreeExtractor {
    */
   private scopeRoot: Element;
 
-  private labelTargetIds = new Set<string>();
-  /** id -> elements that reference that id via aria-labelledby/aria-describedby */
-  private referrersById = new Map<string, Set<Element>>();
+  /** Whether the last full extraction parted a radio button group, some of
+   *  its radios left out and some not ({@link partsRadioGroup}). */
+  private parted = false;
+
+  /** Who refers to which id, in the tree's scope. */
+  private readonly referrers = new ReferrerIndex();
+  /** The name host a change at `el` reaches: see {@link nameHostAround}. */
+  private readonly hostOf = (el: Element): Element =>
+    nameHostAround(el, this.effectiveRoot ?? this.root);
   /** Whether {@link refresh} has warned about falling back yet. */
   private warnedFallback = false;
 
@@ -107,6 +130,7 @@ export class LiveTreeExtractor {
     this.scopeRoot = root;
     this.mode = options.mode ?? "a11y";
     this.redactInput = Boolean(options.redactInput);
+    this.exclude = [...(options.exclude ?? [])];
     this.extract();
   }
 
@@ -116,9 +140,12 @@ export class LiveTreeExtractor {
     // DOM cannot change between them and `extractDomTree` is guaranteed to pick
     // this same scope — which is what makes the later `scopeMoved()` comparison
     // meaningful. The duplicated resolution is a tiny fraction of a full walk.
-    this.scopeRoot = resolveEffectiveRoot(this.root);
+    this.exclusion = exclusionOf(this.root, this.exclude);
+    this.scopeRoot = resolveEffectiveRoot(this.root, this.exclusion.elements);
+    this.parted = partsRadioGroup(this.scopeRoot, this.exclusion.elements);
     const result = extractDomTree(this.root, {
       redactInput: this.redactInput,
+      exclude: this.exclude,
     });
     this.adoptResult(result);
     // The withheld choices, as this extraction read them: a sensitive
@@ -148,7 +175,10 @@ export class LiveTreeExtractor {
    * exact resolution as its first step — so checking is never a net loss.
    */
   private scopeMoved(): boolean {
-    return resolveEffectiveRoot(this.root) !== this.scopeRoot;
+    return (
+      resolveEffectiveRoot(this.root, this.exclusion.elements) !==
+      this.scopeRoot
+    );
   }
 
   /**
@@ -192,11 +222,76 @@ export class LiveTreeExtractor {
     }
   }
 
+  /**
+   * Which of `leftOut`, elements this tree leaves out, it still reads from:
+   * one inside a name host or a field, one holding an element that something
+   * in the tree refers to, or a label for a control in it, or one that
+   * decides something else of a node out here (`reachedAcross`). A
+   * change inside one of those moves a node of the tree, and only
+   * {@link refresh} finds which; a change inside any other moves nothing, so
+   * the observer need not report it.
+   *
+   * The reach is the splice's own (its index of referrers, the name host
+   * around, `expandDependencies`), asked of each element as a whole, so the
+   * two cannot disagree about what a change touches.
+   */
+  readFrom(leftOut: ReadonlySet<Element>): ReadonlySet<Element> {
+    if (leftOut.size === 0) return leftOut;
+    try {
+      return withAriaOwnerIndex(() => {
+        this.referrers.rebuild(this.effectiveRoot ?? this.root);
+        // No name or value, but read all the same: an owner, a popover, a
+        // radio in there that a node out here answers to.
+        const read = reachedAcross(this.effectiveRoot ?? this.root, leftOut);
+        for (const el of leftOut) {
+          if (read.has(el)) continue;
+          const dirty = new Set<Element>([
+            el,
+            this.hostOf(el),
+            // A reference names an element, and a label its control, wherever
+            // in here either sits.
+            ...safeQuerySelectorAll(el, "[id], label"),
+          ]);
+          addValueReaders(dirty, this.hostOf);
+          this.expandDependencies(dirty);
+          for (const reached of dirty) {
+            if (excludedAround(reached, leftOut)) continue;
+            read.add(el);
+            break;
+          }
+        }
+        return read;
+      });
+    } catch {
+      // A page that breaks the walk (see `refresh`): every change is reported.
+      return leftOut;
+    }
+  }
+
   /** The incremental half of {@link refresh}. */
   private splice(change: TreeChange): ExtractionResult {
+    // An overlay that mounted, or an element that began to match: only a
+    // whole read cuts it, and counts it in the tree's `source`.
+    if (!sameExclusion(exclusionOf(this.root, this.exclude), this.exclusion)) {
+      return this.extract();
+    }
+    // What a tree with something left out says of a modal dialog
+    // (`source.behindModal`) is read from the whole of it.
+    if (this.source?.behindModal !== undefined) return this.extract();
+    // A radio group with radios on both sides has one tab stop, and a whole
+    // read marks the radios it keeps when the cut took it. Which radio holds
+    // it moves with no event or mutation (`checked` set by script), and one
+    // left out has no node here to tell by.
+    if (
+      this.parted ||
+      partsRadioGroup(this.effectiveRoot ?? this.root, this.exclusion.elements)
+    ) {
+      return this.extract();
+    }
+
     // Rebuild reference indexes from the live DOM so we can expand the dirty
     // region to cover accessibility dependencies (aria-labelledby, label[for]).
-    this.rebuildIndexes();
+    this.referrers.rebuild(this.effectiveRoot ?? this.root);
 
     const dirty = new Set<Element>();
     let needsFull = false;
@@ -261,21 +356,25 @@ export class LiveTreeExtractor {
           // updates and visibility-affecting changes like aria-hidden/class.
           dirty.add(target);
           if (IMAGE_RENDERING_ATTRS.has(attr)) {
-            for (const map of this.mapsUsedWithin(target)) dirty.add(map);
+            for (const map of mapsUsedWithin(
+              target,
+              this.effectiveRoot ?? this.root,
+            ))
+              dirty.add(map);
           }
           // A name-affecting attribute (aria-label, role, alt, title, …) on a
           // descendant also changes the accessible name of an enclosing
           // name-from-content host, which is computed from that descendant's
           // content. Re-extract the host too so its name doesn't go stale.
-          dirty.add(this.nameRelevantAncestor(target));
+          dirty.add(this.hostOf(target));
           // A `role` change can turn the target into a name-barrier role, and
-          // nameRelevantAncestor reads the post-mutation role, so its climb
+          // nameHostAround reads the post-mutation role, so its climb
           // stops at the now-barrier target and never reaches an enclosing
           // host whose name just lost (or gained) this subtree's text. Climb
           // from the parent so that host is still re-extracted.
           if (attr === "role") {
             const parent = safeParentElement(target);
-            if (parent) dirty.add(this.nameRelevantAncestor(parent));
+            if (parent) dirty.add(this.hostOf(parent));
           }
         } else if (m.type === "characterData") {
           const target = m.target as CharacterData;
@@ -287,7 +386,7 @@ export class LiveTreeExtractor {
             // expandDependencies only discovers referrers from elements in the
             // dirty set. Mirrors the attribute / childList branches.
             dirty.add(parent);
-            dirty.add(this.nameRelevantAncestor(parent));
+            dirty.add(this.hostOf(parent));
           }
         }
       }
@@ -303,7 +402,7 @@ export class LiveTreeExtractor {
       // A choice made in a sensitive popup with no mutation (a radio
       // clicked) moves what the whole popup reads: a full read.
       if (this.movedNativeStates(dirty)) return this.extract();
-      addValueReaders(dirty, (el) => this.nameRelevantAncestor(el));
+      addValueReaders(dirty, this.hostOf);
       this.addMovedInvokers(dirty);
     }
 
@@ -331,7 +430,17 @@ export class LiveTreeExtractor {
       return this.extract();
     }
 
-    const roots = this.collapseToOutermost(dirty);
+    // What is left out has no node to read again: a change inside it reaches
+    // the tree only through what reads from it, dirty in its own right.
+    const roots = this.collapseToOutermost(dirty).filter(
+      (el) => !excludedAround(el, this.exclusion.elements),
+    );
+    if (roots.length === 0) {
+      return this.scopeMoved() ? this.extract() : this.currentResult();
+    }
+
+    // A region holding something left out would be read back with it.
+    if (holdsExcluded(roots, this.exclusion.elements)) return this.extract();
 
     // Every outermost root must already be represented in the current map;
     // capture where each one sits before anything is deleted.
@@ -349,7 +458,7 @@ export class LiveTreeExtractor {
         // light child no slot takes) has nothing to splice, and reaches the
         // tree only through what is dirty in its own right: a referrer or
         // description target (expandDependencies), a name host
-        // (nameRelevantAncestor), the <details>' own `open`. Streaming into a
+        // (nameHostAround), the <details>' own `open`. Streaming into a
         // collapsed log must not re-walk the page on every batch.
         if (!isRenderedInFlatTree(r)) continue;
         return this.extract();
@@ -421,19 +530,9 @@ export class LiveTreeExtractor {
    * one can stop invoking with no mutation of its own: its target removed, or
    * no longer a popover. It reads a few attributes per such control, far
    * cheaper than re-extracting them all.
-   *
-   * The attributes find an invoker linked from script too: setting its
-   * `popoverTargetElement` or `commandForElement` sets the attribute to "",
-   * as the browser e2e pins.
    */
   private addMovedInvokers(dirty: Set<Element>): void {
-    const refs = getElementRefs();
-    for (const [id, node] of this.domNodes) {
-      const tag = node.dom?.tagName;
-      if (tag !== "button" && tag !== "input") continue;
-      const el = refs.get(id);
-      if (!el?.hasAttribute("popovertarget") && !el?.hasAttribute("commandfor"))
-        continue;
+    for (const [el, node] of invokersIn(this.domNodes)) {
       if (expandedState(el, node.a11y.role) !== node.a11y.states["expanded"])
         dirty.add(el);
     }
@@ -445,7 +544,7 @@ export class LiveTreeExtractor {
     this.focusedId = result.focusedId;
     this.source = result.source;
     this.effectiveRoot = getElementRefs().get(this.rootId) ?? this.root;
-    this.rebuildIndexes();
+    this.referrers.rebuild(this.effectiveRoot ?? this.root);
 
     if (this.mode === "a11y") {
       const { domNodes, rootId, focusedId, source } = this;
@@ -478,91 +577,6 @@ export class LiveTreeExtractor {
     };
   }
 
-  private rebuildIndexes(): void {
-    this.labelTargetIds.clear();
-    this.referrersById.clear();
-
-    const effectiveRoot = this.effectiveRoot ?? this.root;
-
-    // One deep scan serves every pass (see extractDomTree).
-    const referrers = deepQuerySelectorAll(
-      effectiveRoot,
-      "[aria-labelledby], [aria-describedby], input[list]",
-    );
-    // Read through the prototype: a referrer can be a `<form>` whose control
-    // shadows `getAttribute`, and this runs inside the full extraction a
-    // failed splice falls back to.
-    for (const el of referrers) {
-      const ids = (safeGetAttribute(el, "aria-labelledby") || "")
-        .split(/\s+/)
-        .filter(Boolean);
-      for (const id of ids) {
-        this.labelTargetIds.add(id);
-        this.addReferrer(id, el);
-      }
-    }
-
-    for (const el of referrers) {
-      const ids = (safeGetAttribute(el, "aria-describedby") || "")
-        .split(/\s+/)
-        .filter(Boolean);
-      for (const id of ids) {
-        this.addReferrer(id, el);
-      }
-    }
-
-    // An input's role follows the <datalist> its `list` names (role-map), so
-    // that datalist appearing or going away has to re-extract the input. Not
-    // narrowed to inputs: asking a referrer `matches()` throws on a form that
-    // shadows it, and another element carrying a `list` only costs a
-    // re-extraction it didn't need.
-    for (const el of referrers) {
-      const id = safeGetAttribute(el, "list");
-      if (id) this.addReferrer(id, el);
-    }
-  }
-
-  private addReferrer(id: string, el: Element): void {
-    let set = this.referrersById.get(id);
-    if (!set) {
-      set = new Set();
-      this.referrersById.set(id, set);
-    }
-    set.add(el);
-  }
-
-  /**
-   * Seeds `ref`, which points at #`id`, into `dirty`, and the name-from-content
-   * host it lends its name to when it is named by #`id`: `<button><span
-   * aria-labelledby="x">` is named by #x, so the button goes stale with it. A
-   * description or a `list` reaches no ancestor's name, so neither climbs.
-   * Returns whether anything was added.
-   */
-  private markReferrer(ref: Element, id: string, dirty: Set<Element>): boolean {
-    const before = dirty.size;
-    dirty.add(ref);
-    const labelledBy = safeGetAttribute(ref, "aria-labelledby");
-    if (labelledBy?.split(/\s+/).includes(id)) {
-      dirty.add(this.nameRelevantAncestor(ref));
-    }
-    return dirty.size !== before;
-  }
-
-  /**
-   * Seeds every referrer of `el`'s id into `dirty`, through `markReferrer`.
-   * Returns whether anything was added.
-   */
-  private markReferrersOf(el: Element, dirty: Set<Element>): boolean {
-    const id = safeGetAttribute(el, "id");
-    const referrers = id ? this.referrersById.get(id) : undefined;
-    if (!id || !referrers) return false;
-    let added = false;
-    for (const ref of referrers) {
-      if (this.markReferrer(ref, id, dirty)) added = true;
-    }
-    return added;
-  }
-
   private processChildList(
     record: MutationRecord,
     dirty: Set<Element>,
@@ -586,13 +600,13 @@ export class LiveTreeExtractor {
     // (e.g. `el.textContent = "..."` swaps the text node). If `target` sits
     // inside a name-from-content host, that host's accessible name is built
     // from this text, so it must be re-extracted too — mirroring the
-    // characterData path's `nameRelevantAncestor` climb.
-    dirty.add(this.nameRelevantAncestor(target));
+    // characterData path's `nameHostAround` climb.
+    dirty.add(this.hostOf(target));
 
     const markReferenced = (el: Element): void => {
-      this.markReferrersOf(el, dirty);
+      this.referrers.markReferrersOf(el, dirty, this.hostOf);
 
-      addMovedLabel(el, target, dirty, (c) => this.nameRelevantAncestor(c));
+      addMovedLabel(el, target, dirty, this.hostOf);
 
       for (const attr of ["aria-labelledby", "aria-describedby", "for"]) {
         const value = safeGetAttribute(el, attr);
@@ -650,77 +664,6 @@ export class LiveTreeExtractor {
     return false;
   }
 
-  /**
-   * The `<map>`s used by an `<img usemap>` that is `el` or inside it, wherever
-   * in the extraction scope they sit, shadow roots included. Images inside a
-   * shadow root use no map (see image-map.ts), so a light-DOM search is enough
-   * for them.
-   */
-  private mapsUsedWithin(el: Element): Element[] {
-    // Any restyled element is asked, and a <form> can shadow `matches`.
-    const images = safeMatches(el, "img[usemap]")
-      ? [el]
-      : Array.from(el.querySelectorAll("img[usemap]"));
-    const names = new Set<string>();
-    for (const img of images) {
-      const usemap = safeGetAttribute(img, "usemap") ?? "";
-      if (usemap.startsWith("#")) names.add(usemap.slice(1));
-    }
-    if (names.size === 0) return [];
-    return deepQuerySelectorAll(this.effectiveRoot ?? this.root, "map").filter(
-      (map) =>
-        [safeGetAttribute(map, "name"), safeGetAttribute(map, "id")].some(
-          (name) => name !== null && names.has(name),
-        ),
-    );
-  }
-
-  /**
-   * The outermost name-from-content host whose accessible name is computed from
-   * `el`'s content. Nested hosts (`<a><h3>text</h3></a>`) both derive their name
-   * from the inner text, so re-extracting only the innermost would leave the
-   * outer host's name stale — we climb to the outermost, stopping at a
-   * name-barrier role, which halts content-name propagation to ancestors.
-   * HTML-AAM owner→child edges (`fieldset`/`legend`, `details`/`summary`,
-   * `table`/`caption`) are included even though the owner is not a
-   * name-from-content host; without that the climb stops at the child. So is
-   * the paragraph around a role-less inline wrapper (`textRunHost`), which
-   * names itself from the wrapper's text.
-   * Falls back to `el` when no enclosing host exists.
-   */
-  private nameRelevantAncestor(el: Element): Element {
-    let node: Element | null = el;
-    let outermostHost: Element | null = null;
-    const scope = this.effectiveRoot ?? this.root;
-    while (node && withinBody(node)) {
-      const owner = node === scope ? null : htmlAamNameOwner(node);
-      if (owner) outermostHost = owner;
-      else if (isNameFromContentHost(node)) outermostHost = node;
-      // A role-less inline wrapper's text is the paragraph's around it, so the
-      // paragraph is a host for it too, one level out.
-      const runHost = node === scope ? null : textRunHost(node);
-      if (runHost) outermostHost = runHost;
-      // A name-source child is often itself a barrier (`caption`). Don't stop
-      // there when its owner still needs the re-extract.
-      //
-      // Nor stop at a barrier we STARTED from. Its own text still never reaches
-      // an ancestor's name — that is what the break is for, and a mutation
-      // deeper inside it still stops here — but whether it renders a box does:
-      // the box separates the text either side of it (see `needsSpaceAround` in
-      // extraction/dom-extractor), so hiding `<div role="group">` inside
-      // `<h1>Save<div role="group"></div>now</h1>` turns "Save now" into
-      // "Savenow". Climbing past the starting element is what lets that host be
-      // re-extracted; when no host encloses it, the fall back to `el` keeps the
-      // dirty region exactly as narrow as before.
-      if (!owner && node !== el && closesName(node)) break;
-      // The root itself may be the host (an inspector scoped to a grid row),
-      // but nothing above it is in scope.
-      if (node === scope) break;
-      node = safeParentElement(node);
-    }
-    return outermostHost ?? el;
-  }
-
   private expandDependencies(dirty: Set<Element>): void {
     // Each label's controls are added once: a later pass adds none.
     const labels = new Set<Element>();
@@ -736,22 +679,21 @@ export class LiveTreeExtractor {
         // that is neither the changed node's parent nor a name-from-content
         // host, so nothing else would ever seed it into the dirty set.
         //
-        // Stop at the effective root — that is the scope `referrersById` was
+        // Stop at the effective root — that is the scope `referrers` was
         // indexed over, and it may sit ABOVE `this.root` when a portal pivoted
         // extraction to body.
         const stopAt = this.effectiveRoot ?? this.root;
         let ancestor: Element | null = el;
         while (ancestor) {
-          if (this.markReferrersOf(ancestor, dirty)) changed = true;
+          if (this.referrers.markReferrersOf(ancestor, dirty, this.hostOf))
+            changed = true;
           // A change inside a label renames what it labels, and what reads
           // that control's name.
           if (
             safeTagName(ancestor) === "label" &&
             !labels.has(ancestor) &&
             labels.add(ancestor) &&
-            addLabelledControls(ancestor, dirty, (control) =>
-              this.nameRelevantAncestor(control),
-            )
+            addLabelledControls(ancestor, dirty, this.hostOf)
           )
             changed = true;
           if (ancestor === stopAt) break;
@@ -780,7 +722,7 @@ export class LiveTreeExtractor {
   private updateAncestorDescendantText(dirtyRoot: Element): void {
     let el: Element | null = safeParentElement(dirtyRoot);
     // One read of the DOM for the whole climb: each ancestor reuses its child's.
-    const memo: DescendantTextMemo = new WeakMap();
+    const memo = previewsWithout(this.exclusion.elements);
     while (el) {
       const id = getNodeId(el);
       const node = this.domNodes.get(id);

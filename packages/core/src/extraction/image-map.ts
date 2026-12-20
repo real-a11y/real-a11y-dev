@@ -17,10 +17,12 @@
 
 import {
   safeGetAttribute,
+  safeMatches,
   safeOwnerDocument,
   safeQuerySelectorAll,
   safeRootNode,
 } from "./clobber-safe.js";
+import { deepQuerySelectorAll } from "./flat-tree.js";
 
 /**
  * The image an area belongs to, or `null`: the first `<img>` in the document
@@ -46,4 +48,27 @@ export function imageUsingMap(area: Element): Element | null {
     if (usemap.startsWith("#") && names.includes(usemap.slice(1))) return img;
   }
   return null;
+}
+
+/**
+ * The `<map>`s used by an `<img usemap>` that is `el` or inside it, wherever
+ * in `scope` they sit, shadow roots included. Images inside a shadow root use
+ * no map, so a light-DOM search is enough for them.
+ */
+export function mapsUsedWithin(el: Element, scope: Element): Element[] {
+  // Any restyled element is asked, and a <form> can shadow `matches`.
+  const images = safeMatches(el, "img[usemap]")
+    ? [el]
+    : Array.from(safeQuerySelectorAll(el, "img[usemap]"));
+  const names = new Set<string>();
+  for (const img of images) {
+    const usemap = safeGetAttribute(img, "usemap") ?? "";
+    if (usemap.startsWith("#")) names.add(usemap.slice(1));
+  }
+  if (names.size === 0) return [];
+  return deepQuerySelectorAll(scope, "map").filter((map) =>
+    [safeGetAttribute(map, "name"), safeGetAttribute(map, "id")].some(
+      (name) => name !== null && names.has(name),
+    ),
+  );
 }

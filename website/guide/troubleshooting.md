@@ -137,6 +137,14 @@ component test. If that is happening:
   and ignores everything the pivot dragged in.
 - Or render the component with no app-level toaster/announcer mounted, which is
   usually a test-setup change rather than a product one.
+- Or name the overlay in `exclude`, when it is not the page's to begin with: a
+  dev overlay, a chat widget. What the list names is left out of the tree, and
+  the tree is never widened for it. In a test that is
+  `treeSnapshot(container, { exclude: ["#dev-overlay"] })`; for the panel,
+  `createInspector({ exclude })` and `<SemanticNavigator exclude={…} />`
+  ([Leaving part of the page out](/packages/inspector#leaving-part-of-the-page-out)).
+  The tree says what it left out. Keep it for what should not be read at all:
+  a toast your users hear is part of what the component does.
 
 A root that is **not in the document** is never widened — extraction returns
 exactly what you passed. That covers a `createElement` fixture, a component
