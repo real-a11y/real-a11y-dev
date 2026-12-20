@@ -56,4 +56,23 @@ describe("validateStorageStatePath", () => {
       /not a Playwright storage/,
     );
   });
+
+  it("rejects a field that is present but not an array, before any browser launches", () => {
+    const dir = tmp();
+    for (const [name, shape] of [
+      ["origins.json", { cookies: [], origins: {} }],
+      ["cookies.json", { cookies: "SECRET_TOKEN_abc", origins: [] }],
+    ] as const) {
+      const file = join(dir, name);
+      writeFileSync(file, JSON.stringify(shape));
+      try {
+        validateStorageStatePath(file);
+        expect.unreachable();
+      } catch (err) {
+        expect(err).toBeInstanceOf(CliError);
+        expect((err as CliError).message).toContain("not a Playwright storage");
+        expect((err as CliError).message).not.toContain("SECRET_TOKEN");
+      }
+    }
+  });
 });
