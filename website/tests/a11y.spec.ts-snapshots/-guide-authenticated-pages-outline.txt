@@ -3,6 +3,7 @@ h1 Auditing authenticated pages
   h2 Saved session (recommended)
     h3 1. Save the session
     h3 2. Audit with it
+    h3 Signed-in and signed-out pages in one config
     h3 Origin pinning
     h3 In the MCP server
   h2 Attach to your logged-in browser (--cdp)

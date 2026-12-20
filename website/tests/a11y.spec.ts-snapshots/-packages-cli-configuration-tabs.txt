@@ -25,6 +25,10 @@ link "defaults.exclude"
 link "diff"
 link "--exclude"
 link "SARIF"
+link "defaults.storageState"
+link "pinned"
+link "auditOrigins"
+link "Authenticated pages"
 button "Copy Code"
 generic
 link "defaults keys"
@@ -43,6 +47,7 @@ link "exclude"
 button "Copy Code"
 generic
 link "waitUntil"
+link "urls"
 link "Authenticated pages"
 button "Copy Code"
 generic
