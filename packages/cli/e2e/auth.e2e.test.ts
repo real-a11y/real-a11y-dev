@@ -353,6 +353,44 @@ describe("a storageState per config page (built bin)", () => {
     );
   });
 
+  it("leaves a signed-out first page unpinned, though the default sets a session", async () => {
+    // A signed-out page has no session to protect, so it isn't pinned: a
+    // redirect off its origin is followed, as it is with no session at all.
+    const decoy = createServer((_req, res) => {
+      res.writeHead(302, { Location: `${base}/check` });
+      res.end();
+    });
+    await new Promise<void>((r) => decoy.listen(0, "127.0.0.1", () => r()));
+    const decoyPort = (decoy.address() as { port: number }).port;
+    try {
+      const file = writeConfig({
+        defaults: { storageState: ".auth/member.json" },
+        urls: [
+          {
+            name: "sign-in",
+            url: `http://127.0.0.1:${decoyPort}/`,
+            storageState: null,
+          },
+          { name: "dashboard", url: `${base}/dashboard` },
+        ],
+      });
+      const { code, stdout, stderr } = await runCli([
+        "snapshot",
+        "--config",
+        file,
+        "--format",
+        "json",
+      ]);
+      expect(stderr).not.toContain("not an allowed audit origin");
+      expect(stderr).not.toContain("storage state");
+      expect(code).toBe(0);
+      expect(treeOf(stdout, "sign-in")).toContain("please sign in");
+      expect(treeOf(stdout, "dashboard")).toContain("welcome back");
+    } finally {
+      decoy.close();
+    }
+  });
+
   it("names a missing per-page file before any browser launches", async () => {
     const file = writeConfig({
       urls: [{ url: `${base}/a`, storageState: ".auth/missing.json" }],

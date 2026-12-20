@@ -523,17 +523,28 @@ export async function ensurePageOpen(
   session: BrowserSession,
   target: Target,
   flags: FlagValues,
-  allowedOrigins?: readonly string[],
+  /**
+   * The page's own origin pin and whether its session is signed in, from a
+   * page-set run (audit/snapshot), which reads each page in the session of
+   * its own storage state. Taken as given, an unpinned signed-out session
+   * included: re-derived from `flags`, it would be the run's state, not the
+   * page's.
+   */
+  pin?: {
+    allowedOrigins: readonly string[] | undefined;
+    authenticated: boolean;
+  },
 ): Promise<{ title: string; url: string }> {
   const current = session.currentUrl();
   const options = parseOpenOptions(flags);
   // Origin pinning is per-run, not per-session, so the reused session doesn't
   // inherit a wider allowlist from an earlier invocation. When the caller has
-  // multiple targets (audit/snapshot), pass the invocation-wide allowlist so a
-  // redirect to another explicit target is still allowed.
-  options.allowedOrigins = allowedOrigins
-    ? [...allowedOrigins]
+  // multiple targets (audit/snapshot), it passes the allowlist of the session
+  // the page is read in, so a redirect to another of its targets is allowed.
+  options.allowedOrigins = pin
+    ? pin.allowedOrigins && [...pin.allowedOrigins]
     : sessionFlags(flags, [target]).allowedOrigins;
+  const authenticated = pin ? pin.authenticated : isAuthenticated(flags);
   const requestedKey = JSON.stringify({
     device: options.device ?? null,
     viewport: options.viewport ?? null,
@@ -562,7 +573,7 @@ export async function ensurePageOpen(
         "the page redirected off the audited origin; pass --audit-origin <origin> if that's expected.",
       );
     }
-    noteCrossOrigin(target.url, current, isAuthenticated(flags));
+    noteCrossOrigin(target.url, current, authenticated);
     return { title: "", url: current };
   }
   return openPage(
@@ -570,6 +581,6 @@ export async function ensurePageOpen(
     target.url,
     options,
     target.fileApproved,
-    isAuthenticated(flags),
+    authenticated,
   );
 }

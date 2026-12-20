@@ -309,8 +309,8 @@ async function captureSnapshotPage(
   progress(`snapshotting ${target.name} …`, { quiet: ctx.quiet });
   // Outside the `try`: a browser that won't launch fails the run, as it
   // always has, rather than becoming one page's error entry.
-  const { session, allowedOrigins, authenticated } =
-    await ctx.sessions.sessionFor(target);
+  const pageSession = await ctx.sessions.sessionFor(target);
+  const { session, allowedOrigins, authenticated } = pageSession;
   // The page's own `rootSelector` (which `resolvePageList` defaulted to
   // the config's `defaults.root`), else `body`: the root the read is cut
   // at, the root the artifact records, and part of the page's derived id.
@@ -329,7 +329,7 @@ async function captureSnapshotPage(
     // later targets must be freshly navigated so redirects or duplicate URLs
     // in the page list do not inherit a previous entry's DOM state.
     if (reuseCurrentPage) {
-      await ensurePageOpen(session, target, flags, allowedOrigins);
+      await ensurePageOpen(session, target, flags, pageSession);
     } else {
       openOptions.allowedOrigins = allowedOrigins;
       await openPage(

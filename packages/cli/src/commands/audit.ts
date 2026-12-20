@@ -66,18 +66,14 @@ import {
  * `--audit-origin`.
  */
 async function openAuditTarget(
-  { session, allowedOrigins, authenticated }: PageSession,
+  pageSession: PageSession,
   target: Target,
   flags: FlagValues,
   opts: { reuseCurrentPage: boolean },
 ): Promise<string> {
+  const { session, allowedOrigins, authenticated } = pageSession;
   if (opts.reuseCurrentPage) {
-    const { url } = await ensurePageOpen(
-      session,
-      target,
-      flags,
-      allowedOrigins,
-    );
+    const { url } = await ensurePageOpen(session, target, flags, pageSession);
     return url;
   }
   const openOptions = parseOpenOptions(flags);
