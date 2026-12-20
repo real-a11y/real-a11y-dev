@@ -2249,6 +2249,19 @@ describe("dropWithheldChoiceLinks", () => {
     expect(nodes[0]).not.toHaveProperty("relations");
   });
 
+  it("keeps a link to a field whose own value is withheld when it is no choice item", () => {
+    const nodes = [
+      withRows("toggle", [], {
+        role: "button",
+        relations: { controls: ["pw", "o2"] },
+      }),
+      withRows("pw", [], { role: "textbox", valueWithheld: true }),
+      withRows("o2", [], { role: "option", valueWithheld: true }),
+    ];
+    dropWithheldChoiceLinks(nodes, new Set(["o2"]));
+    expect(nodes[0]!.relations).toEqual({ controls: ["pw"] });
+  });
+
   it("keeps a link to an item never read as withheld", () => {
     const nodes = rows();
     nodes[0]!.relations = { activedescendant: ["o1"] };
@@ -2273,6 +2286,15 @@ describe("withholdInsideSensitive", () => {
     properties: {},
     description: "",
     ...extra,
+  });
+
+  it("keeps a Show password button's link to the field it reveals", () => {
+    const nodes = [
+      n("toggle", [], { role: "button", relations: { controls: ["pw"] } }),
+      n("pw", [], { role: "textbox", valueWithheld: true }),
+    ];
+    withholdInsideSensitive(nodes, ["pw"]);
+    expect(nodes[0]!.relations).toEqual({ controls: ["pw"] });
   });
 
   it("clears every value below a sensitive node, but keeps a nested [redacted]", () => {

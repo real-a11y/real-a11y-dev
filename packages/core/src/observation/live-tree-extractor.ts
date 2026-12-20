@@ -11,6 +11,7 @@ import {
 } from "../extraction/clobber-safe.js";
 import {
   containsOverlaySignal,
+  expandedState,
   extractDomTree,
   getDescendantText,
   getElementRefs,

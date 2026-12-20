@@ -243,9 +243,14 @@ export function withholdInsideSensitive(
     const field = byId.get(id);
     return field ? [field] : [];
   });
+  // The rows whose choice is withheld here, apart from a field whose own
+  // value is withheld: a link to the field (a Show password button's
+  // `aria-controls`) names no choice, so it stays.
+  const choiceWithheld = new Set<string>();
   walk(
     fields.flatMap((field) => field.childIds),
     (node) => {
+      choiceWithheld.add(node.id);
       if (!node.redacted) {
         delete node.value;
         delete node.rawValue;
@@ -263,12 +268,13 @@ export function withholdInsideSensitive(
       ...controlled,
     ],
     (node) => {
+      choiceWithheld.add(node.id);
       node.valueWithheld ??= true;
       dropChoiceStates(node.states, node.role);
     },
   );
   // Then no row names an item whose choice is now withheld.
-  dropWithheldChoiceLinks(nodes);
+  dropWithheldChoiceLinks(nodes, choiceWithheld);
 }
 
 /**
@@ -280,6 +286,11 @@ export function withholdInsideSensitive(
  * (`CHOICE_CONTAINER_ROLES`) stays, as it names no choice, and so does one to
  * a node never read as withheld.
  *
+ * `withheld` names the rows whose choice was withheld; without it, any row
+ * with `valueWithheld` counts. {@link withholdInsideSensitive} passes it, as a
+ * sensitive field's own `valueWithheld` is no choice: a link to the field
+ * (a Show password toggle's `aria-controls`) stays.
+ *
  * Run by {@link withholdInsideSensitive}, once the choices are withheld.
  * Exported for its tests.
  *
@@ -287,12 +298,15 @@ export function withholdInsideSensitive(
  */
 export function dropWithheldChoiceLinks(
   nodes: readonly EnrichedNativeNode[],
+  withheld?: ReadonlySet<string>,
 ): void {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const singlesOut = (id: string): boolean => {
     const target = byId.get(id);
     return (
-      target?.valueWithheld === true && !CHOICE_CONTAINER_ROLES.has(target.role)
+      target !== undefined &&
+      (withheld ? withheld.has(id) : target.valueWithheld === true) &&
+      !CHOICE_CONTAINER_ROLES.has(target.role)
     );
   };
   for (const node of nodes) {
