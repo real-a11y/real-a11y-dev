@@ -48,7 +48,7 @@ Three keys: [`urls`](#urls) (what to audit), [`defaults`](#defaults) (how to aud
 
 ### `urls`
 
-**`urls: (string | { url, id?, name?, rootSelector?, exclude?, sourcePath? })[]`** — optional · non-empty · max 100 entries
+**`urls: (string | { url, id?, name?, rootSelector?, exclude?, sourcePath?, storageState? })[]`** — optional · non-empty · max 100 entries
 
 The project's audit targets. Each entry is a **bare URL string**, or an **object** with a required `url` plus optional fields. A bare string's [`name`](#urls) defaults to the URL itself.
 
@@ -62,6 +62,7 @@ Entry fields:
 - **`rootSelector`** — the element `audit` and `snapshot` read this route at, instead of the whole page (per-page [`root`](#root); a route with none takes `defaults.root`). The first match of the selector in the page's own document; one that matches nothing fails that page. The root is recorded on the page in a snapshot artifact and is **part of the route's identity**: a derived `id` carries it (`/checkout#⟨form⟩`), so a route read at a root never joins the whole page at the same URL in a diff or a baseline, and one URL listed at two roots is two pages. [`diff`](/packages/cli/commands#diff-base-json-pr-json) says so when a root change is why a page stopped matching. A selector that names the document's own `<body>` or `<html>` is the whole page, with the whole page's `id`. An explicit `id` is kept as written. See [`--root`](/packages/cli/commands#root-selector) for what a scoped read holds.
 - **`exclude`** — a list of CSS selectors to leave out of this route in `audit` and `snapshot`: every match, with everything under it. It adds to [`defaults.exclude`](#exclude), and to a typed `audit --exclude`. Not part of the route's identity, so changing it keeps the page's `id`; [`diff`](/packages/cli/commands#diff-base-json-pr-json) says when the two captures left out different things. See [`--exclude`](/packages/cli/commands#exclude-selector).
 - **`sourcePath`** — repo-relative file the route's findings anchor to in [SARIF](/packages/cli/commands#f-format-fmt). GitHub code scanning only displays results tied to a file path; without it, results anchor to the config file.
+- **`storageState`** — the saved session `audit` and `snapshot` read this route with, in place of [`defaults.storageState`](#storagestate): a path, resolved from the config's directory, or `null` to read the route **signed out** even when the default sets a session. Pages that need different sessions are read in **separate browser contexts**, one per distinct session, so no cookie one page sets reaches a page read with another; pages are still reported in list order. Each context is [pinned](/guide/authenticated-pages#origin-pinning) to the origins of its own routes plus [`auditOrigins`](#auditorigins). A typed `--storage-state` overrides every route's own for that run, as a typed `audit --root` overrides `rootSelector`. Refused (exit `2`) beside `--cdp`, which reads in the attached browser's own session, and beside `--session`, whose one context was signed in (or not) when it started. Not part of the route's identity: the same URL listed under two sessions needs an explicit `id` on one of them, or the run stops on the collision. See [Authenticated pages](/guide/authenticated-pages#signed-in-and-signed-out-pages-in-one-config).
 
 ```json
 {
@@ -72,7 +73,7 @@ Entry fields:
 }
 ```
 
-Precedence for the audited list: positional URLs → the `A11Y_PAGES` env var (JSON `[{name,url}]`, each entry also taking an optional `id`, `rootSelector` and `exclude`) → this `urls` list. Positionals are gated as `arg`; env and config go through the stricter `config` URL gate.
+Precedence for the audited list: positional URLs → the `A11Y_PAGES` env var (JSON `[{name,url}]`, each entry also taking an optional `id`, `rootSelector`, `exclude` and `storageState`, whose path resolves from the directory the command runs in) → this `urls` list. Positionals are gated as `arg`; env and config go through the stricter `config` URL gate.
 
 `id` is accepted on both `urls` entries and `A11Y_PAGES` entries, because two pages resolving to one identity is a hard error and the fix has to be reachable from whichever list you actually use. Positional URLs carry no `id`; if two of them collide, switch that run to `A11Y_PAGES` or a config file.
 
@@ -195,7 +196,7 @@ Show the browser window instead of running headless. Suppressed when you pass `-
 
 **`storageState: string`** — flag `--storage-state` · default: unset · **path (resolves from the config dir)** · applies to `audit`, `inspect`, the view commands, `snapshot`
 
-Audit as a logged-in user, using a session file saved by `real-a11y login`. The path resolves relative to the config file, so a committed config stays portable. Suppressed, with a warning, when you pass `--cdp`: CDP reuses the running browser's own session, so a browser that isn't signed in audits the logged-out page. See [Authenticated pages](/guide/authenticated-pages).
+Audit as a logged-in user, using a session file saved by `real-a11y login`. The path resolves relative to the config file, so a committed config stays portable. A [`urls`](#urls) entry's own `storageState` replaces it for that route (`null` reads the route signed out). Suppressed, with a warning, when you pass `--cdp`: CDP reuses the running browser's own session, so a browser that isn't signed in audits the logged-out page. See [Authenticated pages](/guide/authenticated-pages).
 
 ```json
 { "defaults": { "storageState": "./.auth/session.json" } }

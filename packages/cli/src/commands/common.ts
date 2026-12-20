@@ -10,7 +10,12 @@ import {
 } from "@real-a11y-dev/snapshot";
 
 import { type FlagValues, parseOpenOptions } from "../args.js";
-import { asStringArray, resolveConfig, type ConfigPage } from "../config.js";
+import {
+  asStringArray,
+  parsePageStorageState,
+  resolveConfig,
+  type ConfigPage,
+} from "../config.js";
 import { CliError } from "../exit.js";
 import { assertWritableTarget } from "../output.js";
 import type { PageReport } from "../render/json.js";
@@ -175,6 +180,19 @@ function parseEnvPages(env: string): ConfigPage[] {
       ...(o.exclude === undefined
         ? {}
         : { exclude: asStringArray(o.exclude, `A11Y_PAGES[${i}].exclude`) }),
+      // And `storageState`, for the same reason: dropped silently, a page meant
+      // to be read signed in would be read signed out and exit 0. There is no
+      // config file here to resolve a relative path against, so it resolves
+      // against the directory the command runs from, as `--storage-state` does.
+      ...(o.storageState === undefined
+        ? {}
+        : {
+            storageState: parsePageStorageState(
+              o.storageState,
+              `A11Y_PAGES[${i}].storageState`,
+              process.cwd(),
+            ),
+          }),
     };
   });
 }
@@ -295,6 +313,56 @@ export function resolveAuditTargets(
     delete process.env.REAL_A11Y_MCP_ALLOW_FILE;
   }
   return targets;
+}
+
+/**
+ * The saved session one page of a page-set run (`audit`, `snapshot`) is read
+ * with — an absolute path, or `undefined` for signed out.
+ *
+ * Precedence, as {@link pageRootOf} has it for `--root`: a typed
+ * `--storage-state`, a deliberate override for this run, then the page's own
+ * `storageState` (`null` meaning signed out), then the config's
+ * `defaults.storageState`, which `run.ts` seeded into the same flag. `seeded`
+ * tells the typed flag from the seeded one.
+ */
+export function pageStorageStateOf(
+  page: Pick<ConfigPage, "storageState">,
+  flags: FlagValues,
+  seeded: ReadonlySet<string>,
+): string | undefined {
+  const flag = flags["storage-state"];
+  const fromFlag = typeof flag === "string" ? flag : undefined;
+  if (fromFlag !== undefined && !seeded.has("storage-state")) return fromFlag;
+  if (page.storageState !== undefined) return page.storageState ?? undefined;
+  return fromFlag;
+}
+
+/**
+ * Refuse a page list whose entries carry their own `storageState` where one
+ * can't be honoured: `--cdp` reads in the attached browser's own session, and
+ * a `--session` holds one browser context, signed in (or not) when it
+ * started. Reading those pages in whichever session that is would audit them
+ * signed in or out against what the config says, and exit 0.
+ */
+export function assertPageStorageStatesHonoured(
+  pages: readonly Pick<ConfigPage, "name" | "storageState">[],
+  flags: FlagValues,
+): void {
+  const own = pages.find((p) => p.storageState !== undefined);
+  if (own === undefined) return;
+  const where = `page "${own.name}" sets its own storageState`;
+  if (typeof flags.cdp === "string") {
+    throw new CliError(
+      `${where}, which --cdp can't honour.`,
+      "--cdp reads every page in the attached browser's own session — run without --cdp, or remove storageState from the page.",
+    );
+  }
+  if (typeof flags.session === "string") {
+    throw new CliError(
+      `${where}, which --session can't honour.`,
+      "a session reads every page in the one browser context it started with — run without --session (or defaults.session), or remove storageState from the page.",
+    );
+  }
 }
 
 /** True when this run loads a saved session — commands thread it to openPage. */

@@ -415,7 +415,7 @@ real-a11y audit http://localhost:3000 --verbose
 ```
 
 Add a **`urls`** list — bare URL strings, or
-`{ url, name?, rootSelector?, exclude? }` objects — to name your project's routes once; then a bare `real-a11y audit` (or
+`{ url, name?, rootSelector?, exclude?, storageState? }` objects — to name your project's routes once; then a bare `real-a11y audit` (or
 `snapshot`) audits them all, no URL to re-type. Each route's `id` is the diff join key — it
 defaults to the URL's path, so base and PR pair across hosts and ports without
 naming discipline, and `name` is a display label you can change freely. A route's `rootSelector` is the element `audit` and `snapshot` read it at
@@ -426,7 +426,11 @@ identity, so one URL listed at two roots is two pages, and `diff` says so when
 a root change is why a page stopped matching its baseline. A route's `exclude`
 is a list of selectors to leave out of it, added to `defaults.exclude`
 (see [`--exclude`](#everything-but-a-dev-overlay)); it is no part of the
-route's identity, and `diff` says when the two sides left out different things:
+route's identity, and `diff` says when the two sides left out different things.
+A route's `storageState` is the saved session it is read with, in place of
+`defaults.storageState` (`null` reads it signed out); routes with different
+sessions are read in separate browser contexts — see
+[Authenticated pages](https://real-a11y.dev/guide/authenticated-pages#signed-in-and-signed-out-pages-in-one-config):
 
 ```json
 {
@@ -672,7 +676,10 @@ session, auditing is **pinned to the target's origin**: if a page redirects
 off it, extraction is refused (a safeguard against a stray or hostile redirect
 pulling an unintended authenticated page into your report) — pass
 `--audit-origin <origin>` to allow a known SSO bounce. The pin covers the
-page's iframes too: a frame from an origin you didn't allow isn't read. Session storage isn't
+page's iframes too: a frame from an origin you didn't allow isn't read. A
+config `urls` entry can carry its own `storageState` (or `null` for signed
+out), so one run covers signed-in and signed-out pages, each session in its own
+browser context. Session storage isn't
 captured; for apps that keep auth there, attach to your signed-in Chrome with
 `--cdp http://localhost:9222` instead (the interactive escape hatch).
 

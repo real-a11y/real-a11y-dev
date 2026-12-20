@@ -1429,6 +1429,8 @@ local file.
 
 Audit as a logged-in user, using a session file written by
 [`login`](#login-url-save-file). Can't be combined with [`--cdp`](#cdp-endpoint).
+On `audit` and `snapshot`, a typed `--storage-state` also overrides a config
+page's own [`storageState`](/packages/cli/configuration#urls) for that run.
 See [Authenticated pages](/guide/authenticated-pages).
 
 ```sh

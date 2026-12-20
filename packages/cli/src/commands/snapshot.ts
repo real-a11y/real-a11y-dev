@@ -58,18 +58,18 @@ import { renderJUnit } from "../render/junit.js";
 import { renderSnapshotMarkdown } from "../render/md.js";
 import { renderSarif } from "../render/sarif.js";
 
-import { createSession, nativeSnapshot, openPage } from "../session.js";
+import { nativeSnapshot, openPage } from "../session.js";
 import { assertAllowedUrl, normalizeTarget } from "../url-gate.js";
 import { CLI_VERSION } from "../version.js";
 
 import {
+  assertPageStorageStatesHonoured,
   ensurePageOpen,
-  isAuthenticated,
   outputOf,
   resolvePageList,
-  sessionFlags,
   type Target,
 } from "./common.js";
+import { byStorageState, shared, type PageSessions } from "./page-sessions.js";
 
 /**
  * The views a snapshot measures. Native carries no tab order, so `tabs` is
@@ -243,6 +243,10 @@ export function validateSnapshot(
   flags: FlagValues,
 ): { targets: (Target & { page: ConfigPage })[]; configPath?: string } {
   const resolved = resolveSnapshotTargets(positionals, flags);
+  assertPageStorageStatesHonoured(
+    resolved.targets.map((t) => t.page),
+    flags,
+  );
   refuseReportFlagsBesideUpdate(flags);
   const format = parseFormat(flags.format, SNAPSHOT_FORMATS);
   if (flags.md === true && flags.format !== undefined && format !== "md") {
@@ -282,13 +286,12 @@ export function validateSnapshot(
 
 /** What one target's capture needs from the invocation around it. */
 interface CaptureContext {
-  session: BrowserSession;
+  sessions: PageSessions;
   flags: FlagValues;
   rules: ReturnType<typeof parseRules>;
   values: boolean;
   redactInput: boolean;
   openOptions: ReturnType<typeof parseOpenOptions>;
-  invocationAllowedOrigins: ReturnType<typeof sessionFlags>["allowedOrigins"];
   quiet: boolean;
 }
 
@@ -302,8 +305,12 @@ async function captureSnapshotPage(
   target: Target & { page: ConfigPage },
   reuseCurrentPage: boolean,
 ): Promise<{ page: SnapshotPage; carriesStates: boolean }> {
-  const { session, flags, rules, values, redactInput, openOptions } = ctx;
+  const { flags, rules, values, redactInput, openOptions } = ctx;
   progress(`snapshotting ${target.name} …`, { quiet: ctx.quiet });
+  // Outside the `try`: a browser that won't launch fails the run, as it
+  // always has, rather than becoming one page's error entry.
+  const { session, allowedOrigins, authenticated } =
+    await ctx.sessions.sessionFor(target);
   // The page's own `rootSelector` (which `resolvePageList` defaulted to
   // the config's `defaults.root`), else `body`: the root the read is cut
   // at, the root the artifact records, and part of the page's derived id.
@@ -322,20 +329,15 @@ async function captureSnapshotPage(
     // later targets must be freshly navigated so redirects or duplicate URLs
     // in the page list do not inherit a previous entry's DOM state.
     if (reuseCurrentPage) {
-      await ensurePageOpen(
-        session,
-        target,
-        flags,
-        ctx.invocationAllowedOrigins,
-      );
+      await ensurePageOpen(session, target, flags, allowedOrigins);
     } else {
-      openOptions.allowedOrigins = ctx.invocationAllowedOrigins;
+      openOptions.allowedOrigins = allowedOrigins;
       await openPage(
         session,
         target.url,
         openOptions,
         target.fileApproved,
-        isAuthenticated(flags),
+        authenticated,
       );
     }
     const snap = await nativeSnapshot(session, {
@@ -517,11 +519,24 @@ function snapshotExitCode(
   return gateFired ? EXIT.FINDINGS : EXIT.OK;
 }
 
+/** `snapshot` on a `--session` daemon's one session. */
 export async function runSnapshotOnSession(
   session: BrowserSession,
   positionals: readonly string[],
   flags: FlagValues,
-  resolved?: {
+): Promise<number> {
+  const resolved = resolveSnapshotTargets(positionals, flags);
+  assertPageStorageStatesHonoured(
+    resolved.targets.map((t) => t.page),
+    flags,
+  );
+  return runSnapshot(shared(session, flags, resolved.targets), flags, resolved);
+}
+
+async function runSnapshot(
+  sessions: PageSessions,
+  flags: FlagValues,
+  resolved: {
     targets: (Target & { page: ConfigPage })[];
     configPath?: string;
   },
@@ -529,16 +544,11 @@ export async function runSnapshotOnSession(
   // rules/device (and every other policy flag) already carry the config
   // `defaults` — run.ts merged them into `flags` before dispatch.
   const rules = parseRules(flags.rules);
-  const { targets, configPath } =
-    resolved ?? resolveSnapshotTargets(positionals, flags);
+  const { targets, configPath } = resolved;
   if (targets.some((t) => t.fileApproved)) {
     process.env.REAL_A11Y_MCP_ALLOW_FILE = "1";
   }
   const openOptions = parseOpenOptions(flags);
-  // The whole invocation may redirect between explicit targets, so the
-  // per-run origin allowlist must include every target origin plus
-  // `--audit-origin`. It is pinned separately from the session identity.
-  const invocationAllowedOrigins = sessionFlags(flags, targets).allowedOrigins;
   // `--md` predates `--format` here and stays as an alias for `--format md`.
   // The validation (md conflict, sarif config, --only compatibility) is
   // performed by `validateSnapshot` before a browser session is created.
@@ -569,13 +579,12 @@ export async function runSnapshotOnSession(
 
   const snapshotPages: SnapshotPage[] = [];
   const ctx: CaptureContext = {
-    session,
+    sessions,
     flags,
     rules,
     values,
     redactInput,
     openOptions,
-    invocationAllowedOrigins,
     quiet,
   };
   for (const [index, target] of targets.entries()) {
@@ -630,12 +639,16 @@ export async function runSnapshotOnSession(
   return snapshotExitCode(snapshotPages, failOn, only);
 }
 
-export const snapshotCommand: CommandFn = async (positionals, flags) => {
+export const snapshotCommand: CommandFn = async (
+  positionals,
+  flags,
+  seeded = new Set(),
+) => {
   const resolved = validateSnapshot(positionals, flags);
-  const session = await createSession(sessionFlags(flags, resolved.targets));
+  const sessions = byStorageState(resolved.targets, flags, seeded);
   try {
-    return await runSnapshotOnSession(session, positionals, flags, resolved);
+    return await runSnapshot(sessions, flags, resolved);
   } finally {
-    await session.close();
+    await sessions.close();
   }
 };
