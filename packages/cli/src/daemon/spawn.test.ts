@@ -256,6 +256,11 @@ describe("stopSession", () => {
     await expect(stopSession("scout")).resolves.toBe("stopped");
     expect(mocks.quit).toHaveBeenCalledTimes(1);
     expect(mocks.waitForSocketRelease).toHaveBeenCalledTimes(1);
+    // It waits the stop's full 15 seconds for the socket to let go.
+    expect(mocks.waitForSocketRelease).toHaveBeenCalledWith(
+      sessionPaths("scout").socketPath,
+      15_000,
+    );
     expect(await sessionDirGone()).toBe(true);
   });
 

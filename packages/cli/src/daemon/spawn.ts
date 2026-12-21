@@ -49,7 +49,11 @@ import {
 } from "./session-paths.js";
 import { isDirectory, isStaleLock } from "./session-probe.js";
 import { pollSocket } from "./socket-probe.js";
-import { stopDaemonProcess, waitForSocketRelease } from "./stop-process.js";
+import {
+  DAEMON_STOP_WAIT_MS,
+  stopDaemonProcess,
+  waitForSocketRelease,
+} from "./stop-process.js";
 import {
   isStaleConnectionError,
   isVersionCompatible,
@@ -58,6 +62,12 @@ import { tightenWindowsTokenAcl } from "./windows-acl.js";
 
 export { defaultSessionName, isNamedPipe, sessionPaths, type SessionPaths };
 export { listSessions, type SessionStatus } from "./session-list.js";
+
+/**
+ * How long a start waits for the daemon it spawned to come up: for its socket
+ * to accept, then for its pidfile.
+ */
+const DAEMON_START_WAIT_MS = 15_000;
 
 /**
  * Unlink the session lock, but only while this process still owns it. A
@@ -269,7 +279,7 @@ async function retireUnusableDaemon(
       } catch {
         // quit is unavailable in very old daemons.
       }
-      await waitForSocketRelease(paths.socketPath, 15_000);
+      await waitForSocketRelease(paths.socketPath, DAEMON_STOP_WAIT_MS);
     }
   }
 
@@ -418,11 +428,11 @@ export async function ensureDaemonClient(
     const authToken = await writeFreshCredentials(paths);
     await spawnDaemonProcess(paths, daemonPath, idleTimeoutMs);
 
-    await waitForSocket(paths.socketPath, 15_000);
+    await waitForSocket(paths.socketPath, DAEMON_START_WAIT_MS);
     // Wait for the daemon to write its pidfile before releasing the start-up
     // lock, so a concurrent `session list` does not mistake a live but not-yet
     // registered daemon for a clean-shutdown leftover and delete its socket.
-    await waitForPidfile(paths.pidfile, 15_000);
+    await waitForPidfile(paths.pidfile, DAEMON_START_WAIT_MS);
     return new DaemonClient({ socketPath: paths.socketPath, authToken });
   } finally {
     unregisterCleanup();
@@ -480,7 +490,7 @@ async function quitUnrecordedDaemon(
     return err instanceof DaemonTransportError ? "not-running" : "failed";
   }
   try {
-    await waitForSocketRelease(paths.socketPath, 15_000);
+    await waitForSocketRelease(paths.socketPath, DAEMON_STOP_WAIT_MS);
   } catch {
     return "failed";
   }

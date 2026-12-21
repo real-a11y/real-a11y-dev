@@ -12,6 +12,12 @@ import { processStartTimeMs } from "./process-start-time.js";
 import type { SessionPaths } from "./session-paths.js";
 import { pollSocket } from "./socket-probe.js";
 
+/**
+ * How long a stop waits for a daemon asked to quit, or signalled, to let go:
+ * for its socket to stop accepting, or for its process to exit.
+ */
+export const DAEMON_STOP_WAIT_MS = 15_000;
+
 /** Wait until nothing is listening on `socketPath` (connect starts failing). */
 export async function waitForSocketRelease(
   socketPath: string,
@@ -61,7 +67,7 @@ async function stopViaSocketOnly(
   }
   try {
     await client.quit();
-    await waitForSocketRelease(paths.socketPath, 15_000);
+    await waitForSocketRelease(paths.socketPath, DAEMON_STOP_WAIT_MS);
     return true;
   } catch {
     return false;
@@ -85,7 +91,7 @@ async function waitForDaemonExit(
       } catch {
         // already gone or no permission
       }
-      exited = await waitForProcessExit(pid, 15_000);
+      exited = await waitForProcessExit(pid, DAEMON_STOP_WAIT_MS);
       if (!exited) {
         try {
           process.kill(pid, "SIGKILL");
