@@ -169,6 +169,23 @@ describe("a radio group with radios on both sides", () => {
     watched.stop();
   });
 
+  it("follows a checked radio with an authored role that script changes", async () => {
+    const watched = watch(
+      `<input type="radio" name="r" id="a" aria-label="A" role="button"><input type="radio" name="r" id="b" aria-label="B" role="button" checked><button id="save">Save</button>`,
+    );
+    const names = () =>
+      getTabSequence(watched.live.domResult()).map((n) => n.a11y.name);
+    expect(names()).toEqual(["B", "Save"]);
+
+    // No event and no mutation: nothing to hear until something else changes.
+    (byId("a") as HTMLInputElement).checked = true;
+    byId("save").textContent = "Save changes";
+    await watched.follow();
+
+    expect(names()).toEqual(["A", "Save changes"]);
+    watched.stop();
+  });
+
   it("gives no stop to a radio that joins the group outside", async () => {
     const watched = watch(SPLIT);
     byId("basic").remove();

@@ -692,7 +692,7 @@ function buildNode(
           (focusable || hostsNestedDocument(element, style)) &&
           // An `<area>` takes no style of its own (its image's decides).
           (tag === "area" || !isOwnVisibilityHidden(element, style)),
-        ...stopFacets(element, focusable, redactInput),
+        ...stopFacets(element, focusable, redactInput, role),
         isEditable:
           (tag === "input" &&
             TEXT_INPUT_TYPES.has(
