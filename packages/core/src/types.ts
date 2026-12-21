@@ -130,6 +130,13 @@ export interface InteractionInfo {
    */
   radioGroup?: string;
   /**
+   * DOM producer only: set on a native radio that is checked, whatever role
+   * the author gave it (a `role="button"` radio records `pressed`, not
+   * `checked`). `getTabSequence` stops on it for its group. Absent where the
+   * choice is withheld (ADR-0001), as `a11y.states.checked` is.
+   */
+  radioChecked?: true;
+  /**
    * DOM producer only: set on a radio whose group's one tab stop is a radio
    * that `exclude` left out. Tab still goes to that one, so none of the
    * group's radios in this tree is a stop.

@@ -39,7 +39,8 @@ export function radioStops(
 ): Map<string, SemanticNode> {
   const held = new Map<string, SemanticNode>();
   const isChecked = (stop: SemanticNode | undefined) =>
-    stop?.a11y.states.checked === true;
+    stop?.a11y.states.checked === true ||
+    stop?.interaction?.radioChecked === true;
   for (const stop of stops) {
     const group = stop.interaction?.radioGroup;
     if (group === undefined) continue;
