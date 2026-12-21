@@ -31,14 +31,12 @@
 
 import {
   indexControlLinks,
-  ROLE_FILTER_LABELS,
   type ActionType,
   type ControlLinkSource,
   type RoleFilter,
 } from "@real-a11y-dev/core";
 import {
   CHANGE_KEYSHORTCUTS,
-  ChangeNoticeRegion,
   changeRowClass,
   createTypeAheadBuffer,
   findTypeAheadIndex,
@@ -93,19 +91,19 @@ import {
   toListItem,
   typeAheadLabel,
 } from "./native-rows.js";
+import { NativeRowActions } from "./NativeRowActions.js";
 import { NativeRowLabel } from "./NativeRowLabel.js";
 import {
-  NativeViewToggle,
   useTabMatchLabel,
   type NativeTabOrder,
   type NativeView,
 } from "./NativeTabView.js";
+import { NativeRoleFilterBar, NativeToolbar } from "./NativeToolbar.js";
 import {
   arrowLeftStopsAtScopeRoot,
   describeNode,
   hasChildren,
   isInScope,
-  matchCountLabel,
   SCOPE_KEY_HINT,
   scopeKeyAction,
   scopePath,
@@ -115,10 +113,6 @@ import { DialogIndicator, SendKeyBar, type SendKey } from "./SendKeyBar.js";
 import { TabSequenceView } from "./TabSequenceView.js";
 import { useDwellTimer } from "./use-dwell-timer.js";
 import { useTreeExpansion } from "./use-tree-expansion.js";
-
-const ROLE_FILTER_KEYS = Object.keys(ROLE_FILTER_LABELS) as Array<
-  Exclude<RoleFilter, null>
->;
 
 /** A native pick to reveal. `nonce` changes on every pick result, even a
  *  repeated pick of the same node, so the reveal runs again rather than
@@ -1055,92 +1049,34 @@ export function NativeTreeView({
 
   return (
     <>
-      {/* Wraps in a narrow panel (toolbar.css): it holds a view toggle
-          too. */}
-      <div
-        class="sn-toolbar sn-toolbar--wrap"
-        role="toolbar"
-        aria-label="Native tree controls"
-      >
-        <input
-          ref={searchInputRef}
-          class="sn-search"
-          type="search"
-          placeholder="Search nodes..."
-          aria-label={
-            shownTabOrder ? "Search tab stops" : "Search native tree nodes"
-          }
-          value={query}
-          onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
-        />
-        {/* Mounted before there is a count to report: a live region that
-            arrives already holding text is not announced by most screen
-            reader/browser pairs. */}
-        <span class="sn-search-count" aria-live="polite">
-          {shownTabOrder
-            ? tabMatchLabel
-            : hasFilter && matchCountLabel(matchCount, scopeRoot !== null)}
-        </span>
-        {tabOrder && onViewChange && (
-          <NativeViewToggle view={view} onViewChange={onViewChange} />
-        )}
-        <button
-          class="sn-toolbar-btn"
-          onClick={onRefresh}
-          disabled={busy}
-          aria-label="Refresh native tree"
-          title="Refresh native tree"
-        >
-          {busy ? "…" : "↻"}
-        </button>
-        <button
-          class="sn-toolbar-btn"
-          onClick={expandAll}
-          disabled={nodes.size === 0 || shownTabOrder !== undefined}
-          aria-label="Expand all"
-          title="Expand all"
-        >
-          +
-        </button>
-        <button
-          class="sn-toolbar-btn"
-          onClick={collapseAll}
-          disabled={nodes.size === 0 || shownTabOrder !== undefined}
-          aria-label="Collapse all"
-          title="Collapse all"
-        >
-          -
-        </button>
-        {onToggleFollowPageChanges && (
-          <button
-            class="sn-toolbar-btn"
-            onClick={onToggleFollowPageChanges}
-            aria-pressed={followPageChanges}
-            aria-label="Follow page changes"
-            title="Follow page changes: read the tree again whenever the page changes, not only after it navigates. Each read shows Chrome's debugging bar."
-          >
-            ⟳
-          </button>
-        )}
-        <span class="sn-page-url" aria-live="polite">
-          {status}
-        </span>
-        <ChangeNoticeRegion notice={changeView.notice} />
-      </div>
+      <NativeToolbar
+        searchInputRef={searchInputRef}
+        query={query}
+        onQueryChange={setQuery}
+        showsTabOrder={shownTabOrder !== undefined}
+        tabMatchLabel={tabMatchLabel}
+        hasFilter={hasFilter}
+        matchCount={matchCount}
+        scoped={scopeRoot !== null}
+        hasTabOrder={tabOrder !== undefined}
+        view={view}
+        onViewChange={onViewChange}
+        busy={busy}
+        nodeCount={nodes.size}
+        onRefresh={onRefresh}
+        onExpandAll={expandAll}
+        onCollapseAll={collapseAll}
+        followPageChanges={followPageChanges}
+        onToggleFollowPageChanges={onToggleFollowPageChanges}
+        status={status}
+        changeNotice={changeView.notice}
+      />
 
-      <div class="sn-filters" role="toolbar" aria-label="Filter by role">
-        {ROLE_FILTER_KEYS.map((key) => (
-          <button
-            key={key}
-            class="sn-filter-btn"
-            aria-pressed={roleFilter === key}
-            disabled={nodes.size === 0 || shownTabOrder !== undefined}
-            onClick={() => setRoleFilter(roleFilter === key ? null : key)}
-          >
-            {ROLE_FILTER_LABELS[key]}
-          </button>
-        ))}
-      </div>
+      <NativeRoleFilterBar
+        roleFilter={roleFilter}
+        onRoleFilterChange={setRoleFilter}
+        disabled={nodes.size === 0 || shownTabOrder !== undefined}
+      />
 
       {onDialogEscape && (
         <DialogIndicator
@@ -1321,51 +1257,14 @@ export function NativeTreeView({
                       marks={marks}
                     />
 
-                    {label && (
-                      <button
-                        class="sn-action sn-action--visible"
-                        tabIndex={-1}
-                        disabled={busy}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onActivate(node, selectAction);
-                        }}
-                        title={`${label} (Enter)`}
-                      >
-                        {"⏎"}
-                      </button>
-                    )}
-
-                    {steppable && (
-                      <span class="sn-action-pair">
-                        <button
-                          class="sn-action sn-action--visible sn-action--step"
-                          tabIndex={-1}
-                          disabled={busy}
-                          aria-label={`Decrement "${node.name || node.role}"`}
-                          title="Decrement"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onActivate(node, "decrement");
-                          }}
-                        >
-                          {"▼"}
-                        </button>
-                        <button
-                          class="sn-action sn-action--visible sn-action--step"
-                          tabIndex={-1}
-                          disabled={busy}
-                          aria-label={`Increment "${node.name || node.role}"`}
-                          title="Increment"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onActivate(node, "increment");
-                          }}
-                        >
-                          {"▲"}
-                        </button>
-                      </span>
-                    )}
+                    <NativeRowActions
+                      node={node}
+                      label={label}
+                      steppable={steppable}
+                      busy={busy}
+                      selectAction={selectAction}
+                      onActivate={onActivate}
+                    />
                   </div>
                 );
               })}
