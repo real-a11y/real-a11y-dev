@@ -254,7 +254,7 @@ main
       code "2"
       text ") beside"
       code "--session"
-      text ", whose one tab runs the scripts it started with, and beside"
+      text ", whose one tab runs the scripts it started with; a path is also refused beside"
       code "--cdp"
       text ", so a committed config can't run a script in your own browser. Not part of the route's identity."
     listitem
