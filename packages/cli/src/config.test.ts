@@ -571,6 +571,16 @@ describe("droppedByCdp", () => {
     expect(droppedByCdp({ cdp: CDP }, cfg, ALL)).toEqual([]);
   });
 
+  it("doesn't name a config initScript a typed --init-script replaced", () => {
+    const values: Record<string, unknown> = {
+      cdp: CDP,
+      "init-script": "mine.js",
+    };
+    const cfg = config({ initScript: "a11y/hide.js" });
+    mergeDefaults(values, cfg, ALL);
+    expect(droppedByCdp(values, cfg, ALL)).toEqual([]);
+  });
+
   it("names a config initScript --cdp kept out, and how to run one", () => {
     const values: Record<string, unknown> = { cdp: CDP };
     const cfg = config({ initScript: "a11y/hide.js", device: "iPhone 13" });

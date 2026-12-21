@@ -412,9 +412,10 @@ export function assertPageSessionsHonoured(
   flags: FlagValues,
 ): void {
   const script = pages.find((p) => p.initScript !== undefined);
-  if (script !== undefined && typeof flags.cdp === "string") {
+  const ownScript = pages.find((p) => typeof p.initScript === "string");
+  if (ownScript !== undefined && typeof flags.cdp === "string") {
     throw new CliError(
-      `page "${script.name}" sets its own initScript, which --cdp won't run.`,
+      `page "${ownScript.name}" sets its own initScript, which --cdp won't run.`,
       "a config can't run a script in your own browser — pass --init-script to run one beside --cdp, or run without --cdp.",
     );
   }

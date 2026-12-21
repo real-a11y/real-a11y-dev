@@ -281,6 +281,12 @@ describe("assertPageSessionsHonoured: initScript", () => {
         { cdp: "http://localhost:9222" },
       ),
     ).toThrow('page "orders" sets its own initScript, which --cdp won\'t run.');
+    // `null` asks for no script, which --cdp already gives it.
+    expect(() =>
+      assertPageSessionsHonoured([{ name: "raw", initScript: null }], {
+        cdp: "http://localhost:9222",
+      }),
+    ).not.toThrow();
   });
 });
 

@@ -695,7 +695,10 @@ export function droppedByCdp(
   const out: CdpDroppedDefault[] = [];
   for (const { key, flag, val } of defaultEntries(config)) {
     const reuses = CDP_REUSES[flag];
-    if (reuses && val !== false && declared.has(flag)) {
+    // A typed `--init-script` replaces the default rather than --cdp dropping
+    // it, so there is nothing to warn about.
+    const typed = values[flag] !== undefined;
+    if (reuses && val !== false && declared.has(flag) && !typed) {
       out.push({ key, reuses });
     }
   }
