@@ -40,6 +40,12 @@ export const REFERENCE_ATTRS = new Set([
   // An owner can be the required context that keeps an owned listitem,
   // option or treeitem its role, and the owned element can be anywhere.
   "aria-owns",
+  // A relation keeps a `generic` it resolves from folding away, and the
+  // target can be anywhere in the tree.
+  "aria-controls",
+  "aria-details",
+  "aria-errormessage",
+  "aria-flowto",
 ]);
 
 /** The attributes that make or clear a choice (core's `isChosen`). */
@@ -230,6 +236,18 @@ function hasPopupRelation(element: Element): boolean {
     safeGetAttribute(element, "aria-controls") !== null ||
     safeGetAttribute(element, "aria-owns") !== null ||
     safeGetAttribute(element, "aria-activedescendant") !== null
+  );
+}
+
+/**
+ * True when `attr` is `aria-invalid` on an element that has an
+ * `aria-errormessage`: its message is a relation only while it is invalid,
+ * and the message can be anywhere in the tree.
+ */
+export function movesErrorMessage(target: Element, attr: string): boolean {
+  return (
+    attr === "aria-invalid" &&
+    safeGetAttribute(target, "aria-errormessage") !== null
   );
 }
 

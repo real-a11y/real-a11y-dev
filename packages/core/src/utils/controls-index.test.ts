@@ -53,7 +53,24 @@ function makeNode(
   };
 }
 
+/**
+ * A tree whose `aria-controls` attributes are resolved the way the producers
+ * resolve them: each author id becomes the node id of the node carrying it,
+ * and a target the tree doesn't hold is dropped.
+ */
 function tree(...entries: Array<[string, SemanticNode]>) {
+  const byDomId = new Map<string, string>();
+  for (const [treeId, node] of entries) {
+    const domId = node.dom?.attributes["id"];
+    if (domId) byDomId.set(domId, treeId);
+  }
+  for (const [, node] of entries) {
+    const controls = (node.dom?.attributes["aria-controls"] ?? "")
+      .split(/\s+/)
+      .filter(Boolean)
+      .flatMap((domId) => byDomId.get(domId) ?? []);
+    if (controls.length > 0) node.a11y.relations = { controls };
+  }
   return new Map(entries);
 }
 
@@ -336,5 +353,22 @@ describe("indexControlLinks", () => {
     ]);
     expect(forward.get("btn")).toEqual(["menu-after"]);
     expect(inferred.has("btn")).toBe(true);
+  });
+});
+
+describe("indexControlLinks", () => {
+  it("lists a target once, however many times it was named", () => {
+    const { forward, reverse } = indexControlLinks([
+      {
+        id: "t",
+        role: "button",
+        controls: ["p", "p"],
+        expanded: false,
+        hidden: false,
+      },
+      { id: "p", role: "region", controls: [], expanded: false, hidden: false },
+    ]);
+    expect(forward.get("t")).toEqual(["p"]);
+    expect(reverse.get("p")).toEqual(["t"]);
   });
 });

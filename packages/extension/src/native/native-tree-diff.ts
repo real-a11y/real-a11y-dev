@@ -14,7 +14,11 @@
  * compared, and is new or gone only as part of a subtree that is.
  */
 
-import { splitNativeNodeId } from "@real-a11y-dev/core";
+import {
+  RELATION_KEYS,
+  splitNativeNodeId,
+  type RelationKey,
+} from "@real-a11y-dev/core";
 import {
   diffTreeRows,
   noteFieldChange,
@@ -59,11 +63,10 @@ function keysOf(
   return [...new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])];
 }
 
-/** The rows `node` controls, as one comparable value. */
-function controlsOf(node: NativeNode): string | undefined {
-  return node.controls && node.controls.length > 0
-    ? [...node.controls].sort().join(" ")
-    : undefined;
+/** The rows `node` names under `key`, in author order, as one comparable value. */
+function relationOf(node: NativeNode, key: RelationKey): string | undefined {
+  const ids = node.relations?.[key];
+  return ids && ids.length > 0 ? ids.join(" ") : undefined;
 }
 
 /**
@@ -107,7 +110,9 @@ export function compareNativeNodes(
   for (const key of keysOf(after.properties, before.properties)) {
     add(`properties.${key}`, before.properties?.[key], after.properties?.[key]);
   }
-  add("controls", controlsOf(before), controlsOf(after));
+  for (const key of RELATION_KEYS) {
+    add(`relations.${key}`, relationOf(before, key), relationOf(after, key));
+  }
   return changes;
 }
 

@@ -61,6 +61,32 @@ initial load. If you capture a half-rendered or redirected view, settle it:
 `--wait-until networkidle --settle 3000`.
 :::
 
+### Signed-in and signed-out pages in one config
+
+A `urls` entry in `a11y.config.json` can carry its own `storageState`, so one
+run (one report, one baseline) covers the pages behind the sign-in and the ones
+in front of it. The path resolves from the config's directory, like
+`defaults.storageState`, and `null` reads a page signed out even when the
+default sets a session:
+
+```json
+{
+  "defaults": { "storageState": ".auth/member.json" },
+  "urls": [
+    { "name": "dashboard", "url": "http://localhost:3000/dashboard" },
+    { "name": "sign-in", "url": "http://localhost:3000/login", "storageState": null },
+    { "name": "customer view", "url": "http://localhost:3000/account", "storageState": ".auth/customer.json" }
+  ]
+}
+```
+
+`audit` and `snapshot` read the pages in a separate browser context for each
+distinct session, so no cookie one page sets reaches a page read with another,
+and report them in list order. A typed `--storage-state` overrides every page's
+own for that run. `--cdp` and `--session` each read in one session they didn't
+choose, so a config like this one is refused beside either (exit `2`) rather
+than read signed in or out against what it says.
+
 ### Origin pinning
 
 When a session is loaded, auditing is **pinned to the origin you asked for**. If

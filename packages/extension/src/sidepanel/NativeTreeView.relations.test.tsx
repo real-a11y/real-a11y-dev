@@ -33,9 +33,11 @@ function node(
 const NODES = new Map<string, NativeNode>([
   node("root", "document", "", 0, ["list", "panels"]),
   node("list", "tablist", "Artists", 1, ["tab1", "tab2"]),
-  node("tab1", "tab", "Nils Frahm", 2, [], { controls: ["panel1"] }),
+  node("tab1", "tab", "Nils Frahm", 2, [], {
+    relations: { controls: ["panel1"] },
+  }),
   node("tab2", "tab", "A tab whose name is far too long to show", 2, [], {
-    controls: ["gone", "panel1"],
+    relations: { controls: ["gone", "panel1"] },
   }),
   node("panels", "group", "Panels", 1, ["section"]),
   node("section", "region", "Artist pages", 2, ["panel1"]),

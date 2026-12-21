@@ -18,6 +18,7 @@ import {
   getTabSequence,
   POPUP_CHOICE_ROLES,
   REDACTED_VALUE,
+  relationsWithin,
   type ExtractionResult,
   type SemanticNode,
 } from "@real-a11y-dev/core";
@@ -69,6 +70,12 @@ export function toRecordedTree(tree: ExtractionResult): {
     } else if (!inside.has(id)) {
       nodes.push([id, kept(node, above.has(id), stops.get(id), items.get(id))]);
     }
+  }
+  // A relation names only rows the record still holds: what an editor holds
+  // goes, and a link to it would dangle.
+  const held = new Set(nodes.map(([id]) => id));
+  for (const [, node] of nodes) {
+    node.a11y = relationsWithin(node, (id) => held.has(id));
   }
   const shown = (id: string): boolean =>
     stopOf.has(id) || (!inside.has(id) && !items.has(id));

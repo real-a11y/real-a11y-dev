@@ -1,7 +1,8 @@
 /**
  * `real-a11y audit <url...>` — the flagship: findings grouped by rule, exit 1
- * on errors by default. Multi-page runs share one session; a failed page
- * becomes an `error` entry (exit 2) while the others still report.
+ * on errors by default. Multi-page runs share one session per storage state
+ * (`page-sessions.ts`); a failed page becomes an `error` entry (exit 2) while
+ * the others still report.
  *
  * Audits Chromium's own accessibility tree: whole-document (so nothing scopes
  * it), and it reaches structure no in-page walk does — a `<video controls>`'s
@@ -36,11 +37,11 @@ import {
 import { colorEnabled } from "../render/color.js";
 import { renderJson, type PageReport } from "../render/json.js";
 import { renderPretty } from "../render/pretty.js";
-import { createSession, nativeSnapshot, openPage } from "../session.js";
+import { nativeSnapshot, openPage } from "../session.js";
 
 import {
+  assertPageStorageStatesHonoured,
   ensurePageOpen,
-  isAuthenticated,
   outputOf,
   pageIdentityOf,
   inspectTip,
@@ -48,58 +49,69 @@ import {
   pageRootOf,
   resolveAuditTargets,
   rootField,
-  sessionFlags,
   type Target,
 } from "./common.js";
+import {
+  byStorageState,
+  shared,
+  type PageSession,
+  type PageSessions,
+} from "./page-sessions.js";
 
 /**
  * Open one audit target and return the URL the browser landed on. The first
  * target may reuse the page the session already shows; every later one is
- * navigated fresh. Both are held to the invocation-wide `allowedOrigins`.
+ * navigated fresh. Both are held to the `allowedOrigins` of the session the
+ * page is read in: every origin of the pages that share it, plus
+ * `--audit-origin`.
  */
 async function openAuditTarget(
-  session: import("@real-a11y-dev/browser").BrowserSession,
+  pageSession: PageSession,
   target: Target,
   flags: FlagValues,
-  opts: { reuseCurrentPage: boolean; allowedOrigins: string[] | undefined },
+  opts: { reuseCurrentPage: boolean },
 ): Promise<string> {
+  const { session, allowedOrigins, authenticated } = pageSession;
   if (opts.reuseCurrentPage) {
-    const { url } = await ensurePageOpen(
-      session,
-      target,
-      flags,
-      opts.allowedOrigins,
-    );
+    const { url } = await ensurePageOpen(session, target, flags, pageSession);
     return url;
   }
   const openOptions = parseOpenOptions(flags);
-  openOptions.allowedOrigins = opts.allowedOrigins;
+  openOptions.allowedOrigins = allowedOrigins;
   const { url } = await openPage(
     session,
     target.url,
     openOptions,
     target.fileApproved,
-    isAuthenticated(flags),
+    authenticated,
   );
   return url;
 }
 
+/** `audit` on a `--session` daemon's one session. */
 export async function runAuditOnSession(
   session: import("@real-a11y-dev/browser").BrowserSession,
   positionals: string[],
   flags: FlagValues,
 ): Promise<number> {
+  const targets = resolveAuditTargets(positionals, flags);
+  assertPageStorageStatesHonoured(
+    targets.map((t) => t.page),
+    flags,
+  );
+  return runAudit(shared(session, flags, targets), targets, flags);
+}
+
+async function runAudit(
+  sessions: PageSessions,
+  targets: (Target & { page: ConfigPage })[],
+  flags: FlagValues,
+): Promise<number> {
   const rules = parseRules(flags.rules);
   const failOn = parseFailOn(flags["fail-on"], "error");
   const format = parseFormat(flags.format, ["pretty", "json"] as const);
-  const targets = resolveAuditTargets(positionals, flags);
   const output = outputOf(flags);
   const quiet = flags.quiet === true;
-
-  // The whole invocation may redirect between explicit targets, so the
-  // per-run origin allowlist must include every target origin plus
-  // `--audit-origin`. It is pinned separately from the session identity.
-  const invocationAllowedOrigins = sessionFlags(flags, targets).allowedOrigins;
 
   const pages: PageReport[] = [];
   let isFirstAuditTarget = true;
@@ -109,6 +121,9 @@ export async function runAuditOnSession(
     // A typed `--root`, else the route's own `rootSelector`, else the whole
     // document — see `pageRootOf`.
     const root = pageRootOf(target.page, flags);
+    // Outside the `try`: a browser that won't launch fails the run, as it
+    // always has, rather than becoming one page's error entry.
+    const pageSession = await sessions.sessionFor(target);
     try {
       // Only the first target in an audit run benefits from session reuse; later
       // targets must be freshly navigated so redirects or duplicate URLs do not
@@ -116,13 +131,12 @@ export async function runAuditOnSession(
       // failed first target does not let the second one silently reuse stale DOM.
       const reuseCurrentPage = isFirstAuditTarget;
       isFirstAuditTarget = false;
-      const finalUrl = await openAuditTarget(session, target, flags, {
+      const finalUrl = await openAuditTarget(pageSession, target, flags, {
         reuseCurrentPage,
-        allowedOrigins: invocationAllowedOrigins,
       });
       // Findings print names, never values; strict mode still withholds a
       // name computed from what was typed into an editor.
-      const snapshot = await nativeSnapshot(session, {
+      const snapshot = await nativeSnapshot(pageSession.session, {
         ...(rules ? { rules } : {}),
         redactInput: inputPolicy(flags).redactInput,
         root,
@@ -203,6 +217,10 @@ export function validateAudit(
   flags: FlagValues,
 ): (Target & { page: ConfigPage })[] {
   const targets = resolveAuditTargets(positionals, flags);
+  assertPageStorageStatesHonoured(
+    targets.map((t) => t.page),
+    flags,
+  );
   parseRules(flags.rules);
   parseFailOn(flags["fail-on"], "error");
   parseFormat(flags.format, ["pretty", "json"] as const);
@@ -211,12 +229,16 @@ export function validateAudit(
   return targets;
 }
 
-export const auditCommand: CommandFn = async (positionals, flags) => {
+export const auditCommand: CommandFn = async (
+  positionals,
+  flags,
+  seeded = new Set(),
+) => {
   const targets = validateAudit(positionals, flags);
-  const session = await createSession(sessionFlags(flags, targets));
+  const sessions = byStorageState(targets, flags, seeded);
   try {
-    return await runAuditOnSession(session, positionals, flags);
+    return await runAudit(sessions, targets, flags);
   } finally {
-    await session.close();
+    await sessions.close();
   }
 };

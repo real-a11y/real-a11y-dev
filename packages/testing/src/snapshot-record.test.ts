@@ -102,6 +102,29 @@ describe("snapshot recorder", () => {
     );
   });
 
+  it("drops a relation's link to a row the record no longer holds, and keeps one to a row it does", () => {
+    const box = boxedTreeSnapshot(
+      mount(
+        `<button id="b" aria-controls="gone kept">Go</button>` +
+          `<div role="region" aria-label="Kept" id="kept">k</div>` +
+          `<div contenteditable="true" role="textbox" aria-label="Notes">` +
+          `<p id="gone">draft text</p></div>`,
+      ),
+    );
+    a11ySnapshotSerializer.serialize(box);
+    const [record] = records();
+    const rows = new Map(record!.tree!.nodes);
+    const button = nodeOf(record!, "button");
+    const ids = button.a11y.relations?.controls ?? [];
+    expect(ids).toHaveLength(1);
+    expect(rows.get(ids[0]!)?.a11y.name).toBe("Kept");
+    for (const [, node] of record!.tree!.nodes) {
+      for (const list of Object.values(node.a11y.relations ?? {})) {
+        for (const id of list) expect(rows.has(id)).toBe(true);
+      }
+    }
+  });
+
   it("writes the whole tree behind a tab sequence, to open on the TAB view", () => {
     const root = mount(
       `<h1>Hi</h1><a href="/a">Home</a><p>Text</p><button>Go</button>`,

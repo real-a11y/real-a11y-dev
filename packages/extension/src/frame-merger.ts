@@ -457,6 +457,21 @@ export function mergeFrameTrees(opts: {
         ui: { ...node.ui!, expanded: node.depth + depthOffset < 3 },
         // A radio group never spans documents, and every frame mints its keys
         // alike, so a child frame's are namespaced as its node ids are.
+        // A relation names rows of its own document, so each target takes the
+        // frame's prefix as the node ids do.
+        ...(node.a11y.relations
+          ? {
+              a11y: {
+                ...node.a11y,
+                relations: Object.fromEntries(
+                  Object.entries(node.a11y.relations).map(([key, ids]) => [
+                    key,
+                    ids.map((id) => prefixNodeId(prefix, id)),
+                  ]),
+                ),
+              },
+            }
+          : {}),
         ...(node.interaction?.radioGroup !== undefined
           ? {
               interaction: {

@@ -19,6 +19,14 @@
 
 ## Unreleased
 
+- Internal refactor, no behaviour change: the native tree view's toolbar, role
+  filter bar and row action buttons moved out of `NativeTreeView.tsx` into
+  their own components, to meet the size budget
+  ([#916](https://github.com/real-a11y/real-a11y-dev/pull/916)).
+- Internal refactor, no behaviour change: the native read's field reads are
+  split into named steps and the enrichment that follows them moved out of
+  `native-core.ts`, to meet the size budget
+  ([#909](https://github.com/real-a11y/real-a11y-dev/pull/909)).
 - Internal refactor, no behaviour change: the role-filtered list and the TAB
   view work out where an arrow key, Home or End moves the selection in one
   shared helper
@@ -40,6 +48,13 @@
   (`exclude`), and the bundled serializers can open a snapshot with what its
   read left out. No view of the extension asks for either
   ([#907](https://github.com/real-a11y/real-a11y-dev/pull/907)).
+- The side panel's `aria-controls` chips now come from the tree's resolved
+  relations, not a separate read, and a panel a button controls shows as a
+  `generic` row even when nothing else gives it a role. Chips behave as
+  before otherwise. Chrome's tree also carries `details`, `errormessage`,
+  `flowto` and `activedescendant` as data, with no chips for them, and a row's
+  change list reports a changed relation. A relation never names an option
+  whose choice is withheld for a sensitive field. ([#903](https://github.com/real-a11y/real-a11y-dev/pull/903))
 - Chrome's tree now shows a live region's `live`, `atomic` and `relevant`, and
   a list box, tab list, tree or grid's `multiselectable`, as row badges. A
   property whose value is `false` (`multiselectable=false`, `atomic=false`) gets

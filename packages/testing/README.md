@@ -129,6 +129,8 @@ test("opening the country picker", () => {
 });
 ```
 
+A change to `aria-controls`, `aria-details`, `aria-errormessage`, `aria-flowto` or `aria-activedescendant` prints its targets by role and name, never by id: `~ combobox "Country": a11y.relations.activedescendant option "Spain" → option "France"`. That line is the only trace of an arrow key in a combobox, where DOM focus stays put.
+
 `a11yDiff` (like `boxedTreeSnapshot`) returns a box that the snapshot serializer prints as plain text, as above. Register it once in a setup file:
 
 ```ts

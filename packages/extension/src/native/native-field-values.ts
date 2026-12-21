@@ -9,6 +9,9 @@
  */
 
 import {
+  carriesChoiceState,
+  CHOICE_CONTAINER_ROLES,
+  RELATION_KEYS,
   cleanAXText,
   dropChoiceStates,
   REDACTED_VALUE,
@@ -241,9 +244,14 @@ export function withholdInsideSensitive(
     const field = byId.get(id);
     return field ? [field] : [];
   });
+  // The rows whose choice is withheld here, apart from a field whose own
+  // value is withheld: a link to the field (a Show password button's
+  // `aria-controls`) names no choice, so it stays.
+  const choiceWithheld = new Set<string>();
   walk(
     fields.flatMap((field) => field.childIds),
     (node) => {
+      choiceWithheld.add(node.id);
       if (!node.redacted) {
         delete node.value;
         delete node.rawValue;
@@ -254,12 +262,69 @@ export function withholdInsideSensitive(
   );
   // A node also inside the field has lost its value above; one reached only
   // through `aria-controls` keeps what its own read decided, and a node never
-  // read (an option) reads as withheld, as it would absent.
+  // read (an option) reads as withheld, as it would absent. Only the unread
+  // nodes and anything carrying a choice state join `choiceWithheld`, so a
+  // field classified on its own inside a controlled panel keeps links to it.
   walk(
-    [...fields.flatMap((field) => field.controls ?? []), ...controlled],
+    [
+      ...fields.flatMap((field) => field.relations?.controls ?? []),
+      ...controlled,
+    ],
     (node) => {
+      if (
+        node.valueWithheld === undefined ||
+        carriesChoiceState(node.states, node.role)
+      ) {
+        choiceWithheld.add(node.id);
+      }
       node.valueWithheld ??= true;
       dropChoiceStates(node.states, node.role);
     },
   );
+  // Then no row names an item whose choice is now withheld.
+  dropWithheldChoiceLinks(nodes, choiceWithheld);
+}
+
+/**
+ * Drop, from every row's relations, each target that is one item of a choice
+ * withheld (ADR-0001): a link to it singles out one item, which is what
+ * `valueWithheld` on the item says must not be singled out. Any key counts:
+ * `aria-controls` naming the chosen option says which is chosen as much as
+ * `aria-activedescendant` does. A link to the popup around the items
+ * (`CHOICE_CONTAINER_ROLES`) stays, as it names no choice, and so does one to
+ * a node never read as withheld.
+ *
+ * `withheld` names the rows whose choice was withheld; without it, any row
+ * with `valueWithheld` counts. {@link withholdInsideSensitive} passes it, as a
+ * sensitive field's own `valueWithheld` is no choice: a link to the field
+ * (a Show password toggle's `aria-controls`) stays.
+ *
+ * Run by {@link withholdInsideSensitive}, once the choices are withheld.
+ * Exported for its tests.
+ *
+ * @internal
+ */
+export function dropWithheldChoiceLinks(
+  nodes: readonly EnrichedNativeNode[],
+  withheld?: ReadonlySet<string>,
+): void {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const singlesOut = (id: string): boolean => {
+    const target = byId.get(id);
+    return (
+      target !== undefined &&
+      (withheld ? withheld.has(id) : target.valueWithheld === true) &&
+      !CHOICE_CONTAINER_ROLES.has(target.role)
+    );
+  };
+  for (const node of nodes) {
+    if (!node.relations) continue;
+    const kept: NonNullable<EnrichedNativeNode["relations"]> = {};
+    for (const key of RELATION_KEYS) {
+      const ids = node.relations[key]?.filter((id) => !singlesOut(id));
+      if (ids && ids.length > 0) kept[key] = ids;
+    }
+    if (Object.keys(kept).length > 0) node.relations = kept;
+    else delete node.relations;
+  }
 }

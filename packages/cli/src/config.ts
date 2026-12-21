@@ -39,6 +39,13 @@ export interface ConfigPage {
   exclude?: string[];
   /** Repo-relative path for SARIF file anchoring (phase 2 reporters). */
   sourcePath?: string;
+  /**
+   * The saved session this page is read with, in place of
+   * `defaults.storageState`: an absolute path (resolved against the config's
+   * directory at load), or `null` to read the page signed out even when the
+   * default sets a session. Absent means the page takes the run's own.
+   */
+  storageState?: string | null;
 }
 
 /** Project-wide flag defaults. Each key mirrors a CLI flag; see KEY_TO_FLAG. */
@@ -109,6 +116,7 @@ const URL_KEYS = new Set([
   "rootSelector",
   "exclude",
   "sourcePath",
+  "storageState",
 ]);
 const RULE_SET: ReadonlySet<string> = new Set(ALL_RULES);
 
@@ -249,10 +257,30 @@ function validateDefaults(raw: unknown): A11yDefaults {
   return out as A11yDefaults;
 }
 
+/**
+ * A page entry's own `storageState`: a non-empty path, resolved against `dir`
+ * (the config's directory, as `defaults.storageState` is), or `null` for
+ * "signed out". Shared by the config and `A11Y_PAGES`.
+ */
+export function parsePageStorageState(
+  v: unknown,
+  where: string,
+  dir: string,
+): string | null {
+  if (v === null) return null;
+  if (typeof v !== "string" || v.length === 0) {
+    throw new CliError(
+      `${where} must be a path to a saved session, or null to read the page signed out`,
+      "create one with: real-a11y login <url> --save <file>",
+    );
+  }
+  return resolve(dir, v);
+}
+
 /** A `urls` entry is either a bare URL string (name defaults to the URL) or an
  *  object with `url` plus an optional
- *  `name`/`rootSelector`/`exclude`/`sourcePath`. */
-function parseUrlEntry(raw: unknown, where: string): ConfigPage {
+ *  `name`/`rootSelector`/`exclude`/`sourcePath`/`storageState`. */
+function parseUrlEntry(raw: unknown, where: string, dir: string): ConfigPage {
   if (typeof raw === "string") return { name: raw, url: raw };
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     throw new CliError(
@@ -288,6 +316,13 @@ function parseUrlEntry(raw: unknown, where: string): ConfigPage {
   if (p.sourcePath !== undefined) {
     page.sourcePath = asString(p.sourcePath, `${where}.sourcePath`);
   }
+  if (p.storageState !== undefined) {
+    page.storageState = parsePageStorageState(
+      p.storageState,
+      `${where}.storageState`,
+      dir,
+    );
+  }
   return page;
 }
 
@@ -322,7 +357,7 @@ function readConfigObject(abs: string): Record<string, unknown> {
  * present. The key name (`urls` vs `pages`) rides into the error messages so
  * they stay accurate.
  */
-function parseUrlList(c: Record<string, unknown>): ConfigPage[] {
+function parseUrlList(c: Record<string, unknown>, dir: string): ConfigPage[] {
   const listKey = c.urls !== undefined ? "urls" : "pages";
   const rawList = c.urls !== undefined ? c.urls : c.pages;
   if (rawList === undefined) return [];
@@ -336,7 +371,7 @@ function parseUrlList(c: Record<string, unknown>): ConfigPage[] {
       `config "${listKey}" has ${rawList.length} entries — the cap is ${MAX_PAGES}`,
     );
   }
-  return rawList.map((raw, i) => parseUrlEntry(raw, `${listKey}[${i}]`));
+  return rawList.map((raw, i) => parseUrlEntry(raw, `${listKey}[${i}]`, dir));
 }
 
 export function loadConfig(path: string): A11yConfig {
@@ -344,7 +379,7 @@ export function loadConfig(path: string): A11yConfig {
   const c = readConfigObject(abs);
   rejectUnknown(c, TOP_KEYS, "a11y.config.json");
 
-  const urls = parseUrlList(c);
+  const urls = parseUrlList(c, dirname(abs));
 
   const defaults: A11yDefaults =
     c.defaults !== undefined ? validateDefaults(c.defaults) : {};

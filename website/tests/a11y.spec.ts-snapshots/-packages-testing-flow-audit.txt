@@ -288,6 +288,18 @@ main
     code "childIds"
     text "lines."
   paragraph
+    text "A relation that changes prints its targets by role and name, never by id, with"
+    code "(none)"
+    text "for a key the node did not have. This line is the only trace of an arrow key in a combobox, listbox or grid, where DOM focus stays put and"
+    code "aria-activedescendant"
+    text "moves:"
+  button "Copy Code"
+  code "~ combobox "Country": a11y.relations.activedescendant option "Spain" → option "France""
+  paragraph
+    text "See"
+    link "Relations"
+    text "for the keys and what each one drops."
+  paragraph
     text "A text change prints once. When an element's text is its name before and after, as with a"
     code "status"
     text "message or a paragraph, the diff prints the"

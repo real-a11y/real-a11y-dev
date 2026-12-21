@@ -92,3 +92,29 @@ export function nativePropertyKey(cdpName: string): string | undefined {
   const row = BY_KEY.get(key);
   return row && row.producers !== "dom" ? key : undefined;
 }
+
+/**
+ * The keys of {@link A11yInfo.relations}: the IDREF relations a tree resolves
+ * to node ids. `owns` (structure) and `labelledby`/`describedby` (the name and
+ * the description) are not here on purpose.
+ */
+export type RelationKey =
+  "controls" | "details" | "errormessage" | "flowto" | "activedescendant";
+
+/** Every {@link RelationKey}, with the ARIA attribute each one is read from. */
+export const RELATION_ATTRIBUTES: Readonly<Record<RelationKey, string>> = {
+  controls: "aria-controls",
+  details: "aria-details",
+  errormessage: "aria-errormessage",
+  flowto: "aria-flowto",
+  activedescendant: "aria-activedescendant",
+};
+
+/** The relation keys, in the order a tree lists them. */
+export const RELATION_KEYS: readonly RelationKey[] = [
+  "controls",
+  "details",
+  "errormessage",
+  "flowto",
+  "activedescendant",
+];

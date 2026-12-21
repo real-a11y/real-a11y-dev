@@ -731,3 +731,52 @@ describe("serializeTreeDiff: a text change that is also a name change", () => {
     expect(change!.changes).toEqual(["a11y.name", "dom.textContent"]);
   });
 });
+
+describe("serializeTreeDiff: a11y.relations", () => {
+  /** A combobox whose active descendant is `target`, over two options. */
+  const page = (target: string | undefined) => {
+    const spain = mk("option", { id: "o-es", name: "Spain" });
+    const france = mk("option", { id: "o-fr", name: "France" });
+    const combo = mk("combobox", { id: "c", name: "Country" });
+    if (target) combo.a11y.relations = { activedescendant: [target] };
+    return new Map([
+      ["c", combo],
+      ["o-es", spain],
+      ["o-fr", france],
+    ]);
+  };
+
+  it("names the target by role and name when activedescendant moves", () => {
+    const diff = diffTrees(page("o-es"), page("o-fr"));
+    expect(serializeTreeDiff(diff)).toBe(
+      '~ combobox "Country": a11y.relations.activedescendant option "Spain" → option "France"',
+    );
+  });
+
+  it("prints (none) for a key that appears, and never an id", () => {
+    const diff = diffTrees(page(undefined), page("o-es"));
+    const text = serializeTreeDiff(diff);
+    expect(text).toBe(
+      '~ combobox "Country": a11y.relations.activedescendant (none) → option "Spain"',
+    );
+    expect(text).not.toContain("o-es");
+  });
+
+  it("reports no change when the lists are equal", () => {
+    expect(serializeTreeDiff(diffTrees(page("o-es"), page("o-es")))).toBe(
+      "(no changes)",
+    );
+  });
+
+  it("labels each side from its own tree when a target was renamed in the same step", () => {
+    const before = page("o-es");
+    const after = page("o-fr");
+    after.set("o-es", mk("option", { id: "o-es", name: "España" }));
+    expect(serializeTreeDiff(diffTrees(before, after))).toBe(
+      [
+        '~ combobox "Country": a11y.relations.activedescendant option "Spain" → option "France"',
+        '~ option "España": a11y.name "Spain" → "España"',
+      ].join("\n"),
+    );
+  });
+});

@@ -138,7 +138,7 @@ const LINKED = page(
     "button",
     "Menu",
     [],
-    { states: { expanded: true }, controls: ["menu"] },
+    { states: { expanded: true }, relations: { controls: ["menu"] } },
   ],
   ...MENU_ROWS,
   ...CART,

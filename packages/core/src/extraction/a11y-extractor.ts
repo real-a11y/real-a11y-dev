@@ -10,6 +10,7 @@ import {
   type RedactInputOption,
 } from "./dom-extractor.js";
 import type { ExcludeOption } from "./exclude.js";
+import { relatedNodeIds, relationsWithin } from "./relations.js";
 import type { StyleCache } from "./role-map.js";
 import { TEXT_RUN_HOST_ROLES, walkOwnText } from "./text-runs.js";
 import { isHiddenOnlyByVisibility } from "./visibility-hidden.js";
@@ -18,7 +19,11 @@ import { isHiddenOnlyByVisibility } from "./visibility-hidden.js";
 const SUPPRESS_KEEP_INTERACTIVE = new Set(["legend", "summary", "label"]);
 
 // Identify which nodes to keep in the a11y tree
-function keepNode(node: SemanticNode, rootId: string): boolean {
+function keepNode(
+  node: SemanticNode,
+  rootId: string,
+  related: ReadonlySet<string>,
+): boolean {
   if (!node.a11y.isExposedToAT) return false;
 
   // role="presentation" / role="none" / <img alt=""> — element is
@@ -57,6 +62,11 @@ function keepNode(node: SemanticNode, rootId: string): boolean {
     node.id === rootId
   )
     return true;
+
+  // A generic that is the source or a target of a relation it resolves stays:
+  // a reference needs an accessible object to point at, and Chromium exposes
+  // the generic. (A sectioning header or footer is no generic here.)
+  if (!sectioned && related.has(node.id)) return true;
 
   return sectioned && keepsBareSection(node);
 }
@@ -108,6 +118,8 @@ interface FilterContext {
   rootId: string;
   /** Fresh per projection, like an extraction's: styles change between two. */
   styleCache: StyleCache;
+  /** The nodes that are a source or a target of a resolved relation. */
+  related: ReadonlySet<string>;
 }
 
 /** A row for one run of its parent's own text, which starts at `first`. */
@@ -363,7 +375,7 @@ function processNode(
     return [node.id];
   }
 
-  if (keepNode(node, rootId)) {
+  if (keepNode(node, rootId, ctx.related)) {
     // This node stays — create an a11y version
     const a11yNode: SemanticNode = {
       ...node,
@@ -411,7 +423,16 @@ export function buildA11yTree(
     a11yNodes,
     rootId,
     styleCache: new WeakMap(),
+    related: relatedNodeIds(domNodes),
   });
+
+  // A relation names only nodes of its own tree. The view shares each node's
+  // `a11y` with the DOM view's, so a list that lost a target is a copy.
+  for (const [id, node] of a11yNodes) {
+    if (!node.a11y.relations) continue;
+    const a11y = relationsWithin(node, (target) => a11yNodes.has(target));
+    if (a11y !== node.a11y) a11yNodes.set(id, { ...node, a11y });
+  }
 
   // Inherit focus only if the focused element survived a11y filtering — a
   // focused generic/decorative node that was flattened out isn't in this view.

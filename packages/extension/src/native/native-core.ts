@@ -43,7 +43,6 @@
 
 import {
   fieldStandIns,
-  sensitiveChoiceRoots,
   graftNativeFrame,
   isNativeIframeRole,
   NATIVE_MAX_FRAME_DEPTH,
@@ -56,20 +55,13 @@ import {
   serializeNativeAX,
   valueRegions,
   withholdBrowserText,
-  withholdSensitiveFieldNames,
   type FieldStandIn,
   type NativeAXNode,
   type NativeAXIndex,
 } from "@real-a11y-dev/core";
 
 import { fieldsWithin, fieldWalks, type FieldInternals } from "./dom-fields.js";
-import {
-  axFacets,
-  controlledRegion,
-  nativeControls,
-  nativeIdForBackendNode,
-  rootIdOf,
-} from "./native-ax-enrichment.js";
+import { nativeIdForBackendNode, rootIdOf } from "./native-ax-enrichment.js";
 import type {
   CdpTransport,
   EnrichedNativeNode,
@@ -87,11 +79,11 @@ import {
   type NativeAction,
   type NativeDispatchResult,
 } from "./native-dispatch-support.js";
+import { enrichDocumentNodes } from "./native-document-enrich.js";
 import {
   fieldFacets,
   fieldValueWithheld,
   RANGE_VALUE_ROLES,
-  withholdInsideSensitive,
   type PageFieldRead,
 } from "./native-field-values.js";
 import { keyPageRows } from "./native-key-page-rows.js";
@@ -117,7 +109,6 @@ import {
 import {
   announcedAXValue,
   hidesUnreadNode,
-  nameWithholdingRoots,
   nativeIdOf,
   referencedOutsideTree,
   STATE_ONLY_ROLES,
@@ -130,7 +121,7 @@ import {
 // where every caller already finds them.
 export {
   controlledRegion,
-  nativeControls,
+  nativeRelations,
   nativeIdForBackendNode,
   rootIdOf,
   SYNTHETIC_ROOT_ID,
@@ -344,6 +335,120 @@ export async function readNativeTree(
   };
 }
 
+/** What the field reads of one document share while they run. */
+interface FieldReads {
+  transport: CdpTransport;
+  /** The group every remote object the reads resolve joins. */
+  objectGroup: string;
+  firstRawById: ReadonlyMap<string, RawAXNode>;
+  /** Each candidate's own in-page read. */
+  verdicts: Map<string, PageFieldRead>;
+  /** Fields whose value is withheld. */
+  sensitiveIds: string[];
+  facetsById: Map<string, Partial<EnrichedNativeNode>>;
+  /** What stands in for each field withheld. */
+  withheldStandIns: FieldStandIn[];
+  /** Every node the page was asked about. */
+  read: Set<string>;
+  /** Nodes outside the tree whose value must stay out of names around them. */
+  withheld: Set<string>;
+}
+
+/**
+ * Read one field the tree has no node of its own for through what stands in
+ * for it: the in-page read climbs out of the field's internals and classifies
+ * the field. One the walk can't name is withheld unread.
+ */
+async function readStandIn(
+  reads: FieldReads,
+  rawIndex: NativeAXIndex,
+  standIn: FieldStandIn,
+): Promise<void> {
+  const { transport, objectGroup, withheldStandIns } = reads;
+  const { host, nodeIds, masked } = standIn;
+  const backendNodeId = rawIndex.byId.get(nodeIds[0]!)?.backendDOMNodeId;
+  // Chromium's password mask makes it a password, whatever the read says.
+  if (!masked && host !== undefined && typeof backendNodeId === "number") {
+    const verdict = await readFieldValue(transport, backendNodeId, objectGroup);
+    if (!fieldValueWithheld(verdict)) return;
+  }
+  withheldStandIns.push(standIn);
+}
+
+/** Classify one node of the first pass, if it can carry a value. */
+async function readCandidate(
+  reads: FieldReads,
+  node: NativeAXNode,
+): Promise<void> {
+  const { transport, objectGroup, firstRawById, verdicts } = reads;
+  if (STATE_ONLY_ROLES.has(node.role)) return;
+  const axValue = announcedAXValue(firstRawById.get(node.id));
+  if (
+    axValue === undefined &&
+    !VALUE_BEARING_ROLES.has(node.role) &&
+    !RANGE_VALUE_ROLES.has(node.role)
+  ) {
+    return;
+  }
+  const backendNodeId = backendNodeIdFrom(node.id);
+  if (backendNodeId === null) return;
+  const verdict = await readFieldValue(transport, backendNodeId, objectGroup);
+  verdicts.set(node.id, verdict);
+  // A field whose value is withheld — sensitive, or one whose in-page
+  // read failed, which may be — has nothing inside it say which of it
+  // is chosen either.
+  if (fieldValueWithheld(verdict)) reads.sensitiveIds.push(node.id);
+  reads.facetsById.set(node.id, {
+    ...fieldFacets(node.role, axValue, verdict),
+    valueWithheld: fieldValueWithheld(verdict),
+  });
+}
+
+/** Read the fields at or inside one node that names or describes by reference
+ *  and that the tree drops, withholding names where one can't be cleared. */
+async function readHiddenTarget(
+  reads: FieldReads,
+  index: NativeAXIndex,
+  target: RawAXNode,
+): Promise<void> {
+  const { transport, objectGroup, read, withheld } = reads;
+  const fields =
+    typeof target.backendDOMNodeId === "number"
+      ? await fieldsWithin(transport, target.backendDOMNodeId)
+      : undefined;
+  if (fields === undefined) {
+    withheld.add(nativeIdOf(target));
+    return;
+  }
+  await Promise.all(
+    fields.map(async (backendNodeId) => {
+      const raw = index.byBackendId.get(backendNodeId);
+      const id = raw ? nativeIdOf(raw) : undefined;
+      if (id !== undefined && read.has(id)) return;
+      if (id !== undefined) read.add(id);
+      const verdict = await readFieldValue(
+        transport,
+        backendNodeId,
+        objectGroup,
+      );
+      if (!fieldValueWithheld(verdict)) return;
+      withheld.add(id ?? nativeIdOf(target));
+    }),
+  );
+}
+
+/** Each row withheld for a field it sits above shows as a withheld field's own
+ *  row: no value, its page-authored hint kept. */
+function markHeldFields(reads: FieldReads, held: readonly string[]): void {
+  for (const id of held) {
+    const placeholder = reads.verdicts.get(id)?.placeholder;
+    reads.facetsById.set(id, {
+      ...(placeholder ? { placeholder } : {}),
+      valueWithheld: true,
+    });
+  }
+}
+
 /**
  * Normalize and enrich one document's raw AX nodes, read over `transport` —
  * the session that document lives in, which is the one its field values
@@ -398,57 +503,23 @@ async function readDocument(
   // they sit in besides.
   const verdicts = new Map<string, PageFieldRead>();
   let held: string[];
+  const reads: FieldReads = {
+    transport,
+    objectGroup,
+    firstRawById,
+    verdicts,
+    sensitiveIds,
+    facetsById,
+    withheldStandIns,
+    read,
+    withheld,
+  };
   try {
     await Promise.all([
       // A field the tree has no node of its own for (core's `fieldStandIns`)
-      // is read through what stands in for it: the in-page read climbs out of
-      // the field's internals and classifies the field. One the walk can't
-      // name is withheld unread.
-      ...standIns.map(async (standIn) => {
-        const { host, nodeIds, masked } = standIn;
-        const backendNodeId = rawIndex.byId.get(nodeIds[0]!)?.backendDOMNodeId;
-        // Chromium's password mask makes it a password, whatever the read says.
-        if (
-          !masked &&
-          host !== undefined &&
-          typeof backendNodeId === "number"
-        ) {
-          const verdict = await readFieldValue(
-            transport,
-            backendNodeId,
-            objectGroup,
-          );
-          if (!fieldValueWithheld(verdict)) return;
-        }
-        withheldStandIns.push(standIn);
-      }),
-      ...firstPass.map(async (node) => {
-        if (STATE_ONLY_ROLES.has(node.role)) return;
-        const axValue = announcedAXValue(firstRawById.get(node.id));
-        if (
-          axValue === undefined &&
-          !VALUE_BEARING_ROLES.has(node.role) &&
-          !RANGE_VALUE_ROLES.has(node.role)
-        ) {
-          return;
-        }
-        const backendNodeId = backendNodeIdFrom(node.id);
-        if (backendNodeId === null) return;
-        const read = await readFieldValue(
-          transport,
-          backendNodeId,
-          objectGroup,
-        );
-        verdicts.set(node.id, read);
-        // A field whose value is withheld — sensitive, or one whose in-page
-        // read failed, which may be — has nothing inside it say which of it
-        // is chosen either.
-        if (fieldValueWithheld(read)) sensitiveIds.push(node.id);
-        facetsById.set(node.id, {
-          ...fieldFacets(node.role, axValue, read),
-          valueWithheld: fieldValueWithheld(read),
-        });
-      }),
+      // is read through what stands in for it: see {@link readStandIn}.
+      ...standIns.map((standIn) => readStandIn(reads, rawIndex, standIn)),
+      ...firstPass.map((node) => readCandidate(reads, node)),
     ]);
     // A row a withheld field sits in where its own read couldn't see it, in a
     // shadow root or a slot or moved in by `aria-owns`, is withheld too, and
@@ -467,14 +538,7 @@ async function readDocument(
       ),
       internals,
     );
-    for (const id of held) {
-      // As a withheld field's own row: no value, its page-authored hint kept.
-      const placeholder = verdicts.get(id)?.placeholder;
-      facetsById.set(id, {
-        ...(placeholder ? { placeholder } : {}),
-        valueWithheld: true,
-      });
-    }
+    markHeldFields(reads, held);
     // A node the tree drops is never a candidate above, but `aria-labelledby`
     // and `aria-describedby` still read it: an `aria-hidden` card input names
     // the region labelled by it after the card, and Chromium sends no value
@@ -496,31 +560,7 @@ async function readDocument(
     await Promise.all(
       referencedOutsideTree(full.nodes, index, firstPass, firstRawById)
         .filter((target) => hidesUnreadNode(target, index.byId, read))
-        .map(async (target) => {
-          const fields =
-            typeof target.backendDOMNodeId === "number"
-              ? await fieldsWithin(transport, target.backendDOMNodeId)
-              : undefined;
-          if (fields === undefined) {
-            withheld.add(nativeIdOf(target));
-            return;
-          }
-          await Promise.all(
-            fields.map(async (backendNodeId) => {
-              const raw = index.byBackendId.get(backendNodeId);
-              const id = raw ? nativeIdOf(raw) : undefined;
-              if (id !== undefined && read.has(id)) return;
-              if (id !== undefined) read.add(id);
-              const verdict = await readFieldValue(
-                transport,
-                backendNodeId,
-                objectGroup,
-              );
-              if (!fieldValueWithheld(verdict)) return;
-              withheld.add(id ?? nativeIdOf(target));
-            }),
-          );
-        }),
+        .map((target) => readHiddenTarget(reads, index, target)),
     );
   } finally {
     await transport
@@ -528,68 +568,18 @@ async function readDocument(
       .catch(() => {});
   }
 
-  // Names are withheld by the reads' own verdicts. A row withheld above only
-  // for a field it sits over has that field withholding the names around it
-  // already; counted as a field itself, a name it takes by reference would
-  // pass as a field's own label (core's `valueRegions`), with the field's
-  // value in it.
-  const rawNodes = withholdSensitiveFieldNames(
-    full.nodes,
-    nameWithholdingRoots(
-      full.nodes,
-      firstRawById,
-      [...sensitiveIds, ...withheld],
-      read,
-    ),
-    withheldStandIns,
+  return enrichDocumentNodes({
+    rawDocument: full.nodes,
+    firstPass,
+    firstRawById,
     internals,
-  );
-  const nodes =
-    rawNodes === full.nodes
-      ? firstPass
-      : normalizeNativeAX(rawNodes, internals);
-  // The structural walk (which nodes survive, roles, names, tree shape) is
-  // the genuinely shared part — `normalizeNativeAX` doesn't read `properties`
-  // at all, so this enrichment pass is additive, not a duplicate of it. One
-  // pass over the raw list, keyed by the same id `normalizeNativeAX` assigns,
-  // rather than a per-node lookup.
-  const rawById = new Map(rawNodes.map((raw) => [nativeIdOf(raw), raw]));
-  const keptIds = new Set(nodes.map((n) => n.id));
-  const enriched: EnrichedNativeNode[] = nodes.map((node) => {
-    const raw = rawById.get(node.id);
-    const { states, properties, description } = raw
-      ? axFacets(raw)
-      : { states: {}, properties: {}, description: "" };
-    const controls = raw ? nativeControls(raw, keptIds) : [];
-    return {
-      ...node,
-      states,
-      properties,
-      description,
-      ...(controls.length > 0 ? { controls } : {}),
-      ...facetsById.get(node.id),
-    };
+    facetsById,
+    sensitiveIds,
+    held,
+    withheld,
+    read,
+    withheldStandIns,
   });
-  const withheldIds = [...sensitiveIds, ...held];
-  // Where each withheld field's choice is made: core's `sensitiveChoiceRoots`,
-  // the browser package's rule, from every field withheld, a hidden one read
-  // for a name among them, and the rows above one.
-  const index = indexNativeAX(rawNodes);
-  const roots = sensitiveChoiceRoots(
-    index,
-    [...withheldIds, ...withheld].flatMap((id) => {
-      const raw = rawById.get(id);
-      return raw ? [raw.nodeId] : [];
-    }),
-    internals?.choiceTargets,
-  );
-  withholdInsideSensitive(
-    enriched,
-    withheldIds,
-    controlledRegion(roots, index, keptIds),
-  );
-
-  return enriched;
 }
 
 /**

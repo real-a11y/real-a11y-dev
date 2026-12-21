@@ -169,6 +169,14 @@ expect(a11yDiff(before, document.body, { childIds: false })).toMatchInlineSnapsh
 
 A move, where a node changes container without a `+`/`-` line, and a reorder still print their `childIds` lines.
 
+A relation that changes prints its targets by role and name, never by id, with `(none)` for a key the node did not have. This line is the only trace of an arrow key in a combobox, listbox or grid, where DOM focus stays put and `aria-activedescendant` moves:
+
+```
+~ combobox "Country": a11y.relations.activedescendant option "Spain" → option "France"
+```
+
+See [Relations](/guide/reading-the-a11y-view#relations) for the keys and what each one drops.
+
 A text change prints once. When an element's text is its name before and after, as with a `status` message or a paragraph, the diff prints the `a11y.name` line and leaves out the `dom.textContent` line that would repeat the same two strings:
 
 ```
