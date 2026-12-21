@@ -668,79 +668,61 @@ export interface FieldStandIn {
 }
 
 /**
- * The DOM nodes with an unignored node in the tree, of every node that shares
- * one: an index keeps one node per backend id.
- */
-function exposedHostIds<T extends RawAXNameNode>(
-  byId: NativeAXIndex<T>["byId"],
-): Set<number> {
-  const exposed = new Set<number>();
-  for (const raw of byId.values()) {
-    if (!raw.ignored && typeof raw.backendDOMNodeId === "number") {
-      exposed.add(raw.backendDOMNodeId);
-    }
-  }
-  return exposed;
-}
-
-/**
  * nodeId → whether a node around it carries a value or is editable, a field's
  * own. Memoized along each walk, as in `valueRegions`.
  */
-function fieldCarrier<T extends RawAXNameNode>(
+function inField<T extends RawAXNameNode>(
+  raw: T,
   byId: NativeAXIndex<T>["byId"],
-): (raw: T) => boolean {
-  const fieldMemo = new Map<string, boolean>();
-  return (raw) => {
-    const chain: string[] = [];
-    let result = false;
-    for (const cur of nativeAncestry(
-      raw.parentId ? byId.get(raw.parentId) : undefined,
-      byId,
-    )) {
-      const known = fieldMemo.get(cur.nodeId);
-      if (known !== undefined) {
-        result = known;
-        break;
-      }
-      chain.push(cur.nodeId);
-      if (carriesAXValue(cur) || typedIn(cur)) {
-        result = true;
-        break;
-      }
+  fieldMemo: Map<string, boolean>,
+): boolean {
+  const chain: string[] = [];
+  let result = false;
+  for (const cur of nativeAncestry(
+    raw.parentId ? byId.get(raw.parentId) : undefined,
+    byId,
+  )) {
+    const known = fieldMemo.get(cur.nodeId);
+    if (known !== undefined) {
+      result = known;
+      break;
     }
-    for (const id of chain) fieldMemo.set(id, result);
-    return result;
-  };
+    chain.push(cur.nodeId);
+    if (carriesAXValue(cur) || typedIn(cur)) {
+      result = true;
+      break;
+    }
+  }
+  for (const id of chain) fieldMemo.set(id, result);
+  return result;
 }
 
 /**
  * Whether a value or text run at or below a node is a mask: a password's, or
  * what `-webkit-text-security` draws a field's text as.
  */
-function maskDetector<T extends RawAXNameNode>(
+function masks<T extends RawAXNameNode>(
+  raw: T,
   byId: NativeAXIndex<T>["byId"],
-): (raw: T) => boolean {
-  return (raw) => {
-    const stack = [raw];
-    const seen = new Set<string>();
-    while (stack.length > 0) {
-      const cur = stack.pop()!;
-      if (seen.has(cur.nodeId)) continue;
-      seen.add(cur.nodeId);
-      if (
-        isNativePasswordMask(cur.value?.value) ||
-        (isTextRun(cur) && isTextSecurityMask(cur.name?.value))
-      ) {
-        return true;
-      }
-      for (const id of cur.childIds ?? []) {
-        const child = byId.get(id);
-        if (child) stack.push(child);
-      }
+): boolean {
+  const stack = [raw];
+  const seen = new Set<string>();
+  while (stack.length > 0) {
+    const cur = stack.pop()!;
+    if (seen.has(cur.nodeId)) continue;
+    seen.add(cur.nodeId);
+    if (
+      isNativePasswordMask(cur.value?.value) ||
+      (isTextRun(cur) && isTextSecurityMask(cur.name?.value))
+    ) {
+      return true;
     }
-    return false;
-  };
+    for (const id of cur.childIds ?? []) {
+      const child = byId.get(id);
+      if (child) stack.push(child);
+    }
+  }
+  return false;
 }
 
 /**
@@ -781,9 +763,16 @@ export function fieldStandIns<T extends RawAXNameNode>(
     typeof raw?.backendDOMNodeId === "number"
       ? hostOf?.(raw.backendDOMNodeId)
       : null;
-  const exposed = exposedHostIds(byId);
-  const inField = fieldCarrier(byId);
-  const masks = maskDetector(byId);
+  // The DOM nodes with an unignored node in the tree, of every node that
+  // shares one: an index keeps one node per backend id.
+  const exposed = new Set(
+    [...byId.values()].flatMap((raw) =>
+      !raw.ignored && typeof raw.backendDOMNodeId === "number"
+        ? [raw.backendDOMNodeId]
+        : [],
+    ),
+  );
+  const fieldMemo = new Map<string, boolean>();
   const topmost = new Map<number, T[]>();
   const out: FieldStandIn[] = [];
   for (const raw of byId.values()) {
@@ -798,9 +787,13 @@ export function fieldStandIns<T extends RawAXNameNode>(
       host === undefined &&
       isBareGeneric(raw) &&
       (raw.childIds ?? []).some((id) => isTextRun(byId.get(id))) &&
-      !inField(raw)
+      !inField(raw, byId, fieldMemo)
     ) {
-      out.push({ host: undefined, nodeIds: [raw.nodeId], masked: masks(raw) });
+      out.push({
+        host: undefined,
+        nodeIds: [raw.nodeId],
+        masked: masks(raw, byId),
+      });
     }
   }
   for (const [host, tops] of topmost) {
@@ -808,7 +801,7 @@ export function fieldStandIns<T extends RawAXNameNode>(
       out.push({
         host,
         nodeIds: tops.map((top) => top.nodeId),
-        masked: tops.some(masks),
+        masked: tops.some((top) => masks(top, byId)),
       });
     }
   }
