@@ -19,6 +19,10 @@
 
 ## Unreleased
 
+- Internal refactor, no behaviour change: the native tree view's toolbar, role
+  filter bar and row action buttons moved out of `NativeTreeView.tsx` into
+  their own components, to meet the size budget
+  ([#916](https://github.com/real-a11y/real-a11y-dev/pull/916)).
 - Internal refactor, no behaviour change: the native read's field reads are
   split into named steps and the enrichment that follows them moved out of
   `native-core.ts`, to meet the size budget
