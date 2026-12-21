@@ -55,9 +55,6 @@
   },
   "packages/core/src/native/value-regions.ts": {
     "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },

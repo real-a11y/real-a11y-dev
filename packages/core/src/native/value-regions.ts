@@ -668,6 +668,82 @@ export interface FieldStandIn {
 }
 
 /**
+ * The DOM nodes with an unignored node in the tree, of every node that shares
+ * one: an index keeps one node per backend id.
+ */
+function exposedHostIds<T extends RawAXNameNode>(
+  byId: NativeAXIndex<T>["byId"],
+): Set<number> {
+  const exposed = new Set<number>();
+  for (const raw of byId.values()) {
+    if (!raw.ignored && typeof raw.backendDOMNodeId === "number") {
+      exposed.add(raw.backendDOMNodeId);
+    }
+  }
+  return exposed;
+}
+
+/**
+ * nodeId → whether a node around it carries a value or is editable, a field's
+ * own. Memoized along each walk, as in `valueRegions`.
+ */
+function fieldCarrier<T extends RawAXNameNode>(
+  byId: NativeAXIndex<T>["byId"],
+): (raw: T) => boolean {
+  const fieldMemo = new Map<string, boolean>();
+  return (raw) => {
+    const chain: string[] = [];
+    let result = false;
+    for (const cur of nativeAncestry(
+      raw.parentId ? byId.get(raw.parentId) : undefined,
+      byId,
+    )) {
+      const known = fieldMemo.get(cur.nodeId);
+      if (known !== undefined) {
+        result = known;
+        break;
+      }
+      chain.push(cur.nodeId);
+      if (carriesAXValue(cur) || typedIn(cur)) {
+        result = true;
+        break;
+      }
+    }
+    for (const id of chain) fieldMemo.set(id, result);
+    return result;
+  };
+}
+
+/**
+ * Whether a value or text run at or below a node is a mask: a password's, or
+ * what `-webkit-text-security` draws a field's text as.
+ */
+function maskDetector<T extends RawAXNameNode>(
+  byId: NativeAXIndex<T>["byId"],
+): (raw: T) => boolean {
+  return (raw) => {
+    const stack = [raw];
+    const seen = new Set<string>();
+    while (stack.length > 0) {
+      const cur = stack.pop()!;
+      if (seen.has(cur.nodeId)) continue;
+      seen.add(cur.nodeId);
+      if (
+        isNativePasswordMask(cur.value?.value) ||
+        (isTextRun(cur) && isTextSecurityMask(cur.name?.value))
+      ) {
+        return true;
+      }
+      for (const id of cur.childIds ?? []) {
+        const child = byId.get(id);
+        if (child) stack.push(child);
+      }
+    }
+    return false;
+  };
+}
+
+/**
  * The nodes to withhold a form control's value by when the tree has no node
  * of the control's own to withhold it by. A `role="none"` or `"presentation"`
  * on a disabled control takes its node out of Chromium's tree, or leaves it
@@ -705,60 +781,9 @@ export function fieldStandIns<T extends RawAXNameNode>(
     typeof raw?.backendDOMNodeId === "number"
       ? hostOf?.(raw.backendDOMNodeId)
       : null;
-  // The DOM nodes with an unignored node in the tree, of every node that
-  // shares one: an index keeps one node per backend id.
-  const exposed = new Set<number>();
-  for (const raw of byId.values()) {
-    if (!raw.ignored && typeof raw.backendDOMNodeId === "number") {
-      exposed.add(raw.backendDOMNodeId);
-    }
-  }
-  // nodeId → whether a node around it carries a value or is editable, a
-  // field's own. Memoized along each walk, as in `valueRegions`.
-  const fieldMemo = new Map<string, boolean>();
-  const inField = (raw: T): boolean => {
-    const chain: string[] = [];
-    let result = false;
-    for (const cur of nativeAncestry(
-      raw.parentId ? byId.get(raw.parentId) : undefined,
-      byId,
-    )) {
-      const known = fieldMemo.get(cur.nodeId);
-      if (known !== undefined) {
-        result = known;
-        break;
-      }
-      chain.push(cur.nodeId);
-      if (carriesAXValue(cur) || typedIn(cur)) {
-        result = true;
-        break;
-      }
-    }
-    for (const id of chain) fieldMemo.set(id, result);
-    return result;
-  };
-  // Whether a value or text run at or below `raw` is a mask: a password's, or
-  // what `-webkit-text-security` draws a field's text as.
-  const masks = (raw: T): boolean => {
-    const stack = [raw];
-    const seen = new Set<string>();
-    while (stack.length > 0) {
-      const cur = stack.pop()!;
-      if (seen.has(cur.nodeId)) continue;
-      seen.add(cur.nodeId);
-      if (
-        isNativePasswordMask(cur.value?.value) ||
-        (isTextRun(cur) && isTextSecurityMask(cur.name?.value))
-      ) {
-        return true;
-      }
-      for (const id of cur.childIds ?? []) {
-        const child = byId.get(id);
-        if (child) stack.push(child);
-      }
-    }
-    return false;
-  };
+  const exposed = exposedHostIds(byId);
+  const inField = fieldCarrier(byId);
+  const masks = maskDetector(byId);
   const topmost = new Map<number, T[]>();
   const out: FieldStandIn[] = [];
   for (const raw of byId.values()) {
