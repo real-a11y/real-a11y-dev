@@ -21,6 +21,8 @@
 import { TEXT_RUN_ROLE } from "../text-run.js";
 import { collapseAscii } from "../utils/ascii-whitespace.js";
 
+import { nativeAXRelatedIds } from "./ax-relations.js";
+
 import {
   mapNativeAXRole,
   mapNativeDateTimeRole,
@@ -130,9 +132,15 @@ function isFocusable(node: RawNativeAXNode): boolean {
 function keepsUnnamedGeneric(
   node: RawNativeAXNode,
   byId: ReadonlyMap<string, RawNativeAXNode>,
+  withRelations: boolean,
 ): boolean {
   return (
     isEditingRoot(node, byId) ||
+    // The source or a target of a relation it resolves: a reference needs an
+    // accessible object to point at, and Chromium exposes the generic.
+    (withRelations &&
+      ruleRole(node) === "generic" &&
+      relatedOf(byId).has(node.nodeId)) ||
     carriesValue(node) ||
     (node.role?.value === "form" && isFocusable(node))
   );
@@ -141,6 +149,7 @@ function keepsUnnamedGeneric(
 function isKept(
   node: RawNativeAXNode,
   byId: ReadonlyMap<string, RawNativeAXNode>,
+  withRelations = true,
 ): boolean {
   const role = ruleRole(node);
   if (node.ignored || role === "" || NATIVE_AX_DROP_ROLES.has(role)) {
@@ -161,7 +170,7 @@ function isKept(
   if (NATIVE_AX_DROP_UNLESS_NAMED.has(role)) {
     return (
       collapseWhitespace(node.name?.value ?? "") !== "" ||
-      keepsUnnamedGeneric(node, byId)
+      keepsUnnamedGeneric(node, byId, withRelations)
     );
   }
   if (NATIVE_AX_DROP_WHEN_BARE.has(role)) {
@@ -174,6 +183,27 @@ function isKept(
     );
   }
   return true;
+}
+
+/**
+ * The raw nodes by `nodeId`, plus which of them are the source or a target of
+ * a relation they resolve ({@link nativeAXRelatedIds}), which the keep rules
+ * read through the map they already take.
+ */
+class RawNodeIndex extends Map<string, RawNativeAXNode> {
+  readonly related: ReadonlySet<string>;
+  constructor(rawNodes: RawNativeAXNode[]) {
+    super(rawNodes.map((n) => [n.nodeId, n]));
+    this.related = nativeAXRelatedIds(rawNodes);
+  }
+}
+
+const NO_RELATED: ReadonlySet<string> = new Set();
+
+function relatedOf(
+  byId: ReadonlyMap<string, RawNativeAXNode>,
+): ReadonlySet<string> {
+  return byId instanceof RawNodeIndex ? byId.related : NO_RELATED;
 }
 
 function idOf(node: RawNativeAXNode): string {
@@ -305,7 +335,9 @@ function promotionSource(
 ): RawNativeAXNode | undefined {
   for (const childId of node.childIds ?? []) {
     const child = byId.get(childId);
-    if (!child || isKept(child, byId)) continue;
+    // A generic kept only for a relation still hands its text up: the name a
+    // node reads from it is the one it read before the relation named it.
+    if (!child || isKept(child, byId, false)) continue;
     // A dropped node's value is no more its ancestor's name than its own. (A
     // role-less `<div contenteditable>` is kept, not dropped, so the `isKept`
     // check above already stops there; this guards any other value carrier.)
@@ -407,7 +439,7 @@ export function normalizeNativeAX(
       typeof element === "number" ? inputTypeOf?.(element) : undefined,
     );
   };
-  const byId = new Map(rawNodes.map((n) => [n.nodeId, n]));
+  const byId = new RawNodeIndex(rawNodes);
   const out: NativeAXNode[] = [];
   const rawOf = new Map<NativeAXNode, RawNativeAXNode>();
 
@@ -421,7 +453,8 @@ export function normalizeNativeAX(
       known = (raw.childIds ?? []).some((childId) => {
         const child = byId.get(childId);
         return (
-          child !== undefined && (isKept(child, byId) || hasKeptBelow(child))
+          child !== undefined &&
+          (isKept(child, byId, false) || hasKeptBelow(child))
         );
       });
       keptBelow.set(raw.nodeId, known);

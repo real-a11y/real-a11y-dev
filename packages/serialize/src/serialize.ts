@@ -1,6 +1,7 @@
 import type {
   ExtractionResult,
   NodeChange,
+  RelationKey,
   SemanticNode,
   TreeDiff,
 } from "@real-a11y-dev/core";
@@ -556,6 +557,30 @@ const textRepeatsName = ({ before, after, changes }: NodeChange): boolean =>
   before.dom?.textContent === before.a11y.name &&
   after.dom?.textContent === after.a11y.name;
 
+const RELATIONS_PATH = "a11y.relations.";
+
+/**
+ * A changed relation, its targets by label, never by id: `a11y.relations.
+ * activedescendant option "Spain" → option "France"`, `(none)` for a key
+ * the node did not have.
+ */
+function relationDetail(
+  change: NodeChange,
+  path: string,
+  redact?: RegExp[],
+): string {
+  const key = path.slice(RELATIONS_PATH.length) as RelationKey;
+  const side = (node: SemanticNode, targets: "before" | "after"): string => {
+    const ids = node.a11y.relations?.[key] ?? [];
+    const labels = ids.map((id) => {
+      const target = change.targets?.[targets].get(id);
+      return target ? nodeLabel(target, redact) : "(unknown)";
+    });
+    return labels.length > 0 ? labels.join(", ") : "(none)";
+  };
+  return `${path} ${side(change.before, "before")} → ${side(change.after, "after")}`;
+}
+
 /** `<path> <before> → <after>` for one changed field of a node. */
 function changeDetail(
   change: NodeChange,
@@ -563,6 +588,8 @@ function changeDetail(
   redact?: RegExp[],
 ): string {
   if (path === "childIds") return childIdsDetail(change);
+  if (path.startsWith(RELATIONS_PATH))
+    return relationDetail(change, path, redact);
   const before = formatValue(resolvePath(change.before, path), redact);
   const after = formatValue(resolvePath(change.after, path), redact);
   return `${path} ${before} → ${after}`;

@@ -188,6 +188,47 @@ describe("mergeFrameTrees", () => {
     expect(result!.nodes.get("a1")!.interaction!.radioGroup).toBe("||r");
   });
 
+  it("prefixes the ids a child frame's relations name, so they stay keys of the merged tree", () => {
+    const top = makeFrame(0, "https://top.test", [
+      ["root", makeNode("root", { childIds: ["ifr"] })],
+      [
+        "ifr",
+        makeNode("ifr", {
+          tagName: "iframe",
+          attrs: { src: "https://child.test/" },
+          parentId: "root",
+          depth: 1,
+        }),
+      ],
+    ]);
+    const trigger = makeNode("c-1", { parentId: "c-root", depth: 1 });
+    trigger.a11y.relations = { controls: ["c-2", "c-2"], flowto: ["c-2"] };
+    const child = makeFrame(5, "https://child.test/", [
+      ["c-root", makeNode("c-root", { childIds: ["c-1", "c-2"] })],
+      ["c-1", trigger],
+      ["c-2", makeNode("c-2", { parentId: "c-root", depth: 1 })],
+    ]);
+    const result = mergeFrameTrees({
+      frames: new Map([
+        [0, top],
+        [5, child],
+      ]),
+      frameInfoMap: new Map<number, FrameInfo>([
+        [5, { parentFrameId: 0, url: "https://child.test/" }],
+      ]),
+    });
+    const merged = result!.nodes.get("f5-c-1")!;
+    expect(merged.a11y.relations).toEqual({
+      controls: ["f5-c-2", "f5-c-2"],
+      flowto: ["f5-c-2"],
+    });
+    for (const ids of Object.values(merged.a11y.relations!)) {
+      for (const id of ids) expect(result!.nodes.has(id)).toBe(true);
+    }
+    // The child frame's own tree is untouched.
+    expect(trigger.a11y.relations!.controls).toEqual(["c-2", "c-2"]);
+  });
+
   it("matches relative iframe `src` against the parent frame URL", () => {
     const iframeNode = makeNode("ifr", {
       tagName: "iframe",

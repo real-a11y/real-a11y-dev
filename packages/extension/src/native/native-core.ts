@@ -121,7 +121,7 @@ import {
 // where every caller already finds them.
 export {
   controlledRegion,
-  nativeControls,
+  nativeRelations,
   nativeIdForBackendNode,
   rootIdOf,
   SYNTHETIC_ROOT_ID,

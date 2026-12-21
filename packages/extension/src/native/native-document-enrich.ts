@@ -18,7 +18,7 @@ import type { FieldInternals } from "./dom-fields.js";
 import {
   axFacets,
   controlledRegion,
-  nativeControls,
+  nativeRelations,
 } from "./native-ax-enrichment.js";
 import type { EnrichedNativeNode } from "./native-core-types.js";
 import { withholdInsideSensitive } from "./native-field-values.js";
@@ -95,13 +95,13 @@ export function enrichDocumentNodes(
     const { states, properties, description } = raw
       ? axFacets(raw)
       : { states: {}, properties: {}, description: "" };
-    const controls = raw ? nativeControls(raw, keptIds) : [];
+    const relations = raw ? nativeRelations(raw, keptIds) : undefined;
     return {
       ...node,
       states,
       properties,
       description,
-      ...(controls.length > 0 ? { controls } : {}),
+      ...(relations ? { relations } : {}),
       ...facetsById.get(node.id),
     };
   });

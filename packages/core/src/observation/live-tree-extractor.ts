@@ -30,6 +30,7 @@ import {
 } from "../extraction/exclude.js";
 import { flatParent, isRenderedInFlatTree } from "../extraction/flat-tree.js";
 import { mapsUsedWithin } from "../extraction/image-map.js";
+import { resolveRelationsIn } from "../extraction/relations.js";
 import type { ExtractionResult, SemanticNode, TreeChange } from "../types.js";
 import { getNodeId } from "../utils/id-generator.js";
 import { warnOutsideProduction } from "../utils/warn.js";
@@ -43,6 +44,7 @@ import {
   forcesFullExtraction,
   IMAGE_RENDERING_ATTRS,
   bringsSensitivePopup,
+  movesErrorMessage,
   movesSensitiveChoice,
   SCOPE_ATTRS,
 } from "./live-tree-attrs.js";
@@ -329,6 +331,7 @@ export class LiveTreeExtractor {
           const attr = m.attributeName ?? "";
           if (
             forcesFullExtraction(attr, this.redactInput) ||
+            movesErrorMessage(target, attr) ||
             movesSensitiveChoice(target, attr, m.oldValue)
           ) {
             needsFull = true;
@@ -512,6 +515,11 @@ export class LiveTreeExtractor {
     }
 
     this.focusedId = this.resolveFocused();
+
+    // What a relation resolves to depends on the whole map, which the patches
+    // above changed: a target shown or hidden, a source that gained one.
+    const base = this.effectiveRoot ?? this.root;
+    resolveRelationsIn(base, this.domNodes, getElementRefs(), this.redactInput);
 
     if (this.mode === "a11y") {
       const { domNodes, rootId, focusedId, source } = this;
