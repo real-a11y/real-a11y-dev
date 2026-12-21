@@ -48,7 +48,7 @@ Three keys: [`urls`](#urls) (what to audit), [`defaults`](#defaults) (how to aud
 
 ### `urls`
 
-**`urls: (string | { url, id?, name?, rootSelector?, exclude?, sourcePath?, storageState? })[]`** — optional · non-empty · max 100 entries
+**`urls: (string | { url, id?, name?, rootSelector?, exclude?, sourcePath?, storageState?, initScript? })[]`** — optional · non-empty · max 100 entries
 
 The project's audit targets. Each entry is a **bare URL string**, or an **object** with a required `url` plus optional fields. A bare string's [`name`](#urls) defaults to the URL itself.
 
@@ -62,6 +62,7 @@ Entry fields:
 - **`rootSelector`** — the element `audit` and `snapshot` read this route at, instead of the whole page (per-page [`root`](#root); a route with none takes `defaults.root`). The first match of the selector in the page's own document; one that matches nothing fails that page. The root is recorded on the page in a snapshot artifact and is **part of the route's identity**: a derived `id` carries it (`/checkout#⟨form⟩`), so a route read at a root never joins the whole page at the same URL in a diff or a baseline, and one URL listed at two roots is two pages. [`diff`](/packages/cli/commands#diff-base-json-pr-json) says so when a root change is why a page stopped matching. A selector that names the document's own `<body>` or `<html>` is the whole page, with the whole page's `id`. An explicit `id` is kept as written. See [`--root`](/packages/cli/commands#root-selector) for what a scoped read holds.
 - **`exclude`** — a list of CSS selectors to leave out of this route in `audit` and `snapshot`: every match, with everything under it. It adds to [`defaults.exclude`](#exclude), and to a typed `audit --exclude`. Not part of the route's identity, so changing it keeps the page's `id`; [`diff`](/packages/cli/commands#diff-base-json-pr-json) says when the two captures left out different things. See [`--exclude`](/packages/cli/commands#exclude-selector).
 - **`sourcePath`** — repo-relative file the route's findings anchor to in [SARIF](/packages/cli/commands#f-format-fmt). GitHub code scanning only displays results tied to a file path; without it, results anchor to the config file.
+- **`initScript`** — a script `audit` and `snapshot` run in this route before its own scripts, **after** the run's [`defaults.initScript`](#initscript) (or a typed `--init-script`): a path, resolved from the config's directory, or `null` to leave `defaults.initScript` out of this route (a typed `--init-script` still runs). Routes that run different scripts are read in separate browser sessions. Refused (exit `2`) beside `--session`, whose one tab runs the scripts it started with. Not part of the route's identity.
 - **`storageState`** — the saved session `audit` and `snapshot` read this route with, in place of [`defaults.storageState`](#storagestate): a path, resolved from the config's directory, or `null` to read the route **signed out** even when the default sets a session. Pages that need different sessions are read in **separate browser contexts**, one per distinct session, so no cookie one page sets reaches a page read with another; pages are still reported in list order. Each context is [pinned](/guide/authenticated-pages#origin-pinning) to the origins of its own routes plus [`auditOrigins`](#auditorigins). A typed `--storage-state` overrides every route's own for that run, as a typed `audit --root` overrides `rootSelector`. Refused (exit `2`) beside `--cdp`, which reads in the attached browser's own session, and beside `--session`, whose one context was signed in (or not) when it started. Not part of the route's identity: the same URL listed under two sessions needs an explicit `id` on one of them, or the run stops on the collision. See [Authenticated pages](/guide/authenticated-pages#signed-in-and-signed-out-pages-in-one-config).
 
 ```json
@@ -73,7 +74,7 @@ Entry fields:
 }
 ```
 
-Precedence for the audited list: positional URLs → the `A11Y_PAGES` env var (JSON `[{name,url}]`, each entry also taking an optional `id`, `rootSelector`, `exclude` and `storageState`, whose path resolves from the directory the command runs in) → this `urls` list. Positionals are gated as `arg`; env and config go through the stricter `config` URL gate.
+Precedence for the audited list: positional URLs → the `A11Y_PAGES` env var (JSON `[{name,url}]`, each entry also taking an optional `id`, `rootSelector`, `exclude`, `storageState` and `initScript`, whose paths resolve from the directory the command runs in) → this `urls` list. Positionals are gated as `arg`; env and config go through the stricter `config` URL gate.
 
 `id` is accepted on both `urls` entries and `A11Y_PAGES` entries, because two pages resolving to one identity is a hard error and the fix has to be reachable from whichever list you actually use. Positional URLs carry no `id`; if two of them collide, switch that run to `A11Y_PAGES` or a config file.
 
@@ -104,7 +105,7 @@ Extra regex patterns applied to URLs and text before anything is printed or writ
 
 Every key below maps to one CLI flag. The meta line gives its JSON type, the flag it seeds, the built-in default it overrides, and the commands it reaches — a default only seeds a command that **declares** that flag. Throughout, **the view commands** means `tree` / `outline` / `tabs` / `list`. Order and types are exactly the loader's allowlist; anything outside it is rejected at load.
 
-Two path-valued keys — [`storageState`](#storagestate) and [`baseline`](#baseline) — resolve **relative to the config file's directory**, so a committed config is portable no matter which directory a command runs from.
+Three path-valued keys — [`storageState`](#storagestate), [`initScript`](#initscript) and [`baseline`](#baseline) — resolve **relative to the config file's directory**, so a committed config is portable no matter which directory a command runs from.
 
 ### `root`
 
@@ -191,6 +192,21 @@ Navigation timeout in milliseconds.
 **`headful: boolean`** — flag `--headful` · default `false` · applies to `audit`, `inspect`, the view commands, `snapshot`
 
 Show the browser window instead of running headless. Suppressed when you pass `--cdp`, with a warning if it's `true`.
+
+### `initScript`
+
+**`initScript: string`** — flag `--init-script` · default: unset · **path (resolves from the config dir)** · applies to every browser command
+
+A JavaScript file run in every page before the page's own scripts, on each load: for state your tests set up before they navigate and a saved session can't carry, such as the `sessionStorage` a dev-only mock layer reads. A [`urls`](#urls) entry's own `initScript` runs after it (`null` leaves it out of that route). A script that throws in the page's top frame fails that page rather than audit its default state. Unlike [`storageState`](#storagestate), `--cdp` keeps it: the script runs in the tab the command opens, never in your other tabs. See [`--init-script`](/packages/cli/commands#init-script-file).
+
+```json
+{
+  "defaults": { "initScript": "a11y/hide-dev-overlay.js" },
+  "urls": [
+    { "url": "http://localhost:3000/orders", "initScript": "a11y/orders-empty.js" }
+  ]
+}
+```
 
 ### `storageState`
 

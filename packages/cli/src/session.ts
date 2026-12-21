@@ -11,6 +11,7 @@
 
 import type {
   BrowserSession,
+  InitScript,
   NativeReadOptions,
   NativeRootRefusal,
   NativeTreeOptions,
@@ -76,6 +77,12 @@ export interface SessionFlags {
   cdp?: string;
   /** Validated absolute path to a storage-state file (see storage-state.ts). */
   storageState?: string;
+  /**
+   * Scripts run in the page before its own, in order, read and syntax-checked
+   * (`readInitScript`). Their text, not their paths, so a `--session` started
+   * with one version of a script refuses a run that brings another.
+   */
+  initScripts?: InitScript[];
   /** Origins allowed for extraction when a session is loaded (origin pinning). */
   allowedOrigins?: string[];
   /** `--chrome-path` — a specific browser binary to launch. Ignored with `cdp`. */
@@ -158,6 +165,7 @@ export async function createSession(
     ...(flags.cdp ? { cdpEndpoint: flags.cdp } : {}),
     ...(proxy ? { proxy } : {}),
     ...(flags.storageState ? { storageState: flags.storageState } : {}),
+    ...(flags.initScripts?.length ? { initScripts: flags.initScripts } : {}),
     ...(flags.allowedOrigins && flags.allowedOrigins.length
       ? { allowedOrigins: flags.allowedOrigins }
       : {}),
@@ -290,6 +298,14 @@ export async function openPage(
     }
     if (/emulation is not supported over a CDP/i.test(raw)) {
       throw new CliError(message);
+    }
+    // An init script threw: the page is in its default state, not the one
+    // the script sets up, so reading it would audit a state nobody asked for.
+    if (err instanceof Error && err.name === "InitScriptError") {
+      throw new CliError(
+        message,
+        "the page was not read, since it isn't in the state the script sets up — fix the script, or have it skip what can't run on this page.",
+      );
     }
     // Origin pinning refused extraction — a redirect left the intended site
     // while a session was loaded. Surface it as its own catalog entry.

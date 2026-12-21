@@ -29,6 +29,7 @@ import type {
   Page,
 } from "playwright";
 
+import { InitScriptTab, type InitScript } from "./init-script.js";
 import { actOnNativeNode, type ActOptions } from "./native-act.js";
 import {
   nativeAXViewOf,
@@ -48,6 +49,8 @@ import {
   type PageTimelineOptions,
 } from "./timeline.js";
 
+export type { InitScript } from "./init-script.js";
+export { InitScriptError, readInitScript } from "./init-script.js";
 export type { ActOptions } from "./native-act.js";
 export type { PageSnapshot, SnapshotOptions } from "./page-snapshot.js";
 
@@ -219,6 +222,16 @@ export interface BrowserSessionOptions {
    * `new URL(...).origin` strings.
    */
   allowedOrigins?: string[];
+  /**
+   * The user's own scripts, run in that order before the page's own scripts
+   * on every navigation of the tab this session opens (`page.addInitScript`,
+   * never the context, so over `cdpEndpoint` no other tab of the user's
+   * browser runs them). Read them with {@link readInitScript}, which refuses
+   * one that doesn't parse. {@link BrowserSession.open} rejects with an
+   * `InitScriptError` when one didn't run to its end in the top frame,
+   * rather than read a page left in its default state.
+   */
+  initScripts?: readonly InitScript[];
 }
 
 /** Navigation / settle options for {@link A11ySession.open}. */
@@ -349,8 +362,11 @@ export class BrowserSession implements A11ySession {
    * URL.
    */
   private pinnedOrigins: readonly string[] | null = null;
+  /** The session's init scripts, and what the page says they threw. */
+  private readonly initScripts: InitScriptTab;
 
   constructor(private readonly opts: BrowserSessionOptions = {}) {
+    this.initScripts = new InitScriptTab(opts.initScripts ?? []);
     if (opts.storageState && opts.cdpEndpoint) {
       throw new Error(
         "storageState is for launched browsers — a CDP connection reuses the running browser's own session, so the two can't be combined.",
@@ -388,6 +404,7 @@ export class BrowserSession implements A11ySession {
         allowedOrigins,
       } = options;
       const page = await this.ensurePage({ device, viewport });
+      this.initScripts.reset();
       try {
         await page.goto(url, {
           waitUntil,
@@ -413,6 +430,7 @@ export class BrowserSession implements A11ySession {
       // Enforce the per-call allowlist on the FINAL url, before injecting or
       // extracting, so a reused session can't leverage an earlier wider allowlist.
       this.assertAllowedOrigin(page.url(), allowedOrigins);
+      await this.initScripts.assertRan(page);
       await this.injectBundle(page);
       await this.verifyReady(page);
       return { title: await page.title(), url: page.url() };
@@ -749,6 +767,7 @@ export class BrowserSession implements A11ySession {
     // Create our OWN tab rather than hijacking the user's oldest one.
     this.page = await this.context.newPage();
     this.ownsPage = true;
+    await this.initScripts.prepare(this.page);
     return this.page;
   }
 
@@ -802,6 +821,7 @@ export class BrowserSession implements A11ySession {
     }
     this.context = await this.browser.newContext(ctxOpts);
     this.page = await this.context.newPage();
+    await this.initScripts.prepare(this.page);
     this.emulationKey = key;
     return this.page;
   }

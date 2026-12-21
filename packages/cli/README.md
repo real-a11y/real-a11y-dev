@@ -415,7 +415,7 @@ real-a11y audit http://localhost:3000 --verbose
 ```
 
 Add a **`urls`** list — bare URL strings, or
-`{ url, name?, rootSelector?, exclude?, storageState? }` objects — to name your project's routes once; then a bare `real-a11y audit` (or
+`{ url, name?, rootSelector?, exclude?, storageState?, initScript? }` objects — to name your project's routes once; then a bare `real-a11y audit` (or
 `snapshot`) audits them all, no URL to re-type. Each route's `id` is the diff join key — it
 defaults to the URL's path, so base and PR pair across hosts and ports without
 naming discipline, and `name` is a display label you can change freely. A route's `rootSelector` is the element `audit` and `snapshot` read it at
@@ -430,7 +430,9 @@ route's identity, and `diff` says when the two sides left out different things.
 A route's `storageState` is the saved session it is read with, in place of
 `defaults.storageState` (`null` reads it signed out); routes with different
 sessions are read in separate browser contexts — see
-[Authenticated pages](https://real-a11y.dev/guide/authenticated-pages#signed-in-and-signed-out-pages-in-one-config):
+[Authenticated pages](https://real-a11y.dev/guide/authenticated-pages#signed-in-and-signed-out-pages-in-one-config).
+A route's `initScript` runs in it after `defaults.initScript` (`null` leaves
+the default out) — see [State your tests set up](#state-your-tests-set-up):
 
 ```json
 {
@@ -682,6 +684,24 @@ out), so one run covers signed-in and signed-out pages, each session in its own
 browser context. Session storage isn't
 captured; for apps that keep auth there, attach to your signed-in Chrome with
 `--cdp http://localhost:9222` instead (the interactive escape hatch).
+
+## State your tests set up
+
+When your tests put the app in a state before they navigate — a
+`sessionStorage` key a dev-only mock layer reads, say — run the same setup with
+`--init-script` (or `defaults.initScript`): a script that runs in the page
+before the page's own scripts, on every load, including a page a step
+navigates to.
+
+```sh
+real-a11y audit http://localhost:3000/orders --init-script a11y/hide-dev-overlay.js
+```
+
+A missing or unparsable script fails before the browser starts, and one that
+throws in the page's top frame fails that page (exit `2`) rather than audit its
+default state. Each script runs in its own function scope, so leave anything
+for the page on `window` or in storage. Under `--cdp` it runs only in the tab
+the command opens. A config route's own `initScript` runs after the default's.
 
 ## Output stability
 

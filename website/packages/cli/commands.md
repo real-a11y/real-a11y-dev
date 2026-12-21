@@ -22,20 +22,32 @@ Some of what this page documents is on `main` but not in `@real-a11y-dev/cli` 0.
 installing from npm today will not have it:
 
 - `audit --exclude`
+- `audit --init-script`
 - `audit --root`
 - `click --exclude`
+- `click --init-script`
 - `focus --exclude`
+- `focus --init-script`
 - `inspect --exclude`
+- `inspect --init-script`
 - `inspect --root`
 - `interact --exclude`
+- `interact --init-script`
 - `list --exclude`
+- `list --init-script`
 - `list --root`
 - `outline --exclude`
+- `outline --init-script`
 - `outline --root`
+- `snapshot --init-script`
 - `tabs --exclude`
+- `tabs --init-script`
+- `timeline --init-script`
 - `tree --exclude`
+- `tree --init-script`
 - `tree --root`
 - `type --exclude`
+- `type --init-script`
 
 :::
 
@@ -1049,6 +1061,7 @@ Throughout this table, **browser commands** is the eleven that drive a page:
 | [`--allow-file`](#allow-file) | boolean | `false` | browser commands |
 | [`--storage-state`](#storage-state-file) | path to a saved session | none | browser commands |
 | [`--audit-origin`](#audit-origin-origin) | origin (repeatable) | the target's own | browser commands |
+| [`--init-script`](#init-script-file) | path to a JavaScript file | none | browser commands |
 | [`--session`](#session-name) | string | cwd hash | browser commands |
 | [`--session-idle-timeout`](#session-idle-timeout-ms) | ms | `900000` | browser commands |
 | [`--redact-input`](#redact-input) | boolean | `false` | browser commands |
@@ -1437,6 +1450,49 @@ See [Authenticated pages](/guide/authenticated-pages).
 real-a11y login https://app.example.com --save auth.json
 real-a11y audit https://app.example.com/dashboard --storage-state auth.json
 ```
+
+### `--init-script <file>`
+
+- **Type:** path to a JavaScript file · **Default:** none · **Commands:** audit,
+  inspect, tree, outline, tabs, list, timeline, interact, click, type, focus,
+  snapshot
+
+Run your own script in the page before any of the page's scripts, on every
+load of the tab the command opens, including a page a step navigates to. Use it
+to put the app in the state your tests run in when that state can't come from
+a saved session: a `sessionStorage` key a dev-only mock layer reads, say, which
+[`--storage-state`](#storage-state-file) can't carry.
+
+```sh
+real-a11y audit http://localhost:3000/orders --init-script a11y/hide-dev-overlay.js
+```
+
+```js
+// a11y/hide-dev-overlay.js
+window.sessionStorage.setItem("mocks:overlay-hidden", "true");
+```
+
+- **It has to run to its end.** A file that's missing or doesn't parse fails
+  the run before a browser starts (exit `2`). A script that throws in the
+  page's top frame leaves the page in its default state, so the page isn't
+  read: the command exits `2` naming the script and the error. A throw in an
+  iframe only (no `sessionStorage` in a sandboxed frame, say) doesn't count.
+  The check runs on the page the command opens; a page a step navigates to
+  runs the script again, but a throw there isn't caught.
+- **Each script runs in its own function scope.** Leave anything for the page
+  on `window` or in storage; a top-level `var` or `const` doesn't become a
+  global.
+- **Tab, not browser.** The script is added to the one tab the command opens,
+  so under [`--cdp`](#cdp-endpoint) none of your other tabs run it.
+- **On `audit` and `snapshot`**, it's the run's script: a config page's own
+  [`initScript`](/packages/cli/configuration#urls) runs after it, and a page's
+  `initScript: null` leaves out `defaults.initScript`, not a typed flag.
+- **With [`--session`](#session-name)**, the script is part of the session's
+  identity: a later command that brings another script, or another version of
+  it, is refused until you stop the session.
+
+The script runs with the same trust as the command that names it, in pages
+you audit: only point it at a file you wrote.
 
 ### `--audit-origin <origin>`
 

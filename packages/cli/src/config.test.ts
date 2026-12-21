@@ -92,6 +92,31 @@ describe("loadConfig", () => {
     }
   });
 
+  it("accepts initScript: a default and a page's own next to the config, or null", () => {
+    const file = writeConfig({
+      defaults: { initScript: "a11y/hide-dev-overlay.js" },
+      urls: [
+        { url: "http://x/orders", initScript: "a11y/orders-empty.js" },
+        { url: "http://x/raw", initScript: null },
+        { url: "http://x/about" },
+      ],
+    });
+    const { urls, dir, defaults } = loadConfig(file);
+    expect(defaults.initScript).toBe("a11y/hide-dev-overlay.js");
+    expect(urls[0].initScript).toBe(resolve(dir, "a11y/orders-empty.js"));
+    expect(urls[1].initScript).toBeNull();
+    expect("initScript" in urls[2]).toBe(false);
+    for (const bad of ["", 1, true, ["a.js"]]) {
+      expect(() =>
+        loadConfig(
+          writeConfig({ urls: [{ url: "http://x/", initScript: bad }] }),
+        ),
+      ).toThrow(
+        "urls[0].initScript must be a path to a script, or null to leave defaults.initScript out of the page",
+      );
+    }
+  });
+
   it("accepts bare-string urls and an object; name defaults to the url", () => {
     const { urls } = loadConfig(
       writeConfig({
@@ -435,6 +460,12 @@ describe("mergeDefaults (virtual flags)", () => {
     expect(cdp.device).toBeUndefined(); // suppressed by explicit --cdp
     expect(cdp["storage-state"]).toBeUndefined(); // suppressed by explicit --cdp
     expect(cdp["wait-until"]).toBe("networkidle"); // unrelated default still seeds
+
+    // --cdp runs init scripts in the tab it opens, so a config one still seeds,
+    // resolved next to the config like storageState.
+    const cdpScript: Record<string, unknown> = { cdp: "http://127.0.0.1:9222" };
+    mergeDefaults(cdpScript, config({ initScript: "a11y/hide.js" }), ALL);
+    expect(cdpScript["init-script"]).toBe(resolve("/repo", "a11y/hide.js"));
 
     // --md is the alias for --format md, so it excludes a config `format`.
     const md: Record<string, unknown> = { md: true };

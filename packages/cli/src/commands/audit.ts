@@ -40,7 +40,7 @@ import { renderPretty } from "../render/pretty.js";
 import { nativeSnapshot, openPage } from "../session.js";
 
 import {
-  assertPageStorageStatesHonoured,
+  assertPageSessionsHonoured,
   ensurePageOpen,
   outputOf,
   pageIdentityOf,
@@ -52,7 +52,7 @@ import {
   type Target,
 } from "./common.js";
 import {
-  byStorageState,
+  byPageSession,
   shared,
   type PageSession,
   type PageSessions,
@@ -95,7 +95,7 @@ export async function runAuditOnSession(
   flags: FlagValues,
 ): Promise<number> {
   const targets = resolveAuditTargets(positionals, flags);
-  assertPageStorageStatesHonoured(
+  assertPageSessionsHonoured(
     targets.map((t) => t.page),
     flags,
   );
@@ -217,7 +217,7 @@ export function validateAudit(
   flags: FlagValues,
 ): (Target & { page: ConfigPage })[] {
   const targets = resolveAuditTargets(positionals, flags);
-  assertPageStorageStatesHonoured(
+  assertPageSessionsHonoured(
     targets.map((t) => t.page),
     flags,
   );
@@ -235,7 +235,7 @@ export const auditCommand: CommandFn = async (
   seeded = new Set(),
 ) => {
   const targets = validateAudit(positionals, flags);
-  const sessions = byStorageState(targets, flags, seeded);
+  const sessions = byPageSession(targets, flags, seeded);
   try {
     return await runAudit(sessions, targets, flags);
   } finally {

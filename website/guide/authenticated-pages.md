@@ -211,7 +211,11 @@ The saved session file is a **credential** — treat `auth.json` like a password
 - **It's short-lived** — it stops working when the site's session expires. `login`
   is the re-auth path.
 - **`sessionStorage` is not captured.** Apps that keep auth there will land
-  logged-out after a saved-session restore — use `--cdp` for those.
+  logged-out after a saved-session restore — use `--cdp` for those. To set a
+  `sessionStorage` value you know in advance (a dev-only flag, a mock layer's
+  setting), run a script before the page loads with
+  [`--init-script`](/packages/cli/commands#init-script-file) or
+  [`initScript`](/packages/cli/configuration#initscript) instead.
 
 ### In CI
 

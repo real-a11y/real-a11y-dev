@@ -97,6 +97,8 @@ export interface SessionFlagsLike {
   headful?: boolean;
   cdp?: string;
   storageState?: string;
+  /** The scripts a session runs before each page's own (`--init-script`). */
+  initScripts?: readonly { label: string; source: string }[];
   allowedOrigins?: readonly string[];
   chromePath?: string;
   realA11yChromePath?: string;
@@ -446,6 +448,9 @@ function identityKey(flags: SessionFlagsLike): string {
     realA11yChromePath: flags.realA11yChromePath,
     realA11yBrowsersDir: flags.realA11yBrowsersDir,
     storageState: flags.storageState,
+    // The text, not only the label: a session started with one version of a
+    // script must not quietly run the next caller's run with it.
+    initScripts: flags.initScripts,
     proxy: flags.proxy,
     cwd: flags.cwd,
   };

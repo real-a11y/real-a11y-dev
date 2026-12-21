@@ -20,6 +20,7 @@ import { dirname, resolve } from "node:path";
 import { ALL_RULES, type A11yRule } from "@real-a11y-dev/audit";
 
 import { CliError, type FailOn } from "./exit.js";
+import { parsePageInitScript, parsePageStorageState } from "./page-paths.js";
 
 export interface ConfigPage {
   /**
@@ -46,6 +47,14 @@ export interface ConfigPage {
    * default sets a session. Absent means the page takes the run's own.
    */
   storageState?: string | null;
+  /**
+   * A script run in this page before its own, after the run's
+   * (`defaults.initScript` or a typed `--init-script`): an absolute path
+   * (resolved against the config's directory at load), or `null` to leave
+   * `defaults.initScript` out of this page. Absent means the page runs only
+   * the run's own.
+   */
+  initScript?: string | null;
 }
 
 /** Project-wide flag defaults. Each key mirrors a CLI flag; see KEY_TO_FLAG. */
@@ -63,6 +72,8 @@ export interface A11yDefaults {
   timeoutMs?: number;
   headful?: boolean;
   storageState?: string;
+  /** `--init-script`: a script run before each page's own, on every load. */
+  initScript?: string;
   auditOrigins?: string[];
   format?: string;
   rules?: A11yRule[];
@@ -117,6 +128,7 @@ const URL_KEYS = new Set([
   "exclude",
   "sourcePath",
   "storageState",
+  "initScript",
 ]);
 const RULE_SET: ReadonlySet<string> = new Set(ALL_RULES);
 
@@ -132,6 +144,7 @@ const DEFAULT_TYPES = {
   timeoutMs: "number",
   headful: "boolean",
   storageState: "string",
+  initScript: "string",
   auditOrigins: "string[]",
   format: "string",
   rules: "rules",
@@ -257,29 +270,9 @@ function validateDefaults(raw: unknown): A11yDefaults {
   return out as A11yDefaults;
 }
 
-/**
- * A page entry's own `storageState`: a non-empty path, resolved against `dir`
- * (the config's directory, as `defaults.storageState` is), or `null` for
- * "signed out". Shared by the config and `A11Y_PAGES`.
- */
-export function parsePageStorageState(
-  v: unknown,
-  where: string,
-  dir: string,
-): string | null {
-  if (v === null) return null;
-  if (typeof v !== "string" || v.length === 0) {
-    throw new CliError(
-      `${where} must be a path to a saved session, or null to read the page signed out`,
-      "create one with: real-a11y login <url> --save <file>",
-    );
-  }
-  return resolve(dir, v);
-}
-
 /** A `urls` entry is either a bare URL string (name defaults to the URL) or an
  *  object with `url` plus an optional
- *  `name`/`rootSelector`/`exclude`/`sourcePath`/`storageState`. */
+ *  `name`/`rootSelector`/`exclude`/`sourcePath`/`storageState`/`initScript`. */
 function parseUrlEntry(raw: unknown, where: string, dir: string): ConfigPage {
   if (typeof raw === "string") return { name: raw, url: raw };
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
@@ -320,6 +313,13 @@ function parseUrlEntry(raw: unknown, where: string, dir: string): ConfigPage {
     page.storageState = parsePageStorageState(
       p.storageState,
       `${where}.storageState`,
+      dir,
+    );
+  }
+  if (p.initScript !== undefined) {
+    page.initScript = parsePageInitScript(
+      p.initScript,
+      `${where}.initScript`,
       dir,
     );
   }
@@ -524,6 +524,7 @@ const KEY_TO_FLAG: Record<string, string> = {
   stepSettleMs: "step-settle",
   timeoutMs: "timeout",
   storageState: "storage-state",
+  initScript: "init-script",
   auditOrigins: "audit-origin",
   failOn: "fail-on",
   includeGeneric: "include-generic",
@@ -544,7 +545,7 @@ export const DEFAULTABLE_FLAGS: readonly string[] = [...DEFAULT_KEYS].map(
 
 // Path-valued defaults resolve relative to the config file's dir, so a
 // committed config is portable regardless of the cwd a command runs from.
-const PATH_KEYS = new Set(["storageState", "baseline"]);
+const PATH_KEYS = new Set(["storageState", "initScript", "baseline"]);
 
 // Some flags are mutually exclusive with a config-settable flag: when the user
 // explicitly passes the trigger flag (left), seeding the excluded default

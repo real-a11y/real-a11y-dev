@@ -26,6 +26,7 @@ export const PAGE_FLAGS: Options = {
   "allow-file": { type: "boolean" },
   "storage-state": { type: "string" },
   "audit-origin": { type: "string", multiple: true },
+  "init-script": { type: "string" },
   session: { type: "string" },
   "session-idle-timeout": { type: "string" },
   // Strict mode (ADR-0001's `redactInput`): no field value and no rich-text
@@ -272,6 +273,8 @@ export const SHARED_FLAG_HELP_PAGE = `  --device <name>        Emulate a device,
                          (create it with: real-a11y login <url> --save <file>)
   --audit-origin <origin>  Extra origin allowed under --storage-state
                          (repeatable; defaults to the target's own origin)
+  --init-script <file>   Run this script in the page before its own, on
+                         every load (e.g. to set sessionStorage)
   --cdp <endpoint>       Attach to a running Chrome — the interactive way to
                          audit a login (no emulation flags over CDP)
   --chrome-path <file>   Browser binary to launch (default: the Chrome from

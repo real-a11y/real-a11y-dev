@@ -18,6 +18,10 @@
  *   REAL_A11Y_MCP_STORAGE_STATE  Path to a Playwright storage-state JSON — audit pages
  *                                behind a login as that session (create it out-of-band, e.g.
  *                                `real-a11y login`; never a tool parameter)
+ *   REAL_A11Y_MCP_INIT_SCRIPT    Path to a JavaScript file run in every page the server opens,
+ *                                before the page's own scripts, on each load (e.g. to set the
+ *                                sessionStorage a dev-only layer reads). Operator-set, never a
+ *                                tool parameter. A missing or unparsable file refuses to start.
  *   REAL_A11Y_MCP_ALLOWED_ORIGINS  Comma-separated origins extraction is restricted to when a
  *                                storage state is loaded (origin pinning). Strongly recommended
  *                                with STORAGE_STATE so a redirect can't audit an unintended site.
@@ -42,6 +46,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 
 import {
   BrowserSession,
+  readInitScript,
   resolveChromeExecutable,
 } from "@real-a11y-dev/browser";
 
@@ -59,6 +64,20 @@ async function main(): Promise<void> {
   const allowedOrigins = parseAllowedOrigins(
     process.env.REAL_A11Y_MCP_ALLOWED_ORIGINS,
   );
+  // Script the operator chose to run in every page, read once at startup.
+  // Like storageState, an env setting and never a tool parameter: an agent
+  // that could pass one could run any script in a page it audits, signed-in
+  // pages included. A missing or unparsable file refuses to start rather than
+  // audit pages in a state the operator didn't ask for.
+  const initScriptPath = process.env.REAL_A11Y_MCP_INIT_SCRIPT;
+  const initScripts = initScriptPath
+    ? [
+        readInitScript(
+          initScriptPath,
+          `REAL_A11Y_MCP_INIT_SCRIPT (${initScriptPath})`,
+        ),
+      ]
+    : [];
 
   const cdpEndpoint = process.env.REAL_A11Y_MCP_CDP;
   const headful = process.env.REAL_A11Y_MCP_HEADFUL === "1";
@@ -90,6 +109,7 @@ async function main(): Promise<void> {
         // never enter the agent's context. The constructor rejects storageState +
         // cdpEndpoint together (a CDP connection carries its own session).
         ...(storageState ? { storageState } : {}),
+        ...(initScripts.length ? { initScripts } : {}),
         ...(allowedOrigins.length ? { allowedOrigins } : {}),
         ...(chrome ? { executablePath: chrome.executablePath } : {}),
       }),
@@ -133,6 +153,29 @@ async function main(): Promise<void> {
   const transport = new StdioServerTransport();
   await server.connect(transport);
 
+  writeBanner({
+    chrome,
+    redactInput,
+    initScriptPath,
+    storageState,
+    allowedOrigins,
+  });
+}
+
+/** The operator-facing startup lines, on stderr (stdout is the protocol). */
+function writeBanner({
+  chrome,
+  redactInput,
+  initScriptPath,
+  storageState,
+  allowedOrigins,
+}: {
+  chrome: ReturnType<typeof resolveChromeExecutable>;
+  redactInput: boolean;
+  initScriptPath: string | undefined;
+  storageState: string | undefined;
+  allowedOrigins: readonly string[];
+}): void {
   // stdout is the protocol channel — log to stderr only.
   process.stderr.write("real-a11y MCP server running on stdio\n");
   if (chrome) {
@@ -143,6 +186,11 @@ async function main(): Promise<void> {
   if (redactInput) {
     process.stderr.write(
       "  strict mode (REAL_A11Y_REDACT_INPUT): field values and rich-text editor content are withheld from every result\n",
+    );
+  }
+  if (initScriptPath) {
+    process.stderr.write(
+      `  init script: ${initScriptPath} runs in every page before its own scripts\n`,
     );
   }
   if (storageState) {
