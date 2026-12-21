@@ -354,6 +354,7 @@ link "--chrome-path"
 link "--allow-file"
 link "--storage-state"
 link "--audit-origin"
+link "--init-script"
 link "--session"
 link "--session-idle-timeout"
 link "--redact-input"
@@ -481,6 +482,14 @@ link "storageState"
 link "Authenticated pages"
 button "Copy Code"
 generic
+link "--storage-state"
+button "Copy Code"
+generic
+button "Copy Code"
+generic
+link "--cdp"
+link "initScript"
+link "--session"
 link "--storage-state"
 button "Copy Code"
 generic

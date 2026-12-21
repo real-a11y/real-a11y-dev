@@ -25,6 +25,8 @@ generic
 link "MCP configuration"
 button "Copy Code"
 generic
+link "--init-script"
+link "initScript"
 button "Copy Code"
 generic
 link "@real-a11y-dev/cli"

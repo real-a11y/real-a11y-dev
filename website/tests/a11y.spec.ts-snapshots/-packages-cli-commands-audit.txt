@@ -89,33 +89,57 @@ main
     listitem
       code "audit --exclude"
     listitem
+      code "audit --init-script"
+    listitem
       code "audit --root"
     listitem
       code "click --exclude"
     listitem
+      code "click --init-script"
+    listitem
       code "focus --exclude"
     listitem
+      code "focus --init-script"
+    listitem
       code "inspect --exclude"
+    listitem
+      code "inspect --init-script"
     listitem
       code "inspect --root"
     listitem
       code "interact --exclude"
     listitem
+      code "interact --init-script"
+    listitem
       code "list --exclude"
+    listitem
+      code "list --init-script"
     listitem
       code "list --root"
     listitem
       code "outline --exclude"
     listitem
+      code "outline --init-script"
+    listitem
       code "outline --root"
+    listitem
+      code "snapshot --init-script"
     listitem
       code "tabs --exclude"
     listitem
+      code "tabs --init-script"
+    listitem
+      code "timeline --init-script"
+    listitem
       code "tree --exclude"
+    listitem
+      code "tree --init-script"
     listitem
       code "tree --root"
     listitem
       code "type --exclude"
+    listitem
+      code "type --init-script"
   paragraph
     text "Findings and reports go to"
     strong "stdout"
@@ -2336,6 +2360,13 @@ main
         cell "the target's own"
         cell "browser commands"
       row
+        cell "--init-script"
+          link "--init-script"
+            code "--init-script"
+        cell "path to a JavaScript file"
+        cell "none"
+        cell "browser commands"
+      row
         cell "--session"
           link "--session"
             code "--session"
@@ -3386,6 +3417,83 @@ main
     text "."
   button "Copy Code"
   code "real-a11y login https://app.example.com --save auth.json real-a11y audit https://app.example.com/dashboard --storage-state auth.json"
+  heading "--init-script <file>" (level 3)
+    code "--init-script <file>"
+  list
+    listitem
+      strong "Type:"
+      text "path to a JavaScript file ·"
+      strong "Default:"
+      text "none ·"
+      strong "Commands:"
+      text "audit, inspect, tree, outline, tabs, list, timeline, interact, click, type, focus, snapshot"
+  paragraph
+    text "Run your own script in the page before any of the page's scripts, on every load of the tab the command opens, including a page a step navigates to. Use it to put the app in the state your tests run in when that state can't come from a saved session: a"
+    code "sessionStorage"
+    text "key a dev-only mock layer reads, say, which"
+    link "--storage-state"
+      code "--storage-state"
+    text "can't carry."
+  button "Copy Code"
+  code "real-a11y audit http://localhost:3000/orders --init-script a11y/hide-dev-overlay.js"
+  button "Copy Code"
+  code "// a11y/hide-dev-overlay.js window.sessionStorage.setItem("mocks:overlay-hidden", "true");"
+  list
+    listitem
+      strong "It has to run to its end."
+      text "A file that's missing or doesn't parse fails the run before a browser starts (exit"
+      code "2"
+      text "). A script that throws in the page's top frame leaves the page in its default state, so the page isn't read: the command exits"
+      code "2"
+      text "naming the script and the error. A throw in an iframe only (no"
+      code "sessionStorage"
+      text "in a sandboxed frame, say) doesn't count. The check runs on the page the command opens; a page a step navigates to runs the script again, but a throw there isn't caught."
+    listitem
+      strong "Each script runs in its own function scope."
+      text "Leave anything for the page on"
+      code "window"
+      text "or in storage; a top-level"
+      code "var"
+      text "or"
+      code "const"
+      text "doesn't become a global."
+    listitem
+      strong "Tab, not browser."
+      text "The script is added to the one tab the command opens, so under"
+      link "--cdp"
+        code "--cdp"
+      text "none of your other tabs run it. Beside"
+      code "--cdp"
+      text "only a typed"
+      code "--init-script"
+      text "runs: a config's"
+      code "defaults.initScript"
+      text "is dropped with a warning, and a page's own"
+      code "initScript"
+      text "is refused (exit"
+      code "2"
+      text "), so a committed config can't run a script in your own signed-in browser."
+    listitem
+      strong
+        text "On"
+        code "audit"
+        text "and"
+        code "snapshot"
+      text ", it's the run's script: a config page's own"
+      link "initScript"
+        code "initScript"
+      text "runs after it, and a page's"
+      code "initScript: null"
+      text "leaves out"
+      code "defaults.initScript"
+      text ", not a typed flag."
+    listitem
+      strong
+        text "With"
+        link "--session"
+          code "--session"
+      text ", the script is part of the session's identity: a later command that brings another script, or another version of it, is refused until you stop the session."
+  paragraph "The script runs with the same trust as the command that names it, in pages you audit: only point it at a file you wrote."
   heading "--audit-origin <origin>" (level 3)
     code "--audit-origin <origin>"
   list
