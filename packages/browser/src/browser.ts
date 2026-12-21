@@ -29,7 +29,7 @@ import type {
   Page,
 } from "playwright";
 
-import { InitScriptTab, type InitScript } from "./init-script.js";
+import { reuseTab, InitScriptTab, type InitScript } from "./init-script.js";
 import { actOnNativeNode, type ActOptions } from "./native-act.js";
 import {
   nativeAXViewOf,
@@ -783,14 +783,19 @@ export class BrowserSession implements A11ySession {
       return this.attachOverCdp(chromium, this.opts.cdpEndpoint, emu);
     }
 
-    // Reuse the current page only when it's live and the emulation is unchanged.
+    // Reuse the current page only when it's live and the emulation is
+    // unchanged — or, when an init script's refusal closed it, a fresh tab in
+    // the same context, so the run's cookies and storage survive (`reuseTab`).
     const key = JSON.stringify({
       device: emu.device ?? null,
       viewport: emu.viewport ?? null,
     });
-    if (this.page && !this.page.isClosed() && key === this.emulationKey) {
-      return this.page;
-    }
+    const reused = await reuseTab(
+      { page: this.page, context: this.context, browser: this.browser },
+      key === this.emulationKey,
+      this.initScripts,
+    );
+    if (reused) return (this.page = reused);
 
     if (!this.browser || !this.browser.isConnected()) {
       this.browser = await chromium.launch({

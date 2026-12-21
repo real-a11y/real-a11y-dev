@@ -32,7 +32,7 @@
 import { readFileSync } from "node:fs";
 import { Script } from "node:vm";
 
-import type { Page } from "playwright";
+import type { Browser, BrowserContext, Page } from "playwright";
 
 /** One init script, read and syntax-checked by {@link readInitScript}. */
 export interface InitScript {
@@ -184,6 +184,13 @@ export class InitScriptTab {
     await addInitScripts(page, this.scripts);
   }
 
+  /** A fresh tab in `context`, with the scripts added before its first load. */
+  async openTab(context: BrowserContext): Promise<Page> {
+    const page = await context.newPage();
+    await this.prepare(page);
+    return page;
+  }
+
   /** Forget what earlier loads reported, as a new `open()` begins. */
   reset(): void {
     this.errors = [];
@@ -208,4 +215,24 @@ export class InitScriptTab {
         : `${reported.slice(0, 199)}…`;
     throw new InitScriptError(first.label, reason);
   }
+}
+
+/**
+ * The tab a session can go on using for an emulation it already has: its live
+ * one, or, when that was closed ({@link InitScriptTab.assertRan} closes a
+ * refused page's) while its browser and context live on, a fresh tab in the
+ * same context. A rebuilt context would drop the cookies and storage the run
+ * gathered there, so a signed-in run could read its next page signed out.
+ * `undefined` when the session needs a new context.
+ */
+export async function reuseTab(
+  session: { page?: Page; context?: BrowserContext; browser?: Browser },
+  sameEmulation: boolean,
+  tab: InitScriptTab,
+): Promise<Page | undefined> {
+  const { page, context, browser } = session;
+  if (!sameEmulation || page === undefined) return undefined;
+  if (!page.isClosed()) return page;
+  if (context === undefined || !browser?.isConnected()) return undefined;
+  return tab.openTab(context);
 }

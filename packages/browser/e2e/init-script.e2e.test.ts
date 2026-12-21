@@ -34,17 +34,21 @@ const APP_JS = `document.getElementById("h").textContent =
 let server: Server;
 let origin: string;
 let dir: string;
+/** The `Cookie` header of the last page request, to see what a context kept. */
+let lastCookie = "";
 const sessions: BrowserSession[] = [];
 
 beforeAll(async () => {
   server = createServer((req, res) => {
     const path = new URL(req.url ?? "/", "http://x").pathname;
+    if (path !== "/app.js") lastCookie = req.headers.cookie ?? "";
     if (path === "/app.js") {
       res.writeHead(200, { "content-type": "text/javascript" });
       res.end(APP_JS);
       return;
     }
     const headers: Record<string, string> = { "content-type": "text/html" };
+    if (path === "/login") headers["set-cookie"] = "signed-in=1; Path=/";
     // A CSP strict enough to block every inline script and `eval`: the page's
     // own script is same-origin, so it still runs.
     if (path === "/strict")
@@ -161,9 +165,13 @@ describe("init scripts", () => {
         `if (!location.search.includes("ready")) throw new Error("not ready");\n${HIDE}`,
       ),
     ]);
+    // A cookie the run gathered before the refusal…
+    await s.open(`${origin}/login?ready`);
     await expect(s.open(`${origin}/?early`)).rejects.toThrow("not ready");
     await s.open(`${origin}/?ready`);
     expect(await heading(s)).toBe("Overlay hidden");
+    // …survives it: the fresh tab is in the same browser context.
+    expect(lastCookie).toContain("signed-in=1");
   });
 
   it("run a script whose first line is a hashbang", async () => {
