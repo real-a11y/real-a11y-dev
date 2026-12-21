@@ -69,6 +69,29 @@ describe("loadConfig", () => {
     }
   });
 
+  it("accepts storageState on a page: a path next to the config, or null", () => {
+    const file = writeConfig({
+      urls: [
+        { url: "http://x/dashboard", storageState: ".auth/member.json" },
+        { url: "http://x/login", storageState: null },
+        { url: "http://x/about" },
+      ],
+    });
+    const { urls, dir } = loadConfig(file);
+    expect(urls[0].storageState).toBe(resolve(dir, ".auth/member.json"));
+    expect(urls[1].storageState).toBeNull();
+    expect("storageState" in urls[2]).toBe(false);
+    for (const bad of ["", 1, true, ["a.json"], { path: "a.json" }]) {
+      expect(() =>
+        loadConfig(
+          writeConfig({ urls: [{ url: "http://x/", storageState: bad }] }),
+        ),
+      ).toThrow(
+        "urls[0].storageState must be a path to a saved session, or null to read the page signed out",
+      );
+    }
+  });
+
   it("accepts bare-string urls and an object; name defaults to the url", () => {
     const { urls } = loadConfig(
       writeConfig({

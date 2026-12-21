@@ -347,7 +347,10 @@ real-a11y login https://app.example.com --save auth.json     # log in by hand, p
 real-a11y audit https://app.example.com/dashboard --storage-state auth.json
 ```
 
-See the [Authenticated pages](/guide/authenticated-pages) guide for the full
+A `urls` entry in `a11y.config.json` can carry its own `storageState` (or
+`null` for signed out), so one `audit` or `snapshot` run covers signed-in and
+signed-out pages, each session in its own browser context. See the
+[Authenticated pages](/guide/authenticated-pages) guide for the full
 workflow, the security rules, and the interactive `--cdp` alternative.
 
 ## Reuse a live session

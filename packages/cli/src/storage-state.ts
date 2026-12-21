@@ -52,7 +52,12 @@ export function validateStorageStatePath(path: string): string {
   const ok =
     parsed !== null &&
     typeof parsed === "object" &&
-    (Array.isArray(shape.cookies) || Array.isArray(shape.origins));
+    (Array.isArray(shape.cookies) || Array.isArray(shape.origins)) &&
+    // A present field of the wrong type fails here, not inside Playwright
+    // once a browser has launched — and, in a run with a session per page,
+    // after earlier pages were already read.
+    (shape.cookies === undefined || Array.isArray(shape.cookies)) &&
+    (shape.origins === undefined || Array.isArray(shape.origins));
   if (!ok) {
     throw new CliError(
       `${abs} is not a Playwright storage state file (expected JSON with "cookies"/"origins").`,

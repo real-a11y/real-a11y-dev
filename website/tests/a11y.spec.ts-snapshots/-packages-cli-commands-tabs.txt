@@ -477,6 +477,7 @@ button "Copy Code"
 generic
 link "login"
 link "--cdp"
+link "storageState"
 link "Authenticated pages"
 button "Copy Code"
 generic
