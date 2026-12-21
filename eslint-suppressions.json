@@ -232,7 +232,7 @@
   },
   "packages/extension/src/sidepanel/NativeTreeView.tsx": {
     "complexity": {
-      "count": 3
+      "count": 2
     },
     "max-lines-per-function": {
       "count": 3
