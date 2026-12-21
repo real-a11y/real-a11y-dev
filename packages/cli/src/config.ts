@@ -556,7 +556,10 @@ const PATH_KEYS = new Set(["storageState", "initScript", "baseline"]);
 // snapshot's `--md`/`--format` and `--update-baseline`/`--format` (it writes
 // no report to format). Triggers are never config-settable themselves.
 const EXCLUDED_BY: Record<string, readonly string[]> = {
-  cdp: ["device", "viewport", "headful", "storage-state"],
+  // `init-script` is the odd one: a typed one runs fine beside `--cdp`, in the
+  // tab it opens. A config's doesn't, so a committed config can't choose
+  // script to run in the user's own signed-in browser.
+  cdp: ["device", "viewport", "headful", "storage-state", "init-script"],
   md: ["format"],
   "update-baseline": ["format"],
 };
@@ -565,11 +568,12 @@ const EXCLUDED_BY: Record<string, readonly string[]> = {
 // excludes. Not silent: `droppedByCdp` + `run.ts` name each one dropped,
 // because one of them changes what the run audits rather than how — without
 // `storageState`, a browser that isn't signed in audits the logged-out page.
-const CDP_REUSES: Record<string, "window" | "session"> = {
+const CDP_REUSES: Record<string, CdpDroppedDefault["reuses"]> = {
   device: "window",
   viewport: "window",
   headful: "window",
   "storage-state": "session",
+  "init-script": "nothing",
 };
 
 /**
@@ -580,7 +584,7 @@ const CDP_REUSES: Record<string, "window" | "session"> = {
  * Exported for the lockstep test against `parseOpenOptions`.
  */
 export const REFUSED_BESIDE_CDP: readonly string[] = [
-  ...EXCLUDED_BY.cdp!,
+  ...EXCLUDED_BY.cdp!.filter((flag) => flag !== "init-script"),
   "chrome-path",
 ];
 
@@ -668,7 +672,7 @@ export interface CdpDroppedDefault {
   /** As the config names it — e.g. `"storageState"`. */
   key: string;
   /** What the attached browser supplies in its place. */
-  reuses: "window" | "session";
+  reuses: "window" | "session" | "nothing";
 }
 
 /**
@@ -696,30 +700,4 @@ export function droppedByCdp(
     }
   }
   return out;
-}
-
-/**
- * The stderr warning naming what `--cdp` dropped from `file` (the config's
- * name). Newline-ended; empty for an empty list.
- */
-export function cdpDroppedDefaultsWarning(
-  dropped: readonly CdpDroppedDefault[],
-  file: string,
-): string {
-  if (dropped.length === 0) return "";
-  const named = dropped.map((d) => `\`${d.key}\``);
-  const list =
-    named.length === 1
-      ? named[0]
-      : `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`;
-  const window = dropped.some((d) => d.reuses === "window");
-  const session = dropped.some((d) => d.reuses === "session");
-  const own =
-    window && session ? "window and session" : window ? "window" : "session";
-  let text = `real-a11y: warning: --cdp ignores ${list} from ${file} — it uses the attached browser's own ${own}.\n`;
-  if (session) {
-    text +=
-      "  a browser that isn't signed in (a fresh remote one, say) audits the logged-out page.\n";
-  }
-  return text;
 }

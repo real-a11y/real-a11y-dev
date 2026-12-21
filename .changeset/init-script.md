@@ -6,7 +6,7 @@
 
 Run your own script in each page before the page's own scripts load, for state your tests set up before they navigate and a saved session can't carry, such as a `sessionStorage` key a dev-only mock layer reads.
 
-**CLI.** `--init-script <file>` on every browser command, `defaults.initScript` in `a11y.config.json` (resolved from the config's directory), and an `initScript` on a `urls` or `A11Y_PAGES` entry, which runs after the run's script (`null` leaves `defaults.initScript` out of that page). The script runs on every load of the tab the command opens, including a page a step navigates to; under `--cdp`, only in that tab. Pages that run different scripts are read in separate browser sessions.
+**CLI.** `--init-script <file>` on every browser command, `defaults.initScript` in `a11y.config.json` (resolved from the config's directory), and an `initScript` on a `urls` or `A11Y_PAGES` entry, which runs after the run's script (`null` leaves `defaults.initScript` out of that page). The script runs on every load of the tab the command opens, including a page a step navigates to. Beside `--cdp` only a typed `--init-script` runs, in that tab only: `--cdp` drops `defaults.initScript` with a warning and refuses a page's own `initScript`, so a committed config can't run a script in your own signed-in browser. Pages that run different scripts are read in separate browser sessions.
 
 **MCP.** `REAL_A11Y_MCP_INIT_SCRIPT`, a path the operator sets, runs the script in every page the server opens. It is never a tool parameter.
 

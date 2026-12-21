@@ -148,6 +148,9 @@ describe("init scripts", () => {
     await expect(opened).rejects.toThrow(
       "Init script broken.js did not run to its end in the page: mockLayer is not defined.",
     );
+    // The refused page is left, so a later read can't take it for the page
+    // the script was meant to set up.
+    expect(s.currentUrl()).toBe("about:blank");
   });
 
   it("don't refuse a page when the script throws only in a frame", async () => {

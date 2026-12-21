@@ -274,15 +274,13 @@ describe("assertPageSessionsHonoured: initScript", () => {
     }
   });
 
-  it("lets --cdp run a page's own script in a tab of its own", () => {
+  it("refuses a page's own initScript under --cdp: a config's script never runs in the user's browser", () => {
     expect(() =>
       assertPageSessionsHonoured(
         [{ name: "orders", initScript: "/repo/a.js" }],
-        {
-          cdp: "http://localhost:9222",
-        },
+        { cdp: "http://localhost:9222" },
       ),
-    ).not.toThrow();
+    ).toThrow('page "orders" sets its own initScript, which --cdp won\'t run.');
   });
 });
 

@@ -5,9 +5,9 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { COMMANDS, parseOpenOptions, type FlagValues } from "./args.js";
+import { cdpDroppedDefaultsWarning } from "./cdp-warning.js";
 import { sessionFlags } from "./commands/common.js";
 import {
-  cdpDroppedDefaultsWarning,
   clearConfigCache,
   CONFIG_FILENAME,
   configSource,
@@ -461,11 +461,14 @@ describe("mergeDefaults (virtual flags)", () => {
     expect(cdp["storage-state"]).toBeUndefined(); // suppressed by explicit --cdp
     expect(cdp["wait-until"]).toBe("networkidle"); // unrelated default still seeds
 
-    // --cdp runs init scripts in the tab it opens, so a config one still seeds,
-    // resolved next to the config like storageState.
+    // A committed config can't choose a script for the user's own browser,
+    // so --cdp keeps a config initScript out too (a typed one still runs).
     const cdpScript: Record<string, unknown> = { cdp: "http://127.0.0.1:9222" };
     mergeDefaults(cdpScript, config({ initScript: "a11y/hide.js" }), ALL);
-    expect(cdpScript["init-script"]).toBe(resolve("/repo", "a11y/hide.js"));
+    expect(cdpScript["init-script"]).toBeUndefined();
+    const noCdp: Record<string, unknown> = {};
+    mergeDefaults(noCdp, config({ initScript: "a11y/hide.js" }), ALL);
+    expect(noCdp["init-script"]).toBe(resolve("/repo", "a11y/hide.js"));
 
     // --md is the alias for --format md, so it excludes a config `format`.
     const md: Record<string, unknown> = { md: true };
@@ -566,6 +569,21 @@ describe("droppedByCdp", () => {
       rules: ["image-alt"],
     });
     expect(droppedByCdp({ cdp: CDP }, cfg, ALL)).toEqual([]);
+  });
+
+  it("names a config initScript --cdp kept out, and how to run one", () => {
+    const values: Record<string, unknown> = { cdp: CDP };
+    const cfg = config({ initScript: "a11y/hide.js", device: "iPhone 13" });
+    mergeDefaults(values, cfg, ALL);
+    const dropped = droppedByCdp(values, cfg, ALL);
+    expect(dropped).toEqual([
+      { key: "initScript", reuses: "nothing" },
+      { key: "device", reuses: "window" },
+    ]);
+    expect(cdpDroppedDefaultsWarning(dropped, "a11y.config.json")).toBe(
+      "real-a11y: warning: --cdp ignores `device` from a11y.config.json — it uses the attached browser's own window.\n" +
+        "real-a11y: warning: --cdp ignores `initScript` from a11y.config.json — a config can't run a script in your own browser; pass --init-script to run one.\n",
+    );
   });
 });
 

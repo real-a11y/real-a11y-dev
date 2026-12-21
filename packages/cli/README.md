@@ -700,8 +700,10 @@ real-a11y audit http://localhost:3000/orders --init-script a11y/hide-dev-overlay
 A missing or unparsable script fails before the browser starts, and one that
 throws in the page's top frame fails that page (exit `2`) rather than audit its
 default state. Each script runs in its own function scope, so leave anything
-for the page on `window` or in storage. Under `--cdp` it runs only in the tab
-the command opens. A config route's own `initScript` runs after the default's.
+for the page on `window` or in storage. Under `--cdp` only a typed
+`--init-script` runs, and only in the tab the command opens: a config's is
+dropped with a warning, so a committed config can't run a script in your own
+browser. A config route's own `initScript` runs after the default's.
 
 ## Output stability
 

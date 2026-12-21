@@ -1483,7 +1483,11 @@ window.sessionStorage.setItem("mocks:overlay-hidden", "true");
   on `window` or in storage; a top-level `var` or `const` doesn't become a
   global.
 - **Tab, not browser.** The script is added to the one tab the command opens,
-  so under [`--cdp`](#cdp-endpoint) none of your other tabs run it.
+  so under [`--cdp`](#cdp-endpoint) none of your other tabs run it. Beside
+  `--cdp` only a typed `--init-script` runs: a config's `defaults.initScript`
+  is dropped with a warning, and a page's own `initScript` is refused (exit
+  `2`), so a committed config can't run a script in your own signed-in
+  browser.
 - **On `audit` and `snapshot`**, it's the run's script: a config page's own
   [`initScript`](/packages/cli/configuration#urls) runs after it, and a page's
   `initScript: null` leaves out `defaults.initScript`, not a typed flag.

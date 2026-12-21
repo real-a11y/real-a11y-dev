@@ -401,8 +401,8 @@ function initScriptsOf(
 /**
  * Refuse a page list whose entries carry their own `storageState` or
  * `initScript` where one can't be honoured. `--cdp` reads in the attached
- * browser's own session, so it can't load a page's `storageState` (its tabs
- * can each run their own scripts, so `initScript` is fine there). A
+ * browser's own session, so it can't load a page's `storageState`, and it
+ * won't run a script a config chose in the user's own browser. A
  * `--session` holds one browser context and one tab, set up when it started,
  * so it can honour neither. Reading those pages anyway would audit them in a
  * state the config doesn't describe, and exit 0.
@@ -412,6 +412,12 @@ export function assertPageSessionsHonoured(
   flags: FlagValues,
 ): void {
   const script = pages.find((p) => p.initScript !== undefined);
+  if (script !== undefined && typeof flags.cdp === "string") {
+    throw new CliError(
+      `page "${script.name}" sets its own initScript, which --cdp won't run.`,
+      "a config can't run a script in your own browser — pass --init-script to run one beside --cdp, or run without --cdp.",
+    );
+  }
   if (script !== undefined && typeof flags.session === "string") {
     throw new CliError(
       `page "${script.name}" sets its own initScript, which --session can't honour.`,

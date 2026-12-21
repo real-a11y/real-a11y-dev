@@ -185,10 +185,16 @@ export class InitScriptTab {
     this.errors = [];
   }
 
-  /** Refuse a page a script didn't finish setting up. */
+  /**
+   * Refuse a page a script didn't finish setting up, and leave it: the tab
+   * goes to `about:blank` first, so no later read of the session (an MCP
+   * tool, or a `--session` run that finds the tab already on its URL and
+   * skips the load) reads the page in its default state.
+   */
   async assertRan(page: Page): Promise<void> {
     const [first] = await initScriptsNotRun(page, this.scripts);
     if (first === undefined) return;
+    await page.goto("about:blank").catch(() => {});
     // The message the page reported, cut short: a reason, not a dump.
     const reported = this.errors[0];
     const reason =
