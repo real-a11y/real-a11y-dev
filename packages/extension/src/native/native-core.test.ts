@@ -2485,6 +2485,43 @@ describe("withholdInsideSensitive", () => {
     expect(byId.get("part")?.valueWithheld).toBe(true);
   });
 
+  it("keeps links to independently classified fields in a controlled panel, but drops choice items", () => {
+    const nodes = [
+      n("card", [], {
+        role: "combobox",
+        value: "[redacted]",
+        redacted: true,
+        relations: { controls: ["panel"] },
+      }),
+      n("panel", ["list", "addr", "cvv", "day"]),
+      n("list", ["jul"], { role: "listbox", valueWithheld: false }),
+      n("jul", [], { role: "option", name: "07", states: { selected: true } }),
+      n("addr", [], {
+        role: "textbox",
+        value: "1 Main St",
+        rawValue: "1 Main St",
+        valueWithheld: false,
+      }),
+      n("cvv", [], {
+        role: "textbox",
+        value: "[redacted]",
+        redacted: true,
+        valueWithheld: true,
+      }),
+      n("day", [], { role: "button", name: "14" }),
+      n("edit", [], {
+        role: "button",
+        name: "Edit shipping address",
+        relations: { controls: ["addr", "cvv", "list", "jul", "day"] },
+      }),
+    ];
+    withholdInsideSensitive(nodes, ["card", "cvv"]);
+    const byId = new Map(nodes.map((x) => [x.id, x]));
+    expect(byId.get("edit")?.relations).toEqual({
+      controls: ["addr", "cvv", "list"],
+    });
+  });
+
   it("follows a controlled wrapper the tree dropped down to its listbox", () => {
     // `aria-controls` names an unnamed <div> around the listbox, which the
     // normalizer drops: the combobox's own `controls` is empty, and the

@@ -9,6 +9,7 @@
  */
 
 import {
+  carriesChoiceState,
   CHOICE_CONTAINER_ROLES,
   RELATION_KEYS,
   cleanAXText,
@@ -261,14 +262,21 @@ export function withholdInsideSensitive(
   );
   // A node also inside the field has lost its value above; one reached only
   // through `aria-controls` keeps what its own read decided, and a node never
-  // read (an option) reads as withheld, as it would absent.
+  // read (an option) reads as withheld, as it would absent. Only the unread
+  // nodes and anything carrying a choice state join `choiceWithheld`, so a
+  // field classified on its own inside a controlled panel keeps links to it.
   walk(
     [
       ...fields.flatMap((field) => field.relations?.controls ?? []),
       ...controlled,
     ],
     (node) => {
-      choiceWithheld.add(node.id);
+      if (
+        node.valueWithheld === undefined ||
+        carriesChoiceState(node.states, node.role)
+      ) {
+        choiceWithheld.add(node.id);
+      }
       node.valueWithheld ??= true;
       dropChoiceStates(node.states, node.role);
     },
