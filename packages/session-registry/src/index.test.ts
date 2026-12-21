@@ -165,6 +165,30 @@ describe("SessionRegistry", () => {
     expect(created).toBe(1);
   });
 
+  it("keys init scripts on their text, in order, not on how they were named", async () => {
+    const registry = makeRegistry();
+    let created = 0;
+    const factory = async (): Promise<FakeSession> => {
+      created++;
+      return new FakeSession();
+    };
+    const script = (label: string, source: string) => ({ label, source });
+    const run = (initScripts: { label: string; source: string }[]) =>
+      registry.run("s", { initScripts }, 0, factory, async () => 0);
+
+    await run([script("a11y/setup.js", "window.a = 1;")]);
+    // One file, named by a config's absolute path this time: the same script.
+    await expect(
+      run([script("/repo/a11y/setup.js", "window.a = 1;")]),
+    ).resolves.toBe(0);
+    expect(created).toBe(1);
+    // Edited since the session started: refused.
+    await expect(
+      run([script("a11y/setup.js", "window.a = 2;")]),
+    ).rejects.toThrow(/different browser flags/);
+    await registry.stopAll();
+  });
+
   it("allows reuse when the requested origins are a subset of the pinned ones", async () => {
     const registry = makeRegistry();
     const factory = async (): Promise<FakeSession> => new FakeSession();

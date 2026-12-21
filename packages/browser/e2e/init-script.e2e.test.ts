@@ -148,9 +148,28 @@ describe("init scripts", () => {
     await expect(opened).rejects.toThrow(
       "Init script broken.js did not run to its end in the page: mockLayer is not defined.",
     );
-    // The refused page is left, so a later read can't take it for the page
-    // the script was meant to set up.
-    expect(s.currentUrl()).toBe("about:blank");
+    // The refused page's tab is closed, so no later read takes it, or a
+    // blank tab, for the page the script was meant to set up.
+    expect(s.currentUrl()).toBeUndefined();
+    await expect(s.nativeTree()).rejects.toThrow("No page is open");
+  });
+
+  it("open a fresh tab after a refused page", async () => {
+    const s = session([
+      script(
+        "picky.js",
+        `if (!location.search.includes("ready")) throw new Error("not ready");\n${HIDE}`,
+      ),
+    ]);
+    await expect(s.open(`${origin}/?early`)).rejects.toThrow("not ready");
+    await s.open(`${origin}/?ready`);
+    expect(await heading(s)).toBe("Overlay hidden");
+  });
+
+  it("run a script whose first line is a hashbang", async () => {
+    const s = session([script("hashbang.js", `#!/usr/bin/env node\n${HIDE}`)]);
+    await s.open(`${origin}/`);
+    expect(await heading(s)).toBe("Overlay hidden");
   });
 
   it("don't refuse a page when the script throws only in a frame", async () => {

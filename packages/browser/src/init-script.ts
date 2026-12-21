@@ -71,6 +71,10 @@ export function readInitScript(path: string, label = path): InitScript {
       { cause: err },
     );
   }
+  // A hashbang is legal only as a script's very first characters, and
+  // Playwright evaluates the script inside a function, where it isn't. Kept
+  // as a comment, the file parses the same in the page as it does here.
+  if (source.startsWith("#!")) source = `//${source.slice(2)}`;
   try {
     new Script(source, { filename: label });
   } catch (err) {
@@ -186,15 +190,16 @@ export class InitScriptTab {
   }
 
   /**
-   * Refuse a page a script didn't finish setting up, and leave it: the tab
-   * goes to `about:blank` first, so no later read of the session (an MCP
-   * tool, or a `--session` run that finds the tab already on its URL and
-   * skips the load) reads the page in its default state.
+   * Refuse a page a script didn't finish setting up, and close its tab
+   * first, so no later read of the session (an MCP tool, a checkpoint, or a
+   * `--session` run that finds the tab already on its URL and skips the
+   * load) reads the page in its default state, or any page at all: each
+   * says no page is open, and the next `open()` starts a fresh tab.
    */
   async assertRan(page: Page): Promise<void> {
     const [first] = await initScriptsNotRun(page, this.scripts);
     if (first === undefined) return;
-    await page.goto("about:blank").catch(() => {});
+    await page.close().catch(() => {});
     // The message the page reported, cut short: a reason, not a dump.
     const reported = this.errors[0];
     const reason =

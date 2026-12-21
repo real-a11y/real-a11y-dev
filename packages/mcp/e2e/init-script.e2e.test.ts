@@ -72,5 +72,13 @@ describe("REAL_A11Y_MCP_INIT_SCRIPT", () => {
     expect(textOf(res)).toContain(
       "Init script REAL_A11Y_MCP_INIT_SCRIPT (hide.js) did not run to its end in the page: mockLayer is not defined.",
     );
+    // Nothing is left to read: a checkpoint saved now would capture a page
+    // the script never set up (or a blank one) under the agent's name.
+    const saved = (await client.callTool({
+      name: "checkpoint_findings",
+      arguments: { name: "orders" },
+    })) as { isError?: boolean; content: { type: string; text?: string }[] };
+    expect(saved.isError).toBe(true);
+    expect(textOf(saved)).toContain("No page is open");
   });
 });

@@ -27,6 +27,13 @@ describe("readInitScript", () => {
     expect(readInitScript(path).label).toBe(path);
   });
 
+  it("keeps a leading hashbang as a comment, which parses inside a function", () => {
+    const path = file("bang.js", "#!/usr/bin/env node\nvoid 0;");
+    const { source } = readInitScript(path, "bang.js");
+    expect(source).toBe("///usr/bin/env node\nvoid 0;");
+    expect(() => new Function(source)).not.toThrow();
+  });
+
   it("refuses a missing file", () => {
     expect(() => readInitScript(join(dir, "nope.js"), "nope.js")).toThrow(
       "init script not found: nope.js",

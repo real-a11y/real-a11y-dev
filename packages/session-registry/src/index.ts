@@ -448,9 +448,11 @@ function identityKey(flags: SessionFlagsLike): string {
     realA11yChromePath: flags.realA11yChromePath,
     realA11yBrowsersDir: flags.realA11yBrowsersDir,
     storageState: flags.storageState,
-    // The text, not only the label: a session started with one version of a
-    // script must not quietly run the next caller's run with it.
-    initScripts: flags.initScripts,
+    // The text, in order, and not the label: a session started with one
+    // version of a script must not quietly run the next caller's run with
+    // it, and one file named two ways (a typed relative path, a config's
+    // absolute one) is the same script.
+    initScripts: flags.initScripts?.map(({ source }) => source),
     proxy: flags.proxy,
     cwd: flags.cwd,
   };
