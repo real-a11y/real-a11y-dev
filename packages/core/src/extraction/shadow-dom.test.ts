@@ -194,13 +194,34 @@ describe("slots", () => {
 
   it.each([
     ["hidden", `<slot hidden></slot>`],
-    ["aria-hidden", `<slot aria-hidden="true"></slot>`],
     ["inert", `<slot inert></slot>`],
     ["display:none", `<slot style="display:none"></slot>`],
   ])("drops the assignment of a %s slot — it renders nothing", (_, markup) => {
     page.innerHTML = `<x-box><button>Delete</button></x-box>`;
     shadow(page.querySelector("x-box")!, markup);
     expect(find(extractDomTree(page), "button")).toBeUndefined();
+  });
+
+  it("keeps the assignment of an aria-hidden slot in the DOM tree, hidden from AT", () => {
+    // Tab still reaches a control in it, so the DOM walk keeps the node; the
+    // a11y view and every name read leave it out.
+    page.innerHTML = `<x-box role="group"><button>Delete</button></x-box>`;
+    shadow(page.querySelector("x-box")!, `<slot aria-hidden="true"></slot>`);
+    const button = find(extractDomTree(page), "button", "Delete");
+    expect(button?.a11y.isExposedToAT).toBe(false);
+    expect(button?.interaction?.ariaHidden).toBe(true);
+    expect(find(extractA11yTree(page), "button")).toBeUndefined();
+  });
+
+  it("marks a control behind a wrapper around the slot aria-hidden", () => {
+    page.innerHTML = `<x-box><button>Delete</button></x-box>`;
+    shadow(
+      page.querySelector("x-box")!,
+      `<section aria-hidden="true"><slot></slot></section>`,
+    );
+    const button = find(extractDomTree(page), "button", "Delete");
+    expect(button?.interaction?.ariaHidden).toBe(true);
+    expect(find(extractA11yTree(page), "button")).toBeUndefined();
   });
 
   it("keeps the assignment of a visibility:hidden slot", () => {

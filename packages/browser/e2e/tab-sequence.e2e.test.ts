@@ -617,3 +617,76 @@ describe("a focusable control inside aria-hidden, in the tab sequence", () => {
     expect(text).toBe('button "hb" [aria-hidden]\nbutton "end"');
   });
 });
+
+describe("a slotted control behind an aria-hidden slot, in the tab sequence", () => {
+  /**
+   * A host holding a slotted button, whose shadow root is `shadow`. Chromium
+   * tabs to the button wherever the `aria-hidden` sits.
+   */
+  async function slotPage(shadow: string): Promise<void> {
+    await page.setContent(`<div id="h">${B("sb")}</div>${END}`);
+    await page.evaluate((html) => {
+      document.getElementById("h")!.attachShadow({ mode: "open" }).innerHTML =
+        html;
+    }, shadow);
+  }
+
+  async function snapshotText(): Promise<string> {
+    await page.addScriptTag({ content: pageBundleSource() });
+    return page.evaluate(() => {
+      const ra = (globalThis as Record<string, unknown>).__realA11y__ as {
+        tabSequenceSnapshot(root: Element, o: { states: boolean }): string;
+      };
+      return ra.tabSequenceSnapshot(document.body, { states: false });
+    });
+  }
+
+  async function a11yNames(): Promise<string[]> {
+    await page.addScriptTag({ content: pageBundleSource() });
+    return page.evaluate(() => {
+      const ra = (globalThis as Record<string, unknown>).__realA11y__ as {
+        extractA11yTree(root: Element): {
+          nodes: Map<string, { a11y: { name: string } }>;
+        };
+      };
+      return [...ra.extractA11yTree(document.body).nodes.values()].map(
+        (n) => n.a11y.name,
+      );
+    });
+  }
+
+  it.each([
+    ["the slot", `<slot aria-hidden="true"></slot>`],
+    [
+      "a wrapper around the slot",
+      `<section aria-hidden="true"><slot></slot></section>`,
+    ],
+  ])(
+    "lists and marks the button when %s is aria-hidden",
+    async (_n, shadow) => {
+      await slotPage(shadow);
+      expect(await chromiumSequence()).toEqual(["sb", "end"]);
+      expect(await domSequence()).toEqual(["sb", "end"]);
+      expect(await snapshotText()).toBe(
+        'button "sb" [aria-hidden]\nbutton "end"',
+      );
+    },
+  );
+
+  it("leaves the button out of the a11y view", async () => {
+    await slotPage(`<slot aria-hidden="true"></slot>`);
+    expect(await a11yNames()).not.toContain("sb");
+    expect(await a11yNames()).toContain("end");
+  });
+
+  it("keeps a hidden slot's text out of the host's name and the a11y view", async () => {
+    await page.setContent(
+      `<div id="h" role="group"><span>secret</span></div>${END}`,
+    );
+    await page.evaluate(() => {
+      document.getElementById("h")!.attachShadow({ mode: "open" }).innerHTML =
+        `<slot aria-hidden="true"></slot><b>shown</b>`;
+    });
+    expect((await a11yNames()).join("|")).not.toContain("secret");
+  });
+});
