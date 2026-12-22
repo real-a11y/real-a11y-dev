@@ -1203,7 +1203,7 @@ main
     code "SemanticNode"
     text "directly."
   button "Copy Code"
-  code "import { dispatch } from "@real-a11y-dev/testing"; const btn = findByRole(tree, "button", { name: /submit/i }); await dispatch(btn, "click");"
+  code "import { dispatch, findByRole } from "@real-a11y-dev/testing"; const btn = findByRole(tree, "button", { name: /submit/i }); await dispatch(btn, "click");"
   heading "See also" (level 2)
   list
     listitem

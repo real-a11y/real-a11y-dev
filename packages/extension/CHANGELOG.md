@@ -17,8 +17,19 @@
   also touches dogfood code.
 -->
 
-## Unreleased
+## 0.1.24
 
+### Patch Changes
+
+- The TAB view and the key bar's Tab stop a radio group on its checked radio
+  when that radio carries a role of its own
+  (`<input type="radio" checked role="button" aria-pressed="true">`), as
+  Chrome's Tab does. They stopped on the group's first radio before. Where a
+  sensitive field's choice is withheld, the stop is still the first radio
+  ([#917](https://github.com/real-a11y/real-a11y-dev/pull/917)).
+- Internal refactor, no behaviour change: the native read builds its field
+  stand-ins (`fieldStandIns`) in named helpers
+  ([#918](https://github.com/real-a11y/real-a11y-dev/pull/918)).
 - Internal refactor, no behaviour change: the content script's focus report
   asks one helper whether a `focusin` is the one a native reveal's arm drops
   ([#914](https://github.com/real-a11y/real-a11y-dev/pull/914)).
@@ -66,6 +77,9 @@
 - Internal refactor, no behaviour change: the background worker's frame
   recovery moved to its own module
   ([#896](https://github.com/real-a11y/real-a11y-dev/pull/896)).
+- Internal refactor, no behaviour change: the native tree's normalizer checks
+  for a named text run in one helper
+  ([#895](https://github.com/real-a11y/real-a11y-dev/pull/895)).
 - Internal: the bundled panel's `TreeView` can report the view the user
   picks in its toolbar, for the inspector's new `onViewModeChange`. The side
   panel doesn't use it. No behaviour change
@@ -82,6 +96,9 @@
 - Internal: the bundled engine locates a finding inside a shadow root from its
   host (`#logo >>> a`). The side panel prints no finding locators, so nothing
   it shows changes ([#874](https://github.com/real-a11y/real-a11y-dev/pull/874)).
+- Internal refactor, no behaviour change: the bundled DOM observer, which
+  keeps the TAB view current, handles a node leaving `<body>` in one method
+  ([#873](https://github.com/real-a11y/real-a11y-dev/pull/873)).
 - The TIMELINE view marks a live region that came into view already holding
   its text, shown from `hidden`, `display: none`, `visibility: hidden`,
   `inert` or `aria-hidden`: its line ends in `{revealed}`, drawn as

@@ -78,68 +78,6 @@ main
     text ". Run"
     code "real-a11y <command> --help"
     text "for a command's own flags."
-  paragraph "Not in the published release yet"
-  paragraph
-    text "Some of what this page documents is on"
-    code "main"
-    text "but not in"
-    code "@real-a11y-dev/cli"
-    text "0.1.0-beta.16, so installing from npm today will not have it:"
-  list
-    listitem
-      code "audit --exclude"
-    listitem
-      code "audit --init-script"
-    listitem
-      code "audit --root"
-    listitem
-      code "click --exclude"
-    listitem
-      code "click --init-script"
-    listitem
-      code "focus --exclude"
-    listitem
-      code "focus --init-script"
-    listitem
-      code "inspect --exclude"
-    listitem
-      code "inspect --init-script"
-    listitem
-      code "inspect --root"
-    listitem
-      code "interact --exclude"
-    listitem
-      code "interact --init-script"
-    listitem
-      code "list --exclude"
-    listitem
-      code "list --init-script"
-    listitem
-      code "list --root"
-    listitem
-      code "outline --exclude"
-    listitem
-      code "outline --init-script"
-    listitem
-      code "outline --root"
-    listitem
-      code "snapshot --init-script"
-    listitem
-      code "tabs --exclude"
-    listitem
-      code "tabs --init-script"
-    listitem
-      code "timeline --init-script"
-    listitem
-      code "tree --exclude"
-    listitem
-      code "tree --init-script"
-    listitem
-      code "tree --root"
-    listitem
-      code "type --exclude"
-    listitem
-      code "type --init-script"
   paragraph
     text "Findings and reports go to"
     strong "stdout"

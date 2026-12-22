@@ -28,4 +28,4 @@ An element that holds an `<h1>`, or a `<main>`, is checked as before. So is ever
 - **A baseline entry for `Missing <h1>` or `Missing <main>` on a page read at a root goes stale**, since the check no longer runs there: `snapshot --baseline` reports it and `snapshot --update-baseline` prunes it. An entry for a check a modal dialog skipped is still kept, as before.
 - `diff --baseline` now passes each page's skipped checks to the baseline, as `snapshot --baseline` does. It reported an entry for a check a modal dialog skipped on the PR as stale.
 
-`mcp` re-releases the bundled engine. Its tools read the whole page, so no result of theirs changes; a diff against an imported artifact that the CLI captured at a root words the note with the new reason.
+`mcp` re-releases the bundled engine. As of this release its tools can read one element too (`rootSelector`), and an audit read there skips the same two checks. A diff against an imported artifact that the CLI captured at a root words the note with the new reason.

@@ -78,6 +78,7 @@
         {
           "subpath": ".",
           "types": [
+            "LiveTimelinePayload",
             "RealA11yPreviewAnnotations",
             "TimelinePayload",
             "TimelineStatus",
@@ -120,6 +121,7 @@
             "A11yTimeline",
             "ActionResult",
             "ActionType",
+            "AuditOptions",
             "ChangeSpec",
             "ChangedMatcher",
             "ExtractionResult",
@@ -133,6 +135,7 @@
             "RoleFilter",
             "SemanticNode",
             "SerializeOptions",
+            "SkippedCheck",
             "TreeDiff",
             "TreeDiffSerializeOptions",
             "WaitForMutationsOptions"
@@ -169,6 +172,7 @@
             "recordTimeline",
             "serializeTree",
             "serializeTreeDiff",
+            "skippedChecks",
             "stopAllTimelines",
             "tabSequenceSnapshot",
             "treeSnapshot",
@@ -273,6 +277,11 @@
             "type": "string"
           },
           {
+            "multiple": true,
+            "name": "exclude",
+            "type": "string"
+          },
+          {
             "name": "fail-on",
             "type": "string"
           },
@@ -289,6 +298,10 @@
             "name": "help",
             "short": "h",
             "type": "boolean"
+          },
+          {
+            "name": "init-script",
+            "type": "string"
           },
           {
             "name": "no-annotate",
@@ -311,6 +324,10 @@
           {
             "name": "redact-input",
             "type": "boolean"
+          },
+          {
+            "name": "root",
+            "type": "string"
           },
           {
             "name": "rules",
@@ -385,6 +402,11 @@
             "type": "string"
           },
           {
+            "multiple": true,
+            "name": "exclude",
+            "type": "string"
+          },
+          {
             "name": "format",
             "short": "f",
             "type": "string"
@@ -397,6 +419,10 @@
             "name": "help",
             "short": "h",
             "type": "boolean"
+          },
+          {
+            "name": "init-script",
+            "type": "string"
           },
           {
             "name": "name",
@@ -575,6 +601,11 @@
             "type": "string"
           },
           {
+            "multiple": true,
+            "name": "exclude",
+            "type": "string"
+          },
+          {
             "name": "format",
             "short": "f",
             "type": "string"
@@ -587,6 +618,10 @@
             "name": "help",
             "short": "h",
             "type": "boolean"
+          },
+          {
+            "name": "init-script",
+            "type": "string"
           },
           {
             "name": "name",
@@ -695,6 +730,11 @@
             "type": "string"
           },
           {
+            "multiple": true,
+            "name": "exclude",
+            "type": "string"
+          },
+          {
             "name": "fail-on",
             "type": "string"
           },
@@ -715,6 +755,10 @@
           {
             "name": "include-generic",
             "type": "boolean"
+          },
+          {
+            "name": "init-script",
+            "type": "string"
           },
           {
             "name": "no-annotate",
@@ -741,6 +785,10 @@
           {
             "name": "redact-input",
             "type": "boolean"
+          },
+          {
+            "name": "root",
+            "type": "string"
           },
           {
             "name": "rules",
@@ -858,6 +906,11 @@
             "type": "string"
           },
           {
+            "multiple": true,
+            "name": "exclude",
+            "type": "string"
+          },
+          {
             "name": "format",
             "short": "f",
             "type": "string"
@@ -870,6 +923,10 @@
             "name": "help",
             "short": "h",
             "type": "boolean"
+          },
+          {
+            "name": "init-script",
+            "type": "string"
           },
           {
             "name": "no-config",
@@ -967,6 +1024,11 @@
             "type": "string"
           },
           {
+            "multiple": true,
+            "name": "exclude",
+            "type": "string"
+          },
+          {
             "name": "format",
             "short": "f",
             "type": "string"
@@ -985,6 +1047,10 @@
             "type": "boolean"
           },
           {
+            "name": "init-script",
+            "type": "string"
+          },
+          {
             "name": "no-config",
             "type": "boolean"
           },
@@ -1001,6 +1067,10 @@
           {
             "name": "redact-input",
             "type": "boolean"
+          },
+          {
+            "name": "root",
+            "type": "string"
           },
           {
             "name": "session",
@@ -1113,6 +1183,11 @@
             "type": "string"
           },
           {
+            "multiple": true,
+            "name": "exclude",
+            "type": "string"
+          },
+          {
             "name": "format",
             "short": "f",
             "type": "string"
@@ -1131,6 +1206,10 @@
             "type": "boolean"
           },
           {
+            "name": "init-script",
+            "type": "string"
+          },
+          {
             "name": "no-config",
             "type": "boolean"
           },
@@ -1147,6 +1226,10 @@
           {
             "name": "redact-input",
             "type": "boolean"
+          },
+          {
+            "name": "root",
+            "type": "string"
           },
           {
             "name": "session",
@@ -1327,6 +1410,10 @@
             "type": "boolean"
           },
           {
+            "name": "init-script",
+            "type": "string"
+          },
+          {
             "name": "md",
             "type": "boolean"
           },
@@ -1437,6 +1524,11 @@
             "type": "string"
           },
           {
+            "multiple": true,
+            "name": "exclude",
+            "type": "string"
+          },
+          {
             "name": "format",
             "short": "f",
             "type": "string"
@@ -1453,6 +1545,10 @@
           {
             "name": "include-generic",
             "type": "boolean"
+          },
+          {
+            "name": "init-script",
+            "type": "string"
           },
           {
             "name": "no-config",
@@ -1563,6 +1659,10 @@
             "type": "boolean"
           },
           {
+            "name": "init-script",
+            "type": "string"
+          },
+          {
             "name": "no-config",
             "type": "boolean"
           },
@@ -1653,6 +1753,11 @@
             "type": "string"
           },
           {
+            "multiple": true,
+            "name": "exclude",
+            "type": "string"
+          },
+          {
             "name": "format",
             "short": "f",
             "type": "string"
@@ -1669,6 +1774,10 @@
           {
             "name": "include-generic",
             "type": "boolean"
+          },
+          {
+            "name": "init-script",
+            "type": "string"
           },
           {
             "name": "no-config",
@@ -1691,6 +1800,10 @@
           {
             "name": "redact-input",
             "type": "boolean"
+          },
+          {
+            "name": "root",
+            "type": "string"
           },
           {
             "name": "session",
@@ -1761,6 +1874,11 @@
             "type": "string"
           },
           {
+            "multiple": true,
+            "name": "exclude",
+            "type": "string"
+          },
+          {
             "name": "format",
             "short": "f",
             "type": "string"
@@ -1773,6 +1891,10 @@
             "name": "help",
             "short": "h",
             "type": "boolean"
+          },
+          {
+            "name": "init-script",
+            "type": "string"
           },
           {
             "name": "name",
@@ -1943,6 +2065,12 @@
       ]
     },
     {
+      "name": "REAL_A11Y_MCP_INIT_SCRIPT",
+      "packages": [
+        "mcp"
+      ]
+    },
+    {
       "name": "REAL_A11Y_MCP_MAX_SESSIONS",
       "packages": [
         "mcp"
@@ -1983,10 +2111,21 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Run accessibility audits against the current page and return every violation — unlabeled interactive controls (and unnamed tree items, tooltips, meters and progress bars), form controls labeled only by title or aria-describedby, skipped heading levels or missing/duplicate h1, unlabeled dialogs, broken landmark structure, and controls that share an accessible name. Empty-name findings are what assistive tech would announce as unnamed; label-title-only is the axe-core best-practice extra (title still is a name), and unique-interactive-names a best-practice warning (a screen-reader user hearing only the name can't tell two apart). This is the primary tool. Audits Chromium's own accessibility tree, so it reaches structure no in-page walk can (a `<video controls>`'s user-agent-shadow media controls); findings carry CSS locators. Whole-document. Chromium only.",
+        "description": "Run accessibility audits against the current page and return every violation — unlabeled interactive controls (and unnamed tree items, tooltips, meters and progress bars), form controls labeled only by title or aria-describedby, skipped heading levels or missing/duplicate h1, unlabeled dialogs, broken landmark structure, and controls that share an accessible name. Empty-name findings are what assistive tech would announce as unnamed; label-title-only is the axe-core best-practice extra (title still is a name), and unique-interactive-names a best-practice warning (a screen-reader user hearing only the name can't tell two apart). This is the primary tool. Audits Chromium's own accessibility tree, so it reaches structure no in-page walk can (a `<video controls>`'s user-agent-shadow media controls); findings carry CSS locators, and one inside an <iframe> or a shadow root starts with the <iframe>'s or the host's locator, then ' >>> ' (#logo >>> a > img). The whole page, or one element of it with `rootSelector`. `exclude` leaves parts of it out, such as a dev-tools overlay. Chromium only.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
+            "exclude": {
+              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "rootSelector": {
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.",
+              "type": "string"
+            },
             "rules": {
               "description": "Subset of rules to run. Omit to run all rules.",
               "items": {
@@ -2021,14 +2160,25 @@
           "openWorldHint": false,
           "readOnlyHint": false
         },
-        "description": "Snapshot the CURRENT page's accessibility findings and store them under `name`. Later call diff_findings to see which findings are new / changed / fixed — the same identity semantics (fingerprints) the CI a11y-diff uses. Checkpoints survive navigation AND the session idle timeout (the browser may close and relaunch between saving and diffing; checkpoints remain), so you can checkpoint one deploy and diff another: save 'prod', open the preview URL, then diff_findings('prod'). They are held in memory and do NOT survive close_browser — call export_checkpoint first if you need one to outlive the session. The stored tree view leaves field values out unless you pass values: true, and carries each node's `{…}` states block unless you pass states: false; diff_findings re-reads the page the same way. Whole-document. Chromium only.",
+        "description": "Snapshot the CURRENT page's accessibility findings and store them under `name`. Later call diff_findings to see which findings are new / changed / fixed — the same identity semantics (fingerprints) the CI a11y-diff uses. Checkpoints survive navigation AND the session idle timeout (the browser may close and relaunch between saving and diffing; checkpoints remain), so you can checkpoint one deploy and diff another: save 'prod', open the preview URL, then diff_findings('prod'). They are held in memory and do NOT survive close_browser — call export_checkpoint first if you need one to outlive the session. The stored tree view leaves field values out unless you pass values: true, and carries each node's `{…}` states block unless you pass states: false; diff_findings re-reads the page the same way. The whole page, or one element of it with `rootSelector`: the checkpoint records that root, diff_findings re-reads the page at it, and a checkpoint of one region is a different page from one of the whole page. `exclude` leaves parts of it out, such as a dev-tools overlay: the checkpoint records that list too, and diff_findings leaves the same out of the current page. Chromium only.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
+            "exclude": {
+              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "name": {
               "description": "Checkpoint label — the in-memory store key.",
               "maxLength": 64,
               "minLength": 1,
+              "type": "string"
+            },
+            "rootSelector": {
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.",
               "type": "string"
             },
             "rules": {
@@ -2078,10 +2228,21 @@
           "openWorldHint": false,
           "readOnlyHint": false
         },
-        "description": "Capture the CURRENT accessibility tree as a comparison point. Then interact — click, type, open a dialog — and call diff_tree to see exactly which nodes were added, removed, or changed, and where focus moved. Reads the whole document with the same native producer the act tools target, so the diff speaks one vocabulary. If a step navigates, diff_tree says the document was replaced rather than reporting the entire page as changed.",
+        "description": "Capture the CURRENT accessibility tree as a comparison point. Then interact — click, type, open a dialog — and call diff_tree to see exactly which nodes were added, removed, or changed, and where focus moved. Reads the whole page, or one element of it with `rootSelector` (diff_tree then compares that same element), without what `exclude` names (diff_tree leaves the same out), with the same native producer the act tools target, so the diff speaks one vocabulary. If a step navigates, diff_tree says the document was replaced rather than reporting the entire page as changed.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
+            "exclude": {
+              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "rootSelector": {
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.",
+              "type": "string"
+            },
             "session": {
               "default": "default",
               "description": "Named browser session to use (1-32 characters from A-Z, a-z, 0-9, _ and -). Separate names are independent live pages with their own checkpoints; calls within one session run one at a time, different sessions run in parallel. Omit for the default session.",
@@ -2100,10 +2261,17 @@
           "openWorldHint": true,
           "readOnlyHint": false
         },
-        "description": "Dispatch a REAL click against the element matched by role + accessible name in Chromium's accessibility tree — the same view get_semantic_tree prints. Targeting is deliberately role+name only: if a control can't be reached that way, assistive technology can't reach it either, and that is itself an accessibility finding. For the full story call checkpoint_tree FIRST, then this, then diff_tree — the diff answers 'what did that click change for a screen reader?'. THE CLICK IS REAL: it can submit forms, toggle state, and NAVIGATE — if it navigates, diff_tree reports the document was replaced rather than a diff, and you re-checkpoint. If several nodes match, the error lists them; pass nth to pick one. Chromium only. See also type_text and focus_element. The result also lists the timeline the action caused, after the first line: the click, key or typing the page received (`click     button \"Save\"`), then each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned. For an effect that comes later (a timer, a fetch), or a flow of several steps, use start_timeline / stop_timeline. This click is a synthesized pointer sequence and doesn't move focus to what it clicks, as a mouse click would: a focus line means the page moved focus itself.",
+        "description": "Dispatch a REAL click against the element matched by role + accessible name in Chromium's accessibility tree — the same view get_semantic_tree prints. Targeting is deliberately role+name only: if a control can't be reached that way, assistive technology can't reach it either, and that is itself an accessibility finding. For the full story call checkpoint_tree FIRST, then this, then diff_tree — the diff answers 'what did that click change for a screen reader?'. THE CLICK IS REAL: it can submit forms, toggle state, and NAVIGATE — if it navigates, diff_tree reports the document was replaced rather than a diff, and you re-checkpoint. If several nodes match, the error lists them; pass nth to pick one. Chromium only. See also type_text and focus_element. Pass the `exclude` your reads were given to find the target in the same tree: one inside what it leaves out is refused. The result also lists the timeline the action caused, after the first line: the click, key or typing the page received (`click     button \"Save\"`), then each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned. For an effect that comes later (a timer, a fetch), or a flow of several steps, use start_timeline / stop_timeline. This click is a synthesized pointer sequence and doesn't move focus to what it clicks, as a mouse click would: a focus line means the page moved focus itself.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
+            "exclude": {
+              "description": "CSS selectors for what to leave out when finding the target, as the reads' `exclude`. Pass the list your reads and checkpoint_tree were given, and role, name and nth pick from the same tree. A target inside what it leaves out is refused, never acted on. The timeline still covers the whole page. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "name": {
               "description": "Accessible name of the target — case-insensitive, whitespace-normalized EXACT match against the tree get_semantic_tree returns. Pass '' to target an unlabeled control. Omit to match any name; if several nodes match, the error lists them so you can pass nth.",
               "type": "string"
@@ -2202,7 +2370,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Re-snapshot the CURRENT page and diff it against the stored checkpoint `name`: which accessibility findings are NEW (these gate CI), CHANGED, or FIXED, plus an advisory structural summary. Use after a change (deploy, feature toggle, DOM edit) or after navigating to a different deploy of the same page.",
+        "description": "Re-snapshot the CURRENT page and diff it against the stored checkpoint `name`: which accessibility findings are NEW (these gate CI), CHANGED, or FIXED, plus an advisory structural summary. Use after a change (deploy, feature toggle, DOM edit) or after navigating to a different deploy of the same page. A checkpoint captured with a `rootSelector` is compared with the same element of the current page, and the diff is refused when no element matches it. One captured with an `exclude` is compared without the same parts of the current page.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
@@ -2253,7 +2421,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Return a stored checkpoint as a Real A11y snapshot artifact — the same a11y-snapshot.json the CLI writes (same schemaVersion, same fingerprints). Persist it to your own file to diff across sessions, or feed it to the CI a11y-diff. An artifact carries no field values unless the checkpoint was captured with values: true AND you export it with values: true. Checkpoints are whole-document, and the artifact has to come back as one valid JSON string, so a large page can exceed the output cap and fail — use the CLI's `real-a11y snapshot --output` for those.",
+        "description": "Return a stored checkpoint as a Real A11y snapshot artifact — the same a11y-snapshot.json the CLI writes (same schemaVersion, same fingerprints). Persist it to your own file to diff across sessions, or feed it to the CI a11y-diff. An artifact carries no field values unless the checkpoint was captured with values: true AND you export it with values: true. The artifact has to come back as one valid JSON string, so a large page can exceed the output cap and fail: capture one region of it (checkpoint_findings with `rootSelector`), or use the CLI's `real-a11y snapshot --output`.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
@@ -2289,10 +2457,17 @@
           "openWorldHint": false,
           "readOnlyHint": false
         },
-        "description": "Move REAL keyboard focus to the element matched by role + accessible name in the native accessibility tree. The result says whether the target is a text field, so a type_text can follow. Useful alongside get_tab_order for focus-order work, and for checking what a keyboard user would land on. Chromium only. See also click_element and type_text. The result also lists the timeline the action caused, after the first line: the click, key or typing the page received (`click     button \"Save\"`), then each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned. For an effect that comes later (a timer, a fetch), or a flow of several steps, use start_timeline / stop_timeline.",
+        "description": "Move REAL keyboard focus to the element matched by role + accessible name in the native accessibility tree. The result says whether the target is a text field, so a type_text can follow. Useful alongside get_tab_order for focus-order work, and for checking what a keyboard user would land on. Chromium only. See also click_element and type_text. Pass the `exclude` your reads were given to find the target in the same tree: one inside what it leaves out is refused. The result also lists the timeline the action caused, after the first line: each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned. It sends no click, key or typing itself, so a click, key or typing line there is the page's own, from a handler that ran when focus moved. For an effect that comes later (a timer, a fetch), or a flow of several steps, use start_timeline / stop_timeline.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
+            "exclude": {
+              "description": "CSS selectors for what to leave out when finding the target, as the reads' `exclude`. Pass the list your reads and checkpoint_tree were given, and role, name and nth pick from the same tree. A target inside what it leaves out is refused, never acted on. The timeline still covers the whole page. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "name": {
               "description": "Accessible name of the target — case-insensitive, whitespace-normalized EXACT match against the tree get_semantic_tree returns. Pass '' to target an unlabeled control. Omit to match any name; if several nodes match, the error lists them so you can pass nth.",
               "type": "string"
@@ -2328,10 +2503,21 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Return the page's heading outline (h1..h6 in document order) as an indented list, derived from Chromium's own accessibility tree. Whole-document. Chromium only.",
+        "description": "Return the page's heading outline (h1..h6 in document order) as an indented list, derived from Chromium's own accessibility tree. The whole page, or one element of it with `rootSelector`. `exclude` leaves parts of it out, such as a dev-tools overlay. Chromium only.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
+            "exclude": {
+              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "rootSelector": {
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.",
+              "type": "string"
+            },
             "session": {
               "default": "default",
               "description": "Named browser session to use (1-32 characters from A-Z, a-z, 0-9, _ and -). Separate names are independent live pages with their own checkpoints; calls within one session run one at a time, different sessions run in parallel. Omit for the default session.",
@@ -2349,14 +2535,25 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Return the page's accessibility tree as a deterministic, indented role + accessible-name outline (what a screen reader would traverse) — read from Chromium's own accessibility tree over CDP, so it reaches user-agent-shadow media controls an in-page walk never sees. Each node's states, description and announced properties follow its name in a `{…}` block (`checkbox \"Subscribe\" {checked=false}`, `button \"Menu\" {expanded=false, haspopup=menu}`). The element focused at capture time is marked `[focused]`. Each field shows what it holds, the way a screen reader announces it — `textbox \"Email\" = \"jane@x.com\"`; a password, one-time-code or payment field reads \"[redacted]\". Token-efficient and stable across runs. This is the vocabulary the act tools target in. Whole-document. Chromium only.",
+        "description": "Return the page's accessibility tree as a deterministic, indented role + accessible-name outline (what a screen reader would traverse) — read from Chromium's own accessibility tree over CDP, so it reaches user-agent-shadow media controls an in-page walk never sees. Each node's states, description and announced properties follow its name in a `{…}` block (`checkbox \"Subscribe\" {checked=false}`, `button \"Menu\" {expanded=false, haspopup=menu}`). The element focused at capture time is marked `[focused]`. Each field shows what it holds, the way a screen reader announces it — `textbox \"Email\" = \"jane@x.com\"`; a password, one-time-code or payment field reads \"[redacted]\". Token-efficient and stable across runs. This is the vocabulary the act tools target in. The whole page, or one element of it with `rootSelector` (the act tools still find their target on the whole page). `exclude` leaves parts of it out, such as a dev-tools overlay. Chromium only.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
+            "exclude": {
+              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "includeGeneric": {
               "default": false,
               "description": "Include generic container nodes (role=generic), among them a block of text, named from its own text.",
               "type": "boolean"
+            },
+            "rootSelector": {
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.",
+              "type": "string"
             },
             "session": {
               "default": "default",
@@ -2380,13 +2577,20 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Return the focusable elements in the order a keyboard user encounters them when pressing Tab, numbered, with role + accessible name, and each stop's states and description in a `{…}` block (`checkbox \"Subscribe\" {checked=false}`). The stop focused at capture time is marked `[focused]`. A field shows what it holds (`textbox \"Email\" = \"jane@x.com\"`; a sensitive field \"[redacted]\"). Built from the in-page DOM walk — Chromium's accessibility tree knows whether a node is focusable but not the SEQUENCE (tabindex never reaches it), so this is the only source for tab order, and the one tool `rootSelector` still scopes.",
+        "description": "Return the focusable elements in the order a keyboard user encounters them when pressing Tab, numbered, with role + accessible name, and each stop's states and description in a `{…}` block (`checkbox \"Subscribe\" {checked=false}`). The stop focused at capture time is marked `[focused]`. A field shows what it holds (`textbox \"Email\" = \"jane@x.com\"`; a sensitive field \"[redacted]\"). Built from the in-page DOM walk — Chromium's accessibility tree knows whether a node is focusable but not the SEQUENCE (tabindex never reaches it), so this is the only source for tab order. Its `rootSelector` is where that walk starts, and defaults to the whole page. `exclude` leaves parts of the page out, such as a dev-tools overlay, and the stops that remain are numbered without gaps.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
+            "exclude": {
+              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "rootSelector": {
               "default": "body",
-              "description": "CSS selector for the extraction root. Defaults to 'body'.",
+              "description": "CSS selector for the extraction root. Defaults to 'body'. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.",
               "type": "string"
             },
             "session": {
@@ -2447,14 +2651,25 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Return the audit findings AND the semantic tree and heading outline — all derived from ONE read of Chromium's accessibility tree, so they are guaranteed internally consistent. Each tree node's states and description follow its name in a `{…}` block (`checkbox \"Subscribe\" {checked=false}`). The element focused at capture time is marked `[focused]`. Each field shows what it holds, the way a screen reader announces it — `textbox \"Email\" = \"jane@x.com\"`; a password, one-time-code or payment field reads \"[redacted]\". Prefer this over separate audit_page + get_* calls on dynamic pages (SPAs, pages with consent dialogs) where separate calls could catch different states. That tree carries no tab order, so there is no tab-order section here — call get_tab_order for the keyboard sequence. Whole-document. Chromium only.",
+        "description": "Return the audit findings AND the semantic tree and heading outline — all derived from ONE read of Chromium's accessibility tree, so they are guaranteed internally consistent. Each tree node's states and description follow its name in a `{…}` block (`checkbox \"Subscribe\" {checked=false}`). The element focused at capture time is marked `[focused]`. Each field shows what it holds, the way a screen reader announces it — `textbox \"Email\" = \"jane@x.com\"`; a password, one-time-code or payment field reads \"[redacted]\". Prefer this over separate audit_page + get_* calls on dynamic pages (SPAs, pages with consent dialogs) where separate calls could catch different states. That tree carries no tab order, so there is no tab-order section here — call get_tab_order for the keyboard sequence. The whole page, or one element of it with `rootSelector`. `exclude` leaves parts of it out, such as a dev-tools overlay. Chromium only.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
+            "exclude": {
+              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "includeGeneric": {
               "default": false,
               "description": "Include generic container nodes in the tree, among them a block of text, named from its own text.",
               "type": "boolean"
+            },
+            "rootSelector": {
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.",
+              "type": "string"
             },
             "rules": {
               "description": "Subset of rules for the findings. Omit to run all.",
@@ -2515,10 +2730,17 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "List every element of one category — links, buttons, form controls, landmarks, images, or headings — as role + accessible name + a CSS locator, and for a form field what it holds (a sensitive one \"[redacted]\"). A token-efficient way to review one kind of element (e.g. 'images' pairs with the image-alt rule, 'form' with labeling). Listed from Chromium's own accessibility tree, so it agrees node for node with get_semantic_tree and audit_page. Whole-document. Chromium only.",
+        "description": "List every element of one category — links, buttons, form controls, landmarks, images, or headings — as role + accessible name + a CSS locator, and for a form field what it holds (a sensitive one \"[redacted]\"). A token-efficient way to review one kind of element (e.g. 'images' pairs with the image-alt rule, 'form' with labeling). Listed from Chromium's own accessibility tree, so it agrees node for node with get_semantic_tree and audit_page. The whole page, or one element of it with `rootSelector`. `exclude` leaves parts of it out, such as a dev-tools overlay. Chromium only.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
+            "exclude": {
+              "description": "CSS selectors for what to leave out of this read, such as a dev-tools overlay: every match in the page's own document, as document.querySelectorAll finds them (never inside an <iframe> or a shadow root), each with everything under it. The result opens with one line per selector and how many elements it matched, 0 when none did. Checks of the whole page still run, on what is left: leave out the only <h1> and it is reported missing. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "filter": {
               "description": "Which category of element to list.",
               "enum": [
@@ -2529,6 +2751,10 @@
                 "landmark",
                 "image"
               ],
+              "type": "string"
+            },
+            "rootSelector": {
+              "description": "CSS selector for one element to scope this read to: that element and what it holds in the accessibility tree, instead of the whole page. The first match in the page's own document, as document.querySelector finds it — never inside an <iframe> or a shadow root. Omit for the whole page; a selector that names the document's own <body> or <html> is the whole page too. One that matches nothing is refused, never read as the whole page. The scope never widens: behind an open modal dialog a root outside the dialog reads empty. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.",
               "type": "string"
             },
             "session": {
@@ -2652,7 +2878,7 @@
           "properties": {
             "rootSelector": {
               "default": "body",
-              "description": "CSS selector for what to record: only what happens inside it. Defaults to 'body'.",
+              "description": "CSS selector for what to record: only what happens inside it. Defaults to 'body'. Name the element by what it is and where it is: type, id, class and attribute selectors, combinators, :is(), :where(), :not(), :has(), and structural pseudo-classes such as :nth-child(). A selector on what a field holds, what was chosen in it, or what points at the choice (:checked, :placeholder-shown, :valid, [value], [checked], [selected], [aria-checked], [tabindex], [aria-activedescendant], [aria-labelledby]) is refused, since every read withholds that.",
               "type": "string"
             },
             "session": {
@@ -2673,7 +2899,7 @@
           "openWorldHint": false,
           "readOnlyHint": false
         },
-        "description": "Stop the recording start_timeline began and return it, one line per event in the order the page made them: `focus     button \"New draft\"` (focus moved there), `focus     (none)` (focus dropped to the page), `announce  status \"Draft deleted.\"` (a live region spoke), `click     button \"Delete draft\"` (a click landed there), `press     Escape` (a key that types no text), `type      textbox \"Search\"` (typing went into that field, never what was typed), with `[hidden]` on a focused node assistive tech can't reach. Says so when a navigation, a closed page or a replaced root ended the recording first; the lines before that are kept. Text type_text typed meanwhile reads [REDACTED]. Pass events=true for the same events as JSON too.",
+        "description": "Stop the recording start_timeline began and return it, one line per event in the order the page made them: `focus     button \"New draft\"` (focus moved there), `focus     (none)` (focus dropped to the page), `announce  status \"Draft deleted.\"` (a live region spoke), `click     button \"Delete draft\"` (a click landed there), `press     Escape` (a key that types no text), `type      textbox \"Search\"` (typing went into that field, never what was typed), with `[hidden]` on a focused node assistive tech can't reach. Says so when a navigation, a closed page or a replaced root ended the recording first; the lines before that are kept. A recording whose root came to hold part of a withheld choice while it ran is dropped, as a tool error. Text type_text typed meanwhile reads [REDACTED]. Pass events=true for the same events as JSON too.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
@@ -2700,10 +2926,17 @@
           "openWorldHint": false,
           "readOnlyHint": false
         },
-        "description": "Set the value of the text field matched by role + accessible name in the native accessibility tree (role is usually 'textbox', 'searchbox', or 'combobox'). REPLACES the field's current value — via the prototype value setter plus input/change events, so framework-controlled inputs (React et al.) register it. The result NEVER echoes the typed text or any field content; diff_tree afterwards shows what the field holds the way a screen reader announces it (a sensitive field as \"[redacted]\"; nothing at all when the server runs with REAL_A11Y_REDACT_INPUT=1). There is deliberately NO credential parameter and this tool must NOT be used to log in — a password or token typed here would enter the agent's context; for pages behind auth the user starts the server with REAL_A11Y_MCP_STORAGE_STATE or REAL_A11Y_MCP_CDP instead. Pair with checkpoint_tree / diff_tree to see what the input changed (a combobox popping options, an inline error appearing). Chromium only. The result also lists the timeline the action caused, after the first line: the click, key or typing the page received (`click     button \"Save\"`), then each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned. For an effect that comes later (a timer, a fetch), or a flow of several steps, use start_timeline / stop_timeline. Text you typed reads [REDACTED] there if the page reads it back (3 characters or more: anything shorter occurs in nearly every line).",
+        "description": "Set the value of the text field matched by role + accessible name in the native accessibility tree (role is usually 'textbox', 'searchbox', or 'combobox'). REPLACES the field's current value — via the prototype value setter plus input/change events, so framework-controlled inputs (React et al.) register it. The result NEVER echoes the typed text or any field content; diff_tree afterwards shows what the field holds the way a screen reader announces it (a sensitive field as \"[redacted]\"; nothing at all when the server runs with REAL_A11Y_REDACT_INPUT=1). There is deliberately NO credential parameter and this tool must NOT be used to log in — a password or token typed here would enter the agent's context; for pages behind auth the user starts the server with REAL_A11Y_MCP_STORAGE_STATE or REAL_A11Y_MCP_CDP instead. Pair with checkpoint_tree / diff_tree to see what the input changed (a combobox popping options, an inline error appearing). Chromium only. Pass the `exclude` your reads were given to find the target in the same tree: one inside what it leaves out is refused. The result also lists the timeline the action caused, after the first line: the click, key or typing the page received (`click     button \"Save\"`), then each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned. For an effect that comes later (a timer, a fetch), or a flow of several steps, use start_timeline / stop_timeline. Text you typed reads [REDACTED] there if the page reads it back (3 characters or more: anything shorter occurs in nearly every line).",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {
+            "exclude": {
+              "description": "CSS selectors for what to leave out when finding the target, as the reads' `exclude`. Pass the list your reads and checkpoint_tree were given, and role, name and nth pick from the same tree. A target inside what it leaves out is refused, never acted on. The timeline still covers the whole page. Name elements by what they are and where they are, never by their state: a selector on what a field holds, what was chosen in it, or what points at the choice (:checked, [value], [aria-checked], [tabindex]) is refused, as in `rootSelector`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "name": {
               "description": "Accessible name of the target — case-insensitive, whitespace-normalized EXACT match against the tree get_semantic_tree returns. Pass '' to target an unlabeled control. Omit to match any name; if several nodes match, the error lists them so you can pass nth.",
               "type": "string"
@@ -2778,7 +3011,7 @@
       "exports": [],
       "name": "@real-a11y-dev/cli",
       "private": false,
-      "version": "0.1.0-beta.16",
+      "version": "0.1.0-beta.17",
       "workspaceDeps": []
     },
     {
@@ -2812,7 +3045,7 @@
       "exports": [],
       "name": "@real-a11y-dev/semantic-navigator-extension",
       "private": true,
-      "version": "0.1.23",
+      "version": "0.1.24",
       "workspaceDeps": [
         "@real-a11y-dev/core",
         "@real-a11y-dev/semantic-navigator-ui",
@@ -2828,7 +3061,7 @@
       ],
       "name": "@real-a11y-dev/inspector",
       "private": false,
-      "version": "0.1.0-beta.26",
+      "version": "0.1.0-beta.27",
       "workspaceDeps": []
     },
     {
@@ -2842,7 +3075,7 @@
       ],
       "name": "@real-a11y-dev/mcp",
       "private": false,
-      "version": "0.1.0-beta.16",
+      "version": "0.1.0-beta.17",
       "workspaceDeps": []
     },
     {
@@ -2854,7 +3087,7 @@
       ],
       "name": "@real-a11y-dev/react",
       "private": false,
-      "version": "0.1.0-beta.26",
+      "version": "0.1.0-beta.27",
       "workspaceDeps": [
         "@real-a11y-dev/inspector"
       ]
@@ -2927,7 +3160,7 @@
       ],
       "name": "@real-a11y-dev/storybook-addon",
       "private": false,
-      "version": "0.1.0-beta.26",
+      "version": "0.1.0-beta.27",
       "workspaceDeps": []
     },
     {
@@ -2947,7 +3180,7 @@
       ],
       "name": "@real-a11y-dev/testing",
       "private": false,
-      "version": "0.1.0-beta.26",
+      "version": "0.1.0-beta.27",
       "workspaceDeps": []
     },
     {

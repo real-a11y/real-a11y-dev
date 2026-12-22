@@ -62,6 +62,7 @@ generic
 link "read from Chromium"
 link "How roles are resolved"
 link "Accessible Names"
+link "Relations"
 table
 link "capture + a11yDiff"
 link "examples/testing-vitest/"

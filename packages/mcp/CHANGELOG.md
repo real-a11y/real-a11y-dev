@@ -1,5 +1,394 @@
 # @real-a11y-dev/mcp
 
+## 0.1.0-beta.17
+
+### Minor Changes
+
+- 48a6b04: The CLI says so when a modal dialog made the audit skip the missing-`<h1>` and missing-`<main>` checks, in every format, and `diff` no longer reads a skipped check as a fixed finding.
+
+  While a modal dialog is open, Chromium's tree holds only the dialog, so those two checks can't run. The audit now skips them (the testing and MCP entry on skipped checks has the detail). In the CLI, each skip is shown in its format's own way:
+
+  - **`audit` and `inspect`:** a `Skipped: Not checked: Missing <h1> — …` line under the page. In `--format json` it is a `skipped` array on the page, and under GitHub Actions a `::notice` annotation and a line in the job summary.
+  - **`snapshot`:** the artifact records each page's skips as an optional `skipped` array of `{ rule, message }`; an artifact without it stays valid. `--md` prints a `- Skipped: …` line. `--format junit` writes a `<testcase>` with `<skipped/>`. `--format jsonl` writes one line per skip, flagged `"skipped": true`, with no severity or fingerprint. `--format sarif` writes a `level: "note"` entry in `invocations[0].toolExecutionNotifications`, tied to its rule, not a result.
+  - **The gate:** a skip is not a finding. It never counts in the totals and never trips `--fail-on`.
+  - **Baselines:** an entry for a check the capture skipped is neither reported stale nor pruned by `--update-baseline`. It is kept as it is, note included.
+  - **`diff`:** a check one side skipped is left out of both sides and listed as `not compared: Missing <h1> — the check was skipped on the PR (a modal dialog was open), so it reads as neither fixed nor new`. In `--format json` it is `notCompared` on the page. A base with a real `Missing <h1>` no longer reads as fixed by a PR captured with a dialog open, and the reverse no longer reads as new or fails the gate.
+
+  **`@real-a11y-dev/mcp`:** `export_checkpoint` writes a checkpoint's skips into the artifact and `import_checkpoint` restores them, so a checkpoint captured with a dialog open exports again instead of being refused. `diff_findings` and `diff_checkpoints` print the same `Not compared: …` lines as before, now from the shared diff.
+
+  **`@real-a11y-dev/testing`:** it bundles the audit engine, which gains an internal one-pass entry point used by the CLI and MCP. Its own output doesn't change.
+
+- b49c822: Run your own script in each page before the page's own scripts load, for state your tests set up before they navigate and a saved session can't carry, such as a `sessionStorage` key a dev-only mock layer reads.
+
+  **CLI.** `--init-script <file>` on every browser command, `defaults.initScript` in `a11y.config.json` (resolved from the config's directory), and an `initScript` on a `urls` or `A11Y_PAGES` entry, which runs after the run's script (`null` leaves `defaults.initScript` out of that page). The script runs on every load of the tab the command opens, including a page a step navigates to. Beside `--cdp` only a typed `--init-script` runs, in that tab only: `--cdp` drops `defaults.initScript` with a warning and refuses a page's own `initScript`, so a committed config can't run a script in your own signed-in browser. Pages that run different scripts are read in separate browser sessions.
+
+  **MCP.** `REAL_A11Y_MCP_INIT_SCRIPT`, a path the operator sets, runs the script in every page the server opens. It is never a tool parameter.
+
+  A missing or unparsable script fails before a browser starts: the CLI exits `2`, and the MCP server refuses to start. A script that throws in the page's top frame leaves the page in its default state, so that page isn't read: the CLI exits `2`, and `open_page` fails, naming the script and what it threw. A page's own `initScript` beside `--session` exits `2`, and a `--session` started with one script refuses a run that brings another. Each script runs in its own function scope, so it leaves anything for the page on `window` or in storage.
+
+  No existing output changes, and saved snapshots don't churn: without a script, every page loads as before.
+
+  `@real-a11y-dev/testing` bundles the browser session code this adds to, and nothing in its own API or output changes.
+
+- b05f4da: `exclude` leaves part of the page out of a read: a dev overlay, a chat widget, a staging banner. `audit_page`, `inspect_page`, `get_semantic_tree`, `get_heading_outline`, `get_tab_order`, `list_elements`, `checkpoint_findings`, `checkpoint_tree`, `click_element`, `focus_element` and `type_text` take it, a list of CSS selectors:
+
+  ```json
+  { "exclude": ["#dev-overlay", ".chat-widget"] }
+  ```
+
+  ```
+  Excluded: #dev-overlay (1 element)
+  Excluded: .chat-widget (0 elements)
+
+  h1 Orders
+  ```
+
+  - **Every match goes, with everything in it**, and the rest is read as the page. The selector is `document.querySelectorAll`'s, in the page's own document and not inside an `<iframe>` or a shadow root. One that matches nothing says `(0 elements)` and is not an error.
+  - **The audit is still the page's.** Unlike `rootSelector`, it can say the page has no `<h1>`. A name computed from excluded content is kept, as a screen reader still reads it, and `get_tab_order` numbers the stops that are left with no gaps.
+  - **Checkpoints remember the list**, through an export and an import. `diff_findings` and `diff_tree` take no `exclude` of their own and leave out what their checkpoint did, so a change in the overlay is never in the diff. `diff_checkpoints` says when the two sides left out different things.
+  - **An act tool picks its target from what is left**, so a button that shares its name with one in the overlay is no longer ambiguous, and one inside the overlay is refused: `The button named "Switch variant" is inside what exclude leaves out, so it can't be acted on.` Without `exclude` an act tool looks at the whole page, as before.
+  - **A selector is held to `rootSelector`'s grammar.** `input:checked (1 element)` would say what was chosen, so a selector on an element's state is a tool error, refused before the page is read.
+
+  A call without `exclude` answers what it answered before. `start_timeline` takes none: a timeline covers the whole page.
+
+  `cli` re-releases the bundled `snapshot` and `browser`, where the wording of its `Excluded:` lines now lives so both say the same; nothing it prints changes.
+
+- 8449ea3: `rootSelector` reads one element instead of the whole page on the tools that read Chromium's accessibility tree: `audit_page`, `inspect_page`, `get_semantic_tree`, `get_heading_outline`, `list_elements`, `checkpoint_findings` and `checkpoint_tree`.
+
+  ```json
+  { "rootSelector": "#checkout" }
+  ```
+
+  ```
+  Scoped to rootSelector "#checkout": that element and what it holds, not the whole page.
+
+  form "Card"
+    textbox "Name"
+    button "Pay"
+  ```
+
+  **Breaking change: a `rootSelector` these tools used to drop is now applied.** Since the move to Chromium's tree they declared no such parameter, and the SDK drops a parameter a tool does not declare: the call read the whole page, and nothing said the selector had been ignored. A client that still sends one now gets that element's tree and findings, and a tool error when the selector matches nothing. `diff_findings` against an imported artifact that carries a root changes too (under the checkpoints, below).
+
+  **Migration:** remove `rootSelector` from every call that means the whole page. A call without it returns byte for byte what it did.
+
+  - **Every line of a scoped tree is the whole tree's line.** The page is read whole and cut at the element, so roles, names and withheld values are what an unscoped read prints, `REAL_A11Y_REDACT_INPUT=1` included. The selector is `document.querySelector`'s: the first match in the page's own document, never inside an `<iframe>` or a shadow root. What is inside follows Chromium's tree, so a `<video controls>`'s buttons, an `<iframe>`'s document and what the root owns through `aria-owns` come with it.
+  - **A scoped result says so.** It opens with the `Scoped to rootSelector "…"` line, so one region's findings never read as the page's. A selector that names the document's own `<body>` or `<html>` is the whole page and prints no such line.
+  - **A selector that names nothing is refused**, as a tool error that names it and says what to pass: `rootSelector "#nope" matched no element on the page. …`. So is one that is not valid CSS, and a page that keeps replacing the element while it is read. It is never read as the whole page.
+  - **A root with nothing in the tree reads empty, and says why.** An element hidden from assistive technology, an inert one, one behind an open modal dialog and an empty one open with `Scoped to rootSelector "#toast", which has nothing in the accessibility tree (the element is empty, hidden, inert, or behind an open modal dialog), so nothing was read.`
+  - **The scope never widens.** An overlay mounted outside the root is not in a scoped read.
+  - **An audit of one element skips the two checks it can't make.** `audit_page` and `inspect_page` list `Skipped: Not checked: Missing <h1> — the tree was read from one element, …` and the same for `<main>` instead of reporting them, since the page may have both outside the root.
+  - **The act tools still find their target on the whole page.**
+
+  **Checkpoints remember their root, and the diffs read at it.** `diff_findings` and `diff_tree` take no `rootSelector` of their own.
+
+  - `checkpoint_findings { rootSelector }` records the root on the page (`root` in an export, and part of the page's `id`, as the CLI's `--root`), so a checkpoint of one region and one of the whole page are two pages. `diff_findings` reads the current page at the checkpoint's root and compares the same element. When no element matches it, the diff is refused rather than answered with `0 new`.
+  - **This changes `diff_findings` against an imported artifact that carries a root**, the CLI's included. It used to compare that artifact with the whole page and print `NOTE: scope changed`, with every finding outside the root arriving as NEW. It now reads the page at the artifact's root. For the old comparison, save a whole-page checkpoint and pass the two to `diff_checkpoints`, which still compares any two checkpoints and still prints the note.
+  - `checkpoint_tree { rootSelector }` is back, after 0.1.0-beta.6 removed it, with a different mechanism: it cuts Chromium's tree, where the old one ran an in-page walk. `diff_tree` then compares that same element, so a step's diff is the region's and not everything else the click touched. A root that is hidden until the step shows it works: the checkpoint is of an empty tree and the diff is what appeared. When the step removed the element, `diff_tree` says `The element the checkpoint is scoped to (rootSelector "#promo") is no longer on the page, …`, keeps the checkpoint, and is not an error; a navigation still gets the navigation answer.
+
+  A truncated result now names `rootSelector` as a way to read less: ``Pass a `rootSelector` to read one region of the page instead of all of it.`` `get_tab_order` and `start_timeline` keep their own `rootSelector`, which starts an in-page walk at the element and defaults to `body`.
+
+- 7f67274: A `rootSelector` now says what an element is and where it is, never what state it is in. Every read withholds what a user typed into a field and what they chose in one, and a selector answers one question whatever the read prints: does it match. `input[type=password][value^="4"]` matched a password field that mirrors its value into the attribute, as React's do, only while the password started with 4, and `:placeholder-shown` or `:checked` said whether a field was filled or a box ticked, one bit per call.
+
+  ```
+  rootSelector "input:checked" uses :checked. A rootSelector says what an element is and where it is, never what state it is in: …
+  ```
+
+  **Breaking change: a `rootSelector` outside this grammar is refused**, as a tool error that names the part, on every tool that takes one (`audit_page`, `inspect_page`, `get_semantic_tree`, `get_heading_outline`, `list_elements`, `checkpoint_findings`, `checkpoint_tree`, `get_tab_order` and `start_timeline`), with or without `REAL_A11Y_REDACT_INPUT=1`, and before anything reaches the page.
+
+  **Migration:** name the element by what it is and where it is: `#checkout`, `main > form`, `[data-testid="cart"]`, `form:has(> button)`. A selector that keeps to that reads exactly what it did.
+
+  - **Taken:** type, id, class and attribute selectors, `*`, the combinators, `:is()`, `:where()`, `:not()`, `:has()`, `:lang()`, `:root`, `:scope`, and the `:nth-*`, `:first-*`, `:last-*` and `:only-*` pseudo-classes.
+  - **Refused:** every other pseudo-class (`:checked`, `:placeholder-shown`, `:valid`, `:autofill`, `:focus`, `:empty`, `:dir()`, …), every pseudo-element, and an attribute selector on `value`, `checked`, `selected`, `aria-checked`, `aria-selected`, `aria-pressed`, `aria-current`, `aria-valuenow`, `aria-valuetext` or `aria-invalid`, by presence or value. Also on one that can point at the chosen item: `tabindex`, `autofocus`, and the ARIA attributes that name another element by id (`aria-activedescendant`, `aria-labelledby`, `aria-controls` and the like), and on `aria-description`. With `REAL_A11Y_REDACT_INPUT=1` also one on `href`, `src`, `poster` or `id`, which strict mode withholds inside a rich-text editor; an id selector (`#checkout`) is taken. What `:is()`, `:not()`, `:has()` and `:nth-child(… of …)` hold is held to the same rule.
+  - **Read as Chromium reads it.** An escape (`:\63 hecked`), a comment or a change of case names what it names, and what Chromium keeps of a forgiving `:is()` list after a part it can't parse is checked too.
+  - **An imported checkpoint's root too.** `import_checkpoint` keeps an artifact as written; `diff_findings` refuses to read the page at a root outside the grammar, and says to save a new checkpoint.
+  - **What it can't close.** A page that copies a choice into an attribute or a class of its own (`data-state="checked"`, `.is-filled`, a `title` on the chosen option alone) still answers a selector on it. The CLI's `--root` and the Playwright adapter's `rootSelector` are the operator's and the test author's own input, and take any selector.
+
+- 80796c4: While a modal dialog is open, the audit no longer reports `Missing <h1>` and `Missing <main>` for a page that has both. It says those two checks were skipped instead.
+
+  An open modal takes the rest of the page out of the accessibility tree: Chromium's, and the DOM producer's. The `heading-order` and `landmark-structure` rules then saw only the dialog and warned about an `<h1>` and a `<main>` the page does have. Now, while an exposed `dialog` or `alertdialog` with the `modal` state is open in the page's own document, the two absence checks are skipped. That covers a dialog opened with `showModal()`, and an `aria-modal="true"` dialog over a page made `inert` or `aria-hidden`. The skip needs a whole-page read (a native tree, or a DOM read of `document.body`; an audit scoped to one component is reported as before) and the page to be gone from the tree: an `aria-modal` dialog beside a page still in it, such as a cookie bar, hides nothing, and a missing `<h1>` there is still reported. Each skip carries a message:
+
+  ```
+  Not checked: Missing <h1> — a modal dialog is open, so the rest of the page is out of the accessibility tree. Audit again with the dialog closed.
+  ```
+
+  Every other check still runs on what the tree shows: a second `<h1>` or `<main>`, a duplicate banner or footer, and a skipped heading level are still reported. A page whose `<main>` is hidden with no modal open still gets `Missing <main>`.
+
+  - **`@real-a11y-dev/testing`:** new `skippedChecks(root, rules?)` export, returning `SkippedCheck[]` (`{ rule, message }`), with the same arguments as `collectFindings`. `collectFindings` still returns `Finding[]`, and a skip is never a finding. The `assert*` helpers, `assertRules`, the matchers and the Playwright adapter never pass over a skipped check: they throw `A11yAssertionError`, listing any findings and then one `Not checked:` line per skip. They already failed on such a page with `Missing <h1>` or `Missing <main>`, so no passing test starts failing; only the message changes.
+  - **`@real-a11y-dev/mcp`:** `audit_page` and `inspect_page` print one `Skipped: Not checked: …` line per skipped check, after the issues (or after `No accessibility issues found.`). Skips aren't counted in the `N issue(s)` header. When there are issues, the JSON block also carries the skips as `skipped`; a page with no issues still prints no JSON block. `checkpoint_findings` keeps the skips, and `diff_findings` / `diff_checkpoints` leave a skipped check's finding out of both sides with a `Not compared: …` line, so opening a dialog never reads as fixing `Missing <h1>`. `export_checkpoint` writes the skips into the artifact, and `import_checkpoint` restores them. `renderAudit` takes the skips as an optional second argument.
+  - **`@real-a11y-dev/cli`:** `audit`, `inspect` and `snapshot` no longer print the two false warnings while a modal is open. They print the skip too: see the `cli` entry on skipped checks.
+  - **`@real-a11y-dev/react`, `@real-a11y-dev/inspector`, `@real-a11y-dev/storybook-addon`:** they carry the DOM producer, which now gives an open modal `dialog` or `alertdialog` the `modal: true` state, as Chromium does. No serializer prints `modal`, so no saved snapshot changes, and these packages' own output doesn't change.
+
+- c34241d: The timeline flags a live region that came into view already holding its text. A region out of the accessibility tree when last read, hidden by its own `hidden`, `display: none`, `visibility: hidden`, `inert` or `aria-hidden` or by a container's, and then shown holding its message, ends its announce line in `{revealed}`, sharing the block with `{live=…}`:
+
+  ```
+  announce  status "Saved." {revealed}
+  announce  generic "3 results" {live=polite, revealed}
+  ```
+
+  The common case is a status hidden while it is empty, with `.message:empty { display: none }` (Tailwind's `empty:hidden`) or a `hidden` attribute the script removes as it writes the message. Assistive tech meets such a region and its message at once, as it meets one inserted with its text, and most screen readers announce neither. Keep the empty region in the accessibility tree, visually hidden if it must take no space, and write the message into it. The CSS form shows in jsdom too, which applies a page's `<style>` rules, as well as in the Playwright adapter's `recordTimeline`, the CLI and MCP.
+
+  It follows `{inserted}`'s rules: an `alert`, and a region inside one, prints no flag, nor does a region shown inside a live container that was already showing, which announces it. A region inserted and shown in one step prints `{inserted}`. A region added to a container the same step revealed now prints `{inserted}`, where the container used to count as one already on the page. A region a sibling's change alone shows holding its text (`[aria-expanded="true"] + .message`) now prints a line, flagged, where it used to print nothing.
+
+  **Breaking change** for committed timelines: a line for a region revealed holding its text gains `{revealed}`, including a region shown from behind `inert` or `aria-hidden` content above it with text it gained meanwhile, and a line for a region added to a just-revealed container gains `{inserted}`. Check the message is heard before you re-record the snapshot, or keep the region in the tree and write into it.
+
+  In `cli`, `timeline stop` prints the same flag, and with `--format json` the announce event carries `revealed: true`, set for an `alert` too, whose line leaves it off. `mcp`'s timeline tools print it, and with `events: true` carry the field. In `storybook-addon`, the Semantic Timeline panel marks the token as it marks `{inserted}`, its key explains it, and a reading's marks can include `"revealed"`. `inspector` and `react` bundle the changed recorder but record no timeline: their output doesn't change.
+
+### Patch Changes
+
+- 08dc172: Resolve `aria-controls`, `aria-details`, `aria-errormessage`, `aria-flowto` and `aria-activedescendant` to the ids of the nodes they name, in both producers, as a new optional `a11y.relations` field. Neither producer carried them: the DOM producer kept a raw `aria-controls` string, and Chromium's tree sent them as `relatedNodes` that the native reader dropped, so a test could not ask what a disclosure button controls, and the one trace of an arrow key in a combobox (`aria-activedescendant` moving, with DOM focus staying put) was invisible to a tree diff.
+
+  ```ts
+  const combo = findByRole(tree, "combobox", { name: "Country" });
+  combo.a11y.relations;
+  // { controls: ["sn-12"], activedescendant: ["sn-14"] }
+  ```
+
+  Each key holds a list of node ids of the same tree, in author order with duplicates kept (`aria-controls="a nope b a"` gives `[a, b, a]`); `activedescendant` holds at most one. A key is absent when no target resolves, and `relations` is absent when no key is set. A target that is hidden (`display:none`, `hidden`, `aria-hidden`, `visibility:hidden`, `inert`), missing, outside the tree's root or in another id scope (a shadow root's ids are its own) is dropped. `errormessage` is set only while the source is invalid. A link to one item of a withheld choice is dropped under any key (`aria-activedescendant`, and `aria-controls` naming the chosen option), in strict mode too; a link to the popup around the items stays. ARIA element reflection (`el.ariaControlsElements = [...]`) is followed by Chromium and not by the DOM producer, as for every other reference it resolves.
+
+  What this changes for you:
+
+  - **Tree diffs:** `a11yDiff`, `diffTrees` and `flow().expectChanges` report a change to a relation, with its targets named by role and name, never by id: `~ combobox "Country": a11y.relations.activedescendant option "Spain" → option "France"`, and `(none)` for a key that appears or goes. A committed diff snapshot that covers an arrow key in a combobox, listbox or grid now has this line, and needs re-recording.
+  - **New `generic` rows:** a `generic` that is the source or a target of a relation it resolves is no longer folded away in either producer, since a reference needs an accessible object to point at and Chromium exposes it. A disclosure button's panel (`<div id="p">` with `aria-controls="p"` on its trigger) now shows as a `generic` row. Saved tree snapshots of pages with such markup gain those rows, and need re-recording. Printed text carries no relation itself.
+  - **Controls links:** the panels' controls links and `buildControlsIndex` read the resolved `controls`, so two shadow roots that both use `id="x"` no longer collide.
+  - **`cli` / `mcp`:** `a11y.relations` is in the tree they read from Chromium; the new generic rows show in their output.
+
+  Breaking change judgement (`docs/STABILITY.md`): none. `A11yInfo.relations` is a new optional field, so no existing read breaks, and the tree text, the snapshot grammar and every existing key are unchanged. The new `generic` rows and diff lines are output churn for committed snapshots, which a patch release may carry as the previous slices of this work did.
+
+- 8b52ed5: An audit of one element no longer says the page has no `<h1>` or no `<main>`. Two checks report an absence, `Missing <h1>` (`heading-order`) and `Missing <main>` (`landmark-structure`), and both are claims about the page. A tree read from one element can't make them: the page may have both, outside it. They are now **skipped** there, as they already were behind an open modal dialog, and the skip says why:
+
+  ```
+  Not checked: Missing <h1> — the tree was read from one element, not the whole page, so it can't say whether the page has one. Read the whole page to check.
+  ```
+
+  An element that holds an `<h1>`, or a `<main>`, is checked as before. So is everything else the two rules look at inside it: a skipped heading level, a second `<h1>`, two `<main>`s, a duplicate banner or footer. `document.body` and `document.documentElement` are the page, and a whole-page audit is unchanged.
+
+  **`testing`: what changes when you pass a container.**
+
+  - `collectFindings(container)` no longer returns `Missing <h1>` or `Missing <main>` for an element that is not the page and holds neither. `skippedChecks(container)` returns them instead. If you count or snapshot findings from a container, expect two fewer; pass `document.body` to check the page.
+  - `assertHeadingOrder`, `assertLandmarkStructure`, `assertRules` and the `toHaveValidHeadingOrder()` / `toHaveValidLandmarks()` matchers still fail there, with the `Not checked:` line in place of `Missing <h1>` / `Missing <main>`. A check that did not run never passes, so no test changes from fail to pass or back; only the message moves. A test that matches on the text `Missing <h1>` from a container needs `document.body`, or the new text.
+  - That makes a component's headings checkable on their own: `expect(collectFindings(container, ["heading-order"])).toEqual([])` passes for a component whose headings skip no level, with or without an `<h1>`.
+  - The Playwright adapter does the same with either tree: a handle with a `rootSelector` that holds no `<h1>` rejects `assertHeadingOrder()` with the `Not checked:` line.
+  - `SkippedCheck` gains `reason`: `"modal"` (a modal dialog hid the page) or `"scoped"` (the tree was read from one element).
+
+  **`cli`: a scoped audit stops failing on what is outside its root.**
+
+  - `audit --root <selector>`, `inspect --root`, and a page read at its `rootSelector` or `defaults.root` print two `Skipped:` lines where they reported two findings, when the root holds no `<h1>` or `<main>`. A skip is not a finding: it is out of the totals and never trips `--fail-on`. A root that is empty in the accessibility tree now audits clean, with its warning on stderr, where it failed `--fail-on warning` on the two absences.
+  - `skipped` entries in `--format json`, in the snapshot artifact and on `--format jsonl` lines carry `reason`. An artifact from an earlier release has none, and is read as `"modal"`, which is what every skip was.
+  - `diff` says nothing about a check both captures skipped because both read the page at a root: neither could hold the finding. When only one side did, the page lists it as before, with the reason: `not compared: Missing <h1> — the check was skipped on the PR (the read was scoped to one element), so it reads as neither fixed nor new`. `notCompared` entries in `--format json` carry `reason`, unless the two sides skipped the check for different reasons.
+  - **A baseline entry for `Missing <h1>` or `Missing <main>` on a page read at a root goes stale**, since the check no longer runs there: `snapshot --baseline` reports it and `snapshot --update-baseline` prunes it. An entry for a check a modal dialog skipped is still kept, as before.
+  - `diff --baseline` now passes each page's skipped checks to the baseline, as `snapshot --baseline` does. It reported an entry for a check a modal dialog skipped on the PR as stale.
+
+  `mcp` re-releases the bundled engine. As of this release its tools can read one element too (`rootSelector`), and an audit read there skips the same two checks. A diff against an imported artifact that the CLI captured at a root words the note with the new reason.
+
+- 0d8512b: `--exclude <selector>` leaves part of the page out of a read: a dev overlay, a chat widget, a staging banner. Every match goes, with everything under it, and the rest is read as the page.
+
+  ```sh
+  real-a11y audit   http://localhost:3000 --exclude "#dev-overlay"
+  real-a11y outline http://localhost:3000 --exclude "#dev-overlay" --exclude ".chat-widget"
+  # Excluded: #dev-overlay (1 element)
+  # Excluded: .chat-widget (0 elements)
+  #
+  # h1 Orders
+  ```
+
+  - **It repeats, and takes every match.** The selector is `document.querySelectorAll`'s, in the page's own document and not inside an `<iframe>` or a shadow root. One that is not valid CSS exits `2`.
+  - **`audit`, `inspect`, `tree`, `outline`, `list`, `tabs`, `interact`, `click`, `type` and `focus` take it.** `tabs` numbers the stops that are left with no gaps; a radio group whose one stop is excluded has none. An act command targets and diffs the page without the element, and refuses a step aimed at a control inside it: `button "Switch variant" is inside what --exclude leaves out`. A click on a row or a menu item, which goes to the first control inside it, skips an excluded one.
+  - **The audit is still the page's.** Unlike `--root`, it can say the page has no `<h1>`: with the only one inside the overlay, the page is reported as missing it. A name computed from excluded content through `aria-labelledby` is kept, as a screen reader still reads it.
+  - **The output says what went.** One `Excluded: <selector> (<n> elements)` line per selector in text and markdown, `exclude` on the page in `--format json`, `--format jsonl` and a snapshot artifact, and `Checkout (excluded: #dev-overlay)` in the outputs that name a page on one line. A selector that matches nothing says `(0 elements)` and is not an error. A read asked to leave nothing out prints what it printed before.
+
+  **In the config**, `defaults.exclude` is a list for every page, and `urls[].exclude` (or an `A11Y_PAGES` entry's) adds to it for one. A typed `--exclude` replaces `defaults.exclude` for the run, and the page's own list still applies. `snapshot` takes no `--exclude`, and says so: it leaves out what the config names, so two captures of one config leave out the same things. The list is not part of a page's `id`, and `diff` says when the two sides left out different things, on stderr and in the report: `a page was captured with different content excluded on each side: Checkout (nothing → #dev-overlay)`.
+
+  **Every read of Chromium's accessibility tree now leaves out this project's own panels** (the React panel, a mounted inspector), as the in-page reads already did. So `real-a11y tree` and `real-a11y tabs` agree on a page that has one open, and so do `mcp`'s tools and the Playwright adapter's `attach(page)`. A committed native snapshot of a page with a panel open loses the panel's lines. `mcp`'s tools take an `exclude` of their own as of this release, and so does `attach()`.
+
+  `inspector`, `react` and `storybook-addon` re-release the bundled `core`, whose in-page read can now leave elements out. `inspector` and `react` take an `exclude` of their own as of this release; nothing `storybook-addon` shows changes.
+
+- fc7a73c: `--root <selector>` is back on the commands that read Chromium's accessibility tree: `audit`, `inspect`, `tree`, `outline` and `list` read one element and what it holds instead of the whole page. Since the move to Chromium's tree they refused the flag (`reads Chromium's whole-document accessibility tree, so there is nothing for --root to scope`), and a config's `rootSelector` and `defaults.root` were warned about and ignored.
+
+  ```sh
+  real-a11y tree  http://localhost:3000 --root main
+  real-a11y audit http://localhost:3000 --root "#checkout"
+  ```
+
+  - **Every line of a scoped tree is the whole tree's line.** The page is read whole and cut at the element, so roles, names and withheld values are what an unscoped read prints. The selector is `document.querySelector`'s: the first match in the page's own document. What is inside follows Chromium's tree, so a `<video controls>`'s buttons, an `<iframe>`'s document and what the root owns through `aria-owns` come with it. A bare `<div>` prints what it holds from the left margin.
+  - **The scope never widens.** An overlay mounted outside the root is not in a scoped read, and behind an open modal dialog the scoped tree is empty, as Chromium's is.
+  - **A selector that names nothing is an error**, exit `2` (a failed page in a multi-page `audit` or a `snapshot`), with the selector in the message as you gave it: `--root "#nope"`, or `rootSelector "#nope"` for one from a page list. So is one that is not valid CSS, and a page that keeps replacing the element while it is read.
+  - **A root with nothing in the tree reads as empty, with a warning.** An element hidden from assistive technology, an inert one, one behind an open modal dialog and an empty one (a mount point read before the app rendered) have nothing to read. The exit code is what it would be, and stderr says `warning: --root "#app" has nothing in the accessibility tree (the element is empty, hidden, inert, or behind an open modal dialog), so nothing was read.`
+  - **`html`, `:root` and any selector that names the document's own `<body>` or `<html>` read the whole page**, and are reported as the whole page: no root on the report, and the whole page's identity.
+  - **A scoped report says so.** `audit` and `inspect` print `Root: main` above a page's findings, `--format json` carries `root` on the page (also for `tabs --root`), and `snapshot --format md` prints it under the page's heading. The outputs that name a page on one line put the root beside it, `Checkout (root: main)`: the workflow annotations and step summary, the JUnit suite and its cases, and each SARIF result's message. `--format jsonl` carries a `root` key on a scoped page's lines. A read of the whole document prints what it printed before in every one.
+
+  **Config routes are read at their own root again.** `audit` and `snapshot` read each `urls` entry at its `rootSelector`, else at `defaults.root`, else whole. An `A11Y_PAGES` entry takes `rootSelector` too; it was dropped without a word before. Both commands now apply `defaults.root` the same way, including to a URL typed on the command line and to `A11Y_PAGES`, so one route is read at one root by both. A typed `audit --root` overrides both for the run. `snapshot` takes no `--root`: it refuses a typed one, naming `rootSelector` as what scopes it. `inspect`, `tree`, `outline` and `list` take `defaults.root` as their default `--root`. The warnings about a `rootSelector` or `defaults.root` that could not apply are gone.
+
+  **A root is part of a page's identity. If your config sets `rootSelector` or `defaults.root`, your next run differs from your last one:**
+
+  - The page is read at that element, so findings outside it leave the report.
+  - Its derived `id` carries the root (`/checkout#⟨form⟩`), and so does the fingerprint of every finding on it. A baseline entry for that page goes stale (`snapshot --update-baseline` rewrites it), and a `diff` against an artifact captured before this release reports the page as removed and added rather than changed. `diff` says when that is why, on stderr and in the report: `a page was captured at a different root on each side, so the two captures are compared as different pages: Checkout (body → form)`. An explicit `id` is kept as written. With one, `diff` joins the two captures and says that what is outside the smaller root reads as added or removed.
+  - One URL listed twice at two roots is two pages again. It was refused as a duplicate while both entries read the whole document.
+
+  **A page that cannot be read no longer costs its baseline or reads as a fix.** A root that stops matching is a new, ordinary way for one page of a run to fail, so two things a failed page did are fixed for every failed page, whatever failed it:
+
+  - `snapshot --update-baseline` writes nothing when a page could not be read. It exits `2`, as it did, and now names each page and why: `--update-baseline wrote nothing: 1 of 4 pages could not be read, and a baseline rebuilt without it would drop every finding accepted there, notes included`. It used to rewrite the baseline without that page's entries and their notes, and then exit `2`. A run gated on the baseline (`snapshot --baseline`, `diff --baseline`) no longer reports that page's entries as stale, with advice to prune them.
+  - `diff` pairs a failed capture with the page's last good one even when the two are keyed on different roots, and reports the page as not compared, with the failure. A `rootSelector` that named the document's own `<body>` is keyed on the route alone, and on the selector once it matches nothing; that pair used to read as one page removed with every finding fixed, and one added.
+
+  The act commands (`interact`, `click`, `type`, `focus`) still take no `--root` and still say so, in new words: they act on the whole page, and `--nth` picks between matches.
+
+  `diff --format md` escapes its capture notes, which can now name a page and its root.
+
+  `mcp` re-releases the bundled engine. `BrowserSession.nativeTree()`, which it re-exports, accepts `rootSelector`, and as of this release its tools take a `rootSelector` of their own.
+
+- 193985a: `focus_element`'s tool description no longer promises a click, key or typing line of its own. The tool sends none, so its timeline lists focus moves and live-region announcements, and the description now says that a click, key or typing line there is the page's own, from a handler that ran when focus moved. The server instructions say the same. `click_element` and `type_text` keep theirs. The tool's behaviour and output are unchanged.
+- 20fe232: `exclude` leaves part of the page out of the panel: a dev overlay, a chat widget, anything on the page that is not the page's. It is a list of CSS selectors, and every match goes from the tree with everything under it, in the DOM, A11Y and TAB views:
+
+  ```ts
+  createInspector({
+    root,
+    container,
+    exclude: ["#dev-overlay", ".chat-widget"],
+  });
+  ```
+
+  ```tsx
+  <SemanticNavigator root={rootRef} floating exclude={["#dev-overlay"]} />
+  ```
+
+  - **The panel says what it left out**, over the tree, one line per selector: `Excluded: #dev-overlay (1 element)`. A selector that matches nothing reads `(0 elements)` and is no error, since an overlay is often not mounted yet; the count follows it when it mounts.
+  - **The tree is not widened for it.** A status region or a menu in an overlay beside the root widens the tree to the whole page. One the list names never does.
+  - **Its changes read nothing again.** An overlay that redraws itself costs the panel nothing. The overlay mounting or leaving is still followed, and so is a change that makes an element start or stop matching a selector.
+  - **What the page takes from it stays current.** A name is computed from what is on the page, left out or not: a button with `aria-labelledby` pointing into the overlay, a heading around a left-out badge. The panel follows changes inside such an element, and reads again only what takes its name from there.
+  - `getTree()` leaves out the same things, and its `source.exclude` records each selector with its count.
+  - Selectors are matched in the root's document: a match inside a shadow root or a frame is not found. A string that is not a selector throws `Invalid exclude: "##".` from `createInspector()`, as does a value that is not an array of strings. In React that is thrown when the panel mounts.
+  - A `<dialog>` the list names still makes the page behind it inert once it is opened with `showModal()`: the tree is empty while it is open.
+  - In React the list is compared by what it holds, so `exclude={["#dev-overlay"]}` written inline does not remount the panel; a list that changes does. `useSemanticTree` and `useActiveModal` take no `exclude`.
+
+  A panel made without `exclude` shows what it showed before.
+
+  A tree read with `exclude` in the DOM view no longer carries the text of what it left out in the preview of the element around it (`dom.descendantText`). That is `getTree()` here and `extract(root, "dom", { exclude })` in `testing`; no snapshot prints it.
+
+  The lines are the tree's own, so the snapshot report shows them too, over a recorded tree that was read with `exclude`, with the count of that run: the page `testing`'s reporter writes and `real-a11y show-report` serves. `mcp` and `storybook-addon` re-release the bundled `core`; nothing they print or show changes.
+
+- d19bd38: Carry a live region's `live`, `atomic` and `relevant`, and a grid, listbox, tablist, tree or treegrid's `multiselectable`, in `a11y.properties` from both producers, and `modal` and `multiline` in `a11y.states` from the DOM producer. The DOM producer read none of them, and Chromium's tree carried `modal` and `multiline` but dropped the rest, so the same page read differently in a jsdom test and in a Playwright run.
+
+  - **Live regions:** an authored `aria-live` of `polite` or `assertive` wins, else the role's implicit values (`status` and `<output>` are `polite`, `true`, `additions text`; `alert` is `assertive`, `true`, `additions text`; `log` is `polite`, `false`, `additions text`). `aria-live="off"`, `timer` and `marquee` have none. The keys sit on the region's root only. In a DOM tree an invalid `aria-live` is no live region and an `aria-relevant` with no valid token is `additions text`, where Chromium passes the token through.
+  - **`multiselectable`:** `true` or `false` on those five roles, `true` for `<select multiple>`.
+  - **States:** `modal` is now `true` or `false` on every `dialog` and `alertdialog` in a DOM tree, as Chromium sends it, where only `true` was written. `multiline` is `true` on a `<textarea>` or a textbox with `aria-multiline="true"`, and `false` on an `<input>`.
+
+  Saved snapshots and tree diffs that compare `a11y.properties` or `a11y.states` will churn: dialogs gain `modal: false`, and native trees gain the new property keys. Printed tree text is unchanged.
+
+- 75ae7ae: `get_tab_order` and `start_timeline` refuse a `rootSelector` that matches nothing, or is not CSS, in the same words as the reads of Chromium's tree. `get_tab_order` used to answer with Playwright's error, its `page.evaluate:` prefix and the page's stack frames, and nothing on what to pass instead. `start_timeline` told the caller to pass a selector that matches an element even when the one it passed was not CSS at all. All of them now say what was wrong and what to pass, and none of them says "read", since `start_timeline` records:
+
+  - `rootSelector "#nope" matched no element on the page. Pass a CSS selector that matches an element in the page's own document (not inside an <iframe> or a shadow root), or omit rootSelector for the whole page.`
+  - `rootSelector "a[" is not a valid CSS selector. Pass one document.querySelector accepts, such as main or #app, or omit rootSelector for the whole page.`
+
+- 5714215: `get_tab_order` and `start_timeline` refuse a walk that singles out one option of a withheld field, and `get_tab_order` escapes what the page writes.
+
+  **A walk that holds part of a withheld choice is refused.** Every read withholds what was chosen in a field such as a card's expiry month. Both of these tools walk the page itself, from the element `rootSelector` names, and a list's one tab stop is its chosen option, so a walk of one option alone answered differently when it was the chosen one. Now it is a tool error, in the same words whichever option is chosen:
+
+  ```
+  rootSelector "#month-3" is part of a choice every read withholds: where the tab stop or the focus is would say what was chosen. Pass an element that holds the whole field, its popup included, or omit rootSelector for the whole page.
+  ```
+
+  `get_tab_order` refuses an `exclude` that leaves one option out for the same reason. With `REAL_A11Y_REDACT_INPUT=1`, which withholds the choice in every list, both hold for any listbox. **Migration:** pass the popup's own element, or one around everything the choice is made in, such as both lists a field controls. The whole page, and every other element, read as they did.
+
+  **A recording is asked about again while it runs.** A page can mount a popup, or link one to its field, after `start_timeline` has asked. The element it started on is checked after each act tool, before `open_page` leaves the page, and when `stop_timeline` reads, whatever its selector matches by then (a recording the page has ended, by a navigation or by replacing that element, is asked nothing more). The recorder asks the same in the page each time focus moves, wherever to, so a list that links itself while a navigation is on its way is found too. A recording whose root came to hold part of a withheld choice meanwhile is dropped: `stop_timeline` answers with a tool error that says so.
+
+  **Control and bidi characters in a name are escaped** in `get_tab_order`, as every other read does: a terminal escape in an `aria-label` prints `\u{1B}`, not the character.
+
+- 8ca95f3: The Playwright adapter's `rootSelector` now works with the native tree. `attach(page, { tree: "native", rootSelector: "main" })` used to throw up front (`{ tree: "native" } does not support rootSelector scoping yet`). It now scopes every snapshot and assertion of the handle to that element and what it holds in Chromium's accessibility tree.
+
+  - **Every row inside the root is the whole-document tree's row.** The document is read and classified whole, then cut at the element, so roles, names and withheld values are the same as in an unscoped read. The first line is the element's own row. An element the tree keeps no row for, such as a bare `<div>`, prints what it holds from the left margin, as the DOM tree prints the same root.
+  - **What is inside follows Chromium's tree, not the markup.** The controls Chromium draws (a `<video controls>`'s buttons), each `<iframe>`'s document and a shadow host's content come with the root. What an element inside the root owns through `aria-owns` is in, and what one outside it owns is out.
+  - **The scope never widens.** The DOM tree widens a root to the page for an overlay mounted outside it. The native scope stays the element, so a toast or a framework's development overlay outside the root stays out of a snapshot. Behind an open modal dialog the scoped tree is empty, as Chromium's is; scope to the dialog to read it.
+  - **A hidden root is empty, a missing one rejects.** A root that is `display: none`, `aria-hidden` or `inert` gives an empty tree. A `role="presentation"` wrapper has no node of its own, and gives its content, read by where its markup is. So does inline markup Chromium keeps no node for (`<b>`, `<i>`): in the middle of a sentence it gives its own part of the text, the one line a scoped tree prints that the whole tree doesn't. A selector that matches nothing rejects on the first read with the DOM tree's message, `rootSelector "#nope" matched no element.`, and one that is not a selector with `rootSelector "!!bad" is not a valid CSS selector.` Neither falls back to the whole page. A read is made again when the page replaced the root element mid-read, and rejects after three reads of an element that never holds still, where an empty tree would have looked clean.
+  - **A selector reaches what `document.querySelector` reaches**: the first match in the page's own document, never inside a shadow root or an `<iframe>`. `"body"`, the default, and `"html"` are the whole document, read exactly as before, so existing native snapshots don't change.
+  - **A root inside something named from its text holds no rows.** Chromium folds a button's text into the button's name, and the button is outside a root such as `button > span`.
+  - `assertHeadingOrder()` and `assertLandmarkStructure()` on a scoped native handle report a missing `<h1>` or `<main>` when the scope holds none, as they do with the DOM tree. A scoped tree records its selector as `source.root`, and the audit no longer takes it for a whole page: with a modal open, a tree scoped to the dialog reports those two as findings, where a whole-page read skips them.
+
+  `cli` and `mcp` re-release the bundled engine with the new read path, which their own `--root` and `rootSelector` use as of this release. `inspector`, `react` and `storybook-addon` re-release the bundled `core`, whose tree `source` type gains the optional `root`; nothing they show changes.
+
+- 89393cb: An element that only `tabindex="-1"` makes focusable is now focusable, not interactive, in the DOM producer's tree. A page moves focus to such an element by script (an error alert, a status message, a section heading), and it isn't a control: it was getting a `click` action and `interaction.isInteractive: true`, so the inspector, the React panel and the Storybook addon showed it with an `interactive` badge and a Click button that did nothing. It now has `actions: []`, `isInteractive: false` and `isFocusable: true`, which is what Chromium exposes for it, and the a11y view still keeps it, including an unnamed `<div tabindex="-1">`, since an element that can hold focus needs a node of its own.
+
+  - A `tabindex` with no integer in it (`tabindex="abc"`, `tabindex=""`) is ignored as HTML ignores it, so it no longer gives a `click` either.
+  - Unchanged: a `tabindex="0"` custom control keeps its `click`, and so does an element with an `onclick` attribute, and a widget a click operates at any tabindex, by the role the tree shows: a roving `role="menuitem"` or `role="link"`, or a `<td>`, `<th>` or `<tr>` in a `role="grid"` table. A plain table's `<th tabindex="-1">` or `<tr tabindex="-1">` is a header or a row, not a control, so it gets no `click`. The tab sequence is unchanged.
+  - `testing`'s `dispatch(node)` with no action picks the node's primary action, so on such an element it now returns "Node has no dispatchable action" instead of clicking. A role-less `<div tabindex="-1">` whose click handler comes from `addEventListener` or a framework prop is the case to watch: pass the action, `dispatch(node, "click")`, which still clicks it.
+  - Saved trees that record `interaction` (a `dom`-view `ExtractionResult`, the snapshot report's records) change on those nodes only. Text snapshots don't print `interaction`, so they don't churn.
+  - The snapshot report's records keep a sensitive field's options from saying which one is the tab stop. Where the tree marks every option, as in a list box or a date grid, an option's record now leaves out its `click` as well as its focus (and is `isInteractive: false` unless another action remains), so the stop's `tabindex="0"` click can't single it out from its `tabindex="-1"` peers. This applies to every option there, a `role="option"` included.
+  - `cli` and `mcp` read the native tree, which has no `interaction` facet, so their output doesn't change; `cli`'s `tabs` reads the DOM producer's tab sequence, which never held these nodes. They bundle the changed code, hence the entry.
+
+- e7e5388: Fix the DOM tab sequence for a checked native radio that carries an authored role. A `<input type="radio" checked role="button" aria-pressed="true">` records `pressed` rather than `checked`, so the group's tab stop fell to its first radio; Chromium tabs to the checked one. The DOM producer now sets `interaction.radioChecked` on a checked native radio whatever its role, and the tab sequence picks the group's stop by it. It is withheld wherever `checked` is (ADR-0001), so a withheld choice still falls back to the first radio. Serialized ARIA states do not change, so saved snapshots do not churn.
+- 80ca6d0: A finding inside a shadow root is now located from its host. Its locator was the path inside the shadow root alone, which reads as a path from the document, so it matched nothing or a different element: an unnamed link in `<site-logo id="logo">`'s shadow root printed `a`, which `document.querySelector` resolves to the page's own, named link. It now prints the host's locator, then `>>>`, then the path inside the root (`#logo >>> a`, `#logo >>> a > img`), the form a finding inside an `<iframe>` already takes. The prefixes chain through nested shadow roots and frames (`#frame >>> x-card >>> button`), and a `>>>` after an `<iframe>` steps into its document, after any other element into its shadow root. Both trees do this: the native tree behind `audit`, `inspect`, the MCP tools and the testing package's native mode, for open, closed and user-agent roots alike (a `<video controls>`'s media controls), and the in-page tree the testing package's matchers and `listByRole()` read, for open roots. Two elements of one tag at the top of a shadow root are told apart with `:nth-of-type()` in the in-page tree too, as the native tree already did. The internals a form control draws its value with are unchanged: they belong to the control.
+
+  `snapshot --diff` and `--baseline` still compare a finding located by an id as that id when it sits behind a host's or a frame's prefix: two different ids under one long host path no longer pair as one unchanged finding, which would have let a new violation pass the gate.
+
+  Saved baselines and SARIF that hold findings inside shadow roots will churn: each such finding's locator, and so its fingerprint, changes, so it reads as fixed and new once. Re-record them.
+
+  `inspector`, `react` and `storybook-addon` bundle the changed locator code but print no locators, so nothing they show changes.
+
+- 9f40395: Make the DOM tab sequence match the keys Chromium presses. It listed every radio of a group as its own stop, and left out a focusable control inside `aria-hidden="true"`, which Tab still reaches:
+
+  ```html
+  <input type="radio" name="r" /><input type="radio" name="r" checked /><input
+    type="radio"
+    name="r"
+  />
+  <div aria-hidden="true"><button>hidden but tabbable</button></div>
+  <button>end</button>
+  ```
+
+  - **before:** `radio`, `radio`, `radio`, `button "end"`
+  - **after:** `radio {checked}`, `button "hidden but tabbable" [aria-hidden]`, `button "end"`
+
+  What changes:
+
+  - **One stop per radio button group**, as HTML defines it: the same tree, the same form owner and the same `name`, compared case-sensitively. The stop is the group's checked radio, else its first. A radio with no `name` and a `role="radio"` element are never grouped. The DOM producer records the group as `interaction.radioGroup`, an opaque key; where a sensitive field withholds `checked`, the stop falls back to the group's first radio.
+  - **A ghost stop is listed**: a focusable control inside `aria-hidden="true"` appears at its place and is marked `[aria-hidden]` in `tabSequenceSnapshot`, `real-a11y tabs`, `get_tab_order`, the panels' TAB view and `toHaveTabSequence` (`'button "Close" [aria-hidden]'`). A `visibility: hidden`, `inert`, `display: none` or `tabindex="-1"` control stays out. The DOM producer flags such a node as `interaction.ariaHidden`, and `core`'s new `isGhostStop()` reads it. In Storybook, the TAB view reads the DOM tree, so choosing it re-extracts in `dom` mode.
+  - **A `visibility: hidden` element** no longer reads `interaction.isFocusable: true` in the DOM view, since Chromium cannot focus it.
+  - The tree view is unchanged for `aria-hidden` content.
+
+  A committed `tabSequenceSnapshot()` or `toHaveTabSequence` fixture for a page with a radio group or an `aria-hidden` focusable control needs re-recording.
+
+- afd6e2b: `exclude` leaves part of the page out of a test's reads: a dev overlay, a mock-response switcher, a chat widget. It is a list of CSS selectors, and every match goes with everything under it. In jsdom it is an option of each helper, and in Playwright an option of `attach()`, with either tree:
+
+  ```ts
+  import { assertHeadingOrder, outlineSnapshot } from "@real-a11y-dev/testing";
+
+  const out = { exclude: ["#dev-overlay"] };
+  assertHeadingOrder(document.body, out);
+  expect(outlineSnapshot(document.body, out)).toMatchSnapshot();
+  ```
+
+  ```ts
+  const sn = await attach(page, { exclude: ["#dev-overlay"] });
+  await sn.assertHeadingOrder();
+  expect(await sn.tabSequenceSnapshot()).toMatchSnapshot();
+  ```
+
+  ```
+  Excluded: #dev-overlay
+
+  h1 Orders
+  ```
+
+  - **What takes it.** `treeSnapshot`, `outlineSnapshot`, `tabSequenceSnapshot` and their boxed forms; `extract`; `collectFindings`, `skippedChecks`, `listByRole`, `assertRules` and the five `assert*` helpers, as a last argument (`AuditOptions`, a new exported type); the five audit matchers, `toHaveTabSequence` and `toBeValidA11yTree`; `flow().expectTree`. On a handle from `attach(page, { exclude })`, every snapshot and assertion.
+  - **What is left is still the page.** The missing-`<h1>` and missing-`<main>` checks run, where a `container` or a `rootSelector` that holds everything but the overlay gets them skipped. What was left out doesn't count: a page whose only `<h1>` is in the list is missing one. A name that reads text from what was left out, through `aria-labelledby`, is kept, and the tab sequence lists the stops that are left.
+  - **A snapshot says what its read left out.** It opens with one `Excluded: <selector>` line per selector, then a blank line, so a changed list shows in the snapshot. The line has no count, where the CLI's has one: a selector that matches nothing is not an error, and a committed snapshot stays the same whether or not the overlay was mounted. The tree's `source.exclude` has the counts, and a snapshot of a tree that `extract` read with a list opens with the same lines, whether or not the list is passed again. `numberTabStops` numbers under the header, and `toMatchA11yContract` reads a snapshot string past it.
+  - **Selectors match as `querySelectorAll` matches them**, in the page's own document and never inside a shadow root or an `<iframe>`. A string that is not a selector throws: `Invalid exclude: "!!".` in jsdom, `exclude "!!" is not a valid CSS selector.` from a handle.
+  - **A root inside the list throws** rather than read as empty, in jsdom (`assertHeadingOrder: the root element is inside what exclude leaves out, so there is nothing to read.`) and on a handle (`rootSelector "#dev-overlay button" names an element inside what exclude leaves out.`). `document.body` and `document.documentElement` are the page, which a list can empty but not hold: the header then names the selector that did. A tree handed to a helper with `exclude` must have been read with the same list, or the helper throws.
+  - **With a modal dialog open, all three trees decide the page checks the same way.** The in-page tree now records what Chromium's does (`source.behindModal`): a page the app hid behind its own `aria-modal` dialog still has its page checks skipped when the dialog is what was left out, and a page that was never hidden still has them run when everything beside the dialog was. So does a page whose hidden part is itself what was left out: nothing of it is behind the dialog any more. (A `showModal()` dialog hides the page with no mark on it, so there the two checks stay skipped.)
+
+  A call without `exclude` returns what it returned before. `capture`, `a11yDiff` and `recordTimeline` take no `exclude`.
+
+  Two rejections of the DOM handle (`{ tree: "dom" }`) read differently. A `rootSelector` that is not a selector rejects with `rootSelector "!!bad" is not a valid CSS selector.`, as the native handle's does, in place of the browser's own `SyntaxError`. And that one, `matched no element` and `the page bundle is missing` are now thrown by the adapter, so their message no longer opens with Playwright's `page.evaluate:`.
+
+  `cli` and `mcp` re-release the bundled `core`, `serialize` and `audit`, and `inspector`, `react` and `storybook-addon` the bundled `core`; nothing they print or show changes.
+
+- 5714215: A tab stop whose name is withheld no longer says where it stands in its list. A stop in a sensitive field's popup, such as a card's expiry month, reads `option "[redacted]"`, but it kept its other ARIA properties: its `aria-posinset`, or its column in a date grid, in the timeline's JSON, and its `aria-roledescription` in the text of both the tab order and the timeline. Now `properties` is empty on such a stop.
+
+  ```diff
+  -focus     option "[redacted]" {roledescription="spring month"}
+  +focus     option "[redacted]"
+  ```
+
+  A committed tab-order snapshot of such a page loses the `roledescription`; nothing else changes. The tree still has every option with all its properties.
+
 ## 0.1.0-beta.16
 
 ### Minor Changes
