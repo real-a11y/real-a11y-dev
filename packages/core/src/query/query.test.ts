@@ -1028,8 +1028,31 @@ describe("getTabSequence: radio groups and aria-hidden stops", () => {
         `<input type="radio" name="r" aria-label="r1"><input type="radio" name="r" aria-label="r2" checked>`,
       ),
     );
-    for (const node of tree.nodes.values()) delete node.a11y.states.checked;
+    // What the producer does where it withholds the choice: no `checked`,
+    // and no `radioChecked` either.
+    for (const node of tree.nodes.values()) {
+      delete node.a11y.states.checked;
+      delete node.interaction?.radioChecked;
+    }
     expect(getTabSequence(tree).map((n) => n.a11y.name)).toEqual(["r1"]);
+  });
+
+  it("stops on a checked radio whose authored role moves its checkedness to pressed", () => {
+    expect(
+      names(
+        `<input type=radio name=r aria-label=a><input type=radio name=r aria-label=b checked role=button aria-pressed=true><button>end</button>`,
+      ),
+    ).toEqual(["b", "end"]);
+  });
+
+  it("still falls back to the first radio when that checked radio's choice is withheld", () => {
+    const html = `<input type=radio name=r aria-label=a><input type=radio name=r aria-label=b checked role=button aria-pressed=true><button>end</button>`;
+    const tree = extractDomTree(createPage(html));
+    for (const node of tree.nodes.values()) {
+      delete node.a11y.states.pressed;
+      delete node.interaction?.radioChecked;
+    }
+    expect(getTabSequence(tree).map((n) => n.a11y.name)).toEqual(["a", "end"]);
   });
 
   it("leaves isFocusable true for every radio", () => {

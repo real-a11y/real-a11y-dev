@@ -477,6 +477,11 @@ describe("radio groups in the tab sequence", () => {
       ["r2", "b0", "end"],
     ],
     [
+      "a checked radio with an authored role=button",
+      `${R("r1", 'name="r"')}${R("r2", 'name="r" checked role="button" aria-pressed="true"')}${END}`,
+      ["r2", "end"],
+    ],
+    [
       "a checked radio inside aria-hidden",
       `${R("r1", 'name="r"')}${R("r2", 'name="r" checked aria-hidden="true"')}${R("r3", 'name="r"')}${END}`,
       ["r2", "end"],

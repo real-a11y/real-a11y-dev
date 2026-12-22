@@ -5,16 +5,31 @@
  * producer holds.
  */
 
+import { nativeChecked } from "./element-state.js";
 import { inAriaHiddenSubtree } from "./ghost-stop.js";
 import { radioGroupKey } from "./radio-group.js";
+import { withholdsState } from "./strict-mode.js";
 
 export function stopFacets(
   element: Element,
   focusable: boolean,
-): { radioGroup?: string; ariaHidden?: true } {
+  redactInput: boolean,
+  role: string,
+): { radioGroup?: string; radioChecked?: true; ariaHidden?: true } {
   const radioGroup = radioGroupKey(element);
+  // The group's stop is its checked radio whatever role the author gave it,
+  // and an authored role can move the checkedness off `states.checked`
+  // (a `role=button` radio records `pressed`). Withheld wherever the node's own `checked` or `pressed` is, for the role it has.
+  const radioChecked =
+    radioGroup !== undefined &&
+    nativeChecked(element) === true &&
+    !(
+      withholdsState(element, role, "checked", redactInput) ||
+      withholdsState(element, role, "pressed", redactInput)
+    );
   return {
     ...(radioGroup !== undefined ? { radioGroup } : {}),
+    ...(radioChecked ? { radioChecked: true as const } : {}),
     ...(focusable && inAriaHiddenSubtree(element) ? { ariaHidden: true } : {}),
   };
 }

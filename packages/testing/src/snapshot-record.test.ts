@@ -579,6 +579,22 @@ describe("snapshot recorder", () => {
       expect(JSON.stringify(record!.tree)).not.toContain("Pay rent");
     });
 
+    it("keeps no checkedness of a radio stop inside an editor", () => {
+      a11ySnapshotSerializer.serialize(
+        boxedTabSequenceSnapshot(
+          mount(
+            `<div contenteditable="true" role="textbox" aria-label="Notes"><p><span contenteditable="false"><input type="radio" name="r" aria-label="Pay rent" role="button" aria-pressed="true" checked></span></p></div>`,
+          ),
+        ),
+      );
+      const [record] = records();
+      const stop = record!.tree!.nodes.find(
+        ([, n]) => n.a11y.name === "[redacted]",
+      )![1];
+      expect(stop.interaction).not.toHaveProperty("radioChecked");
+      expect(JSON.stringify(record!.tree)).not.toContain("radioChecked");
+    });
+
     it("keeps an editor's tab stops in place, without their names", () => {
       const root = mount(COMPOSER);
       const box = boxedTabSequenceSnapshot(root);

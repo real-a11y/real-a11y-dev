@@ -28,6 +28,7 @@ import {
   isNameBarrierElement,
   nativeStates,
 } from "../extraction/dom-extractor.js";
+import { nativeChecked } from "../extraction/element-state.js";
 import { validityInvalid } from "../extraction/field-states.js";
 import {
   EMBEDDED_VALUE_ROLES,
@@ -265,7 +266,30 @@ function nativeStateMoved(
       return "shown";
     }
   }
-  return moved;
+  return moved || radioCheckedMoved(el, node, redactInput);
+}
+
+/**
+ * Whether a grouped radio's `interaction.radioChecked` is stale: a radio with
+ * an authored role can show no `checked` state for the loop above to compare,
+ * so its checkedness is read here. A withheld choice has no facet to go stale.
+ */
+function radioCheckedMoved(
+  el: Element,
+  node: SemanticNode,
+  redactInput: boolean,
+): "shown" | false {
+  if (node.interaction?.radioGroup === undefined) return false;
+  const role = node.a11y.role;
+  if (
+    withholdsState(el, role, "checked", redactInput) ||
+    withholdsState(el, role, "pressed", redactInput)
+  )
+    return false;
+  return (nativeChecked(el) === true) !==
+    (node.interaction.radioChecked === true)
+    ? "shown"
+    : false;
 }
 
 /** The controls whose native state or validity can move unobserved. */

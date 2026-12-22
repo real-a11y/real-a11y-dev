@@ -327,7 +327,11 @@ function nameless(node: SemanticNode, editor: SemanticNode): SemanticNode {
       properties: {},
     },
   };
-  if (node.interaction) out.interaction = node.interaction;
+  if (node.interaction) {
+    // `radioChecked` says, like a state, which radio is checked.
+    const { radioChecked: _checked, ...interaction } = node.interaction;
+    out.interaction = interaction;
+  }
   if (node.dom) {
     const attributes: Record<string, string> = {};
     for (const name of STOP_ATTRIBUTES) {
