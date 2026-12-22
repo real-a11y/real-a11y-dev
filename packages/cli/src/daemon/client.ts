@@ -263,56 +263,44 @@ export class DaemonClient {
 
       socket.on("error", (err) => {
         clear();
-        if (!connected) {
-          reject(
-            new DaemonTransportError(
-              `daemon connection failed: ${err.message}`,
-            ),
-          );
-          return;
-        }
-        if (!retryIfClosed) {
-          reject(
-            new CliError(
-              "daemon connection lost during request; the command may already have run",
-              "run 'real-a11y session list' to check",
-              EXIT.ERROR,
-            ),
-          );
-          return;
-        }
-        reject(
-          new DaemonTransportError(`daemon connection lost: ${err.message}`),
-        );
+        reject(connectionEndedError({ connected, retryIfClosed }, err));
       });
       socket.on("close", () => {
         clear();
-        if (!connected) {
-          reject(
-            new DaemonTransportError(
-              "daemon connection closed before response",
-            ),
-          );
-          return;
-        }
-        if (!retryIfClosed) {
-          reject(
-            new CliError(
-              "daemon connection closed during request; the command may already have run",
-              "run 'real-a11y session list' to check",
-              EXIT.ERROR,
-            ),
-          );
-          return;
-        }
-        reject(
-          new DaemonTransportError(
-            "daemon connection closed before response completed",
-          ),
-        );
+        reject(connectionEndedError({ connected, retryIfClosed }));
       });
     });
   }
+}
+
+/**
+ * Why a request got no answer: its connection failed with `err`, or closed
+ * without one. Safe to retry, so a `DaemonTransportError`, unless the request
+ * had been sent and may not run twice (`retryIfClosed: false`).
+ */
+function connectionEndedError(
+  { connected, retryIfClosed }: { connected: boolean; retryIfClosed: boolean },
+  err?: Error,
+): CliError {
+  if (!connected) {
+    return new DaemonTransportError(
+      err
+        ? `daemon connection failed: ${err.message}`
+        : "daemon connection closed before response",
+    );
+  }
+  if (!retryIfClosed) {
+    return new CliError(
+      `daemon connection ${err ? "lost" : "closed"} during request; the command may already have run`,
+      "run 'real-a11y session list' to check",
+      EXIT.ERROR,
+    );
+  }
+  return new DaemonTransportError(
+    err
+      ? `daemon connection lost: ${err.message}`
+      : "daemon connection closed before response completed",
+  );
 }
 
 function generateId(): string {
