@@ -19,6 +19,9 @@
 
 ## Unreleased
 
+- Internal refactor, no behaviour change: the content script's focus report
+  asks one helper whether a `focusin` is the one a native reveal's arm drops
+  ([#914](https://github.com/real-a11y/real-a11y-dev/pull/914)).
 - Internal refactor, no behaviour change: the native tree view's toolbar, role
   filter bar and row action buttons moved out of `NativeTreeView.tsx` into
   their own components, to meet the size budget

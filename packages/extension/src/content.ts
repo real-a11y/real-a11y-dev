@@ -518,15 +518,7 @@ function onFocusIn(
   target: Element | null = null,
 ): void {
   if (elementFocus.isFocusingFromTree()) return;
-  if (
-    nativeOverlayArm &&
-    nativeOverlayArm.kind === "reveal" &&
-    !nativeOverlayArm.focusDropped
-  ) {
-    const live = Date.now() < nativeOverlayArm.until;
-    nativeOverlayArm.focusDropped = true;
-    if (live) return;
-  }
+  if (dropsRevealFocus()) return;
   if (!focusTrackerEnabled) return;
   const focused = target ?? deepFocusTarget(e);
   watchFocusRoots(focused);
@@ -548,6 +540,19 @@ function onFocusIn(
   if (ringId) focusManager.highlightElement(ringId);
   if (!keys) return;
   safeSendMessage({ type: "FOCUS_CHANGED", payload: { pageKeys: keys } });
+}
+
+/**
+ * Whether this `focusin` is the one a native reveal's own focus causes, which
+ * its arm drops (see `nativeOverlayArm`). The first `focusin` after a reveal
+ * is armed spends the drop either way: before the deadline it is dropped,
+ * after it, reported like any other.
+ */
+function dropsRevealFocus(): boolean {
+  const arm = nativeOverlayArm;
+  if (!arm || arm.kind !== "reveal" || arm.focusDropped) return false;
+  arm.focusDropped = true;
+  return Date.now() < arm.until;
 }
 
 /**
