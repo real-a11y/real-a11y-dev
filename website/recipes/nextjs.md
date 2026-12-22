@@ -77,24 +77,27 @@ Two options — pick the one that matches your toolchain.
 import { useRef, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 
-const SemanticNavigator = dynamic(
-  () => import("@real-a11y-dev/react").then((m) => m.SemanticNavigator),
-  { ssr: false },
-);
+// Gate the `dynamic()` call itself. In a production build the condition is
+// statically false, so the `import()` inside it is dead code and the build
+// emits no panel chunk at all. Gating only the JSX below would leave the
+// `import()` reachable: the chunk would be built, just never requested.
+const SemanticNavigator =
+  process.env.NODE_ENV === "development"
+    ? dynamic(
+        () => import("@real-a11y-dev/react").then((m) => m.SemanticNavigator),
+        { ssr: false },
+      )
+    : null;
 
 export function A11yPanel({ children }: { children: ReactNode }) {
   const rootRef = useRef<HTMLDivElement>(null);
 
   // The wrapper renders in every build, so your pages sit in the same DOM in
-  // development and production. In a production build the condition is
-  // statically false: the panel never renders, and its chunk is never
-  // requested.
+  // development and production.
   return (
     <div ref={rootRef} style={{ display: "contents" }}>
       {children}
-      {process.env.NODE_ENV === "development" && (
-        <SemanticNavigator root={rootRef} floating />
-      )}
+      {SemanticNavigator ? <SemanticNavigator root={rootRef} floating /> : null}
     </div>
   );
 }
@@ -104,15 +107,19 @@ Note: `dynamic(..., { ssr: false })` has to live **inside a Client Component** i
 
 ### Option 2 — environment flag
 
-For staging deployments where you want to toggle the panel with an env var, use the component from Option 1 with this condition in place of its `NODE_ENV` check:
+For staging deployments where you want the panel in a production build, use the component from Option 1 with this condition in place of its `NODE_ENV` check:
 
 ```tsx
-{process.env.NEXT_PUBLIC_A11Y === "1" && (
-  <SemanticNavigator root={rootRef} floating />
-)}
+const SemanticNavigator =
+  process.env.NEXT_PUBLIC_A11Y === "1"
+    ? dynamic(
+        () => import("@real-a11y-dev/react").then((m) => m.SemanticNavigator),
+        { ssr: false },
+      )
+    : null;
 ```
 
-This ships the panel chunk in the production bundle as a separate chunk — it just doesn't run. Cheaper DX, more bytes.
+Next.js inlines `NEXT_PUBLIC_` variables when it builds, so the flag is read at build time, not when the page loads: a build with `NEXT_PUBLIC_A11Y=1` ships the panel chunk and runs it, and a build without it ships no panel at all, as in Option 1. To switch the panel on per visit without a rebuild, gate it at runtime instead, like Pattern 2 in [Keep it out of production](/guide/getting-started#keep-it-out-of-production). That ships the panel chunk in every production build, and only requests it when the gate is true.
 
 ---
 

@@ -254,13 +254,17 @@ Your bundler erases a `false`-branch at build time. Works with Vite, Rollup, web
 // DevA11y.tsx
 import { lazy, Suspense } from "react";
 
-const SemanticNavigatorLazy = lazy(async () => {
-  const mod = await import("@real-a11y-dev/react");
-  return { default: mod.SemanticNavigator };
-});
+// Vite replaces `import.meta.env.DEV` with `false` in prod, so the `import()`
+// is dead code and no panel chunk is emitted.
+const SemanticNavigatorLazy = import.meta.env.DEV
+  ? lazy(async () => {
+      const mod = await import("@real-a11y-dev/react");
+      return { default: mod.SemanticNavigator };
+    })
+  : null;
 
 export function DevA11y({ rootRef, ...props }) {
-  if (!import.meta.env.DEV) return null; // Vite replaces with `false` in prod
+  if (!SemanticNavigatorLazy) return null;
   return (
     <Suspense fallback={null}>
       <SemanticNavigatorLazy root={rootRef} {...props} />
@@ -273,13 +277,16 @@ export function DevA11y({ rootRef, ...props }) {
 // DevA11y.tsx
 import dynamic from "next/dynamic";
 
-const SemanticNavigatorDyn = dynamic(
-  () => import("@real-a11y-dev/react").then((m) => m.SemanticNavigator),
-  { ssr: false }
-);
+const SemanticNavigatorDyn =
+  process.env.NODE_ENV === "development"
+    ? dynamic(
+        () => import("@real-a11y-dev/react").then((m) => m.SemanticNavigator),
+        { ssr: false }
+      )
+    : null;
 
 export function DevA11y({ rootRef, ...props }) {
-  if (process.env.NODE_ENV !== "development") return null;
+  if (!SemanticNavigatorDyn) return null;
   return <SemanticNavigatorDyn root={rootRef} {...props} />;
 }
 ```
@@ -295,7 +302,7 @@ export async function mountDevInspector(root: HTMLElement, container: HTMLElemen
 
 :::
 
-Use it anywhere — it's a no-op in production, and the `import(...)` is code-split so the inspector chunk only loads when the gate is true.
+Use it anywhere — it's a no-op in production. Put the gate on the `lazy()` or `dynamic()` call itself, as above, not only on the element it renders: an `import(...)` that is still reachable in a production build gets its own chunk, even if nothing ever requests it. Gated like this, the production build has no panel code at all, and in development the `import(...)` is code-split so the inspector chunk only loads when the gate is true.
 
 ### Pattern 2 — runtime query param (useful for staging)
 

@@ -237,21 +237,23 @@ Drop this near the top of your layout alongside the `<SemanticNavigator />` host
 
 ### Audit overlay in development
 
-Gate the import itself so the inspector code is **tree-shaken from production bundles** (a top-level `SemanticNavigator` import prevents that — the reference survives even inside an `if (DEV)`).
+Gate the import itself so the inspector code is **tree-shaken from production bundles**. A top-level `SemanticNavigator` import prevents that, and so does a `lazy()` declared outside the gate: either way the reference survives even inside an `if (DEV)`, and the build emits the panel's chunk.
 
 ```tsx
 // DevAuditOverlay.tsx
 import { lazy, Suspense, useRef } from "react";
 
-const SemanticNavigator = lazy(() =>
-  import("@real-a11y-dev/react").then((m) => ({ default: m.SemanticNavigator }))
-);
+// Vite: `import.meta.env.DEV`. Webpack/Next: `process.env.NODE_ENV !== "production"`.
+const SemanticNavigator = import.meta.env.DEV
+  ? lazy(() =>
+      import("@real-a11y-dev/react").then((m) => ({ default: m.SemanticNavigator }))
+    )
+  : null;
 
 export function DevAuditOverlay({ children }) {
-  // Vite: `import.meta.env.DEV`. Webpack/Next: `process.env.NODE_ENV !== "production"`.
-  if (!import.meta.env.DEV) return <>{children}</>;
-
   const rootRef = useRef<HTMLDivElement>(null);
+
+  if (!SemanticNavigator) return <>{children}</>;
 
   return (
     <div ref={rootRef} style={{ display: "grid", gridTemplateColumns: "1fr 380px" }}>
@@ -269,7 +271,7 @@ export function DevAuditOverlay({ children }) {
 }
 ```
 
-Production builds: the `DEV` branch is dead-code-eliminated and `@real-a11y-dev/react` never enters the final bundle. Dev builds: the inspector loads on demand as its own chunk.
+Production builds: the `DEV` branch, and the `import()` inside it, are dead-code-eliminated, and `@real-a11y-dev/react` never enters the final bundle. Dev builds: the inspector loads on demand as its own chunk.
 
 ### Reacting to tree changes
 
