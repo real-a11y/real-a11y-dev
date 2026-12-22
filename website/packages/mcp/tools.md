@@ -804,6 +804,12 @@ Set to `1` to permit auditing `file://` URLs. Off by default — an agent that c
 
 Path to a saved login session — a Playwright storage-state JSON (cookies + origin storage) — loaded into every launched context so pages open already authenticated. Create it out-of-band (e.g. the CLI's `login` helper); it is **never** a tool parameter, so session tokens stay out of the agent's context. When set, [`open_page`](#open-page) tells the agent the session is active so it won't try to log in. At startup the server verifies the path is a readable file containing a valid storage-state shape (`"cookies"` / `"origins"`) and refuses to start otherwise; errors quote the path only, never its contents. Cannot be combined with [`REAL_A11Y_MCP_CDP`](#real-a11y-mcp-cdp) (a CDP connection carries its own session).
 
+### `REAL_A11Y_MCP_INIT_SCRIPT`
+
+*string (path) · optional.*
+
+Path to a JavaScript file run in every page the server opens, before the page's own scripts, on each load — including a page an action navigates to. Use it for state your tests set up before they navigate and a saved session can't carry, such as the `sessionStorage` a dev-only mock layer reads. Like [`REAL_A11Y_MCP_STORAGE_STATE`](#real-a11y-mcp-storage-state), it is operator configuration and **never** a tool parameter: an agent that could pass a script could run any code in the pages it audits, signed-in ones included. The server reads it at startup and refuses to start if the file is missing or doesn't parse. If it throws in a page's top frame, [`open_page`](#open-page) fails with an error naming it and what it threw, rather than leave the agent a page in its default state. Each script runs in its own function scope, so leave anything for the page on `window` or in storage. Under [`REAL_A11Y_MCP_CDP`](#real-a11y-mcp-cdp) it runs in the tabs the server opens, never in the attached browser's other tabs.
+
 ### `REAL_A11Y_MCP_ALLOWED_ORIGINS`
 
 *comma-separated origins · optional.*

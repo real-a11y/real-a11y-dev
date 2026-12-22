@@ -176,7 +176,8 @@ security rules.
 
 All server behavior is set through `REAL_A11Y_MCP_*` environment variables, in
 the `"env"` block of the config above — attaching to a running Chrome over CDP,
-headful mode, `file://` access, a saved login session, origin pinning, and the
+headful mode, `file://` access, a saved login session, a script run before
+each page loads (`REAL_A11Y_MCP_INIT_SCRIPT`), origin pinning, and the
 named-session limits (`REAL_A11Y_MCP_MAX_SESSIONS`,
 `REAL_A11Y_MCP_SESSION_IDLE_TIMEOUT_MS`). Each one, with its values and
 security notes, is documented in

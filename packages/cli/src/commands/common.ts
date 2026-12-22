@@ -1,6 +1,7 @@
 /** Shared target/flag plumbing for the browser-driving commands. */
 
-import type { BrowserSession } from "@real-a11y-dev/browser";
+import type { BrowserSession, InitScript } from "@real-a11y-dev/browser";
+import { readInitScript } from "@real-a11y-dev/browser";
 import {
   DEFAULT_ROOT,
   pageIdOf,
@@ -10,14 +11,10 @@ import {
 } from "@real-a11y-dev/snapshot";
 
 import { type FlagValues, parseOpenOptions } from "../args.js";
-import {
-  asStringArray,
-  parsePageStorageState,
-  resolveConfig,
-  type ConfigPage,
-} from "../config.js";
+import { asStringArray, resolveConfig, type ConfigPage } from "../config.js";
 import { CliError } from "../exit.js";
 import { assertWritableTarget } from "../output.js";
+import { parsePageInitScript, parsePageStorageState } from "../page-paths.js";
 import type { PageReport } from "../render/json.js";
 import {
   noteCrossOrigin,
@@ -180,21 +177,39 @@ function parseEnvPages(env: string): ConfigPage[] {
       ...(o.exclude === undefined
         ? {}
         : { exclude: asStringArray(o.exclude, `A11Y_PAGES[${i}].exclude`) }),
-      // And `storageState`, for the same reason: dropped silently, a page meant
-      // to be read signed in would be read signed out and exit 0. There is no
-      // config file here to resolve a relative path against, so it resolves
-      // against the directory the command runs from, as `--storage-state` does.
-      ...(o.storageState === undefined
-        ? {}
-        : {
-            storageState: parsePageStorageState(
-              o.storageState,
-              `A11Y_PAGES[${i}].storageState`,
-              process.cwd(),
-            ),
-          }),
+      ...envPagePaths(o, i),
     };
   });
+}
+
+/**
+ * An `A11Y_PAGES` entry's path-valued keys, for the same reason it takes
+ * `rootSelector`. Dropped silently, a `storageState` page meant to be read
+ * signed in would be read signed out, and an `initScript` page in its default
+ * state, each exiting 0. There is no config file here to resolve a relative
+ * path against, so each resolves against the directory the command runs
+ * from, as `--storage-state` and `--init-script` do.
+ */
+function envPagePaths(
+  o: Record<string, unknown>,
+  i: number,
+): Pick<ConfigPage, "storageState" | "initScript"> {
+  const out: Pick<ConfigPage, "storageState" | "initScript"> = {};
+  if (o.storageState !== undefined) {
+    out.storageState = parsePageStorageState(
+      o.storageState,
+      `A11Y_PAGES[${i}].storageState`,
+      process.cwd(),
+    );
+  }
+  if (o.initScript !== undefined) {
+    out.initScript = parsePageInitScript(
+      o.initScript,
+      `A11Y_PAGES[${i}].initScript`,
+      process.cwd(),
+    );
+  }
+  return out;
 }
 
 /**
@@ -338,16 +353,78 @@ export function pageStorageStateOf(
 }
 
 /**
- * Refuse a page list whose entries carry their own `storageState` where one
- * can't be honoured: `--cdp` reads in the attached browser's own session, and
- * a `--session` holds one browser context, signed in (or not) when it
- * started. Reading those pages in whichever session that is would audit them
- * signed in or out against what the config says, and exit 0.
+ * The init scripts one page of a page-set run (`audit`, `snapshot`) runs, as
+ * paths, in order: the run's, then the page's own.
+ *
+ * The run's is `--init-script`, typed or seeded from `defaults.initScript`.
+ * A page's own `initScript` adds to it, as a page's `exclude` adds to the
+ * default list; `null` leaves the config default out of the page, but not a
+ * typed flag, which overrides the page as a typed `--storage-state` does.
  */
-export function assertPageStorageStatesHonoured(
-  pages: readonly Pick<ConfigPage, "name" | "storageState">[],
+export function pageInitScriptsOf(
+  page: Pick<ConfigPage, "initScript">,
+  flags: FlagValues,
+  seeded: ReadonlySet<string>,
+): string[] {
+  const flag = flags["init-script"];
+  const fromFlag = typeof flag === "string" ? flag : undefined;
+  const typed = fromFlag !== undefined && !seeded.has("init-script");
+  const run = page.initScript === null && !typed ? undefined : fromFlag;
+  const own = typeof page.initScript === "string" ? page.initScript : undefined;
+  return [run, own].filter((path): path is string => path !== undefined);
+}
+
+/**
+ * Read and syntax-check each script at `paths` now, so a missing or broken one
+ * fails the run (exit 2) before any browser launches.
+ */
+export function readInitScripts(paths: readonly string[]): InitScript[] {
+  return paths.map((path) => {
+    try {
+      return readInitScript(path);
+    } catch (err) {
+      throw new CliError(
+        err instanceof Error ? err.message : String(err),
+        "--init-script (and initScript in a11y.config.json) names a JavaScript file, run in the page before its own scripts.",
+      );
+    }
+  });
+}
+
+/** `{ initScripts }` for a session that runs any, read now; else nothing. */
+function initScriptsOf(
+  paths: readonly string[],
+): Pick<SessionFlags, "initScripts"> {
+  return paths.length ? { initScripts: readInitScripts(paths) } : {};
+}
+
+/**
+ * Refuse a page list whose entries carry their own `storageState` or
+ * `initScript` where one can't be honoured. `--cdp` reads in the attached
+ * browser's own session, so it can't load a page's `storageState`, and it
+ * won't run a script a config chose in the user's own browser. A
+ * `--session` holds one browser context and one tab, set up when it started,
+ * so it can honour neither. Reading those pages anyway would audit them in a
+ * state the config doesn't describe, and exit 0.
+ */
+export function assertPageSessionsHonoured(
+  pages: readonly Pick<ConfigPage, "name" | "storageState" | "initScript">[],
   flags: FlagValues,
 ): void {
+  const script = pages.find((p) => p.initScript !== undefined);
+  const ownScript = pages.find((p) => typeof p.initScript === "string");
+  if (ownScript !== undefined && typeof flags.cdp === "string") {
+    throw new CliError(
+      `page "${ownScript.name}" sets its own initScript, which --cdp won't run.`,
+      "a config can't run a script in your own browser — pass --init-script to run one beside --cdp, or run without --cdp.",
+    );
+  }
+  if (script !== undefined && typeof flags.session === "string") {
+    throw new CliError(
+      `page "${script.name}" sets its own initScript, which --session can't honour.`,
+      "a session runs the init scripts it started with on every page — run without --session (or defaults.session), or move the script to --init-script / defaults.initScript.",
+    );
+  }
   const own = pages.find((p) => p.storageState !== undefined);
   if (own === undefined) return;
   const where = `page "${own.name}" sets its own storageState`;
@@ -399,6 +476,11 @@ function auditOrigins(flags: FlagValues): string[] {
 export function sessionFlags(
   flags: FlagValues,
   targets: readonly Target[] = [],
+  /** The init scripts' paths, when not just `--init-script`'s (a page-set
+   *  run's page, see {@link pageInitScriptsOf}). */
+  initScriptPaths: readonly string[] = typeof flags["init-script"] === "string"
+    ? [flags["init-script"]]
+    : [],
 ): SessionFlags {
   const explicitChromePath =
     typeof flags["chrome-path"] === "string" ? flags["chrome-path"] : undefined;
@@ -412,6 +494,7 @@ export function sessionFlags(
     ...(explicitChromePath ? { chromePath: explicitChromePath } : {}),
     ...(realA11yChromePath ? { realA11yChromePath } : {}),
     ...(realA11yBrowsersDir ? { realA11yBrowsersDir } : {}),
+    ...initScriptsOf(initScriptPaths),
   };
   const stateFlag = flags["storage-state"];
   if (typeof stateFlag !== "string") return base;

@@ -20,8 +20,8 @@ import {
   type FlagValue,
   type FlagValues,
 } from "./args.js";
+import { cdpDroppedDefaultsWarning } from "./cdp-warning.js";
 import {
-  cdpDroppedDefaultsWarning,
   configSource,
   describeConfigSource,
   droppedByCdp,

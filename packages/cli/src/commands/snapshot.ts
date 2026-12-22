@@ -63,13 +63,13 @@ import { assertAllowedUrl, normalizeTarget } from "../url-gate.js";
 import { CLI_VERSION } from "../version.js";
 
 import {
-  assertPageStorageStatesHonoured,
+  assertPageSessionsHonoured,
   ensurePageOpen,
   outputOf,
   resolvePageList,
   type Target,
 } from "./common.js";
-import { byStorageState, shared, type PageSessions } from "./page-sessions.js";
+import { byPageSession, shared, type PageSessions } from "./page-sessions.js";
 
 /**
  * The views a snapshot measures. Native carries no tab order, so `tabs` is
@@ -243,7 +243,7 @@ export function validateSnapshot(
   flags: FlagValues,
 ): { targets: (Target & { page: ConfigPage })[]; configPath?: string } {
   const resolved = resolveSnapshotTargets(positionals, flags);
-  assertPageStorageStatesHonoured(
+  assertPageSessionsHonoured(
     resolved.targets.map((t) => t.page),
     flags,
   );
@@ -526,7 +526,7 @@ export async function runSnapshotOnSession(
   flags: FlagValues,
 ): Promise<number> {
   const resolved = resolveSnapshotTargets(positionals, flags);
-  assertPageStorageStatesHonoured(
+  assertPageSessionsHonoured(
     resolved.targets.map((t) => t.page),
     flags,
   );
@@ -645,7 +645,7 @@ export const snapshotCommand: CommandFn = async (
   seeded = new Set(),
 ) => {
   const resolved = validateSnapshot(positionals, flags);
-  const sessions = byStorageState(resolved.targets, flags, seeded);
+  const sessions = byPageSession(resolved.targets, flags, seeded);
   try {
     return await runSnapshot(sessions, flags, resolved);
   } finally {

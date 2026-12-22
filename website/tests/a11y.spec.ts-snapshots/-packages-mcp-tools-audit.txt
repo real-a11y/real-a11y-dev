@@ -2606,6 +2606,27 @@ main
     link "REAL_A11Y_MCP_CDP"
       code "REAL_A11Y_MCP_CDP"
     text "(a CDP connection carries its own session)."
+  heading "REAL_A11Y_MCP_INIT_SCRIPT" (level 3)
+    code "REAL_A11Y_MCP_INIT_SCRIPT"
+  paragraph
+    emphasis "string (path) · optional."
+  paragraph
+    text "Path to a JavaScript file run in every page the server opens, before the page's own scripts, on each load — including a page an action navigates to. Use it for state your tests set up before they navigate and a saved session can't carry, such as the"
+    code "sessionStorage"
+    text "a dev-only mock layer reads. Like"
+    link "REAL_A11Y_MCP_STORAGE_STATE"
+      code "REAL_A11Y_MCP_STORAGE_STATE"
+    text ", it is operator configuration and"
+    strong "never"
+    text "a tool parameter: an agent that could pass a script could run any code in the pages it audits, signed-in ones included. The server reads it at startup and refuses to start if the file is missing or doesn't parse. If it throws in a page's top frame,"
+    link "open_page"
+      code "open_page"
+    text "fails with an error naming it and what it threw, rather than leave the agent a page in its default state. Each script runs in its own function scope, so leave anything for the page on"
+    code "window"
+    text "or in storage. Under"
+    link "REAL_A11Y_MCP_CDP"
+      code "REAL_A11Y_MCP_CDP"
+    text "it runs in the tabs the server opens, never in the attached browser's other tabs."
   heading "REAL_A11Y_MCP_ALLOWED_ORIGINS" (level 3)
     code "REAL_A11Y_MCP_ALLOWED_ORIGINS"
   paragraph

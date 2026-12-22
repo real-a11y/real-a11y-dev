@@ -5,9 +5,9 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { COMMANDS, parseOpenOptions, type FlagValues } from "./args.js";
+import { cdpDroppedDefaultsWarning } from "./cdp-warning.js";
 import { sessionFlags } from "./commands/common.js";
 import {
-  cdpDroppedDefaultsWarning,
   clearConfigCache,
   CONFIG_FILENAME,
   configSource,
@@ -88,6 +88,31 @@ describe("loadConfig", () => {
         ),
       ).toThrow(
         "urls[0].storageState must be a path to a saved session, or null to read the page signed out",
+      );
+    }
+  });
+
+  it("accepts initScript: a default and a page's own next to the config, or null", () => {
+    const file = writeConfig({
+      defaults: { initScript: "a11y/hide-dev-overlay.js" },
+      urls: [
+        { url: "http://x/orders", initScript: "a11y/orders-empty.js" },
+        { url: "http://x/raw", initScript: null },
+        { url: "http://x/about" },
+      ],
+    });
+    const { urls, dir, defaults } = loadConfig(file);
+    expect(defaults.initScript).toBe("a11y/hide-dev-overlay.js");
+    expect(urls[0].initScript).toBe(resolve(dir, "a11y/orders-empty.js"));
+    expect(urls[1].initScript).toBeNull();
+    expect("initScript" in urls[2]).toBe(false);
+    for (const bad of ["", 1, true, ["a.js"]]) {
+      expect(() =>
+        loadConfig(
+          writeConfig({ urls: [{ url: "http://x/", initScript: bad }] }),
+        ),
+      ).toThrow(
+        "urls[0].initScript must be a path to a script, or null to leave defaults.initScript out of the page",
       );
     }
   });
@@ -436,6 +461,15 @@ describe("mergeDefaults (virtual flags)", () => {
     expect(cdp["storage-state"]).toBeUndefined(); // suppressed by explicit --cdp
     expect(cdp["wait-until"]).toBe("networkidle"); // unrelated default still seeds
 
+    // A committed config can't choose a script for the user's own browser,
+    // so --cdp keeps a config initScript out too (a typed one still runs).
+    const cdpScript: Record<string, unknown> = { cdp: "http://127.0.0.1:9222" };
+    mergeDefaults(cdpScript, config({ initScript: "a11y/hide.js" }), ALL);
+    expect(cdpScript["init-script"]).toBeUndefined();
+    const noCdp: Record<string, unknown> = {};
+    mergeDefaults(noCdp, config({ initScript: "a11y/hide.js" }), ALL);
+    expect(noCdp["init-script"]).toBe(resolve("/repo", "a11y/hide.js"));
+
     // --md is the alias for --format md, so it excludes a config `format`.
     const md: Record<string, unknown> = { md: true };
     mergeDefaults(md, config({ format: "json" }), ALL);
@@ -535,6 +569,31 @@ describe("droppedByCdp", () => {
       rules: ["image-alt"],
     });
     expect(droppedByCdp({ cdp: CDP }, cfg, ALL)).toEqual([]);
+  });
+
+  it("doesn't name a config initScript a typed --init-script replaced", () => {
+    const values: Record<string, unknown> = {
+      cdp: CDP,
+      "init-script": "mine.js",
+    };
+    const cfg = config({ initScript: "a11y/hide.js" });
+    mergeDefaults(values, cfg, ALL);
+    expect(droppedByCdp(values, cfg, ALL)).toEqual([]);
+  });
+
+  it("names a config initScript --cdp kept out, and how to run one", () => {
+    const values: Record<string, unknown> = { cdp: CDP };
+    const cfg = config({ initScript: "a11y/hide.js", device: "iPhone 13" });
+    mergeDefaults(values, cfg, ALL);
+    const dropped = droppedByCdp(values, cfg, ALL);
+    expect(dropped).toEqual([
+      { key: "initScript", reuses: "nothing" },
+      { key: "device", reuses: "window" },
+    ]);
+    expect(cdpDroppedDefaultsWarning(dropped, "a11y.config.json")).toBe(
+      "real-a11y: warning: --cdp ignores `device` from a11y.config.json — it uses the attached browser's own window.\n" +
+        "real-a11y: warning: --cdp ignores `initScript` from a11y.config.json — a config can't run a script in your own browser; pass --init-script to run one.\n",
+    );
   });
 });
 

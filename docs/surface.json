@@ -300,6 +300,10 @@
             "type": "boolean"
           },
           {
+            "name": "init-script",
+            "type": "string"
+          },
+          {
             "name": "no-annotate",
             "type": "boolean"
           },
@@ -415,6 +419,10 @@
             "name": "help",
             "short": "h",
             "type": "boolean"
+          },
+          {
+            "name": "init-script",
+            "type": "string"
           },
           {
             "name": "name",
@@ -612,6 +620,10 @@
             "type": "boolean"
           },
           {
+            "name": "init-script",
+            "type": "string"
+          },
+          {
             "name": "name",
             "type": "string"
           },
@@ -743,6 +755,10 @@
           {
             "name": "include-generic",
             "type": "boolean"
+          },
+          {
+            "name": "init-script",
+            "type": "string"
           },
           {
             "name": "no-annotate",
@@ -909,6 +925,10 @@
             "type": "boolean"
           },
           {
+            "name": "init-script",
+            "type": "string"
+          },
+          {
             "name": "no-config",
             "type": "boolean"
           },
@@ -1025,6 +1045,10 @@
           {
             "name": "include-generic",
             "type": "boolean"
+          },
+          {
+            "name": "init-script",
+            "type": "string"
           },
           {
             "name": "no-config",
@@ -1180,6 +1204,10 @@
           {
             "name": "include-generic",
             "type": "boolean"
+          },
+          {
+            "name": "init-script",
+            "type": "string"
           },
           {
             "name": "no-config",
@@ -1382,6 +1410,10 @@
             "type": "boolean"
           },
           {
+            "name": "init-script",
+            "type": "string"
+          },
+          {
             "name": "md",
             "type": "boolean"
           },
@@ -1515,6 +1547,10 @@
             "type": "boolean"
           },
           {
+            "name": "init-script",
+            "type": "string"
+          },
+          {
             "name": "no-config",
             "type": "boolean"
           },
@@ -1621,6 +1657,10 @@
             "name": "help",
             "short": "h",
             "type": "boolean"
+          },
+          {
+            "name": "init-script",
+            "type": "string"
           },
           {
             "name": "no-config",
@@ -1736,6 +1776,10 @@
             "type": "boolean"
           },
           {
+            "name": "init-script",
+            "type": "string"
+          },
+          {
             "name": "no-config",
             "type": "boolean"
           },
@@ -1847,6 +1891,10 @@
             "name": "help",
             "short": "h",
             "type": "boolean"
+          },
+          {
+            "name": "init-script",
+            "type": "string"
           },
           {
             "name": "name",
@@ -2012,6 +2060,12 @@
     },
     {
       "name": "REAL_A11Y_MCP_HEADFUL",
+      "packages": [
+        "mcp"
+      ]
+    },
+    {
+      "name": "REAL_A11Y_MCP_INIT_SCRIPT",
       "packages": [
         "mcp"
       ]

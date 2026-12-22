@@ -35,6 +35,7 @@ h1 Commands & flags
     h3 --chrome-path <file>
     h3 --allow-file
     h3 --storage-state <file>
+    h3 --init-script <file>
     h3 --audit-origin <origin>
     h3 --session <name>
     h3 --session-idle-timeout <ms>
