@@ -53,11 +53,6 @@
       "count": 1
     }
   },
-  "packages/core/src/native/value-regions.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "packages/core/src/observation/dom-observer.ts": {
     "max-params": {
       "count": 1

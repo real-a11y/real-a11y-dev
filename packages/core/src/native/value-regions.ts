@@ -439,18 +439,12 @@ export function withholdRegionNames<T extends RawAXNameNode>(
   if (regions.roots.size === 0) return rawNodes;
   return rawNodes.map((raw) => {
     let out = raw;
-    if (hasAXText(String(raw.name?.value ?? ""))) {
-      const winner = winningNameSource(raw);
-      const redact =
-        ((regions.containing.has(raw.nodeId) ||
-          regions.lending.has(raw.nodeId)) &&
-          (winner === undefined || winner.type === "contents")) ||
-        (regions.roots.has(raw.nodeId) && winner?.type === "contents") ||
-        regions.references(raw, "labelledby");
-      if (redact) {
-        const textRun = NATIVE_AX_NAME_SOURCE_ROLES.has(raw.role?.value ?? "");
-        out = { ...out, name: { value: textRun ? "" : REDACTED_VALUE } };
-      }
+    if (
+      hasAXText(String(raw.name?.value ?? "")) &&
+      nameIsRedacted(raw, regions)
+    ) {
+      const textRun = NATIVE_AX_NAME_SOURCE_ROLES.has(raw.role?.value ?? "");
+      out = { ...out, name: { value: textRun ? "" : REDACTED_VALUE } };
     }
     if (raw.description?.value && regions.references(raw, "describedby")) {
       const { description: _dropped, ...rest } = out;
@@ -458,6 +452,21 @@ export function withholdRegionNames<T extends RawAXNameNode>(
     }
     return out;
   });
+}
+
+/**
+ * Whether a node's name has to be withheld: it was taken from contents that
+ * hold a root's value, or it is named by reference to one. See
+ * {@link withholdRegionNames} for the cases.
+ */
+function nameIsRedacted(raw: RawAXNameNode, regions: ValueRegions): boolean {
+  const winner = winningNameSource(raw);
+  return (
+    ((regions.containing.has(raw.nodeId) || regions.lending.has(raw.nodeId)) &&
+      (winner === undefined || winner.type === "contents")) ||
+    (regions.roots.has(raw.nodeId) && winner?.type === "contents") ||
+    regions.references(raw, "labelledby")
+  );
 }
 
 /**
