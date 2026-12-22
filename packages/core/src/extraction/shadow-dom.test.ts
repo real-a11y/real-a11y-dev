@@ -224,6 +224,49 @@ describe("slots", () => {
     expect(find(extractA11yTree(page), "button")).toBeUndefined();
   });
 
+  it("hides what is under an element an aria-hidden slot renders", () => {
+    page.innerHTML = `<x-box><div id="w"><button>Delete</button></div></x-box>`;
+    shadow(page.querySelector("x-box")!, `<slot aria-hidden="true"></slot>`);
+    const tree = extractDomTree(page);
+    const button = find(tree, "button", "Delete")!;
+    expect(button.a11y.isExposedToAT).toBe(false);
+    expect(button.interaction?.ariaHidden).toBe(true);
+  });
+
+  it("hides the assignment of a slot forwarded through an aria-hidden one", () => {
+    page.innerHTML = `<x-outer><button>Delete</button></x-outer>`;
+    const outer = shadow(
+      page.querySelector("x-outer")!,
+      `<x-inner><slot></slot></x-inner>`,
+    );
+    shadow(outer.querySelector("x-inner")!, `<slot aria-hidden="true"></slot>`);
+    const button = find(extractDomTree(page), "button", "Delete");
+    expect(button?.a11y.isExposedToAT).toBe(false);
+    expect(button?.interaction?.ariaHidden).toBe(true);
+  });
+
+  it("keeps a slotted control hidden when only it is re-extracted", () => {
+    // A live tree re-reads one changed element, adding it to the nodes it has.
+    page.innerHTML = `<x-box><div id="w"><button>Delete</button></div></x-box>`;
+    shadow(page.querySelector("x-box")!, `<slot aria-hidden="true"></slot>`);
+    const full = extractDomTree(page);
+    const wrapper = find(full, "generic")!;
+    const patch = extractDomTree(page.querySelector("button")!, {
+      nodes: new Map(full.nodes),
+      parentId: wrapper.id,
+    });
+    expect(patch.nodes.get(patch.rootId)?.a11y.isExposedToAT).toBe(false);
+  });
+
+  it("leaves an aria-hidden slot's text out of its host's name", () => {
+    page.innerHTML = `<x-box role="button"><span>secret</span></x-box>`;
+    shadow(
+      page.querySelector("x-box")!,
+      `<slot aria-hidden="true"></slot><b>shown</b>`,
+    );
+    expect(find(extractA11yTree(page), "button", "shown")).toBeTruthy();
+  });
+
   it("keeps the assignment of a visibility:hidden slot", () => {
     // visibility is inherited but not subtree-hiding: an assigned child may
     // set `visibility:visible` and render. The child's own computed style

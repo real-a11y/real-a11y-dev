@@ -383,3 +383,20 @@ export function assignedThroughAriaHiddenSlot(element: Element): boolean {
   }
   return false;
 }
+
+/**
+ * True if an ancestor of `element` is rendered through an `aria-hidden` slot,
+ * so a partial extraction starting below it still knows what the slot hides.
+ */
+export function inAriaHiddenSlotAbove(element: Element): boolean {
+  const seen = new Set<Element>();
+  for (
+    let el = renderingParent(element);
+    el && !seen.has(el);
+    el = renderingParent(el)
+  ) {
+    seen.add(el);
+    if (assignedThroughAriaHiddenSlot(el)) return true;
+  }
+  return false;
+}

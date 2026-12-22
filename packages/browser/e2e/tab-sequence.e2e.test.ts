@@ -679,14 +679,15 @@ describe("a slotted control behind an aria-hidden slot, in the tab sequence", ()
     expect(await a11yNames()).toContain("end");
   });
 
-  it("keeps a hidden slot's text out of the host's name and the a11y view", async () => {
+  it("keeps a hidden slot's text out of the host's name", async () => {
     await page.setContent(
-      `<div id="h" role="group"><span>secret</span></div>${END}`,
+      `<div id="h" role="button"><span>secret</span></div>${END}`,
     );
     await page.evaluate(() => {
       document.getElementById("h")!.attachShadow({ mode: "open" }).innerHTML =
         `<slot aria-hidden="true"></slot><b>shown</b>`;
     });
+    expect(await a11yNames()).toContain("shown");
     expect((await a11yNames()).join("|")).not.toContain("secret");
   });
 });

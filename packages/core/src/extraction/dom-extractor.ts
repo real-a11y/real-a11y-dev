@@ -41,6 +41,7 @@ import {
   assignedThroughAriaHiddenSlot,
   flatChildNodes,
   flatChildren,
+  inAriaHiddenSlotAbove,
 } from "./flat-tree.js";
 import { hostsNestedDocument, isFocusable } from "./focusability.js";
 import { focusedNodeId, resolveFocusedElement } from "./focused-element.js";
@@ -821,11 +822,17 @@ export function extractDomTree(
   // Any truthy value: a privacy switch that a `"1"` left off would fail open.
   const redactInput = Boolean(options.redactInput);
   // One set of indexes for the whole walk (aria-owner.ts, choice-withholding).
+  // A partial walk starts below the parent it adds to, so what an
+  // `aria-hidden` slot above hides has to be read from the live element.
+  const underHiddenSlot = new Set<string>();
+  if (isPartial && options.parentId && inAriaHiddenSlotAbove(startRoot)) {
+    underHiddenSlot.add(options.parentId);
+  }
   const walkedId = withReadIndexes(startRoot, () =>
     walk(startRoot, options.parentId ?? null, options.baseDepth ?? 0, nodes, {
       styleCache: new WeakMap(),
       descendantText: new WeakMap(),
-      underHiddenSlot: new Set(),
+      underHiddenSlot,
       redactInput,
     }),
   );
