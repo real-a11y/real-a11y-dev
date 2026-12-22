@@ -192,8 +192,11 @@ interface ExtractionResult {
     producer: "dom" | "native";
     chrome?: string;             // native: the Chromium version it was read from
     redactInput?: true;          // built in strict mode
-    exclude?: { selector: string; elements: number }[]; // what the read left out
     document?: string;           // native: the document it was read from
+    root?: string;               // native: the rootSelector the read was scoped to
+    exclude?: { selector: string; elements: number }[]; // what the read left out
+    behindModal?: boolean;       // with exclude: whether an open modal dialog hides the page asked about
+    focusLeftOut?: true;         // native: focus is on something the tree leaves out
   };
 }
 ```
@@ -216,6 +219,8 @@ interface SemanticNode {
                                  // tab order names it "[redacted]" (DOM producer only)
     states: Record<string, string | boolean>; // checked, expanded, pressed, disabled…
     properties: Record<string, string>;       // aria-* properties, keyed without "aria-" (haspopup, level, valuemin, valuemax…)
+    relations?: Partial<Record<"controls" | "details" | "errormessage" | "flowto" | "activedescendant", string[]>>;
+                                 // the ids of the nodes an IDREF attribute names
     isExposedToAT: boolean;
   };
   dom?: {
@@ -224,17 +229,22 @@ interface SemanticNode {
     textContent: string | null;  // direct text-node children only
     descendantText: string;      // truncated text of the whole subtree
     isHidden: boolean;
+    locator?: string;            // native: a CSS locator worked out during the read
   };
   interaction?: {
     isInteractive: boolean;      // has an action; a tabindex="-1" focus target is focusable, not interactive
     isFocusable: boolean;
     isEditable: boolean;
     actions: ActionType[];       // click, focus, type, toggle, select…
+    radioGroup?: string;         // a native radio's group, which Tab stops on once: compare for equality only
+    radioChecked?: true;         // DOM producer: a checked native radio, whatever role the author gave it
+    radioStopLeftOut?: true;     // DOM producer: the group's tab stop is a radio that exclude left out
+    ariaHidden?: true;           // DOM producer: focusable inside aria-hidden="true", a stop that announces nothing
   };
 }
 ```
 
-`dom` and `interaction` are optional in the type. The in-page walk this package runs always fills them, but a tree [read from Chromium](/guide/reading-the-a11y-view#two-producers) has no element behind some of its nodes. Roles follow [How roles are resolved](/guide/reading-the-a11y-view#how-roles-are-resolved), and names [Accessible Names](/guide/accessible-names).
+`dom` and `interaction` are optional in the type. The in-page walk this package runs always fills them, but a tree [read from Chromium](/guide/reading-the-a11y-view#two-producers) has no element behind some of its nodes. Roles follow [How roles are resolved](/guide/reading-the-a11y-view#how-roles-are-resolved), names [Accessible Names](/guide/accessible-names), and `a11y.relations` [Relations](/guide/reading-the-a11y-view#relations).
 
 ### Queries
 

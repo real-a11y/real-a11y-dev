@@ -27,4 +27,4 @@ real-a11y outline http://localhost:3000 --exclude "#dev-overlay" --exclude ".cha
 
 **Every read of Chromium's accessibility tree now leaves out this project's own panels** (the React panel, a mounted inspector), as the in-page reads already did. So `real-a11y tree` and `real-a11y tabs` agree on a page that has one open, and so do `mcp`'s tools and the Playwright adapter's `attach(page)`. A committed native snapshot of a page with a panel open loses the panel's lines. `mcp`'s tools take an `exclude` of their own as of this release, and so does `attach()`.
 
-`inspector`, `react` and `storybook-addon` re-release the bundled `core`, whose in-page read can now leave elements out; nothing they show changes.
+`inspector`, `react` and `storybook-addon` re-release the bundled `core`, whose in-page read can now leave elements out. `inspector` and `react` take an `exclude` of their own as of this release; nothing `storybook-addon` shows changes.

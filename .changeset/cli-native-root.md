@@ -34,4 +34,4 @@ The act commands (`interact`, `click`, `type`, `focus`) still take no `--root` a
 
 `diff --format md` escapes its capture notes, which can now name a page and its root.
 
-`mcp` re-releases the bundled engine. `BrowserSession.nativeTree()`, which it re-exports, accepts `rootSelector`; no tool takes a root yet, and no tool's output changes.
+`mcp` re-releases the bundled engine. `BrowserSession.nativeTree()`, which it re-exports, accepts `rootSelector`, and as of this release its tools take a `rootSelector` of their own.

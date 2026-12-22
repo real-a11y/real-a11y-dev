@@ -438,7 +438,7 @@ await waitForMutations(root);
 Dispatches an action on a `SemanticNode` directly.
 
 ```ts
-import { dispatch } from "@real-a11y-dev/testing";
+import { dispatch, findByRole } from "@real-a11y-dev/testing";
 
 const btn = findByRole(tree, "button", { name: /submit/i });
 await dispatch(btn, "click");
