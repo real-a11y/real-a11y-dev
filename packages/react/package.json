@@ -64,8 +64,8 @@
   "devDependencies": {
     "@real-a11y-dev/core": "workspace:*",
     "@testing-library/react": "^16.3.3",
-    "@types/node": "^26.6.3",
-    "@types/react": "^19.3.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

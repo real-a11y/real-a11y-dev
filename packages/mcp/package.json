@@ -55,7 +55,7 @@
     "start": "node dist/index.js"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "zod": "^4.6.5"
   },
   "peerDependencies": {
@@ -68,8 +68,8 @@
     "@real-a11y-dev/serialize": "workspace:*",
     "@real-a11y-dev/session-registry": "workspace:*",
     "@real-a11y-dev/snapshot": "workspace:*",
-    "@types/node": "^26.6.3",
-    "playwright": "^1.65.1",
+    "@types/node": "^26.6.12",
+    "playwright": "^1.66.1",
     "tsup": "^8.3.0",
     "typescript": "^5.6.0",
     "vitest": "^5.1.1"
