@@ -88,6 +88,26 @@ function slotHidesItsAssignment(
 }
 
 /**
+ * What a slot renders, resolved one slot at a time so that each slot a node is
+ * forwarded through is checked too (`assignedNodes({ flatten: true })` erases
+ * them). Only the `aria-hidden` check is waived, as in {@link flatChildNodes}:
+ * a `hidden`, `inert` or `display: none` slot on the way still renders nothing.
+ */
+function slotRendering(slot: HTMLSlotElement): Node[] {
+  const assigned = slot.assignedNodes();
+  const out: Node[] = [];
+  for (const node of assigned.length > 0
+    ? assigned
+    : Array.from(safeChildNodes(slot))) {
+    if (!isSlot(node)) out.push(node);
+    else if (!slotHidesItsAssignment(node, true)) {
+      out.push(...slotRendering(node));
+    }
+  }
+  return out;
+}
+
+/**
  * A `<details>`' summary: its first `<summary>` child, even with other content
  * before it. A DOM child, not a flat-tree one, so a light-DOM summary slotted
  * into a shadow `<details>` is body like anything else slotted there, and
@@ -168,7 +188,11 @@ export function flatChildNodes(
   for (const child of safeChildNodes(shadow ?? node)) {
     if (isSlot(child)) {
       if (!slotHidesItsAssignment(child, keepAriaHiddenSlots)) {
-        out.push(...child.assignedNodes({ flatten: true }));
+        out.push(
+          ...(keepAriaHiddenSlots
+            ? slotRendering(child)
+            : child.assignedNodes({ flatten: true })),
+        );
       }
     } else out.push(child);
   }
@@ -374,14 +398,22 @@ export function hasSectioningAncestor(element: Element): boolean {
 export function assignedThroughAriaHiddenSlot(element: Element): boolean {
   const seen = new Set<Element>();
   for (
-    let slot = safeAssignedSlot(element);
+    let slot = renderingSlot(element);
     slot && !seen.has(slot);
-    slot = safeAssignedSlot(slot)
+    slot = renderingSlot(slot)
   ) {
     seen.add(slot);
     if (isAriaHiddenValue(safeGetAttribute(slot, "aria-hidden"))) return true;
   }
   return false;
+}
+
+/** The slot that renders `element`: the one it is assigned to, else the one it is fallback content of. */
+function renderingSlot(element: Element): HTMLSlotElement | null {
+  const assigned = safeAssignedSlot(element);
+  if (assigned) return assigned as HTMLSlotElement;
+  const parent = safeParentElement(element);
+  return parent && isSlot(parent) ? parent : null;
 }
 
 /**

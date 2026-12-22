@@ -267,6 +267,37 @@ describe("slots", () => {
     expect(find(extractA11yTree(page), "button", "shown")).toBeTruthy();
   });
 
+  it("hides an aria-hidden slot's fallback content from the a11y view", () => {
+    page.innerHTML = `<x-box></x-box>`;
+    shadow(
+      page.querySelector("x-box")!,
+      `<slot aria-hidden="true"><button>Delete</button></slot>`,
+    );
+    const button = find(extractDomTree(page), "button", "Delete");
+    expect(button?.a11y.isExposedToAT).toBe(false);
+    expect(button?.interaction?.ariaHidden).toBe(true);
+    expect(find(extractA11yTree(page), "button")).toBeUndefined();
+  });
+
+  it("still drops what an inert slot forwards into an aria-hidden one", () => {
+    page.innerHTML = `<x-outer><button>Delete</button></x-outer>`;
+    const outer = shadow(
+      page.querySelector("x-outer")!,
+      `<x-inner><slot inert></slot></x-inner>`,
+    );
+    shadow(outer.querySelector("x-inner")!, `<slot aria-hidden="true"></slot>`);
+    expect(find(extractDomTree(page), "button", "Delete")).toBeUndefined();
+  });
+
+  it("does not let a hidden-slot control's aria-controls keep its target's wrapper", () => {
+    page.innerHTML = `<x-box><button aria-controls="panel">Details</button></x-box><div id="panel"><h2>Panel</h2></div>`;
+    shadow(page.querySelector("x-box")!, `<slot aria-hidden="true"></slot>`);
+    const tree = extractA11yTree(page);
+    expect(find(tree, "button")).toBeUndefined();
+    // The panel's wrapper folds away: the heading hangs from the root.
+    expect(find(tree, "heading", "Panel")?.parentId).toBe(tree.rootId);
+  });
+
   it("keeps the assignment of a visibility:hidden slot", () => {
     // visibility is inherited but not subtree-hiding: an assigned child may
     // set `visibility:visible` and render. The child's own computed style

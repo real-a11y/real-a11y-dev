@@ -673,6 +673,31 @@ describe("a slotted control behind an aria-hidden slot, in the tab sequence", ()
     },
   );
 
+  it("lists and marks a button that is a hidden slot's fallback content", async () => {
+    await page.setContent(`<div id="h"></div>${END}`);
+    await page.evaluate(() => {
+      document.getElementById("h")!.attachShadow({ mode: "open" }).innerHTML =
+        `<slot aria-hidden="true"><button data-t="fb">fb</button></slot>`;
+    });
+    expect(await chromiumSequence()).toEqual(["fb", "end"]);
+    expect(await domSequence()).toEqual(["fb", "end"]);
+    expect(await a11yNames()).not.toContain("fb");
+  });
+
+  it("leaves out a button an inert slot forwards into an aria-hidden one", async () => {
+    await page.setContent(`<div id="o">${B("sb")}</div>${END}`);
+    await page.evaluate(() => {
+      const outer = document
+        .getElementById("o")!
+        .attachShadow({ mode: "open" });
+      outer.innerHTML = `<div id="i"><slot inert></slot></div>`;
+      outer.getElementById("i")!.attachShadow({ mode: "open" }).innerHTML =
+        `<slot aria-hidden="true"></slot>`;
+    });
+    expect(await chromiumSequence()).toEqual(["end"]);
+    expect(await domSequence()).toEqual(["end"]);
+  });
+
   it("leaves the button out of the a11y view", async () => {
     await slotPage(`<slot aria-hidden="true"></slot>`);
     expect(await a11yNames()).not.toContain("sb");
