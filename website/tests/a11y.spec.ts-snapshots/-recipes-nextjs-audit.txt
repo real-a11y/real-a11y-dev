@@ -65,7 +65,7 @@ main
   paragraph "Two options — pick the one that matches your toolchain."
   heading "Option 1 — static gate (fully tree-shaken)" (level 3)
   button "Copy Code"
-  code "// app/components/A11yPanel.tsx "use client"; import { useRef, type ReactNode } from "react"; import dynamic from "next/dynamic"; const SemanticNavigator = dynamic( () => import("@real-a11y-dev/react").then((m) => m.SemanticNavigator), { ssr: false }, ); export function A11yPanel({ children }: { children: ReactNode }) { const rootRef = useRef<HTMLDivElement>(null); // The wrapper renders in every build, so your pages sit in the same DOM in // development and production. In a production build the condition is // statically false: the panel never renders, and its chunk is never // requested. return ( <div ref={rootRef} style={{ display: "contents" }}> {children} {process.env.NODE_ENV === "development" && ( <SemanticNavigator root={rootRef} floating /> )} </div> ); }"
+  code "// app/components/A11yPanel.tsx "use client"; import { useRef, type ReactNode } from "react"; import dynamic from "next/dynamic"; // Gate the `dynamic()` call itself. In a production build the condition is // statically false, so the `import()` inside it is dead code and the build // emits no panel chunk at all. Gating only the JSX below would leave the // `import()` reachable: the chunk would be built, just never requested. const SemanticNavigator = process.env.NODE_ENV === "development" ? dynamic( () => import("@real-a11y-dev/react").then((m) => m.SemanticNavigator), { ssr: false }, ) : null; export function A11yPanel({ children }: { children: ReactNode }) { const rootRef = useRef<HTMLDivElement>(null); // The wrapper renders in every build, so your pages sit in the same DOM in // development and production. return ( <div ref={rootRef} style={{ display: "contents" }}> {children} {SemanticNavigator ? <SemanticNavigator root={rootRef} floating /> : null} </div> ); }"
   paragraph
     text "Note:"
     code "dynamic(..., { ssr: false })"
@@ -74,12 +74,21 @@ main
     text "in the App Router. Putting it in a Server Component throws a build-time error."
   heading "Option 2 — environment flag" (level 3)
   paragraph
-    text "For staging deployments where you want to toggle the panel with an env var, use the component from Option 1 with this condition in place of its"
+    text "For staging deployments where you want the panel in a production build, use the component from Option 1 with this condition in place of its"
     code "NODE_ENV"
     text "check:"
   button "Copy Code"
-  code "{process.env.NEXT_PUBLIC_A11Y === "1" && ( <SemanticNavigator root={rootRef} floating /> )}"
-  paragraph "This ships the panel chunk in the production bundle as a separate chunk — it just doesn't run. Cheaper DX, more bytes."
+  code "const SemanticNavigator = process.env.NEXT_PUBLIC_A11Y === "1" ? dynamic( () => import("@real-a11y-dev/react").then((m) => m.SemanticNavigator), { ssr: false }, ) : null;"
+  paragraph
+    text "Next.js inlines"
+    code "NEXT_PUBLIC_"
+    text "variables when it builds, so the flag is read at build time, not when the page loads: a build with"
+    code "NEXT_PUBLIC_A11Y=1"
+    text "ships the panel chunk and runs it. Next.js inlines only the variables that are set when it builds, though. Build with an explicit"
+    code "NEXT_PUBLIC_A11Y=0"
+    text "to ship no panel at all, as in Option 1. Left unset, the condition stays a runtime read, so the build still emits the panel chunk, even though it never renders. To switch the panel on per visit without a rebuild, gate it at runtime instead, like Pattern 2 in"
+    link "Keep it out of production"
+    text ". That ships the panel chunk in every production build, and only requests it when the gate is true."
   separator
   heading "Unit tests — Vitest + next-intl + Testing Library" (level 2)
   paragraph
