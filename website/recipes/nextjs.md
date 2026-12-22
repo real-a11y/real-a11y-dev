@@ -119,7 +119,7 @@ const SemanticNavigator =
     : null;
 ```
 
-Next.js inlines `NEXT_PUBLIC_` variables when it builds, so the flag is read at build time, not when the page loads: a build with `NEXT_PUBLIC_A11Y=1` ships the panel chunk and runs it, and a build without it ships no panel at all, as in Option 1. To switch the panel on per visit without a rebuild, gate it at runtime instead, like Pattern 2 in [Keep it out of production](/guide/getting-started#keep-it-out-of-production). That ships the panel chunk in every production build, and only requests it when the gate is true.
+Next.js inlines `NEXT_PUBLIC_` variables when it builds, so the flag is read at build time, not when the page loads: a build with `NEXT_PUBLIC_A11Y=1` ships the panel chunk and runs it. Next.js inlines only the variables that are set when it builds, though. Build with an explicit `NEXT_PUBLIC_A11Y=0` to ship no panel at all, as in Option 1. Left unset, the condition stays a runtime read, so the build still emits the panel chunk, even though it never renders. To switch the panel on per visit without a rebuild, gate it at runtime instead, like Pattern 2 in [Keep it out of production](/guide/getting-started#keep-it-out-of-production). That ships the panel chunk in every production build, and only requests it when the gate is true.
 
 ---
 
