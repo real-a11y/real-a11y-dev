@@ -270,9 +270,15 @@ main
   radio "webpack / Next.js" {checked=false}
   radio "vanilla / any bundler" {checked=false}
   button "Copy Code"
-  code "// DevA11y.tsx import { lazy, Suspense } from "react"; const SemanticNavigatorLazy = lazy(async () => { const mod = await import("@real-a11y-dev/react"); return { default: mod.SemanticNavigator }; }); export function DevA11y({ rootRef, ...props }) { if (!import.meta.env.DEV) return null; // Vite replaces with `false` in prod return ( <Suspense fallback={null}> <SemanticNavigatorLazy root={rootRef} {...props} /> </Suspense> ); }"
+  code "// DevA11y.tsx import { lazy, Suspense } from "react"; // Vite replaces `import.meta.env.DEV` with `false` in prod, so the `import()` // is dead code and no panel chunk is emitted. const SemanticNavigatorLazy = import.meta.env.DEV ? lazy(async () => { const mod = await import("@real-a11y-dev/react"); return { default: mod.SemanticNavigator }; }) : null; export function DevA11y({ rootRef, ...props }) { if (!SemanticNavigatorLazy) return null; return ( <Suspense fallback={null}> <SemanticNavigatorLazy root={rootRef} {...props} /> </Suspense> ); }"
   paragraph
-    text "Use it anywhere — it's a no-op in production, and the"
+    text "Use it anywhere — it's a no-op in production. Put the gate on the"
+    code "lazy()"
+    text "or"
+    code "dynamic()"
+    text "call itself, as above, not only on the element it renders: an"
+    code "import(...)"
+    text "that is still reachable in a production build gets its own chunk, even if nothing ever requests it. Gated like this, the production build has no panel code at all, and in development the"
     code "import(...)"
     text "is code-split so the inspector chunk only loads when the gate is true."
   heading "Pattern 2 — runtime query param (useful for staging)" (level 3)
