@@ -37,7 +37,12 @@ import {
   MEDIA_TAGS,
   TEXT_INPUT_TYPES,
 } from "./field-text.js";
-import { flatChildNodes, flatChildren } from "./flat-tree.js";
+import {
+  assignedThroughAriaHiddenSlot,
+  flatChildNodes,
+  flatChildren,
+  inAriaHiddenSlotAbove,
+} from "./flat-tree.js";
 import { hostsNestedDocument, isFocusable } from "./focusability.js";
 import { focusedNodeId, resolveFocusedElement } from "./focused-element.js";
 import { readGeneratedText } from "./generated-content.js";
@@ -576,6 +581,8 @@ interface Extraction {
   readonly redactInput: boolean;
   /** Fresh per extraction, like `styleCache`: an ancestor's preview reuses its children's. */
   readonly descendantText: DescendantTextMemo;
+  /** Ids of the nodes an `aria-hidden` slot renders, and of what is under them. */
+  readonly underHiddenSlot: Set<string>;
 }
 
 /**
@@ -749,6 +756,16 @@ function walk(
   if (!built) return null;
   const { id, node } = built;
 
+  // An element an `aria-hidden` slot renders, and everything under it, is
+  // hidden from AT though no attribute on its light-DOM ancestors says so.
+  if (
+    assignedThroughAriaHiddenSlot(element) ||
+    (parentId !== null && extraction.underHiddenSlot.has(parentId))
+  ) {
+    node.a11y.isExposedToAT = false;
+    extraction.underHiddenSlot.add(id);
+  }
+
   // Commit the finished node. Neither map write can throw, so a node that was
   // built successfully is never orphaned by a later failure.
   getElementRefs().set(id, element);
@@ -766,7 +783,9 @@ function walk(
   // `flatChildren` leaves out what the browser doesn't render even though no
   // style on it says so: a light child no slot takes, a hidden slot's
   // assignment, and a closed <details>' body.
-  for (const child of flatChildren(element)) {
+  // A slot marked `aria-hidden` keeps its assignment here: Tab still reaches
+  // a control in it, and the walk flags the whole assignment hidden from AT.
+  for (const child of flatChildren(element, { keepAriaHiddenSlots: true })) {
     const childId = walk(child, id, depth + 1, nodes, extraction);
     if (childId) {
       node.childIds.push(childId);
@@ -803,10 +822,17 @@ export function extractDomTree(
   // Any truthy value: a privacy switch that a `"1"` left off would fail open.
   const redactInput = Boolean(options.redactInput);
   // One set of indexes for the whole walk (aria-owner.ts, choice-withholding).
+  // A partial walk starts below the parent it adds to, so what an
+  // `aria-hidden` slot above hides has to be read from the live element.
+  const underHiddenSlot = new Set<string>();
+  if (isPartial && options.parentId && inAriaHiddenSlotAbove(startRoot)) {
+    underHiddenSlot.add(options.parentId);
+  }
   const walkedId = withReadIndexes(startRoot, () =>
     walk(startRoot, options.parentId ?? null, options.baseDepth ?? 0, nodes, {
       styleCache: new WeakMap(),
       descendantText: new WeakMap(),
+      underHiddenSlot,
       redactInput,
     }),
   );

@@ -70,17 +70,41 @@ function isSlot(node: Node): node is HTMLSlotElement {
  * Duplicated rather than calling `isSubtreeHidden`, because `role-map`
  * imports this module — keep the two in step.
  */
-function slotHidesItsAssignment(slot: HTMLSlotElement): boolean {
+function slotHidesItsAssignment(
+  slot: HTMLSlotElement,
+  keepAriaHidden = false,
+): boolean {
   if (
     safeHidden(slot) ||
     slot.hasAttribute("inert") ||
-    isAriaHiddenValue(safeGetAttribute(slot, "aria-hidden"))
+    (!keepAriaHidden &&
+      isAriaHiddenValue(safeGetAttribute(slot, "aria-hidden")))
   ) {
     return true;
   }
   const style =
     typeof getComputedStyle === "function" ? getComputedStyle(slot) : null;
   return style?.display === "none" || style?.contentVisibility === "hidden";
+}
+
+/**
+ * What a slot renders, resolved one slot at a time so that each slot a node is
+ * forwarded through is checked too (`assignedNodes({ flatten: true })` erases
+ * them). Only the `aria-hidden` check is waived, as in {@link flatChildNodes}:
+ * a `hidden`, `inert` or `display: none` slot on the way still renders nothing.
+ */
+function slotRendering(slot: HTMLSlotElement): Node[] {
+  const assigned = slot.assignedNodes();
+  const out: Node[] = [];
+  for (const node of assigned.length > 0
+    ? assigned
+    : Array.from(safeChildNodes(slot))) {
+    if (!isSlot(node)) out.push(node);
+    else if (!slotHidesItsAssignment(node, true)) {
+      out.push(...slotRendering(node));
+    }
+  }
+  return out;
 }
 
 /**
@@ -141,8 +165,16 @@ function isTextarea(node: Node): boolean {
  * resolves slots nested through several hosts. A closed `<details>` has only
  * its summary (see {@link isClosedDetails}), and a `<textarea>` has none (see
  * {@link isTextarea}).
+ *
+ * A slot marked `aria-hidden` drops its assignment too, since every name and
+ * text read through here must leave it out. The DOM walk passes
+ * `keepAriaHiddenSlots` instead: Tab still reaches a control in one, so the
+ * tree has to hold it (flagged hidden from AT by the walk).
  */
-export function flatChildNodes(node: Node): Node[] {
+export function flatChildNodes(
+  node: Node,
+  { keepAriaHiddenSlots = false }: { keepAriaHiddenSlots?: boolean } = {},
+): Node[] {
   if (isTextarea(node)) return [];
   if (isClosedDetails(node)) {
     const summary = detailsSummary(node as Element);
@@ -155,8 +187,12 @@ export function flatChildNodes(node: Node): Node[] {
   const out: Node[] = [];
   for (const child of safeChildNodes(shadow ?? node)) {
     if (isSlot(child)) {
-      if (!slotHidesItsAssignment(child)) {
-        out.push(...child.assignedNodes({ flatten: true }));
+      if (!slotHidesItsAssignment(child, keepAriaHiddenSlots)) {
+        out.push(
+          ...(keepAriaHiddenSlots
+            ? slotRendering(child)
+            : child.assignedNodes({ flatten: true })),
+        );
       }
     } else out.push(child);
   }
@@ -209,8 +245,11 @@ export function isRenderedInFlatTree(element: Element): boolean {
  * `nodeType` that input, so a plain `n.nodeType === 1` took the form for no
  * element at all, and the walk dropped it with everything inside it.
  */
-export function flatChildren(element: Element): Element[] {
-  return flatChildNodes(element).filter(
+export function flatChildren(
+  element: Element,
+  options?: { keepAriaHiddenSlots?: boolean },
+): Element[] {
+  return flatChildNodes(element, options).filter(
     (n): n is Element => safeNodeType(n) === ELEMENT_NODE,
   );
 }
@@ -349,4 +388,47 @@ export function hasSectioningAncestor(element: Element): boolean {
   let p = flatParent(element);
   while (p && !tags.includes(safeTagName(p))) p = flatParent(p);
   return p !== null;
+}
+
+/**
+ * True if `element` is rendered through a slot marked `aria-hidden`, directly
+ * or by way of a slot that forwards to it. The slot hides it from AT, though
+ * no attribute on the element or its light-DOM ancestors says so.
+ */
+export function assignedThroughAriaHiddenSlot(element: Element): boolean {
+  const seen = new Set<Element>();
+  for (
+    let slot = renderingSlot(element);
+    slot && !seen.has(slot);
+    slot = renderingSlot(slot)
+  ) {
+    seen.add(slot);
+    if (isAriaHiddenValue(safeGetAttribute(slot, "aria-hidden"))) return true;
+  }
+  return false;
+}
+
+/** The slot that renders `element`: the one it is assigned to, else the one it is fallback content of. */
+function renderingSlot(element: Element): HTMLSlotElement | null {
+  const assigned = safeAssignedSlot(element);
+  if (assigned) return assigned as HTMLSlotElement;
+  const parent = safeParentElement(element);
+  return parent && isSlot(parent) ? parent : null;
+}
+
+/**
+ * True if an ancestor of `element` is rendered through an `aria-hidden` slot,
+ * so a partial extraction starting below it still knows what the slot hides.
+ */
+export function inAriaHiddenSlotAbove(element: Element): boolean {
+  const seen = new Set<Element>();
+  for (
+    let el = renderingParent(element);
+    el && !seen.has(el);
+    el = renderingParent(el)
+  ) {
+    seen.add(el);
+    if (assignedThroughAriaHiddenSlot(el)) return true;
+  }
+  return false;
 }

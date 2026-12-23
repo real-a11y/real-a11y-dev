@@ -24,7 +24,12 @@ import {
   safeMatches,
   safeOwnerDocument,
 } from "./clobber-safe.js";
-import { deepQuerySelectorAll, idScope } from "./flat-tree.js";
+import {
+  assignedThroughAriaHiddenSlot,
+  deepQuerySelectorAll,
+  idScope,
+  inAriaHiddenSlotAbove,
+} from "./flat-tree.js";
 import { withholdsChoiceItem } from "./strict-mode.js";
 import { isHiddenOnlyByVisibility } from "./visibility-hidden.js";
 
@@ -203,7 +208,11 @@ export function resolveRelationsIn(
     if (
       id &&
       nodes.has(id) &&
-      (el !== root || safeMatches(el, SOURCE_SELECTOR))
+      (el !== root || safeMatches(el, SOURCE_SELECTOR)) &&
+      // What an `aria-hidden` slot renders refers to nothing AT can reach: the
+      // walk keeps it for Tab, and its relations must not hold a target's
+      // generic wrapper in the a11y view.
+      !(assignedThroughAriaHiddenSlot(el) || inAriaHiddenSlotAbove(el))
     ) {
       sources.add(id);
     }
