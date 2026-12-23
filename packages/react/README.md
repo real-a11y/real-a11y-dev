@@ -6,6 +6,8 @@ Native React integration for [Real A11y](https://real-a11y.dev) — hooks and a 
 npm install -D @real-a11y-dev/react
 ```
 
+The panel is a development tool. Gate the import itself on a development build flag, so it never ships to end users: a top-level `SemanticNavigator` import keeps the whole renderer in the production bundle, even inside an `if (DEV)`. See [Keep it out of production](https://real-a11y.dev/guide/getting-started#keep-it-out-of-production) for the Vite, Next.js and vanilla gating patterns.
+
 ## Quick start
 
 ```tsx
