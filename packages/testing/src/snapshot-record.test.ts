@@ -595,6 +595,50 @@ describe("snapshot recorder", () => {
       expect(JSON.stringify(record!.tree)).not.toContain("radioChecked");
     });
 
+    it("keeps the Tab view for a radio group that spans an editor boundary", () => {
+      const box = boxedTabSequenceSnapshot(
+        mount(
+          `<form><input type="radio" name="r" aria-label="Outside"><div contenteditable="true" role="textbox" aria-label="Notes"><span contenteditable="false"><input type="radio" name="r" aria-label="Inside" checked></span></div></form>`,
+        ),
+      );
+      a11ySnapshotSerializer.serialize(box);
+
+      const [record] = records();
+      // The text lists the editor's radio, and the record still opens on the Tab view.
+      expect(box.text.split("\n")).toHaveLength(2);
+      expect(box.text).toContain("Notes");
+      expect(record).toMatchObject({ view: "tab" });
+      const tree: ExtractionResult = {
+        ...record!.tree!,
+        nodes: new Map(record!.tree!.nodes),
+      };
+      expect(getTabSequence(tree).map((n) => n.a11y.name)).toEqual([
+        "Notes",
+        "[redacted]",
+      ]);
+      expect(JSON.stringify(record!.tree)).not.toContain("radioChecked");
+    });
+
+    it("leaves a radio group outside every editor as it was", () => {
+      a11ySnapshotSerializer.serialize(
+        boxedTabSequenceSnapshot(
+          mount(
+            `<input type="radio" name="q" aria-label="Q1"><input type="radio" name="q" aria-label="Q2" checked><div contenteditable="true" role="textbox" aria-label="Notes"><span contenteditable="false"><input type="radio" name="r" aria-label="Inside"></span></div>`,
+          ),
+        ),
+      );
+      const [record] = records();
+      expect(record).toMatchObject({ view: "tab" });
+      const radios = record!
+        .tree!.nodes.map(([, n]) => n)
+        .filter((n) => n.a11y.name === "Q1" || n.a11y.name === "Q2");
+      expect(radios).toHaveLength(2);
+      for (const radio of radios) {
+        expect(radio.interaction).not.toHaveProperty("radioStopLeftOut");
+        expect(radio.interaction?.radioGroup).toBeDefined();
+      }
+    });
+
     it("keeps an editor's tab stops in place, without their names", () => {
       const root = mount(COMPOSER);
       const box = boxedTabSequenceSnapshot(root);

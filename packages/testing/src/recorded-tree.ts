@@ -63,12 +63,24 @@ export function toRecordedTree(tree: ExtractionResult): {
   for (const [editor, ids] of stops)
     for (const id of ids) stopOf.set(id, editor);
   const nodes: [string, SemanticNode][] = [];
+  // Radio groups whose one tab stop is inside an editor. The record keeps that
+  // stop on its own, so the group's radios outside are no stop of it.
+  const heldInEditor = new Set<string>();
   for (const [id, node] of tree.nodes) {
     const editor = stopOf.get(id);
     if (editor !== undefined) {
+      const group = node.interaction?.radioGroup;
+      if (group !== undefined) heldInEditor.add(group);
       nodes.push([id, nameless(node, tree.nodes.get(editor)!)]);
     } else if (!inside.has(id)) {
       nodes.push([id, kept(node, above.has(id), stops.get(id), items.get(id))]);
+    }
+  }
+  if (heldInEditor.size > 0) {
+    for (const [, node] of nodes) {
+      const group = node.interaction?.radioGroup;
+      if (group === undefined || !heldInEditor.has(group)) continue;
+      node.interaction = { ...node.interaction!, radioStopLeftOut: true };
     }
   }
   // A relation names only rows the record still holds: what an editor holds
@@ -328,8 +340,14 @@ function nameless(node: SemanticNode, editor: SemanticNode): SemanticNode {
     },
   };
   if (node.interaction) {
-    // `radioChecked` says, like a state, which radio is checked.
-    const { radioChecked: _checked, ...interaction } = node.interaction;
+    // `radioChecked` says, like a state, which radio is checked. The stop
+    // goes without its group, which a record can't tell by (the group's other
+    // radios are marked out of the sequence instead, in `toRecordedTree`).
+    const {
+      radioChecked: _checked,
+      radioGroup: _group,
+      ...interaction
+    } = node.interaction;
     out.interaction = interaction;
   }
   if (node.dom) {
