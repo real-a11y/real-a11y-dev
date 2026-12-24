@@ -512,7 +512,7 @@ The headline cross-deploy workflow — diff prod against a preview in one sessio
 That works because only the **origin** differs. Checkpoints deliberately survive navigation, so it is just as easy to check one route and diff another by accident — and there the structural summary would report the whole page as rewritten. When the two sides are different pages, the diff says so and drops that section:
 
 ```
-Live page vs. saved checkpoint "pricing": 0 new, 0 fixed, 0 changed, 3 unchanged.
+Live page vs. saved checkpoint "pricing": 3 new, 3 fixed, 0 changed, 0 unchanged.
 NOTE: different page — the base was captured at `https://example.com/pricing`,
 this side at `https://example.com/careers`. The structural summary is suppressed:
 two different pages differ almost everywhere, so it would describe a rewrite, not
