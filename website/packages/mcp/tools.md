@@ -516,7 +516,8 @@ Live page vs. saved checkpoint "pricing": 0 new, 0 fixed, 0 changed, 3 unchanged
 NOTE: different page — the base was captured at `https://example.com/pricing`,
 this side at `https://example.com/careers`. The structural summary is suppressed:
 two different pages differ almost everywhere, so it would describe a rewrite, not
-a regression. Findings are still matched by fingerprint.
+a regression. The findings are NOT compared either — these are two pages, so the
+base's are reported fixed and this side's new.
 ```
 
 "Different page" means the **path, query or fragment** differs. Host, port and scheme are ignored on purpose: that is exactly the prod-vs-preview diff above, and the structural summary is the whole point of it. An address that can't be parsed is never treated as a mismatch — silently dropping the section on a guess would be worse than printing a noisy one.
@@ -839,7 +840,6 @@ How long the server keeps sessions alive with no tool call before closing them a
 
 Both variables must be non-negative integers; anything else — hex, a fraction, a stray character — refuses to start rather than run a limit nobody chose. Unset, empty, or whitespace-only means the default (never `0`, which would disable the timer).
 
-::: tip Proxy
 ### `REAL_A11Y_REDACT_INPUT`
 
 Set to `1` for the strict mode: **no field value and no rich-text editor content** in any tool result. By default the live reads show what each field holds, the way a screen reader announces it, and withhold only fields whose markup marks them secret (`type="password"`, a credential or payment `autocomplete`) as `[redacted]` — so what users entered in ordinary fields, and drafts in a composer, reach the agent's context and the model provider behind it. Turn this on when that is not acceptable: a page whose plain text fields hold secrets the markup doesn't mark, or a deployment where field contents must never leave the machine. Under it, `diff_tree` reports no value changes, `checkpoint_findings` ignores `values`, and inside an editor a name computed from the typed text reads `[redacted]` — in the [timeline](#timeline) too, where an announcement of an editor's text reads `[redacted]` as well. `1` / `true` turn it on; unset, `0` or `false` leave it off; any other value refuses to start rather than guess.
@@ -848,5 +848,6 @@ Set to `1` for the strict mode: **no field value and no rich-text editor content
 "env": { "REAL_A11Y_REDACT_INPUT": "1" }
 ```
 
+::: tip Proxy
 There is no `REAL_A11Y_MCP_PROXY` variable — Chromium doesn't honor `HTTP_PROXY`/`HTTPS_PROXY` on its own, and a proxy is a **programmatic** `BrowserSession` constructor option, not read from the environment by the stdio server. Configure it only if you embed `BrowserSession` directly. There, a `bypass` that names a loopback host (`localhost`, `127.0.0.1`, …) keeps every loopback host off the proxy, whichever Playwright you run.
 :::

@@ -269,10 +269,14 @@ different jobs.
   its best-practice extras. For contrast,
   focus visibility, and other rendered/interactive checks, pair it with
   [axe-core](https://github.com/dequelabs/axe-core) and manual testing.
-- **Fidelity follows the engine.** The tree is a reimplementation of
-  accessible-name / role computation, not the browser's native accessibility tree.
-  It is tuned to match what assistive tech announces, but can diverge on edge
-  cases.
+- **Fidelity follows the engine.** The tree is Chromium's own accessibility
+  tree, read over CDP: the reads, the audits, the checkpoints and the act tools'
+  targeting all see what Chromium gives assistive technology, so they follow
+  Chromium, quirks included. Two things walk the DOM in the page instead:
+  [`get_tab_order`](/packages/mcp/tools#get-tab-order), since Chromium's tree
+  knows which nodes are focusable but not the Tab sequence, and the
+  [timeline](/packages/mcp/tools#timeline), since the order of focus moves and
+  announcements exists only in the page.
 - **A modal dialog hides the page.** While one is open, Chromium's tree holds
   only the dialog, so `audit_page` skips the missing-`<h1>` and
   missing-`<main>` checks and says so on a `Skipped:` line. Audit again with
