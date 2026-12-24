@@ -1858,7 +1858,7 @@ main
     strong "origin"
     text "differs. Checkpoints deliberately survive navigation, so it is just as easy to check one route and diff another by accident — and there the structural summary would report the whole page as rewritten. When the two sides are different pages, the diff says so and drops that section:"
   button "Copy Code"
-  code "Live page vs. saved checkpoint "pricing": 0 new, 0 fixed, 0 changed, 3 unchanged. NOTE: different page — the base was captured at `https://example.com/pricing`, this side at `https://example.com/careers`. The structural summary is suppressed: two different pages differ almost everywhere, so it would describe a rewrite, not a regression. Findings are still matched by fingerprint."
+  code "Live page vs. saved checkpoint "pricing": 3 new, 3 fixed, 0 changed, 0 unchanged. NOTE: different page — the base was captured at `https://example.com/pricing`, this side at `https://example.com/careers`. The structural summary is suppressed: two different pages differ almost everywhere, so it would describe a rewrite, not a regression. The findings are NOT compared either — these are two pages, so the base's are reported fixed and this side's new."
   paragraph
     text ""Different page" means the"
     strong "path, query or fragment"
@@ -2693,7 +2693,6 @@ main
     text "Both variables must be non-negative integers; anything else — hex, a fraction, a stray character — refuses to start rather than run a limit nobody chose. Unset, empty, or whitespace-only means the default (never"
     code "0"
     text ", which would disable the timer)."
-  paragraph "Proxy"
   heading "REAL_A11Y_REDACT_INPUT" (level 3)
     code "REAL_A11Y_REDACT_INPUT"
   paragraph
@@ -2730,6 +2729,7 @@ main
     text "leave it off; any other value refuses to start rather than guess."
   button "Copy Code"
   code ""env": { "REAL_A11Y_REDACT_INPUT": "1" }"
+  paragraph "Proxy"
   paragraph
     text "There is no"
     code "REAL_A11Y_MCP_PROXY"
