@@ -64,7 +64,8 @@ Diffing prod against a preview is the headline workflow, so only the **origin** 
 allowed to differ. When the two sides are different pages — a different path,
 query or fragment — the diff tools say so and drop the advisory structural
 summary, which across unrelated routes describes a rewrite rather than a
-regression. Findings still match by fingerprint.
+regression. The findings are not compared either: on two different pages the
+base's are reported fixed and this side's new.
 
 **Tree checkpoints** — capture the tree, interact, then see exactly what an interaction changed for a screen reader. Held outside the page, so a navigation is reported as a replaced document rather than silently losing the baseline.
 
