@@ -17,6 +17,12 @@
   also touches dogfood code.
 -->
 
+## Unreleased
+
+- Internal refactor, no behaviour change: the role-filtered list and the TAB
+  view handle Enter and type-ahead in two shared helpers
+  ([#932](https://github.com/real-a11y/real-a11y-dev/pull/932)).
+
 ## 0.1.24
 
 ### Patch Changes

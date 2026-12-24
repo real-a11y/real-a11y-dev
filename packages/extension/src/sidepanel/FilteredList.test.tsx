@@ -220,6 +220,80 @@ describe("FilteredListView", () => {
     expect(highlighted).toHaveLength(before);
   });
 
+  it("runs a row's action on Enter and the stepper keys, and types ahead on the rest", () => {
+    const calls: string[] = [];
+    const props: Partial<Parameters<typeof FilteredListView>[0]> = {
+      roleFilter: "form",
+      items: [
+        { ...item("vol", "Volume"), actions: ["increment", "decrement"] },
+        { ...item("ok", "Accept"), actions: ["click"] },
+        item("list", "Options"),
+      ],
+      onHighlight: (id) => calls.push(`highlight ${id}`),
+      onActivate: (id, action) => calls.push(`activate ${id} ${action}`),
+      onGoToTree: (id) => calls.push(`tree ${id}`),
+    };
+    const press = (key: string, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      act(() => {
+        listbox().dispatchEvent(event);
+      });
+      return { claimed: event.defaultPrevented, calls: calls.splice(0) };
+    };
+
+    show(props);
+    // Plain Enter names no action; the stepper keys name their step.
+    expect(press("Enter")).toEqual({
+      claimed: true,
+      calls: ["activate vol undefined"],
+    });
+    expect(press("Enter", { shiftKey: true })).toEqual({
+      claimed: true,
+      calls: ["activate vol decrement"],
+    });
+    expect(press("+")).toEqual({
+      claimed: true,
+      calls: ["activate vol increment"],
+    });
+
+    // Held back while another action is in flight, and still claimed. It
+    // doesn't fall back to a highlight or the tree.
+    show({ ...props, activateDisabled: true });
+    expect(press("Enter")).toEqual({ claimed: true, calls: [] });
+    expect(press("+")).toEqual({ claimed: true, calls: [] });
+
+    // Type-ahead claims a key that matches no row, and leaves one held with a
+    // modifier to the browser.
+    show(props);
+    expect(press("a", { ctrlKey: true })).toEqual({
+      claimed: false,
+      calls: [],
+    });
+    expect(press("z")).toEqual({ claimed: true, calls: [] });
+    press("Home");
+    expect(press("a")).toEqual({ claimed: true, calls: ["highlight ok"] });
+    // Enter drops the pending "a": "o" starts a new search.
+    expect(press("Enter").calls).toEqual(["activate ok undefined"]);
+    expect(press("o").calls).toEqual(["highlight list"]);
+
+    // A row with nothing to do is highlighted, or opened in the tree where
+    // the page can't be highlighted. A held-back action doesn't stop either.
+    show({ ...props, activateDisabled: true });
+    expect(press("Enter").calls).toEqual(["highlight list"]);
+    show({ ...props, onHighlight: undefined });
+    expect(press("Enter").calls).toEqual(["tree list"]);
+
+    // An empty list leaves a type-ahead key alone, and claims Enter.
+    show({ ...props, items: [] });
+    expect(press("a")).toEqual({ claimed: false, calls: [] });
+    expect(press("Enter")).toEqual({ claimed: true, calls: [] });
+  });
+
   it("says what the search left nothing of", () => {
     show({ items: [], query: "nothing here" });
     expect(options()).toHaveLength(0);
