@@ -17,6 +17,10 @@
   also touches dogfood code.
 -->
 
+## Unreleased
+
+- Internal refactor, no behaviour change: the native read's per-field in-page reads move from `native-core.ts` to `native-field-reads.ts` ([#935](https://github.com/real-a11y/real-a11y-dev/pull/935)).
+
 ## 0.1.24
 
 ### Patch Changes
