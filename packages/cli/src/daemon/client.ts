@@ -24,6 +24,7 @@ import { CliError, EXIT } from "../exit.js";
 import { CLI_VERSION } from "../version.js";
 
 import {
+  type RpcError,
   type RpcRequest,
   type RpcResponse,
   createLineReader,
@@ -244,17 +245,7 @@ export class DaemonClient {
               return;
             case "error":
               clear();
-              if (response.error.code === "ESHUTDOWN") {
-                reject(new DaemonTransportError(response.error.message));
-              } else {
-                reject(
-                  new CliError(
-                    response.error.message,
-                    response.error.hint,
-                    response.error.exitCode,
-                  ),
-                );
-              }
+              reject(answeredError(response.error));
               socket.destroy();
               return;
           }
@@ -271,6 +262,18 @@ export class DaemonClient {
       });
     });
   }
+}
+
+/**
+ * The error the daemon answered a request with. One from a daemon that is
+ * shutting down is safe to retry, so a `DaemonTransportError`; any other is
+ * the command's own failure, with its hint and exit code.
+ */
+function answeredError(error: RpcError["error"]): CliError {
+  if (error.code === "ESHUTDOWN") {
+    return new DaemonTransportError(error.message);
+  }
+  return new CliError(error.message, error.hint, error.exitCode);
 }
 
 /**

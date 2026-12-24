@@ -120,3 +120,53 @@ describe("DaemonClient, when its connection ends before the answer", () => {
     });
   });
 });
+
+describe("DaemonClient, when the daemon answers with an error", () => {
+  /** The daemon's answer to the request just sent, as one NDJSON line. */
+  const answer = (error: Record<string, unknown>) =>
+    socket.emit("data", `${JSON.stringify({ id: 1, type: "error", error })}\n`);
+
+  it("lets the request be retried when the daemon is shutting down", async () => {
+    const failed = failure(run());
+    socket.emit("connect");
+    answer({ code: "ESHUTDOWN", message: "daemon is shutting down" });
+    const err = await failed;
+    expect(err).toBeInstanceOf(DaemonTransportError);
+    expect(err).toMatchObject({
+      message: "daemon is shutting down",
+      hint: undefined,
+      exitCode: EXIT.ERROR,
+    });
+    expect(socket.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports any other error as the command's own, with its hint and exit code", async () => {
+    const failed = failure(version());
+    socket.emit("connect");
+    answer({
+      code: "ECOMMAND",
+      message: "no such node",
+      hint: "run tree to list the ids",
+      exitCode: EXIT.FINDINGS,
+    });
+    const err = await failed;
+    expect(err).toBeInstanceOf(CliError);
+    expect(err).not.toBeInstanceOf(DaemonTransportError);
+    expect(err).toMatchObject({
+      message: "no such node",
+      hint: "run tree to list the ids",
+      exitCode: EXIT.FINDINGS,
+    });
+    expect(socket.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps that error when the connection closes after it", async () => {
+    const failed = failure(run());
+    socket.emit("connect");
+    answer({ code: "ECOMMAND", message: "no such node" });
+    socket.emit("close");
+    const err = await failed;
+    expect(err).not.toBeInstanceOf(DaemonTransportError);
+    expect(err).toMatchObject({ message: "no such node", hint: undefined });
+  });
+});
