@@ -5,8 +5,10 @@ Framework-agnostic interactive accessibility tree panel. Embed into any app with
 ## Installation
 
 ```bash
-npm install @real-a11y-dev/inspector
+npm install -D @real-a11y-dev/inspector
 ```
+
+The panel is a development tool (~46 KB gzipped, Preact included). Keep it in `devDependencies`, and load it with a dynamic `import()` behind a development build flag, so it never ships to end users: a `createInspector()` reference left in shipped code keeps the whole renderer in the production bundle. See [Keep it out of production](https://real-a11y.dev/guide/getting-started#keep-it-out-of-production) for the Vite, webpack and vanilla gating patterns.
 
 ## Usage
 
