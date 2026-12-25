@@ -37,7 +37,9 @@ Drive the **packed** server, not a workspace build.
 
 ## Expected
 
-- **2** — the diff reports exactly the introduced delta, nothing more
+- **2** — the diff reports exactly the introduced delta, nothing more. From mcp
+  0.1.0-beta.18 that includes `focus: (none) → button "Open menu"`: the click focuses what it
+  clicks, as a mouse click does. Earlier releases print no focus line for it
 - **3** — an error listing `nth=1 …` / `nth=2 …` candidates, and **no** dispatch.
   Ambiguity must be recoverable from what the error prints
 - **4** — acts on the second node specifically
