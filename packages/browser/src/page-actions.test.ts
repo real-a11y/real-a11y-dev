@@ -6,9 +6,25 @@
 // dispatcher they mirror is tested in.
 
 import { ActionDispatcher, ElementRefMap } from "@real-a11y-dev/core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { pageClick, pageFocus, pageType } from "./page-actions.js";
+import {
+  PAGE_CLICK_SOURCE,
+  type PageActionMarker,
+  pageFocus,
+  pageType,
+} from "./page-actions.js";
+
+/**
+ * `pageClick` exactly as the CDP backend sends it: rebuilt from its source
+ * text, so a reference to anything outside it fails here as it would in the
+ * page.
+ */
+
+const pageClick = new Function(`return ${PAGE_CLICK_SOURCE}`)() as (
+  this: Element,
+  exclude?: readonly string[],
+) => PageActionMarker;
 
 /** Call an in-page function the way `Runtime.callFunctionOn` does: as `this`. */
 function on<A extends unknown[], R>(
@@ -219,6 +235,40 @@ describe("pageClick moves focus as a real click does", () => {
       <input name="assignedSlot"><span id="s">text</span></form></div>`;
     on(pageClick, document.getElementById("s") as Element);
     expect(document.activeElement).toBe(document.getElementById("outer"));
+  });
+
+  it("leaves focus where a focus trap sends it back", () => {
+    // A trap that refocuses the field when anything else takes focus: the
+    // button did take focus, so the climb stops there and blurs nothing.
+    document.body.innerHTML = `<input id="name"><div tabindex="-1"><button id="b">go</button></div>`;
+    const name = document.getElementById("name") as HTMLElement;
+    name.focus();
+    const trap = (e: FocusEvent): void => {
+      if (e.target !== name) name.focus();
+    };
+    document.addEventListener("focusin", trap);
+    onTestFinished(() => document.removeEventListener("focusin", trap));
+    on(pageClick, document.getElementById("b") as Element);
+    expect(document.activeElement).toBe(name);
+  });
+
+  it("moves nothing for a target no pointer can reach (inert)", () => {
+    document.body.innerHTML = `<input id="name"><div inert><button id="b">go</button></div>`;
+    const name = document.getElementById("name") as HTMLElement;
+    name.focus();
+    on(pageClick, document.getElementById("b") as Element);
+    expect(document.activeElement).toBe(name);
+  });
+
+  it("takes focus off the deepest holder, inside a shadow root", () => {
+    document.body.innerHTML = `<x-field></x-field><h1 id="h">Order</h1>`;
+    const host = document.querySelector("x-field") as Element;
+    const shadow = host.attachShadow({ mode: "open" });
+    shadow.innerHTML = `<input id="inner">`;
+    (shadow.getElementById("inner") as HTMLElement).focus();
+    on(pageClick, document.getElementById("h") as Element);
+    expect(shadow.activeElement).toBeNull();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("focuses the redirected control of a composite wrapper", () => {

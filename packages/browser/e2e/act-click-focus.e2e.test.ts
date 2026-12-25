@@ -50,6 +50,9 @@ const page = (extra = "") =>
     <label>Name <input id="name"></label>
     <button type="button" id="save"><span id="label">Save</span></button>
     <button type="button" id="keep" onmousedown="event.preventDefault()">Keep</button>
+    <div id="scroller" style="overflow:auto;height:60px">
+      <h3 id="inside">Inside a scroller</h3><p style="height:400px">long</p>
+    </div>
     <h2 id="out">idle</h2>
   </main>
   <script>
@@ -60,6 +63,7 @@ const page = (extra = "") =>
     };
     for (const id of ["save", "keep"]) document.getElementById(id).onclick = report;
     document.getElementById("title").onclick = report;
+    document.getElementById("inside").onclick = report;
     ${extra}
   </script>
 </body></html>`);
@@ -69,6 +73,11 @@ const NAME: Step = { role: "textbox", name: "Name", css: "#name" };
 const SAVE: Step = { role: "button", name: "Save", css: "#save" };
 const KEEP: Step = { role: "button", name: "Keep", css: "#keep" };
 const TITLE: Step = { role: "heading", name: "Order", css: "#title" };
+const INSIDE: Step = {
+  role: "heading",
+  name: "Inside a scroller",
+  css: "#inside",
+};
 
 // `REAL_A11Y_CHROME_PATH` lets a machine without Playwright's own build run
 // this against another Chromium; both drivers then use the same binary.
@@ -122,6 +131,13 @@ describe("a click act moves focus as a real click does", () => {
       "active: name",
     ],
     ["field, then a heading", [NAME, TITLE], "active: BODY"],
+    // Tab stops on a scroll container with no tabindex, and focus() takes,
+    // but a press doesn't focus it.
+    [
+      "field, then a heading in a scroll container",
+      [NAME, INSIDE],
+      "active: BODY",
+    ],
   ];
 
   for (const [label, steps, expected] of cases) {
@@ -130,6 +146,31 @@ describe("a click act moves focus as a real click does", () => {
       expect(await viaAct(steps)).toBe(expected);
     });
   }
+
+  it("leaves focus in an open modal dialog when the target is behind it", async () => {
+    // A node read before the dialog opened: no pointer can reach it now, so
+    // the click moves no focus, as a press on the backdrop wouldn't.
+    await session.open(
+      dataUrl(`<!doctype html><html><head><title>modal</title></head><body>
+        <main>
+          <button id="behind">Behind</button>
+          <button id="open" onclick="document.getElementById('d').showModal()">Open</button>
+          <dialog id="d"><button id="ok">OK</button></dialog>
+        </main>
+      </body></html>`),
+    );
+    const first = await session.nativeTree();
+    const behind = find(first, "button", "Behind")!;
+    await session.act({
+      nodeId: find(first, "button", "Open")!,
+      action: "click",
+    });
+    await session.act({ nodeId: behind, action: "click" });
+    const after = await session.nativeTree();
+    expect(
+      after.nodes.get(find(after, "button", "OK")!)?.a11y.states?.focused,
+    ).toBe(true);
+  });
 
   it("marks the clicked field focused in the next read", async () => {
     await session.open(page());

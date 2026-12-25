@@ -5,7 +5,7 @@ import {
   type RawAXNameNode,
   type RawNativeAXNode,
 } from "@real-a11y-dev/core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
   backendNodeIdFrom,
@@ -16,7 +16,6 @@ import {
   IN_PAGE_ACTION_SOURCE,
   IN_PAGE_READ_VALUE_SOURCE,
   nativeRelations,
-  pageClick,
   pageFocus,
   pageReadValue,
   pagePreview,
@@ -38,6 +37,13 @@ import {
   type PageFieldRead,
 } from "./native-core.js";
 import { dropWithheldChoiceLinks } from "./native-field-values.js";
+import { PAGE_CLICK_SOURCE } from "./native-page-actions.js";
+
+/** `pageClick` exactly as the panel sends it, rebuilt from its source text. */
+
+const pageClick = new Function(`return ${PAGE_CLICK_SOURCE}`)() as (
+  this: Element,
+) => { ok?: boolean; reason?: string };
 import {
   cdpPageKeys,
   type CdpDomNode,
@@ -2957,6 +2963,21 @@ describe("in-page actions — click moves focus", () => {
     opt.addEventListener("mousedown", (e) => e.preventDefault());
     name.focus();
     on(pageClick, opt);
+    expect(document.activeElement).toBe(name);
+  });
+
+  it("moves nothing for an inert target, and leaves a trap's choice", () => {
+    document.body.innerHTML = `<input id="name"><div inert><button id="i">x</button></div><button id="b">go</button>`;
+    const name = document.getElementById("name") as HTMLElement;
+    name.focus();
+    on(pageClick, document.getElementById("i") as Element);
+    expect(document.activeElement).toBe(name);
+    const trap = (e: FocusEvent): void => {
+      if (e.target !== name) name.focus();
+    };
+    document.addEventListener("focusin", trap);
+    onTestFinished(() => document.removeEventListener("focusin", trap));
+    on(pageClick, document.getElementById("b") as Element);
     expect(document.activeElement).toBe(name);
   });
 });

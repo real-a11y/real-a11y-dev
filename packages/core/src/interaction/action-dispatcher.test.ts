@@ -85,6 +85,41 @@ describe("ActionDispatcher", () => {
       expect(document.activeElement).toBe(document.getElementById("outer"));
     });
 
+    it("leaves focus where a focus trap sends it back", () => {
+      document.body.innerHTML = `<input id="name"><div tabindex="-1"><button id="b">go</button></div>`;
+      const name = document.getElementById("name") as HTMLElement;
+      name.focus();
+      const trap = (e: FocusEvent): void => {
+        if (e.target !== name) name.focus();
+      };
+      document.addEventListener("focusin", trap);
+      refs.set("n1", document.getElementById("b") as Element);
+      dispatcher.dispatch({ nodeId: "n1", action: "click" });
+      document.removeEventListener("focusin", trap);
+      expect(document.activeElement).toBe(name);
+    });
+
+    it("moves nothing for a target no pointer can reach (inert)", () => {
+      document.body.innerHTML = `<input id="name"><div inert><button id="b">go</button></div>`;
+      const name = document.getElementById("name") as HTMLElement;
+      name.focus();
+      refs.set("n1", document.getElementById("b") as Element);
+      dispatcher.dispatch({ nodeId: "n1", action: "click" });
+      expect(document.activeElement).toBe(name);
+    });
+
+    it("takes focus off the deepest holder, inside a shadow root", () => {
+      document.body.innerHTML = `<x-field></x-field><h1 id="h">Order</h1>`;
+      const shadow = (
+        document.querySelector("x-field") as Element
+      ).attachShadow({ mode: "open" });
+      shadow.innerHTML = `<input id="inner">`;
+      (shadow.getElementById("inner") as HTMLElement).focus();
+      refs.set("n1", document.getElementById("h") as Element);
+      dispatcher.dispatch({ nodeId: "n1", action: "click" });
+      expect(shadow.activeElement).toBeNull();
+    });
+
     it("leaves focus alone with moveFocusOnClick: false, and still clicks", () => {
       document.body.innerHTML = `<input id="name"><button id="save">Save</button>`;
       const name = document.getElementById("name") as HTMLElement;

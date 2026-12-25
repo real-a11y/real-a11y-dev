@@ -81,6 +81,7 @@ export interface PageActionMarker {
  */
 export function pageClick(
   this: Element,
+  focusForPress: (target: Element) => void,
   exclude: readonly string[] = [],
 ): PageActionMarker {
   const el = this;
@@ -118,67 +119,136 @@ export function pageClick(
     if (inner) target = inner;
   }
 
-  // The press moves focus, as a real one does: the HTML focusing steps run
-  // with focus trigger "click" before the click event, and a dispatched
-  // `mousedown` has no default action to do it for us. Chromium is the
-  // reference for where focus lands: the nearest focusable inclusive
-  // ancestor in the flat tree, else nowhere (focus leaves what had it), and
-  // nothing moves when the page cancels `mousedown`. No scroll, since a
-  // press doesn't scroll. Each candidate is tried with `focus()`, a no-op
-  // on what can't take focus. Every read goes through a prototype, never
-  // the node: a `<form>` with a control named `parentNode` or `focus`
-  // answers a plain read with the control, and the climb would never end.
-  // A candidate takes focus when it ends up focused or focus moved at all
-  // (its focus handler may send it on, which is the page's choice).
-  // Mirrors core's `moveFocusForPress`.
-  const moveFocusForPress = (start: Element): void => {
-    const get = (proto: object, name: string) =>
-      Object.getOwnPropertyDescriptor(proto, name)!.get!;
-    const nodeType = get(Node.prototype, "nodeType");
-    const parentOf = get(Node.prototype, "parentNode");
-    const slotOf = get(Element.prototype, "assignedSlot");
-    const docActive = get(Document.prototype, "activeElement");
-    const shadowActive = get(ShadowRoot.prototype, "activeElement");
-    const method = (el: Node, name: "focus" | "blur") => {
-      const fn = (Object.getPrototypeOf(el) || {})[name];
-      return typeof fn === "function"
-        ? (fn as (o?: FocusOptions) => void)
-        : null;
-    };
-    const before = docActive.call(document) as Element | null;
-    for (let node: Node | null = start; node;) {
-      const isElement = nodeType.call(node) === 1;
-      const focus = isElement ? method(node, "focus") : null;
-      if (focus) {
-        focus.call(node, { preventScroll: true });
-        const root = Node.prototype.getRootNode.call(node);
-        const now =
-          root instanceof ShadowRoot
-            ? shadowActive.call(root)
-            : docActive.call(document);
-        if (now === node || docActive.call(document) !== before) return;
-      }
-      const parent = ((isElement && slotOf.call(node)) ||
-        parentOf.call(node)) as Node | null;
-      node = parent instanceof ShadowRoot ? parent.host : parent;
-    }
-    const blur = before && method(before, "blur");
-    if (blur && before !== get(Document.prototype, "body").call(document)) {
-      blur.call(before);
-    }
-  };
-
   const base = { bubbles: true, cancelable: true, composed: true, button: 0 };
   const pointer = { ...base, pointerType: "mouse", isPrimary: true };
   target.dispatchEvent(new PointerEvent("pointerdown", pointer));
   const pressed = target.dispatchEvent(new MouseEvent("mousedown", base));
-  if (pressed) moveFocusForPress(target);
+  if (pressed) focusForPress(target);
 
   target.dispatchEvent(new PointerEvent("pointerup", pointer));
   target.dispatchEvent(new MouseEvent("mouseup", base));
   target.dispatchEvent(new MouseEvent("click", base));
   return { ok: true };
 }
+
+/**
+ * Move focus the way a pointer press does, for `pageClick`, which runs it
+ * between `mousedown` and `pointerup`. A real press runs the HTML focusing
+ * steps with focus trigger "click" before the click event; a dispatched
+ * `mousedown` has no default action, so the click does it itself.
+ *
+ * Chromium is the reference for where focus lands, checked with trusted
+ * input: the nearest focusable inclusive ancestor in the flat tree, else
+ * nowhere (focus leaves what had it). A scroll container that is focusable
+ * only because it scrolls takes focus from Tab but not from a press, so the
+ * climb passes it. A target a pointer can't reach (inert, or outside an open
+ * modal dialog) moves nothing. Focusability isn't readable from the DOM, so
+ * each candidate is tried with `focus()`, a no-op on what can't take it, and
+ * takes focus when a focus event fires, wherever the page then sends it.
+ * Known gap: content slotted into a closed shadow root climbs past the
+ * shadow's own control, which page script can't see.
+ *
+ * Every read goes through a prototype, never the node: a `<form>` with a
+ * control named `parentNode` or `focus` answers a plain read with the
+ * control, and the climb would never end. Serialized as source text like
+ * everything here, and handed to `pageClick` by {@link PAGE_CLICK_SOURCE}.
+ * Mirrors core's `moveFocusForPress`.
+ */
+export function pageFocusForPress(target: Element): void {
+  const get = (proto: object, name: string) =>
+    Object.getOwnPropertyDescriptor(proto, name)!.get!;
+  const nodeType = get(Node.prototype, "nodeType");
+  const parentOf = get(Node.prototype, "parentNode");
+  const slotOf = get(Element.prototype, "assignedSlot");
+  const docActive = get(Document.prototype, "activeElement");
+  const shadowActive = get(ShadowRoot.prototype, "activeElement");
+  const method = (el: Node, name: "focus" | "blur") => {
+    const fn = (Object.getPrototypeOf(el) || {})[name];
+    return typeof fn === "function" ? (fn as (o?: FocusOptions) => void) : null;
+  };
+
+  // Unreachable by a pointer: inert, or outside an open modal dialog, read
+  // through every shadow root the target sits in.
+  const blocked = (): boolean => {
+    let modal: Element | null = null;
+    try {
+      modal = document.querySelector("dialog:modal");
+    } catch {
+      // a browser without `:modal`
+    }
+    for (let at: Element = target; ;) {
+      if (modal && modal.contains(at)) modal = null;
+      if (Element.prototype.closest.call(at, "[inert]")) return true;
+      const root = Node.prototype.getRootNode.call(at);
+      if (!(root instanceof ShadowRoot)) return modal !== null;
+      at = root.host;
+    }
+  };
+
+  // A plain read of a clobbered name here only answers "not a scroller".
+  const native =
+    /^(a|area|button|input|select|textarea|iframe|summary|audio|video|object|embed)$/;
+  const scrollerOnly = (el: HTMLElement): boolean => {
+    if (Element.prototype.hasAttribute.call(el, "tabindex")) return false;
+    if (native.test(el.localName)) return false;
+    if (el.isContentEditable === true) return false;
+    const style = getComputedStyle(el);
+    if (!/auto|scroll|overlay/.test(style.overflowX + style.overflowY)) {
+      return false;
+    }
+    return el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth;
+  };
+
+  // Already focused, or a focus event fired, wherever the page then sent it.
+  const takes = (el: Node, focus: (o?: FocusOptions) => void): boolean => {
+    const root = Node.prototype.getRootNode.call(el);
+    const active =
+      root instanceof ShadowRoot
+        ? shadowActive.call(root)
+        : docActive.call(document);
+    if (active === el) return true;
+    let fired = false;
+    const mark = () => {
+      fired = true;
+    };
+    document.addEventListener("focus", mark, true);
+    focus.call(el, { preventScroll: true });
+    document.removeEventListener("focus", mark, true);
+    return fired;
+  };
+
+  // Nothing took it: focus leaves its deepest holder.
+  const blurDeepest = (): void => {
+    let held = docActive.call(document) as Element | null;
+    while (held && held.shadowRoot && held.shadowRoot.activeElement) {
+      held = held.shadowRoot.activeElement;
+    }
+    const blur = held ? method(held, "blur") : null;
+    if (blur && held !== document.body) blur.call(held);
+  };
+
+  if (blocked()) return;
+  for (let node: Node | null = target; node;) {
+    const isElement = nodeType.call(node) === 1;
+    const focus = isElement ? method(node, "focus") : null;
+    if (focus && !scrollerOnly(node as HTMLElement) && takes(node, focus)) {
+      return;
+    }
+    const parent = ((isElement && slotOf.call(node)) ||
+      parentOf.call(node)) as Node | null;
+    node = parent instanceof ShadowRoot ? parent.host : parent;
+  }
+  blurDeepest();
+}
+
+/**
+ * {@link pageClick} as `Runtime.callFunctionOn` takes it: source text that
+ * hands it {@link pageFocusForPress}, since neither can name the other once
+ * serialized. Its arguments are `pageClick`'s after the first.
+ */
+export const PAGE_CLICK_SOURCE = `function (exclude) {
+  return (${String(pageClick)}).call(this, ${String(pageFocusForPress)}, exclude);
+}`;
 
 /**
  * Move real keyboard focus, and report whether the target takes text entry.

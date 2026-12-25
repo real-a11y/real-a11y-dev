@@ -5,6 +5,7 @@ import {
   safeNodeType,
   safeParentNode,
   safeRootNode,
+  safeShadowRoot,
   safeTagName,
 } from "../extraction/clobber-safe.js";
 import { isEditable, isEditingHost } from "../extraction/editing.js";
@@ -137,35 +138,107 @@ function focusMethod(
 }
 
 /**
+ * True when no pointer can reach `target`: it is inert, or an open modal
+ * dialog doesn't hold it, read through every shadow root it sits in.
+ */
+function unreachable(target: Element, doc: Document): boolean {
+  let modal: Element | null = null;
+  try {
+    modal = doc.querySelector("dialog:modal");
+  } catch {
+    // an engine without `:modal`
+  }
+  for (let at: Element = target; ;) {
+    if (modal?.contains(at)) modal = null;
+    if (Element.prototype.closest.call(at, "[inert]")) return true;
+    const root = safeRootNode(at);
+    if (!(root instanceof ShadowRoot)) return modal !== null;
+    at = root.host;
+  }
+}
+
+const NATIVELY_FOCUSABLE =
+  /^(a|area|button|input|select|textarea|iframe|summary|audio|video|object|embed)$/;
+
+/**
+ * A scroll container that is focusable only because it scrolls: Tab stops
+ * on it, but a press doesn't focus it (Chromium, checked with trusted
+ * input), though `focus()` does. A clobbered read only answers "no".
+ */
+function scrollerOnly(el: Element): boolean {
+  const html = el as HTMLElement;
+  if (
+    Element.prototype.hasAttribute.call(el, "tabindex") ||
+    html.isContentEditable === true
+  ) {
+    return false;
+  }
+  if (NATIVELY_FOCUSABLE.test(safeTagName(el))) return false;
+  const view = el.ownerDocument.defaultView;
+  const style = view?.getComputedStyle(el);
+  if (
+    !style ||
+    !/auto|scroll|overlay/.test(style.overflowX + style.overflowY)
+  ) {
+    return false;
+  }
+  return el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth;
+}
+
+/** Already focused, or a focus event fired, wherever the page then sent it. */
+function takesFocus(el: Element, doc: Document): boolean {
+  const root = safeRootNode(el);
+  const active =
+    root instanceof ShadowRoot ? root.activeElement : safeActiveElement(doc);
+  if (active === el) return true;
+  const focus = focusMethod(el, "focus");
+  if (!focus) return false;
+  let fired = false;
+  const mark = (): void => {
+    fired = true;
+  };
+  doc.addEventListener("focus", mark, true);
+  focus.call(el, { preventScroll: true });
+  doc.removeEventListener("focus", mark, true);
+  return fired;
+}
+
+/** Take focus off its deepest holder, through open shadow roots. */
+function blurDeepest(doc: Document): void {
+  let held = safeActiveElement(doc);
+  while (held) {
+    const inner = safeShadowRoot(held)?.activeElement;
+    if (!inner) break;
+    held = inner;
+  }
+  if (held && held !== safeBody(doc)) focusMethod(held, "blur")?.call(held);
+}
+
+/**
  * Move focus the way a pointer press does. A real press runs the HTML
  * focusing steps with focus trigger "click" before the click event fires; a
  * dispatched `mousedown` has no default action, so a synthetic click has to
- * do it itself. Where focus lands follows Chromium: the nearest focusable
- * inclusive ancestor of the target in the flat tree, and when there is none,
- * focus leaves whatever had it. No scroll, as a press doesn't scroll.
+ * do it itself. Where focus lands follows Chromium, checked with trusted
+ * input: the nearest focusable inclusive ancestor of the target in the flat
+ * tree, passing a container focusable only because it scrolls, and when
+ * there is none, focus leaves whatever had it. A target no pointer could
+ * reach moves nothing. No scroll, as a press doesn't scroll.
  *
  * Focusability isn't readable from the DOM, so each candidate is tried with
- * `focus()`, which does nothing on an element that can't take focus. A
- * candidate counts as taking it when it ends up focused or focus moved at
- * all (a focus handler can send it elsewhere, and that's the page's choice).
+ * `focus()`, which does nothing on an element that can't take focus.
  *
- * Mirrored in `browser`'s and the extension's in-page `pageClick`.
+ * Mirrored in `browser`'s and the extension's in-page `pageFocusForPress`.
  */
 function moveFocusForPress(target: Element): void {
   const doc = target.ownerDocument;
-  const before = safeActiveElement(doc);
+  if (unreachable(target, doc)) return;
   for (let node: Node | null = target; node; node = flatParent(node)) {
-    const focus = safeNodeType(node) === 1 ? focusMethod(node, "focus") : null;
-    if (!focus) continue;
-    focus.call(node, { preventScroll: true });
-    const root = safeRootNode(node);
-    const now =
-      root instanceof ShadowRoot ? root.activeElement : safeActiveElement(doc);
-    if (now === node || safeActiveElement(doc) !== before) return;
+    if (safeNodeType(node) !== 1) continue;
+    const el = node as Element;
+    if (!focusMethod(el, "focus") || scrollerOnly(el)) continue;
+    if (takesFocus(el, doc)) return;
   }
-  if (before && before !== safeBody(doc)) {
-    focusMethod(before, "blur")?.call(before);
-  }
+  blurDeepest(doc);
 }
 
 /** Options for {@link ActionDispatcher}. */

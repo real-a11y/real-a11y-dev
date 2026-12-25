@@ -276,7 +276,10 @@ export function TreeView({
     root: Element;
     tree: ExtractionResult;
   } | null>(null);
-  const dispatcherRef = useRef<ActionDispatcher | null>(null);
+  const dispatcherRef = useRef<{
+    focusing: ActionDispatcher;
+    passive: ActionDispatcher;
+  } | null>(null);
   const focusManagerRef = useRef<FocusManager | null>(null);
   const observerRef = useRef<DomObserver | null>(null);
 
@@ -323,9 +326,11 @@ export function TreeView({
     const refs = getElementRefs();
     // A click moves focus as a real press does, except while the panel keeps
     // focus off the host: a same-document panel would lose its own focus.
-    dispatcherRef.current = new ActionDispatcher(refs, {
-      moveFocusOnClick: focusHostOnActivate,
-    });
+    // Both are made here, so turning the option leaves the tree alone.
+    dispatcherRef.current = {
+      focusing: new ActionDispatcher(refs),
+      passive: new ActionDispatcher(refs, { moveFocusOnClick: false }),
+    };
     focusManagerRef.current = new FocusManager(refs);
 
     observerRef.current = new DomObserver(
@@ -366,15 +371,7 @@ export function TreeView({
       pickerRef.current?.teardown();
       pickerRef.current = null;
     };
-  }, [
-    root,
-    viewMode,
-    enablePicker,
-    noteRead,
-    refreshKey,
-    excludeKey,
-    focusHostOnActivate,
-  ]);
+  }, [root, viewMode, enablePicker, noteRead, refreshKey, excludeKey]);
 
   const togglePickMode = useCallback(() => {
     pickerRef.current?.setEnabled(!pickModeOn);
@@ -441,7 +438,11 @@ export function TreeView({
       const request: ActionRequest = { nodeId, action };
       // What the action changes on the page is the user's doing.
       changes.noteAction();
-      const result = dispatcherRef.current?.dispatch(request);
+      const dispatchers = dispatcherRef.current;
+      const dispatcher = focusHostOnActivate
+        ? dispatchers?.focusing
+        : dispatchers?.passive;
+      const result = dispatcher?.dispatch(request);
       // Report what the dispatcher actually returned. Reporting a fabricated
       // success told every consumer the action worked even when the element
       // was gone from the DOM or a handler threw. No dispatcher means no
