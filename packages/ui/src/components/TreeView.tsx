@@ -93,7 +93,9 @@ export interface TreeViewProps {
    *     for it.
    *
    * Other actions (`click`, `toggle`, `submit`, `select`, `type`) are
-   * always dispatched regardless of this flag.
+   * always dispatched regardless of this flag. A `click` moves focus to
+   * its target first, as a real pointer press does, only when this is
+   * `true`; when `false` it clicks and leaves focus where it was.
    */
   focusHostOnActivate?: boolean;
   /**
@@ -319,7 +321,11 @@ export function TreeView({
     flush();
 
     const refs = getElementRefs();
-    dispatcherRef.current = new ActionDispatcher(refs);
+    // A click moves focus as a real press does, except while the panel keeps
+    // focus off the host: a same-document panel would lose its own focus.
+    dispatcherRef.current = new ActionDispatcher(refs, {
+      moveFocusOnClick: focusHostOnActivate,
+    });
     focusManagerRef.current = new FocusManager(refs);
 
     observerRef.current = new DomObserver(
@@ -360,7 +366,15 @@ export function TreeView({
       pickerRef.current?.teardown();
       pickerRef.current = null;
     };
-  }, [root, viewMode, enablePicker, noteRead, refreshKey, excludeKey]);
+  }, [
+    root,
+    viewMode,
+    enablePicker,
+    noteRead,
+    refreshKey,
+    excludeKey,
+    focusHostOnActivate,
+  ]);
 
   const togglePickMode = useCallback(() => {
     pickerRef.current?.setEnabled(!pickModeOn);

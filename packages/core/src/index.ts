@@ -145,7 +145,10 @@ export {
 export { getHeadingLevel } from "./extraction/heading-level.js";
 
 // Interaction
-export { ActionDispatcher } from "./interaction/action-dispatcher.js";
+export {
+  ActionDispatcher,
+  type ActionDispatcherOptions,
+} from "./interaction/action-dispatcher.js";
 export { FocusManager } from "./interaction/focus-manager.js";
 export { ACTION_LABELS, getPrimaryAction } from "./interaction/actions.js";
 export { createPicker } from "./interaction/picker.js";

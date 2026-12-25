@@ -2925,6 +2925,42 @@ describe("in-page actions — click", () => {
   });
 });
 
+describe("in-page actions — click moves focus", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("focuses the target before its click handler runs", () => {
+    document.body.innerHTML = `<input id="name"><button id="save">Save</button>`;
+    const save = document.getElementById("save") as Element;
+    let activeInClick: Element | null = null;
+    save.addEventListener("click", () => {
+      activeInClick = document.activeElement;
+    });
+    expect(on(pageClick, save)).toEqual({ ok: true });
+    expect(activeInClick).toBe(save);
+  });
+
+  it("focuses the nearest focusable ancestor, or takes focus off a field", () => {
+    document.body.innerHTML = `<input id="name"><h1 id="h">Order</h1><button id="b"><span id="s">go</span></button>`;
+    on(pageClick, document.getElementById("s") as Element);
+    expect(document.activeElement).toBe(document.getElementById("b"));
+    (document.getElementById("name") as HTMLElement).focus();
+    on(pageClick, document.getElementById("h") as Element);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("keeps focus where it is when the page cancels mousedown", () => {
+    document.body.innerHTML = `<input id="name"><button id="opt">One</button>`;
+    const name = document.getElementById("name") as HTMLElement;
+    const opt = document.getElementById("opt") as Element;
+    opt.addEventListener("mousedown", (e) => e.preventDefault());
+    name.focus();
+    on(pageClick, opt);
+    expect(document.activeElement).toBe(name);
+  });
+});
+
 describe("in-page actions — reveal", () => {
   beforeEach(() => {
     document.body.innerHTML = "";

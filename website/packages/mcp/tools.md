@@ -681,7 +681,7 @@ _Acts on the page · targets by role + accessible name · Chromium only._
 
 Dispatch a **real** click against the matched element. It can submit forms, toggle state, and **navigate** — if it does, [`diff_tree`](#diff-tree) reports that the document was replaced instead of a diff, and you re-checkpoint.
 
-The click is a synthesized pointer sequence dispatched on the element. Unlike a mouse click, it **doesn't move focus** to what it clicks, so a `focus` line in its [timeline](#act) is always the page moving focus itself. To see a control lose focus when it removes itself, [`focus_element`](#focus-element) it first.
+The click is a synthesized pointer sequence dispatched on the element, and it **moves focus as a mouse click does**: at the press, before the click event, to the element or its nearest focusable ancestor, and off whatever had focus when there is none. So its [timeline](#act) starts with that focus line, and `diff_tree`'s `focus:` line says where focus landed. A page that cancels `mousedown` (a custom select keeping focus on its trigger) keeps focus where it was, as it does for a real click.
 
 An agent calls this to open the dialog it is about to audit, expand a disclosure, or demonstrate that an unlabeled-but-reachable button actually does something:
 

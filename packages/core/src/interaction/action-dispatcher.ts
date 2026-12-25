@@ -1,4 +1,12 @@
-import { safeTagName } from "../extraction/clobber-safe.js";
+import {
+  safeActiveElement,
+  safeAssignedSlot,
+  safeBody,
+  safeNodeType,
+  safeParentNode,
+  safeRootNode,
+  safeTagName,
+} from "../extraction/clobber-safe.js";
 import { isEditable, isEditingHost } from "../extraction/editing.js";
 import { hasLinkHref } from "../extraction/link-href.js";
 import { getExplicitRole } from "../extraction/role-map.js";
@@ -104,12 +112,87 @@ function acceptsTextEntry(element: Element): boolean {
   return role === "textbox" || role === "searchbox" || role === "spinbutton";
 }
 
+/** The flat-tree parent: a slotted element's slot, a shadow root's host. */
+function flatParent(node: Node): Node | null {
+  const slot =
+    safeNodeType(node) === 1 ? safeAssignedSlot(node as Element) : null;
+  const parent = slot ?? safeParentNode(node);
+  return parent instanceof ShadowRoot ? parent.host : parent;
+}
+
+/**
+ * `focus` or `blur` from the element's prototype, never the element itself:
+ * a `<form>` with a control named `focus` answers a plain read with the
+ * control. The prototype also has it for SVG and MathML elements.
+ */
+function focusMethod(
+  el: Node,
+  name: "focus" | "blur",
+): ((options?: FocusOptions) => void) | null {
+  const proto = Object.getPrototypeOf(el) as Record<string, unknown> | null;
+  const method = proto?.[name];
+  return typeof method === "function"
+    ? (method as (options?: FocusOptions) => void)
+    : null;
+}
+
+/**
+ * Move focus the way a pointer press does. A real press runs the HTML
+ * focusing steps with focus trigger "click" before the click event fires; a
+ * dispatched `mousedown` has no default action, so a synthetic click has to
+ * do it itself. Where focus lands follows Chromium: the nearest focusable
+ * inclusive ancestor of the target in the flat tree, and when there is none,
+ * focus leaves whatever had it. No scroll, as a press doesn't scroll.
+ *
+ * Focusability isn't readable from the DOM, so each candidate is tried with
+ * `focus()`, which does nothing on an element that can't take focus. A
+ * candidate counts as taking it when it ends up focused or focus moved at
+ * all (a focus handler can send it elsewhere, and that's the page's choice).
+ *
+ * Mirrored in `browser`'s and the extension's in-page `pageClick`.
+ */
+function moveFocusForPress(target: Element): void {
+  const doc = target.ownerDocument;
+  const before = safeActiveElement(doc);
+  for (let node: Node | null = target; node; node = flatParent(node)) {
+    const focus = safeNodeType(node) === 1 ? focusMethod(node, "focus") : null;
+    if (!focus) continue;
+    focus.call(node, { preventScroll: true });
+    const root = safeRootNode(node);
+    const now =
+      root instanceof ShadowRoot ? root.activeElement : safeActiveElement(doc);
+    if (now === node || safeActiveElement(doc) !== before) return;
+  }
+  if (before && before !== safeBody(doc)) {
+    focusMethod(before, "blur")?.call(before);
+  }
+}
+
+/** Options for {@link ActionDispatcher}. */
+export interface ActionDispatcherOptions {
+  /**
+   * Whether a `click` (and `navigate`, and `toggle`'s click fallback) moves
+   * focus as a real pointer press does, before the click event. Defaults to
+   * `true`. A panel mounted in the page it inspects passes `false` while it
+   * keeps focus off the host (`focusHostOnActivate: false`), so clicking an
+   * action leaves focus on the panel.
+   */
+  moveFocusOnClick?: boolean;
+}
+
 /**
  * Maps tree actions to real DOM operations.
  * This is the bridge between the tree UI and the actual page.
  */
 export class ActionDispatcher {
-  constructor(private elementRefs: ElementRefMap) {}
+  private readonly moveFocusOnClick: boolean;
+
+  constructor(
+    private elementRefs: ElementRefMap,
+    options: ActionDispatcherOptions = {},
+  ) {
+    this.moveFocusOnClick = options.moveFocusOnClick ?? true;
+  }
 
   dispatch(request: ActionRequest): ActionResult {
     const element = this.elementRefs.get(request.nodeId);
@@ -180,12 +263,15 @@ export class ActionDispatcher {
 
   // Many modern UIs (Google's jsaction, Material ripple, etc.) gate their
   // click handlers on a full pointer/mouse sequence rather than a bare
-  // synthetic click. Fire the whole sequence so those handlers run.
+  // synthetic click. Fire the whole sequence so those handlers run, and move
+  // focus at the press as a real one does, unless the page cancels
+  // `mousedown` (custom selects and menus do, to keep focus on their trigger).
   private dispatchPointerSequence(element: Element): void {
     const base = { bubbles: true, cancelable: true, composed: true, button: 0 };
     const pointer = { ...base, pointerType: "mouse", isPrimary: true };
     element.dispatchEvent(new PointerEvent("pointerdown", pointer));
-    element.dispatchEvent(new MouseEvent("mousedown", base));
+    const pressed = element.dispatchEvent(new MouseEvent("mousedown", base));
+    if (pressed && this.moveFocusOnClick) moveFocusForPress(element);
     element.dispatchEvent(new PointerEvent("pointerup", pointer));
     element.dispatchEvent(new MouseEvent("mouseup", base));
     element.dispatchEvent(new MouseEvent("click", base));

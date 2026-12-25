@@ -907,10 +907,12 @@ output carries no producer header. It records the page's own document: focus
 moves and announcements inside an `<iframe>` aren't in it, nor are changes
 inside a shadow root as they happen.
 
-The CLI's own [`click`](#click-url-role-role) dispatches its events without
-moving focus to the element, so a timeline around it starts with what the
-click did, not with a focus line for the button. A real user's click focuses
-the button first; [`focus`](#focus-url-role-role) before the click shows that.
+The CLI's own [`click`](#click-url-role-role) moves focus as a real user's
+click does, at the press and before the click event: to the element, or to
+its nearest focusable ancestor, and off whatever had focus when there is none.
+So a timeline around it starts with a focus line for the button, then the
+click line. A page that cancels `mousedown` keeps focus where it was, as it
+does for a real click.
 
 **A recording lives in the page's document.** A navigation ends it — a link the
 click followed, a reload, a form post. `stop` then prints the lines from before

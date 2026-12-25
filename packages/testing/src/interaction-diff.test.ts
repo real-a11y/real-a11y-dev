@@ -263,9 +263,12 @@ describe("flow().expectChanges", () => {
       .findByRole("button", { name: "Add" })
       .click()
       .expectChanges(
-        ['+ option "Spain"', "~ listbox: childIds 0 children → 1 child"].join(
-          "\n",
-        ),
+        // The click focuses the button first, as a real click does.
+        [
+          '+ option "Spain"',
+          "~ listbox: childIds 0 children → 1 child",
+          'focus: (none) → button "Add"',
+        ].join("\n"),
       );
   });
 

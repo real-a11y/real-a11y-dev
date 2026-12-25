@@ -74,17 +74,62 @@ export function pageClick(this: Element): Marker {
     if (inner) target = inner;
   }
 
-  const base = { bubbles: true, cancelable: true, composed: true, button: 0 };
-  const pointer = {
-    bubbles: true,
-    cancelable: true,
-    composed: true,
-    button: 0,
-    pointerType: "mouse",
-    isPrimary: true,
+  // The press moves focus, as a real one does: the HTML focusing steps run
+  // with focus trigger "click" before the click event, and a dispatched
+  // `mousedown` has no default action to do it for us. Chromium is the
+  // reference for where focus lands: the nearest focusable inclusive
+  // ancestor in the flat tree, else nowhere (focus leaves what had it), and
+  // nothing moves when the page cancels `mousedown`. No scroll, since a
+  // press doesn't scroll. Each candidate is tried with `focus()`, a no-op
+  // on what can't take focus. Every read goes through a prototype, never
+  // the node: a `<form>` with a control named `parentNode` or `focus`
+  // answers a plain read with the control, and the climb would never end.
+  // A candidate takes focus when it ends up focused or focus moved at all
+  // (its focus handler may send it on, which is the page's choice).
+  // Mirrors `browser`'s `pageClick`.
+  const moveFocusForPress = (start: Element): void => {
+    const get = (proto: object, name: string) =>
+      Object.getOwnPropertyDescriptor(proto, name)!.get!;
+    const nodeType = get(Node.prototype, "nodeType");
+    const parentOf = get(Node.prototype, "parentNode");
+    const slotOf = get(Element.prototype, "assignedSlot");
+    const docActive = get(Document.prototype, "activeElement");
+    const shadowActive = get(ShadowRoot.prototype, "activeElement");
+    const method = (el: Node, name: "focus" | "blur") => {
+      const fn = (Object.getPrototypeOf(el) || {})[name];
+      return typeof fn === "function"
+        ? (fn as (o?: FocusOptions) => void)
+        : null;
+    };
+    const before = docActive.call(document) as Element | null;
+    for (let node: Node | null = start; node;) {
+      const isElement = nodeType.call(node) === 1;
+      const focus = isElement ? method(node, "focus") : null;
+      if (focus) {
+        focus.call(node, { preventScroll: true });
+        const root = Node.prototype.getRootNode.call(node);
+        const now =
+          root instanceof ShadowRoot
+            ? shadowActive.call(root)
+            : docActive.call(document);
+        if (now === node || docActive.call(document) !== before) return;
+      }
+      const parent = ((isElement && slotOf.call(node)) ||
+        parentOf.call(node)) as Node | null;
+      node = parent instanceof ShadowRoot ? parent.host : parent;
+    }
+    const blur = before && method(before, "blur");
+    if (blur && before !== get(Document.prototype, "body").call(document)) {
+      blur.call(before);
+    }
   };
+
+  const base = { bubbles: true, cancelable: true, composed: true, button: 0 };
+  const pointer = { ...base, pointerType: "mouse", isPrimary: true };
   target.dispatchEvent(new PointerEvent("pointerdown", pointer));
-  target.dispatchEvent(new MouseEvent("mousedown", base));
+  const pressed = target.dispatchEvent(new MouseEvent("mousedown", base));
+  if (pressed) moveFocusForPress(target);
+
   target.dispatchEvent(new PointerEvent("pointerup", pointer));
   target.dispatchEvent(new MouseEvent("mouseup", base));
   target.dispatchEvent(new MouseEvent("click", base));

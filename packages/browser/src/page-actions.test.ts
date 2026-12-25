@@ -132,6 +132,102 @@ describe("pageClick", () => {
   });
 });
 
+describe("pageClick moves focus as a real click does", () => {
+  // A real press runs the HTML focusing steps (focus trigger "click") before
+  // the click event; a dispatched `mousedown` has no default action, so the
+  // click itself has to move focus. Chromium is the reference for where it
+  // lands (decision record in the PR that added this).
+  it("focuses the target before its click handler runs", () => {
+    document.body.innerHTML = `<input id="name"><button id="save">Save</button>`;
+    const save = document.getElementById("save") as Element;
+    let activeInClick: Element | null = null;
+    save.addEventListener("click", () => {
+      activeInClick = document.activeElement;
+    });
+
+    expect(on(pageClick, save)).toEqual({ ok: true });
+    expect(activeInClick).toBe(save);
+    expect(document.activeElement).toBe(save);
+  });
+
+  it("moves focus at the press, between mousedown and mouseup", () => {
+    document.body.innerHTML = `<button id="b">go</button>`;
+    const b = document.getElementById("b") as Element;
+    const seen: string[] = [];
+    for (const type of [...POINTER_SEQUENCE, "focus"]) {
+      b.addEventListener(type, () => seen.push(type));
+    }
+    on(pageClick, b);
+    expect(seen).toEqual([
+      "pointerdown",
+      "mousedown",
+      "focus",
+      "pointerup",
+      "mouseup",
+      "click",
+    ]);
+  });
+
+  it("focuses the nearest focusable ancestor of a target that can't take it", () => {
+    document.body.innerHTML = `<button id="b"><span id="s">go</span></button>`;
+    on(pageClick, document.getElementById("s") as Element);
+    expect(document.activeElement).toBe(document.getElementById("b"));
+  });
+
+  it("takes focus off a field when the click lands on nothing focusable", () => {
+    document.body.innerHTML = `<input id="name"><h1 id="h">Order</h1>`;
+    (document.getElementById("name") as HTMLElement).focus();
+    on(pageClick, document.getElementById("h") as Element);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("keeps focus where it is when the page cancels mousedown", () => {
+    // Custom selects and menus cancel mousedown to keep focus on their trigger.
+    document.body.innerHTML = `<input id="name"><button id="opt">One</button>`;
+    const name = document.getElementById("name") as HTMLElement;
+    const opt = document.getElementById("opt") as Element;
+    opt.addEventListener("mousedown", (e) => e.preventDefault());
+    name.focus();
+    on(pageClick, opt);
+    expect(document.activeElement).toBe(name);
+  });
+
+  it("leaves an already-focused target focused, with no second focus event", () => {
+    document.body.innerHTML = `<button id="b">go</button>`;
+    const b = document.getElementById("b") as HTMLElement;
+    b.focus();
+    const seen = record(b, ["focus", "blur"]);
+    on(pageClick, b);
+    expect(seen).toEqual([]);
+    expect(document.activeElement).toBe(b);
+  });
+
+  it("focuses through a shadow root to its host's focusable ancestor", () => {
+    document.body.innerHTML = `<button id="b"><x-label></x-label></button>`;
+    const host = document.querySelector("x-label") as Element;
+    const inner = document.createElement("span");
+    host.attachShadow({ mode: "open" }).appendChild(inner);
+    on(pageClick, inner);
+    expect(document.activeElement).toBe(document.getElementById("b"));
+  });
+
+  it("climbs past a form whose controls shadow parentNode, focus and blur", () => {
+    // A plain `form.parentNode` would be the input named so, whose parent is
+    // the form again: the climb would never end.
+    document.body.innerHTML = `<div tabindex="-1" id="outer"><form>
+      <input name="parentNode"><input name="focus"><input name="blur">
+      <input name="assignedSlot"><span id="s">text</span></form></div>`;
+    on(pageClick, document.getElementById("s") as Element);
+    expect(document.activeElement).toBe(document.getElementById("outer"));
+  });
+
+  it("focuses the redirected control of a composite wrapper", () => {
+    document.body.innerHTML = `<div role="menuitem" id="row"><a href="#go" id="go">Go</a></div>`;
+    on(pageClick, document.getElementById("row") as Element);
+    expect(document.activeElement).toBe(document.getElementById("go"));
+  });
+});
+
 describe("pageFocus", () => {
   it("focuses and flags a text field with its real input type", () => {
     const input = document.createElement("input");
@@ -300,6 +396,36 @@ describe("parity with core's ActionDispatcher", () => {
     // Both retarget to the inner link, so the wrapper sees the bubbled events
     // in the same order — and neither dispatches directly on the wrapper.
     expect(viaPage).toEqual(viaCore);
+  });
+
+  it("leaves focus in the same place as core's dispatcher", () => {
+    const shapes = [
+      `<input id="f"><button id="t">Save</button>`,
+      `<input id="f"><button><span id="t">Save</span></button>`,
+      `<input id="f"><h1 id="t">Order</h1>`,
+      `<input id="f"><button id="t" onmousedown="event.preventDefault()">One</button>`,
+    ];
+    for (const html of shapes) {
+      const landed: string[] = [];
+      for (const viaPage of [false, true]) {
+        document.body.innerHTML = html;
+        (document.getElementById("f") as HTMLElement).focus();
+        const target = document.getElementById("t") as Element;
+        if (viaPage) {
+          on(pageClick, target);
+        } else {
+          const refs = new ElementRefMap();
+          refs.set("n1", target);
+          new ActionDispatcher(refs).dispatch({
+            nodeId: "n1",
+            action: "click",
+          });
+        }
+        const active = document.activeElement;
+        landed.push(active?.id || active?.tagName || "none");
+      }
+      expect(landed[1], html).toBe(landed[0]);
+    }
   });
 
   it("agrees on which elements accept text entry", () => {

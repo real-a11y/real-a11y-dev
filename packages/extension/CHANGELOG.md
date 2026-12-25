@@ -19,6 +19,13 @@
 
 ## Unreleased
 
+- A click from the side panel moves keyboard focus as a real mouse click does:
+  to the clicked control, or its nearest focusable ancestor, before the
+  `click` event, and off whatever had focus when nothing under the press can
+  take it. A page that cancels `mousedown` keeps focus where it was. Until now
+  a click left focus untouched, so the page's click handler saw `<body>` as
+  the active element
+  ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
 - Internal refactor, no behaviour change: the role-filtered list and the TAB
   view handle Enter and type-ahead in two shared helpers
   ([#932](https://github.com/real-a11y/real-a11y-dev/pull/932)).

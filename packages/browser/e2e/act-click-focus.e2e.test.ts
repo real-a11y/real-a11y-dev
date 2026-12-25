@@ -1,0 +1,145 @@
+/**
+ * End-to-end: a `click` act moves keyboard focus the way a real pointer
+ * press does, so the page and the tree see focus where a user's click would
+ * leave it. A dispatched `mousedown` has no default action, so before this
+ * the click never moved focus at all.
+ *
+ * Each case runs the same page twice: once through `BrowserSession.act`
+ * (the CDP action path CLI, MCP and the Playwright adapter's native handle
+ * use), once with Chromium's own trusted input (Playwright's mouse), and
+ * requires the two to agree.
+ *
+ * Run: `pnpm --filter @real-a11y-dev/browser test:e2e act-click-focus`
+ */
+
+import { BrowserSession } from "@real-a11y-dev/browser";
+import type { ExtractionResult } from "@real-a11y-dev/core";
+import { chromium, type Browser } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+function dataUrl(html: string): string {
+  return "data:text/html," + encodeURIComponent(html);
+}
+
+function find(
+  tree: ExtractionResult,
+  role: string,
+  name: string,
+): string | undefined {
+  for (const node of tree.nodes.values()) {
+    if (node.a11y.role === role && node.a11y.name === name) return node.id;
+  }
+  return undefined;
+}
+
+/** The text the page wrote into `#out`, read from the native tree. */
+function out(tree: ExtractionResult): string | undefined {
+  for (const node of tree.nodes.values()) {
+    if (node.a11y.role === "heading" && node.a11y.name?.startsWith("active:")) {
+      return node.a11y.name;
+    }
+  }
+  return undefined;
+}
+
+// The issue's page: the button's click handler reports what had focus.
+const page = (extra = "") =>
+  dataUrl(`<!doctype html><html><head><title>click focus</title></head><body>
+  <main>
+    <h1 id="title">Order</h1>
+    <label>Name <input id="name"></label>
+    <button type="button" id="save"><span id="label">Save</span></button>
+    <button type="button" id="keep" onmousedown="event.preventDefault()">Keep</button>
+    <h2 id="out">idle</h2>
+  </main>
+  <script>
+    const report = () => {
+      const a = document.activeElement;
+      document.getElementById("out").textContent =
+        "active: " + (a.id || a.tagName);
+    };
+    for (const id of ["save", "keep"]) document.getElementById(id).onclick = report;
+    document.getElementById("title").onclick = report;
+    ${extra}
+  </script>
+</body></html>`);
+
+type Step = { role: string; name: string; css: string };
+const NAME: Step = { role: "textbox", name: "Name", css: "#name" };
+const SAVE: Step = { role: "button", name: "Save", css: "#save" };
+const KEEP: Step = { role: "button", name: "Keep", css: "#keep" };
+const TITLE: Step = { role: "heading", name: "Order", css: "#title" };
+
+// `REAL_A11Y_CHROME_PATH` lets a machine without Playwright's own build run
+// this against another Chromium; both drivers then use the same binary.
+const executablePath = process.env.REAL_A11Y_CHROME_PATH;
+const session = new BrowserSession({
+  headless: true,
+  ...(executablePath ? { executablePath } : {}),
+});
+let trusted: Browser;
+
+beforeAll(async () => {
+  trusted = await chromium.launch(executablePath ? { executablePath } : {});
+});
+
+afterAll(async () => {
+  await session.close();
+  await trusted.close();
+});
+
+async function viaAct(steps: Step[]): Promise<string | undefined> {
+  await session.open(page());
+  for (const step of steps) {
+    const tree = await session.nativeTree();
+    const id = find(tree, step.role, step.name);
+    expect(id, `${step.role} "${step.name}"`).toBeDefined();
+    expect(await session.act({ nodeId: id!, action: "click" })).toEqual({
+      success: true,
+    });
+  }
+  return out(await session.nativeTree());
+}
+
+async function viaTrustedInput(steps: Step[]): Promise<string | undefined> {
+  const p = await trusted.newPage();
+  try {
+    await p.goto(page());
+    for (const step of steps) await p.click(step.css);
+    return "active: " + (await p.locator("#out").textContent())?.slice(8);
+  } finally {
+    await p.close();
+  }
+}
+
+describe("a click act moves focus as a real click does", () => {
+  const cases: [string, Step[], string][] = [
+    ["field, then button", [NAME, SAVE], "active: save"],
+    ["button alone", [SAVE], "active: save"],
+    [
+      "field, then a button that cancels mousedown",
+      [NAME, KEEP],
+      "active: name",
+    ],
+    ["field, then a heading", [NAME, TITLE], "active: BODY"],
+  ];
+
+  for (const [label, steps, expected] of cases) {
+    it(label, async () => {
+      expect(await viaTrustedInput(steps)).toBe(expected);
+      expect(await viaAct(steps)).toBe(expected);
+    });
+  }
+
+  it("marks the clicked field focused in the next read", async () => {
+    await session.open(page());
+    const tree = await session.nativeTree();
+    await session.act({
+      nodeId: find(tree, "textbox", "Name")!,
+      action: "click",
+    });
+    const after = await session.nativeTree();
+    const node = after.nodes.get(find(after, "textbox", "Name")!);
+    expect(node?.a11y.states?.focused).toBe(true);
+  });
+});
