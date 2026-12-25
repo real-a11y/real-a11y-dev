@@ -426,7 +426,12 @@ const STRUCTURAL_KEYS = new Set([
 function redactedJson(record: SnapshotRecord, redact: RegExp[]): string {
   if (redact.length === 0) return JSON.stringify(record);
   const keyed = new WeakSet<object>();
-  for (const tree of [record.tree, record.before, record.after]) {
+  for (const tree of [
+    record.tree,
+    record.a11yTree,
+    record.before,
+    record.after,
+  ]) {
     for (const [, node] of tree?.nodes ?? []) {
       // Guarded: a WeakSet throws on anything that isn't an object.
       if (node.dom?.attributes) keyed.add(node.dom.attributes);

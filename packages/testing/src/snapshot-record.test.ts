@@ -165,6 +165,16 @@ describe("snapshot recorder", () => {
     expect(names(record!.a11yTree!)).not.toContain("Close");
   });
 
+  it("applies redact to the a11y tree's attributes as to the tree's", () => {
+    const root = mount(
+      `<button data-token="secret-123">Go</button><button>Next</button>`,
+    );
+    a11ySnapshotSerializer.serialize(
+      boxedTabSequenceSnapshot(root, { redact: [/secret-123/] }),
+    );
+    expect(rawRecords().join("\n")).not.toContain("secret-123");
+  });
+
   it("writes no separate a11y tree for a snapshot that already read one", () => {
     a11ySnapshotSerializer.serialize(
       boxedTreeSnapshot(mount(`<button>Go</button>`)),

@@ -652,7 +652,7 @@ function boxPrinted(
   const tree = isTree(root) ? root : read(mode);
   // A DOM-view tree keeps what the a11y tree drops (an `aria-hidden` stop),
   // so the report's A11Y view needs a tree of its own, read now with the page.
-  const a11yTree = !isTree(root) && mode === "dom" ? read("a11y") : undefined;
+  const a11yTree = !isTree(root) && view === "tab" ? read("a11y") : undefined;
   return boxSnapshot(print(tree, options), () => ({
     kind: "tree",
     tree,
