@@ -205,18 +205,45 @@ function takesFocus(el: Element, doc: Document): boolean {
   const mark = (): void => {
     fired = true;
   };
-  root.addEventListener("focus", mark, true);
+  // The document too: a blur handler that sends focus out of a shadow root
+  // is heard only there.
+  const roots: Node[] = root === doc ? [root] : [root, doc];
+  for (const at of roots) at.addEventListener("focus", mark, true);
   try {
     focus.call(el, { preventScroll: true });
   } finally {
-    root.removeEventListener("focus", mark, true);
+    for (const at of roots) at.removeEventListener("focus", mark, true);
   }
   return fired || active() === el;
 }
 
-/** Take focus off its deepest holder, through open shadow roots. */
-function blurDeepest(doc: Document): void {
-  let held = safeActiveElement(doc);
+/** The open modal dialogs holding `node`, read through its shadow roots. */
+function modalsHolding(node: Element | null, doc: Document): Element[] {
+  let modals: Element[] = [];
+  try {
+    modals = Array.from(doc.querySelectorAll("dialog:modal"));
+  } catch {
+    // an engine without `:modal`
+  }
+  const out: Element[] = [];
+  for (let at = node; at;) {
+    for (const m of modals) if (m.contains(at) && !out.includes(m)) out.push(m);
+    const root = safeRootNode(at);
+    at = root instanceof ShadowRoot ? root.host : null;
+  }
+  return out;
+}
+
+/**
+ * Take focus off its deepest holder, through open shadow roots, except when
+ * it sits in another open modal dialog than the target's: the press landed
+ * in a covered dialog, which can't take focus from the front one.
+ */
+function blurDeepest(doc: Document, target: Element): void {
+  const holder = safeActiveElement(doc);
+  const targetModals = modalsHolding(target, doc);
+  if (modalsHolding(holder, doc).some((m) => !targetModals.includes(m))) return;
+  let held = holder;
   while (held) {
     const inner = safeShadowRoot(held)?.activeElement;
     if (!inner) break;
@@ -249,7 +276,7 @@ function moveFocusForPress(target: Element): void {
     if (!focusMethod(el, "focus") || scrollerOnly(el)) continue;
     if (takesFocus(el, doc)) return;
   }
-  blurDeepest(doc);
+  blurDeepest(doc, target);
 }
 
 /** Options for {@link ActionDispatcher}. */

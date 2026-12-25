@@ -116,7 +116,10 @@ export function pageClick(
  * everything here, and handed to `pageClick` by {@link PAGE_CLICK_SOURCE}.
  * Mirrors `browser`'s `pageFocusForPress`.
  */
-export function pageFocusForPress(target: Element): void {
+export function pageFocusForPress(
+  target: Element,
+  scrollerOnly: (el: HTMLElement) => boolean,
+): void {
   const get = (proto: object, name: string) =>
     Object.getOwnPropertyDescriptor(proto, name)!.get!;
   const nodeType = get(Node.prototype, "nodeType");
@@ -129,40 +132,33 @@ export function pageFocusForPress(target: Element): void {
     return typeof fn === "function" ? (fn as (o?: FocusOptions) => void) : null;
   };
 
-  // Unreachable by a pointer: inert, or outside an open modal dialog, read
-  // through every shadow root the target sits in.
-  const blocked = (): boolean => {
-    // Every open modal, not the first: stacked dialogs are all `:modal`,
-    // and which one is on top isn't readable, so any of them holding the
-    // target lets it through.
-    let modals: Element[] = [];
-    try {
-      modals = Array.from(document.querySelectorAll("dialog:modal"));
-    } catch {
-      // a browser without `:modal`
+  // Every open modal dialog, and the ones holding a node, read through its
+  // shadow roots. Stacked dialogs are all `:modal` and which is on top isn't
+  // readable, so any of them holding the target lets the press through.
+  let modals: Element[] = [];
+  try {
+    modals = Array.from(document.querySelectorAll("dialog:modal"));
+  } catch {
+    // a browser without `:modal`
+  }
+  const holding = (node: Element | null): Element[] => {
+    const out: Element[] = [];
+    for (let at = node; at;) {
+      for (const m of modals) if (m.contains(at)) out.push(m);
+      const root = Node.prototype.getRootNode.call(at);
+      at = root instanceof ShadowRoot ? root.host : null;
     }
-    let outside = modals.length > 0;
+    return out;
+  };
+  // Unreachable by a pointer: inert, or outside every open modal dialog.
+  const blocked = (): boolean => {
+    if (modals.length > 0 && holding(target).length === 0) return true;
     for (let at: Element = target; ;) {
-      if (modals.some((modal) => modal.contains(at))) outside = false;
       if (Element.prototype.closest.call(at, "[inert]")) return true;
       const root = Node.prototype.getRootNode.call(at);
-      if (!(root instanceof ShadowRoot)) return outside;
+      if (!(root instanceof ShadowRoot)) return false;
       at = root.host;
     }
-  };
-
-  // A plain read of a clobbered name here only answers "not a scroller".
-  const native =
-    /^(a|area|button|input|select|textarea|iframe|summary|audio|video|object|embed)$/;
-  const scrollerOnly = (el: HTMLElement): boolean => {
-    if (Element.prototype.hasAttribute.call(el, "tabindex")) return false;
-    if (native.test(el.localName)) return false;
-    if (el.isContentEditable === true) return false;
-    const style = getComputedStyle(el);
-    if (!/auto|scroll|overlay/.test(style.overflowX + style.overflowY)) {
-      return false;
-    }
-    return el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth;
   };
 
   // Already focused, or a focus event fired, wherever the page then sent it.
@@ -178,21 +174,26 @@ export function pageFocusForPress(target: Element): void {
         : docActive.call(document);
     if (active() === el) return true;
     let fired = false;
-    const mark = () => {
-      fired = true;
-    };
-    root.addEventListener("focus", mark, true);
+    const mark = () => void (fired = true);
+    // The document too: a blur handler that sends focus out of a shadow
+    // root is heard only there.
+    const roots = root === document ? [root] : [root, document];
+    for (const at of roots) at.addEventListener("focus", mark, true);
     try {
       focus.call(el, { preventScroll: true });
     } finally {
-      root.removeEventListener("focus", mark, true);
+      for (const at of roots) at.removeEventListener("focus", mark, true);
     }
     return fired || active() === el;
   };
 
   // Nothing took it: focus leaves its deepest holder.
+  // Not when focus sits in another open modal dialog than the target's: the
+  // press landed in a covered dialog, which can't take focus from it.
   const blurDeepest = (): void => {
     let held = docActive.call(document) as Element | null;
+    const mine = holding(target);
+    if (holding(held).some((m) => mine.indexOf(m) === -1)) return;
     while (held && held.shadowRoot && held.shadowRoot.activeElement) {
       held = held.shadowRoot.activeElement;
     }
@@ -215,12 +216,33 @@ export function pageFocusForPress(target: Element): void {
 }
 
 /**
+ * A scroll container focusable only because it scrolls: Tab stops on it, but
+ * a press doesn't focus it (Chromium, checked with trusted input), though
+ * `focus()` does. For {@link pageFocusForPress}; a plain read of a clobbered
+ * name here only answers "no".
+ */
+export function pageScrollerOnly(el: HTMLElement): boolean {
+  const native =
+    /^(a|area|button|input|select|textarea|iframe|summary|audio|video|object|embed)$/;
+  if (Element.prototype.hasAttribute.call(el, "tabindex")) return false;
+  if (native.test(el.localName)) return false;
+  if (el.isContentEditable === true) return false;
+  const style = getComputedStyle(el);
+  if (!/auto|scroll|overlay/.test(style.overflowX + style.overflowY)) {
+    return false;
+  }
+  return el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth;
+}
+
+/**
  * {@link pageClick} as `Runtime.callFunctionOn` takes it: source text that
- * hands it {@link pageFocusForPress}, since neither can name the other once
+ * hands it {@link pageFocusForPress} and {@link pageScrollerOnly}, since neither can name the other once
  * serialized.
  */
 export const PAGE_CLICK_SOURCE = `function () {
-  return (${String(pageClick)}).call(this, ${String(pageFocusForPress)});
+  const scrollerOnly = ${String(pageScrollerOnly)};
+  const focusForPress = (t) => (${String(pageFocusForPress)})(t, scrollerOnly);
+  return (${String(pageClick)}).call(this, focusForPress);
 }`;
 
 /**

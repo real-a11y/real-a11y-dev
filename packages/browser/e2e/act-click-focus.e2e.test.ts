@@ -209,6 +209,75 @@ describe("a click act moves focus as a real click does", () => {
     ).toBe(true);
   });
 
+  it("keeps the front dialog's focus when the target is in a covered one", async () => {
+    // Confirm comes first in the markup but opens last, so it is on top and
+    // Edit's controls are inert. A click on one moves no focus from Confirm.
+    await session.open(
+      dataUrl(`<!doctype html><html><head><title>covered</title></head><body>
+        <main>
+          <dialog id="confirm"><input aria-label="Reason"><button>Apply</button></dialog>
+          <button onclick="document.getElementById('edit').showModal()">Edit</button>
+          <dialog id="edit"><button onclick="document.getElementById('confirm').showModal()">Confirm</button><button>Rename</button></dialog>
+        </main>
+      </body></html>`),
+    );
+    const click = async (name: string) => {
+      const tree = await session.nativeTree();
+      await session.act({
+        nodeId: find(tree, "button", name)!,
+        action: "click",
+      });
+    };
+    await click("Edit");
+    const editTree = await session.nativeTree();
+    const rename = find(editTree, "button", "Rename")!;
+    await click("Confirm");
+    await session.act({ nodeId: rename, action: "click" });
+    const after = await session.nativeTree();
+    expect(
+      after.nodes.get(find(after, "textbox", "Reason")!)?.a11y.states?.focused,
+    ).toBe(true);
+  });
+
+  it("follows a blur handler that sends focus out of a shadow root", async () => {
+    // The field's blur handler moves focus to a second field; the clicked
+    // button lives in a shadow root, so only the document hears that move.
+    const html = `<!doctype html><html><head><title>redirect</title></head><body>
+      <main>
+        <input id="first" aria-label="First" onblur="document.getElementById('second').focus()">
+        <input id="second" aria-label="Second">
+        <x-bar id="bar"></x-bar>
+        <h2 id="out">idle</h2>
+      </main>
+      <script>
+        const root = document.getElementById("bar").attachShadow({ mode: "open" });
+        root.innerHTML = '<button id="go">Go</button>';
+        root.getElementById("go").onclick = () => {
+          const a = document.activeElement;
+          document.getElementById("out").textContent = "active: " + (a.id || a.tagName);
+        };
+      </script>
+    </body></html>`;
+    const p = await trusted.newPage();
+    await p.goto(dataUrl(html));
+    await p.focus("#first");
+    await p.click("#bar >> #go");
+    const real = await p.locator("#out").textContent();
+    await p.close();
+
+    await session.open(dataUrl(html));
+    let tree = await session.nativeTree();
+    await session.act({
+      nodeId: find(tree, "textbox", "First")!,
+      action: "focus",
+    });
+    tree = await session.nativeTree();
+    await session.act({ nodeId: find(tree, "button", "Go")!, action: "click" });
+    const after = await session.nativeTree();
+    expect(out(after)).toBe(real);
+    expect(real).not.toBe("active: BODY");
+  });
+
   it("marks the clicked field focused in the next read", async () => {
     await session.open(page());
     const tree = await session.nativeTree();
