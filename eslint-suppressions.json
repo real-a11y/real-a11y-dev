@@ -232,11 +232,6 @@
       "count": 1
     }
   },
-  "packages/extension/src/sidepanel/follow-window.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "packages/extension/src/sidepanel/panel-harness.ts": {
     "max-lines-per-function": {
       "count": 1

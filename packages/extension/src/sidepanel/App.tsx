@@ -403,13 +403,11 @@ export function App() {
    *  `ACTION_FOLLOW_MS`. */
   const followActionAftermath = useCallback(() => {
     const a = autoRefresh.current;
-    a.follow = followAfterRead(
-      a.follow,
-      "action",
-      a.lastReadStartedAt,
-      a.firstUnreadChangeAt,
-      Date.now(),
-    );
+    a.follow = followAfterRead(a.follow, "action", {
+      readStartedAt: a.lastReadStartedAt,
+      firstUnreadChangeAt: a.firstUnreadChangeAt,
+      now: Date.now(),
+    });
     // A change reported while that re-read ran was judged before the window
     // opened, and let go if nothing else was due: judge it again.
     if (a.timer === null && a.follow.firstChangeAt < a.follow.until) {

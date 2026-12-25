@@ -98,6 +98,18 @@ export function followReadStarted(w: FollowWindow): FollowWindow {
   return w.firstChangeAt === Infinity ? w : { ...w, firstChangeAt: Infinity };
 }
 
+/** When a read ran, and the earliest change it did not see.
+ *
+ * @internal */
+export interface ReadTimes {
+  /** When the read started. */
+  readStartedAt: number;
+  /** The earliest change made since it started, `Infinity` if none. */
+  firstUnreadChangeAt: number;
+  /** When the read ended. */
+  now: number;
+}
+
 /**
  * A read the user caused ended at `now`, having started at `readStartedAt`:
  * an action's or a sent key's own re-read (`"action"`), or the first read
@@ -113,9 +125,7 @@ export function followReadStarted(w: FollowWindow): FollowWindow {
 export function followAfterRead(
   w: FollowWindow,
   as: "action" | "input",
-  readStartedAt: number,
-  firstUnreadChangeAt: number,
-  now: number,
+  { readStartedAt, firstUnreadChangeAt, now }: ReadTimes,
 ): FollowWindow {
   const end = now + ACTION_FOLLOW_MS;
   // Bounded, should the clock have stepped back since the typing.
@@ -243,13 +253,11 @@ export function followDestination(
     return { ...w, destination: null };
   }
   return {
-    ...followAfterRead(
-      w,
-      w.destination,
+    ...followAfterRead(w, w.destination, {
       readStartedAt,
       firstUnreadChangeAt,
       now,
-    ),
+    }),
     destination: null,
   };
 }

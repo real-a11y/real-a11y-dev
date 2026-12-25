@@ -60,13 +60,11 @@ describe("followReadStarted", () => {
 
 describe("followAfterRead", () => {
   it("opens an action's window where its re-read started, read at once", () => {
-    const w = followAfterRead(
-      NOT_FOLLOWING,
-      "action",
-      NOW - 200,
-      NOW - 50,
-      NOW,
-    );
+    const w = followAfterRead(NOT_FOLLOWING, "action", {
+      readStartedAt: NOW - 200,
+      firstUnreadChangeAt: NOW - 50,
+      now: NOW,
+    });
     expect(w).toMatchObject({
       from: NOW - 200,
       until: NOW + ACTION_FOLLOW_MS,
@@ -81,7 +79,11 @@ describe("followAfterRead", () => {
   it("keeps a destination still to read", () => {
     const pending = { ...NOT_FOLLOWING, destination: "input" as const };
     expect(
-      followAfterRead(pending, "action", NOW - 200, Infinity, NOW).destination,
+      followAfterRead(pending, "action", {
+        readStartedAt: NOW - 200,
+        firstUnreadChangeAt: Infinity,
+        now: NOW,
+      }).destination,
     ).toBe("input");
   });
 });
@@ -170,7 +172,11 @@ describe("followPageInput", () => {
   });
 
   it("leaves an action's part read at once", () => {
-    const action = followAfterRead(NOT_FOLLOWING, "action", NOW, Infinity, NOW);
+    const action = followAfterRead(NOT_FOLLOWING, "action", {
+      readStartedAt: NOW,
+      firstUnreadChangeAt: Infinity,
+      now: NOW,
+    });
     const later = NOW + ACTION_FOLLOW_MS + 1;
     expect(followPageInput(action, later, NOW, later).actionUntil).toBe(
       action.actionUntil,
@@ -194,7 +200,11 @@ describe("followTyping", () => {
   });
 
   it("ends an action's window too", () => {
-    const action = followAfterRead(NOT_FOLLOWING, "action", NOW, Infinity, NOW);
+    const action = followAfterRead(NOT_FOLLOWING, "action", {
+      readStartedAt: NOW,
+      firstUnreadChangeAt: Infinity,
+      now: NOW,
+    });
     expect(typing(action, NOW + 800)).toMatchObject({
       until: NOW + 800,
       actionUntil: NOW + 800,
@@ -223,7 +233,11 @@ describe("followTyping", () => {
   it("ends an action's part whatever click came after the key", () => {
     // An action's re-read, typing in a busy frame, and a click that
     // stretched the window before the typing's report came.
-    const action = followAfterRead(NOT_FOLLOWING, "action", NOW, Infinity, NOW);
+    const action = followAfterRead(NOT_FOLLOWING, "action", {
+      readStartedAt: NOW,
+      firstUnreadChangeAt: Infinity,
+      now: NOW,
+    });
     const stretched = followPageInput(action, NOW + 1000, NOW, NOW + 1000);
     expect(typing(stretched, NOW + 1200, NOW + 500)).toMatchObject({
       until: stretched.until,
@@ -234,13 +248,11 @@ describe("followTyping", () => {
   it("ends a window a read opened between the key and its edit", () => {
     // The key pressed in a busy frame before the read started, the edit
     // made after it.
-    const action = followAfterRead(
-      NOT_FOLLOWING,
-      "action",
-      NOW,
-      Infinity,
-      NOW + 300,
-    );
+    const action = followAfterRead(NOT_FOLLOWING, "action", {
+      readStartedAt: NOW,
+      firstUnreadChangeAt: Infinity,
+      now: NOW + 300,
+    });
     expect(typing(action, NOW + 1000, NOW - 100)).toMatchObject({
       until: NOW + 1000,
       actionUntil: NOW + 1000,
@@ -271,7 +283,11 @@ describe("followTyping", () => {
   it("bounds a window a read opens, should the clock have stepped back", () => {
     const typed = typing(NOT_FOLLOWING, NOW + 3_600_000);
     expect(
-      followAfterRead(typed, "action", NOW - 200, Infinity, NOW).until,
+      followAfterRead(typed, "action", {
+        readStartedAt: NOW - 200,
+        firstUnreadChangeAt: Infinity,
+        now: NOW,
+      }).until,
     ).toBe(NOW + ACTION_FOLLOW_MS);
   });
 
@@ -285,7 +301,11 @@ describe("followTyping", () => {
       NOW + 600,
     );
     expect(
-      followAfterRead(typedThenClicked, "action", NOW, Infinity, NOW + 900),
+      followAfterRead(typedThenClicked, "action", {
+        readStartedAt: NOW,
+        firstUnreadChangeAt: Infinity,
+        now: NOW + 900,
+      }),
     ).toMatchObject({
       until: NOW + 900 + ACTION_FOLLOW_MS,
       actionUntil: NOW + 300,
@@ -293,14 +313,22 @@ describe("followTyping", () => {
     // Should the clock have stepped back since the click, the typing ends
     // it all, as does typing after a click.
     expect(
-      followAfterRead(typedThenClicked, "action", NOW, Infinity, NOW + 500),
+      followAfterRead(typedThenClicked, "action", {
+        readStartedAt: NOW,
+        firstUnreadChangeAt: Infinity,
+        now: NOW + 500,
+      }),
     ).toMatchObject({ until: NOW + 300 });
     const clickedThenTyped = typing(
       followPageInput(NOT_FOLLOWING, NOW + 200, NOW - 500, NOW + 200),
       NOW + 300,
     );
     expect(
-      followAfterRead(clickedThenTyped, "action", NOW, Infinity, NOW + 900),
+      followAfterRead(clickedThenTyped, "action", {
+        readStartedAt: NOW,
+        firstUnreadChangeAt: Infinity,
+        now: NOW + 900,
+      }),
     ).toMatchObject({ until: NOW + 300, actionUntil: NOW + 300 });
   });
 
@@ -308,14 +336,22 @@ describe("followTyping", () => {
     // Typed during an action's re-read, between a change before it and one
     // after.
     const typed = typing(NOT_FOLLOWING, NOW - 100);
-    const w = followAfterRead(typed, "action", NOW - 200, NOW - 150, NOW);
+    const w = followAfterRead(typed, "action", {
+      readStartedAt: NOW - 200,
+      firstUnreadChangeAt: NOW - 150,
+      now: NOW,
+    });
     expect(w).toMatchObject({
       until: NOW - 100,
       actionUntil: NOW - 100,
       firstChangeAt: NOW - 150,
     });
     expect(
-      followAfterRead(typed, "action", NOW - 200, NOW - 50, NOW).firstChangeAt,
+      followAfterRead(typed, "action", {
+        readStartedAt: NOW - 200,
+        firstUnreadChangeAt: NOW - 50,
+        now: NOW,
+      }).firstChangeAt,
     ).toBe(Infinity);
   });
 });
@@ -331,7 +367,11 @@ describe("followNavigation", () => {
   });
 
   it("and the page an action leads to as an action's", () => {
-    const action = followAfterRead(NOT_FOLLOWING, "action", NOW, Infinity, NOW);
+    const action = followAfterRead(NOT_FOLLOWING, "action", {
+      readStartedAt: NOW,
+      firstUnreadChangeAt: Infinity,
+      now: NOW,
+    });
     expect(followNavigation(action, NOW + 1000).destination).toBe("action");
   });
 
@@ -353,7 +393,11 @@ describe("followNavigation", () => {
 
   it("doesn't carry an old destination into a later click's window", () => {
     // An action's download, then, half a minute on, a click on a link.
-    const action = followAfterRead(NOT_FOLLOWING, "action", NOW, Infinity, NOW);
+    const action = followAfterRead(NOT_FOLLOWING, "action", {
+      readStartedAt: NOW,
+      firstUnreadChangeAt: Infinity,
+      now: NOW,
+    });
     const download = followNavigation(action, NOW + 1000);
     expect(download.destination).toBe("action");
     const click = followPageInput(download, NOW + 30_000, NOW, NOW + 30_000);
