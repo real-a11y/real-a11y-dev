@@ -25,7 +25,7 @@
   take it. A page that cancels `mousedown` keeps focus where it was. Until now
   a click left focus untouched, so the page's click handler saw `<body>` as
   the active element
-  ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
+  ([#939](https://github.com/real-a11y/real-a11y-dev/pull/939)).
 - Internal refactor, no behaviour change: the role-filtered list and the TAB
   view handle Enter and type-ahead in two shared helpers
   ([#932](https://github.com/real-a11y/real-a11y-dev/pull/932)).
