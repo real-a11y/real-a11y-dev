@@ -50,6 +50,7 @@ const page = (extra = "") =>
     <label>Name <input id="name"></label>
     <button type="button" id="save"><span id="label">Save</span></button>
     <button type="button" id="keep" onmousedown="event.preventDefault()">Keep</button>
+    <button type="button" id="hold" onpointerdown="event.preventDefault()">Hold</button>
     <div id="scroller" style="overflow:auto;height:60px">
       <h3 id="inside">Inside a scroller</h3><p style="height:400px">long</p>
     </div>
@@ -61,7 +62,7 @@ const page = (extra = "") =>
       document.getElementById("out").textContent =
         "active: " + (a.id || a.tagName);
     };
-    for (const id of ["save", "keep"]) document.getElementById(id).onclick = report;
+    for (const id of ["save", "keep", "hold"]) document.getElementById(id).onclick = report;
     document.getElementById("title").onclick = report;
     document.getElementById("inside").onclick = report;
     ${extra}
@@ -72,6 +73,7 @@ type Step = { role: string; name: string; css: string };
 const NAME: Step = { role: "textbox", name: "Name", css: "#name" };
 const SAVE: Step = { role: "button", name: "Save", css: "#save" };
 const KEEP: Step = { role: "button", name: "Keep", css: "#keep" };
+const HOLD: Step = { role: "button", name: "Hold", css: "#hold" };
 const TITLE: Step = { role: "heading", name: "Order", css: "#title" };
 const INSIDE: Step = {
   role: "heading",
@@ -130,6 +132,11 @@ describe("a click act moves focus as a real click does", () => {
       [NAME, KEEP],
       "active: name",
     ],
+    [
+      "field, then a button that cancels pointerdown",
+      [NAME, HOLD],
+      "active: name",
+    ],
     ["field, then a heading", [NAME, TITLE], "active: BODY"],
     // Tab stops on a scroll container with no tabindex, and focus() takes,
     // but a press doesn't focus it.
@@ -169,6 +176,36 @@ describe("a click act moves focus as a real click does", () => {
     const after = await session.nativeTree();
     expect(
       after.nodes.get(find(after, "button", "OK")!)?.a11y.states?.focused,
+    ).toBe(true);
+  });
+
+  it("focuses a control in the top one of two stacked modal dialogs", async () => {
+    // Both dialogs are `:modal`; the second, later in the document, is on
+    // top. A click on its control focuses it, as a press would.
+    await session.open(
+      dataUrl(`<!doctype html><html><head><title>stacked</title></head><body>
+        <main>
+          <button id="open" onclick="document.getElementById('edit').showModal()">Edit</button>
+          <dialog id="edit"><button onclick="document.getElementById('confirm').showModal()">Confirm</button></dialog>
+          <dialog id="confirm"><button>Cancel</button><button>Apply</button></dialog>
+        </main>
+      </body></html>`),
+    );
+    const click = async (name: string) => {
+      const tree = await session.nativeTree();
+      expect(
+        await session.act({
+          nodeId: find(tree, "button", name)!,
+          action: "click",
+        }),
+      ).toEqual({ success: true });
+    };
+    await click("Edit");
+    await click("Confirm");
+    await click("Apply");
+    const after = await session.nativeTree();
+    expect(
+      after.nodes.get(find(after, "button", "Apply")!)?.a11y.states?.focused,
     ).toBe(true);
   });
 

@@ -271,6 +271,33 @@ describe("pageClick moves focus as a real click does", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it("keeps focus where it is when the page cancels pointerdown", () => {
+    // An editor toolbar keeps the editor focused this way (Chromium too).
+    document.body.innerHTML = `<input id="name"><button id="bold">B</button>`;
+    const name = document.getElementById("name") as HTMLElement;
+    const bold = document.getElementById("bold") as Element;
+    bold.addEventListener("pointerdown", (e) => e.preventDefault());
+    const clicked = vi.fn();
+    bold.addEventListener("click", clicked);
+    name.focus();
+    on(pageClick, bold);
+    expect(document.activeElement).toBe(name);
+    expect(clicked).toHaveBeenCalledOnce();
+  });
+
+  it("sees a move between two controls of one shadow root", () => {
+    // That focus event never reaches the document, so a listener there would
+    // miss it and hand focus to the toolbar around them.
+    document.body.innerHTML = `<x-bar></x-bar>`;
+    const shadow = (document.querySelector("x-bar") as Element).attachShadow({
+      mode: "open",
+    });
+    shadow.innerHTML = `<div tabindex="-1"><button id="one">1</button><button id="two">2</button></div>`;
+    (shadow.getElementById("one") as HTMLElement).focus();
+    on(pageClick, shadow.getElementById("two") as Element);
+    expect(shadow.activeElement).toBe(shadow.getElementById("two"));
+  });
+
   it("focuses the redirected control of a composite wrapper", () => {
     document.body.innerHTML = `<div role="menuitem" id="row"><a href="#go" id="go">Go</a></div>`;
     on(pageClick, document.getElementById("row") as Element);

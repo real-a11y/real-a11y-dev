@@ -142,17 +142,20 @@ function focusMethod(
  * dialog doesn't hold it, read through every shadow root it sits in.
  */
 function unreachable(target: Element, doc: Document): boolean {
-  let modal: Element | null = null;
+  // Every open modal, not the first: stacked dialogs are all `:modal`, and
+  // which is on top isn't readable, so any of them holding the target will do.
+  let modals: Element[] = [];
   try {
-    modal = doc.querySelector("dialog:modal");
+    modals = Array.from(doc.querySelectorAll("dialog:modal"));
   } catch {
     // an engine without `:modal`
   }
+  let outside = modals.length > 0;
   for (let at: Element = target; ;) {
-    if (modal?.contains(at)) modal = null;
+    if (modals.some((modal) => modal.contains(at))) outside = false;
     if (Element.prototype.closest.call(at, "[inert]")) return true;
     const root = safeRootNode(at);
-    if (!(root instanceof ShadowRoot)) return modal !== null;
+    if (!(root instanceof ShadowRoot)) return outside;
     at = root.host;
   }
 }
@@ -185,22 +188,30 @@ function scrollerOnly(el: Element): boolean {
   return el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth;
 }
 
-/** Already focused, or a focus event fired, wherever the page then sent it. */
+/**
+ * Already focused, focused now, or a focus event fired, wherever the page then
+ * sent it. The listener sits on the element's own root: a move between two
+ * controls of one shadow root never reaches the document. A page without
+ * window focus fires no focus event, so the active element is read after too.
+ */
 function takesFocus(el: Element, doc: Document): boolean {
   const root = safeRootNode(el);
-  const active =
+  const active = (): Element | null =>
     root instanceof ShadowRoot ? root.activeElement : safeActiveElement(doc);
-  if (active === el) return true;
+  if (active() === el) return true;
   const focus = focusMethod(el, "focus");
   if (!focus) return false;
   let fired = false;
   const mark = (): void => {
     fired = true;
   };
-  doc.addEventListener("focus", mark, true);
-  focus.call(el, { preventScroll: true });
-  doc.removeEventListener("focus", mark, true);
-  return fired;
+  root.addEventListener("focus", mark, true);
+  try {
+    focus.call(el, { preventScroll: true });
+  } finally {
+    root.removeEventListener("focus", mark, true);
+  }
+  return fired || active() === el;
 }
 
 /** Take focus off its deepest holder, through open shadow roots. */
@@ -338,13 +349,18 @@ export class ActionDispatcher {
   // click handlers on a full pointer/mouse sequence rather than a bare
   // synthetic click. Fire the whole sequence so those handlers run, and move
   // focus at the press as a real one does, unless the page cancels
-  // `mousedown` (custom selects and menus do, to keep focus on their trigger).
+  // `pointerdown` or `mousedown` (custom selects, menus and editor toolbars
+  // do, to keep focus where it is), as Chromium does.
   private dispatchPointerSequence(element: Element): void {
     const base = { bubbles: true, cancelable: true, composed: true, button: 0 };
     const pointer = { ...base, pointerType: "mouse", isPrimary: true };
-    element.dispatchEvent(new PointerEvent("pointerdown", pointer));
+    const pointed = element.dispatchEvent(
+      new PointerEvent("pointerdown", pointer),
+    );
     const pressed = element.dispatchEvent(new MouseEvent("mousedown", base));
-    if (pressed && this.moveFocusOnClick) moveFocusForPress(element);
+    if (pointed && pressed && this.moveFocusOnClick) {
+      moveFocusForPress(element);
+    }
     element.dispatchEvent(new PointerEvent("pointerup", pointer));
     element.dispatchEvent(new MouseEvent("mouseup", base));
     element.dispatchEvent(new MouseEvent("click", base));

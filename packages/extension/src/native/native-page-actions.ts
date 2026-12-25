@@ -79,9 +79,13 @@ export function pageClick(
 
   const base = { bubbles: true, cancelable: true, composed: true, button: 0 };
   const pointer = { ...base, pointerType: "mouse", isPrimary: true };
-  target.dispatchEvent(new PointerEvent("pointerdown", pointer));
+  // A press cancelled at `pointerdown` or `mousedown` moves no focus, as in
+  // Chromium: widgets cancel either to keep focus where it is.
+  const pointed = target.dispatchEvent(
+    new PointerEvent("pointerdown", pointer),
+  );
   const pressed = target.dispatchEvent(new MouseEvent("mousedown", base));
-  if (pressed) focusForPress(target);
+  if (pointed && pressed) focusForPress(target);
 
   target.dispatchEvent(new PointerEvent("pointerup", pointer));
   target.dispatchEvent(new MouseEvent("mouseup", base));
@@ -100,7 +104,7 @@ export function pageClick(
  * nowhere (focus leaves what had it). A scroll container that is focusable
  * only because it scrolls takes focus from Tab but not from a press, so the
  * climb passes it. A target a pointer can't reach (inert, or outside an open
- * modal dialog) moves nothing. Focusability isn't readable from the DOM, so
+ * modal dialog) moves nothing, and neither does a press the page cancels. Focusability isn't readable from the DOM, so
  * each candidate is tried with `focus()`, a no-op on what can't take it, and
  * takes focus when a focus event fires, wherever the page then sends it.
  * Known gap: content slotted into a closed shadow root climbs past the
@@ -128,17 +132,21 @@ export function pageFocusForPress(target: Element): void {
   // Unreachable by a pointer: inert, or outside an open modal dialog, read
   // through every shadow root the target sits in.
   const blocked = (): boolean => {
-    let modal: Element | null = null;
+    // Every open modal, not the first: stacked dialogs are all `:modal`,
+    // and which one is on top isn't readable, so any of them holding the
+    // target lets it through.
+    let modals: Element[] = [];
     try {
-      modal = document.querySelector("dialog:modal");
+      modals = Array.from(document.querySelectorAll("dialog:modal"));
     } catch {
       // a browser without `:modal`
     }
+    let outside = modals.length > 0;
     for (let at: Element = target; ;) {
-      if (modal && modal.contains(at)) modal = null;
+      if (modals.some((modal) => modal.contains(at))) outside = false;
       if (Element.prototype.closest.call(at, "[inert]")) return true;
       const root = Node.prototype.getRootNode.call(at);
-      if (!(root instanceof ShadowRoot)) return modal !== null;
+      if (!(root instanceof ShadowRoot)) return outside;
       at = root.host;
     }
   };
@@ -158,21 +166,28 @@ export function pageFocusForPress(target: Element): void {
   };
 
   // Already focused, or a focus event fired, wherever the page then sent it.
+  // The listener sits on the candidate's own root: a move between two
+  // controls of one shadow root never reaches the document. And a page
+  // without window focus gets no focus event at all, only the new active
+  // element, so that is read after the call too.
   const takes = (el: Node, focus: (o?: FocusOptions) => void): boolean => {
     const root = Node.prototype.getRootNode.call(el);
-    const active =
+    const active = () =>
       root instanceof ShadowRoot
         ? shadowActive.call(root)
         : docActive.call(document);
-    if (active === el) return true;
+    if (active() === el) return true;
     let fired = false;
     const mark = () => {
       fired = true;
     };
-    document.addEventListener("focus", mark, true);
-    focus.call(el, { preventScroll: true });
-    document.removeEventListener("focus", mark, true);
-    return fired;
+    root.addEventListener("focus", mark, true);
+    try {
+      focus.call(el, { preventScroll: true });
+    } finally {
+      root.removeEventListener("focus", mark, true);
+    }
+    return fired || active() === el;
   };
 
   // Nothing took it: focus leaves its deepest holder.
