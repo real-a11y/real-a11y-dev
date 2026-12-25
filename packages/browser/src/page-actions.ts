@@ -161,6 +161,7 @@ export function pageClick(
 export function pageFocusForPress(
   target: Element,
   scrollerOnly: (el: HTMLElement) => boolean,
+  holding: (node: Element | null) => Element[],
 ): void {
   const get = (proto: object, name: string) =>
     Object.getOwnPropertyDescriptor(proto, name)!.get!;
@@ -169,32 +170,19 @@ export function pageFocusForPress(
   const slotOf = get(Element.prototype, "assignedSlot");
   const docActive = get(Document.prototype, "activeElement");
   const shadowActive = get(ShadowRoot.prototype, "activeElement");
+  // A `<form name="addEventListener">` shadows the document's own.
+  const on = EventTarget.prototype.addEventListener;
+  const off = EventTarget.prototype.removeEventListener;
   const method = (el: Node, name: "focus" | "blur") => {
     const fn = (Object.getPrototypeOf(el) || {})[name];
     return typeof fn === "function" ? (fn as (o?: FocusOptions) => void) : null;
   };
 
-  // Every open modal dialog, and the ones holding a node, read through its
-  // shadow roots. Stacked dialogs are all `:modal` and which is on top isn't
-  // readable, so any of them holding the target lets the press through.
-  let modals: Element[] = [];
-  try {
-    modals = Array.from(document.querySelectorAll("dialog:modal"));
-  } catch {
-    // a browser without `:modal`
-  }
-  const holding = (node: Element | null): Element[] => {
-    const out: Element[] = [];
-    for (let at = node; at;) {
-      for (const m of modals) if (m.contains(at)) out.push(m);
-      const root = Node.prototype.getRootNode.call(at);
-      at = root instanceof ShadowRoot ? root.host : null;
-    }
-    return out;
-  };
   // Unreachable by a pointer: inert, or outside every open modal dialog.
   const blocked = (): boolean => {
-    if (modals.length > 0 && holding(target).length === 0) return true;
+    if (holding(null).length > 0 && holding(target).length === 0) {
+      return true;
+    }
     for (let at: Element = target; ;) {
       if (Element.prototype.closest.call(at, "[inert]")) return true;
       const root = Node.prototype.getRootNode.call(at);
@@ -220,11 +208,11 @@ export function pageFocusForPress(
     // The document too: a blur handler that sends focus out of a shadow
     // root is heard only there.
     const roots = root === document ? [root] : [root, document];
-    for (const at of roots) at.addEventListener("focus", mark, true);
+    for (const at of roots) on.call(at, "focus", mark, true);
     try {
       focus.call(el, { preventScroll: true });
     } finally {
-      for (const at of roots) at.removeEventListener("focus", mark, true);
+      for (const at of roots) off.call(at, "focus", mark, true);
     }
     return fired || active() === el;
   };
@@ -240,7 +228,9 @@ export function pageFocusForPress(
       held = held.shadowRoot.activeElement;
     }
     const blur = held ? method(held, "blur") : null;
-    if (blur && held !== document.body) blur.call(held);
+    if (blur && held !== get(Document.prototype, "body").call(document)) {
+      blur.call(held);
+    }
   };
 
   if (blocked()) return;
@@ -255,6 +245,31 @@ export function pageFocusForPress(
     node = parent instanceof ShadowRoot ? parent.host : parent;
   }
   blurDeepest();
+}
+
+/**
+ * The open modal dialogs holding `node`, read through its shadow roots, or
+ * every open one for `null`. Stacked dialogs are all `:modal` and which is on
+ * top isn't readable, so {@link pageFocusForPress} lets a press through when
+ * any of them holds the target.
+ */
+export function pageModalsHolding(node: Element | null): Element[] {
+  let modals: Element[] = [];
+  try {
+    modals = Array.from(
+      Document.prototype.querySelectorAll.call(document, "dialog:modal"),
+    );
+  } catch {
+    // a browser without `:modal`
+  }
+  if (!node) return modals;
+  const out: Element[] = [];
+  for (let at: Element | null = node; at;) {
+    for (const m of modals) if (m.contains(at)) out.push(m);
+    const root: Node = Node.prototype.getRootNode.call(at);
+    at = root instanceof ShadowRoot ? root.host : null;
+  }
+  return out;
 }
 
 /**
@@ -278,12 +293,15 @@ export function pageScrollerOnly(el: HTMLElement): boolean {
 
 /**
  * {@link pageClick} as `Runtime.callFunctionOn` takes it: source text that
- * hands it {@link pageFocusForPress} and {@link pageScrollerOnly}, since neither can name the other once
+ * hands it {@link pageFocusForPress}, {@link pageScrollerOnly} and
+ * {@link pageModalsHolding}, since neither can name the other once
  * serialized. Its arguments are `pageClick`'s after the first.
  */
 export const PAGE_CLICK_SOURCE = `function (exclude) {
   const scrollerOnly = ${String(pageScrollerOnly)};
-  const focusForPress = (t) => (${String(pageFocusForPress)})(t, scrollerOnly);
+  const holding = ${String(pageModalsHolding)};
+  const focusForPress = (t) =>
+    (${String(pageFocusForPress)})(t, scrollerOnly, holding);
   return (${String(pageClick)}).call(this, focusForPress, exclude);
 }`;
 

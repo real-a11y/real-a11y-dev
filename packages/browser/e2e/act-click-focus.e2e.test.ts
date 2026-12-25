@@ -278,6 +278,37 @@ describe("a click act moves focus as a real click does", () => {
     expect(real).not.toBe("active: BODY");
   });
 
+  it("clicks a shadow button on a page whose forms shadow the document's methods", async () => {
+    // A named form replaces `document.addEventListener` and friends on an
+    // HTML document; the click must still reach the button and focus it.
+    await session.open(
+      dataUrl(`<!doctype html><html><head><title>named forms</title></head><body>
+        <form name="addEventListener"></form><form name="removeEventListener"></form>
+        <form name="querySelectorAll"></form><form name="body"></form>
+        <main><x-bar id="bar"></x-bar><h2 id="out">idle</h2></main>
+        <script>
+          const root = document.getElementById("bar").attachShadow({ mode: "open" });
+          root.innerHTML = '<button id="save">Save</button>';
+          root.getElementById("save").onclick = () => {
+            document.getElementById("out").textContent = "active: clicked";
+          };
+        </script>
+      </body></html>`),
+    );
+    const tree = await session.nativeTree();
+    expect(
+      await session.act({
+        nodeId: find(tree, "button", "Save")!,
+        action: "click",
+      }),
+    ).toEqual({ success: true });
+    const after = await session.nativeTree();
+    expect(out(after)).toBe("active: clicked");
+    expect(
+      after.nodes.get(find(after, "button", "Save")!)?.a11y.states?.focused,
+    ).toBe(true);
+  });
+
   it("marks the clicked field focused in the next read", async () => {
     await session.open(page());
     const tree = await session.nativeTree();

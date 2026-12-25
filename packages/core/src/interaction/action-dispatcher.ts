@@ -146,7 +146,9 @@ function unreachable(target: Element, doc: Document): boolean {
   // which is on top isn't readable, so any of them holding the target will do.
   let modals: Element[] = [];
   try {
-    modals = Array.from(doc.querySelectorAll("dialog:modal"));
+    modals = Array.from(
+      Document.prototype.querySelectorAll.call(doc, "dialog:modal"),
+    );
   } catch {
     // an engine without `:modal`
   }
@@ -208,11 +210,17 @@ function takesFocus(el: Element, doc: Document): boolean {
   // The document too: a blur handler that sends focus out of a shadow root
   // is heard only there.
   const roots: Node[] = root === doc ? [root] : [root, doc];
-  for (const at of roots) at.addEventListener("focus", mark, true);
+  // Off the prototype: a `<form name="addEventListener">` shadows the
+  // document's own.
+  for (const at of roots) {
+    EventTarget.prototype.addEventListener.call(at, "focus", mark, true);
+  }
   try {
     focus.call(el, { preventScroll: true });
   } finally {
-    for (const at of roots) at.removeEventListener("focus", mark, true);
+    for (const at of roots) {
+      EventTarget.prototype.removeEventListener.call(at, "focus", mark, true);
+    }
   }
   return fired || active() === el;
 }
@@ -221,7 +229,9 @@ function takesFocus(el: Element, doc: Document): boolean {
 function modalsHolding(node: Element | null, doc: Document): Element[] {
   let modals: Element[] = [];
   try {
-    modals = Array.from(doc.querySelectorAll("dialog:modal"));
+    modals = Array.from(
+      Document.prototype.querySelectorAll.call(doc, "dialog:modal"),
+    );
   } catch {
     // an engine without `:modal`
   }
