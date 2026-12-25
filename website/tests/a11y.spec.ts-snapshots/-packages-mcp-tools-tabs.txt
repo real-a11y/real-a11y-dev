@@ -267,7 +267,6 @@ link "start_timeline"
 link "stop_timeline"
 link "diff_tree"
 link "timeline"
-link "focus_element"
 button "Copy Code"
 generic
 link "diff_tree"

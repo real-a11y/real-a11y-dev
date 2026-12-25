@@ -1940,10 +1940,9 @@ main
     text "The CLI's own"
     link "click"
       code "click"
-    text "dispatches its events without moving focus to the element, so a timeline around it starts with what the click did, not with a focus line for the button. A real user's click focuses the button first;"
-    link "focus"
-      code "focus"
-    text "before the click shows that."
+    text "moves focus as a real user's click does, at the press and before the click event: to the element, or to its nearest focusable ancestor, and off whatever had focus when there is none. So a timeline around it starts with a focus line for the button, then the click line. A page that cancels"
+    code "mousedown"
+    text "keeps focus where it was, as it does for a real click."
   paragraph
     strong "A recording lives in the page's document."
     text "A navigation ends it — a link the click followed, a reload, a form post."

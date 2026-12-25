@@ -304,7 +304,6 @@ link "Recording what happened in between"
 link "tabs"
 link "tree"
 link "click"
-link "focus"
 button "Copy Code"
 generic
 link "--session-idle-timeout"
