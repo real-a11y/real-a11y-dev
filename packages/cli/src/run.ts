@@ -157,15 +157,15 @@ async function runWithDaemon(
         DAEMON_ENTRY,
         idleTimeoutMs,
       );
-      const { exitCode, stdout, stderr } = await client.run(
-        sessionName,
+      const { exitCode, stdout, stderr } = await client.run({
+        session: sessionName,
         command,
         positionals,
         flags,
-        process.cwd(),
+        cwd: process.cwd(),
         idleTimeoutMs,
-        envSnapshot(),
-      );
+        env: envSnapshot(),
+      });
       if (stderr) process.stderr.write(stderr);
       if (stdout) process.stdout.write(stdout);
       return exitCode;

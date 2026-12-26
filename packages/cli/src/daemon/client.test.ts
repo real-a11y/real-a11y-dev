@@ -29,7 +29,8 @@ beforeEach(() => {
 const client = new DaemonClient({ socketPath: "/unused", authToken: "t" });
 
 /** `run` may change the page, so it must not be retried once it was sent. */
-const run = () => client.run("s", "tree", [], {});
+const run = () =>
+  client.run({ session: "s", command: "tree", positionals: [], flags: {} });
 /** `version` only reads, so it may be. */
 const version = () => client.version();
 
@@ -168,5 +169,69 @@ describe("DaemonClient, when the daemon answers with an error", () => {
     const err = await failed;
     expect(err).not.toBeInstanceOf(DaemonTransportError);
     expect(err).toMatchObject({ message: "no such node", hint: undefined });
+  });
+});
+
+describe("DaemonClient.run's request", () => {
+  /** The one line the client wrote to its socket, parsed. */
+  const sent = (): Record<string, unknown> => {
+    expect(socket.write).toHaveBeenCalledTimes(1);
+    const line = socket.write.mock.calls[0]![0] as string;
+    expect(line.endsWith("\n")).toBe(true);
+    return JSON.parse(line) as Record<string, unknown>;
+  };
+
+  it("carries every field it was given, under its own name", async () => {
+    const failed = failure(
+      client.run({
+        session: "demo",
+        command: "click",
+        positionals: ["https://example.com"],
+        flags: { role: "button", quiet: true },
+        cwd: "/work",
+        idleTimeoutMs: 5_000,
+        env: { REAL_A11Y_CONFIG: "a.json", NO_COLOR: null },
+      }),
+    );
+    socket.emit("connect");
+    const request = sent();
+    expect(request).toEqual({
+      id: expect.any(String),
+      method: "run",
+      params: {
+        session: "demo",
+        command: "click",
+        positionals: ["https://example.com"],
+        flags: { role: "button", quiet: true },
+        cwd: "/work",
+        idleTimeoutMs: 5_000,
+        env: { REAL_A11Y_CONFIG: "a.json", NO_COLOR: null },
+      },
+      authToken: "t",
+    });
+    expect(Object.keys(request.params as object)).toEqual([
+      "session",
+      "command",
+      "positionals",
+      "flags",
+      "cwd",
+      "idleTimeoutMs",
+      "env",
+    ]);
+    socket.emit("close");
+    await failed;
+  });
+
+  it("leaves out the fields it was not given", async () => {
+    const failed = failure(run());
+    socket.emit("connect");
+    expect(sent().params).toEqual({
+      session: "s",
+      command: "tree",
+      positionals: [],
+      flags: {},
+    });
+    socket.emit("close");
+    await failed;
   });
 });
