@@ -1679,15 +1679,20 @@ the launch fails. A command that starts a browser prints exactly one of these
 browser: /opt/chrome/chrome (from --chrome-path)
 browser: /opt/chrome/chrome (from REAL_A11Y_CHROME_PATH)
 browser: ~/.cache/real-a11y/chrome/linux-151.0.7922.47/chrome-linux64/chrome (Chrome for Testing, from real-a11y install)
-browser: ~/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome (Playwright's own Chromium; no real-a11y install in ~/.cache/real-a11y)
+browser: Playwright 1.63.0's own Chromium headless shell (no real-a11y install in ~/.cache/real-a11y)
+browser: ~/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome (Playwright 1.63.0's own Chromium; no real-a11y install in ~/.cache/real-a11y)
 browser: the one already running, attached over --cdp (no binary chosen)
 ```
 
-The fourth is the one to read when a launch fails with "Executable doesn't
-exist": it names the revision your Playwright expects, and the cache it looked
-in for an installed Chrome for Testing first. The paths are printed absolute;
-`~` here only shortens them. The `--cdp` line names no endpoint, since one can
-carry credentials.
+The fourth and fifth are the ones to read when a launch fails with "Executable
+doesn't exist": nothing was installed in the cache named there, so Playwright
+launched its own browser, and that browser's revision is fixed by the
+Playwright version. Headless, Playwright starts its separate headless shell and
+doesn't say where that is, so the line names the version and no path. With
+[`--headful`](#headful) it names the full Chromium's path, downloaded or not.
+`real-a11y install` sidesteps the question either way. The paths are printed
+absolute; `~` here only shortens them. The `--cdp` line names no endpoint,
+since one can carry credentials.
 
 ### `-h, --help`
 

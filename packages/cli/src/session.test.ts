@@ -16,8 +16,13 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CliError } from "./exit.js";
-import { cliPackageRoot, installCommand } from "./playwright-resolve.js";
 import {
+  cliPackageRoot,
+  installCommand,
+  readPlaywrightVersion,
+} from "./playwright-resolve.js";
+import {
+  browserLine,
   createSession,
   nativeTree,
   openPage,
@@ -219,7 +224,7 @@ describe("openPage — error catalog", () => {
       }
     });
 
-    it("names Playwright's Chromium and the empty cache when nothing is installed", async () => {
+    it("names Playwright's headless shell and the empty cache when nothing is installed", async () => {
       const cache = mkdtempSync(join(tmpdir(), "real-a11y-empty-cache-"));
       vi.stubEnv("REAL_A11Y_CHROME_PATH", "");
       vi.stubEnv("REAL_A11Y_BROWSERS_DIR", cache);
@@ -227,16 +232,47 @@ describe("openPage — error catalog", () => {
       try {
         const session = await createSession({ verbose: true });
         await session.close();
-        // The path Playwright will launch, whether or not it is downloaded:
-        // a missing one is the mismatch this line exists to show.
-        const { chromium } = await import("playwright");
+        // Headless launches Playwright's headless shell, whose path Playwright
+        // doesn't expose; its version pins the shell's revision instead.
         expect(stderr.lines()).toEqual([
-          `browser: ${chromium.executablePath()} (Playwright's own Chromium; no real-a11y install in ${cache})\n`,
+          `browser: Playwright ${readPlaywrightVersion()}'s own Chromium headless shell (no real-a11y install in ${cache})\n`,
         ]);
       } finally {
         stderr.restore();
         rmSync(cache, { recursive: true, force: true });
       }
+    });
+
+    it("names the Chromium Playwright will launch headful, downloaded or not", async () => {
+      const cache = mkdtempSync(join(tmpdir(), "real-a11y-empty-cache-"));
+      vi.stubEnv("REAL_A11Y_CHROME_PATH", "");
+      vi.stubEnv("REAL_A11Y_BROWSERS_DIR", cache);
+      const stderr = captureBrowserLines();
+      try {
+        const session = await createSession({ verbose: true, headful: true });
+        await session.close();
+        // A missing one is the mismatch this line exists to show.
+        const { chromium } = await import("playwright");
+        expect(stderr.lines()).toEqual([
+          `browser: ${chromium.executablePath()} (Playwright ${readPlaywrightVersion()}'s own Chromium; no real-a11y install in ${cache})\n`,
+        ]);
+      } finally {
+        stderr.restore();
+        rmSync(cache, { recursive: true, force: true });
+      }
+    });
+
+    it("says the path is unknown, rather than failing, when Playwright can't name one", () => {
+      expect(
+        browserLine({
+          kind: "playwright",
+          headless: false,
+          playwrightVersion: "1.63.0",
+          cacheDir: "/cache",
+        }),
+      ).toBe(
+        "browser: Playwright 1.63.0's own Chromium, path unknown (no real-a11y install in /cache)\n",
+      );
     });
 
     it("says the browser is attached over --cdp, and never prints the endpoint", async () => {

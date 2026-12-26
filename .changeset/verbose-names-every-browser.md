@@ -7,7 +7,7 @@
 
 - `browser: <path> (from --chrome-path)` and `browser: <path> (from REAL_A11Y_CHROME_PATH)`. These used to say "Chrome for Testing", which an override need not be.
 - `browser: <path> (Chrome for Testing, from real-a11y install)`.
-- `browser: <path> (Playwright's own Chromium; no real-a11y install in <cache>)`, new. With no installed browser, the CLI used to print nothing, and that is the case where a Playwright revision mismatch ("Executable doesn't exist") turns up. The path is the one Playwright expects, whether or not it is downloaded.
+- `browser: Playwright <version>'s own Chromium headless shell (no real-a11y install in <cache>)`, new, and with `--headful`, `browser: <path> (Playwright <version>'s own Chromium; no real-a11y install in <cache>)`. With no installed browser the CLI used to print nothing, and that is the case where a Playwright revision mismatch ("Executable doesn't exist") turns up. Headless, Playwright doesn't expose its headless shell's path, so the line names the Playwright version, which pins the revision. Headful, the path is the one Playwright expects, whether or not it is downloaded.
 - `browser: the one already running, attached over --cdp (no binary chosen)`, new. It names no endpoint.
 
 The old `using Chrome for Testing at <path> (source: <source>)` line is gone. If a script greps stderr for it, match `browser: ` instead.
