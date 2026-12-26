@@ -12,7 +12,10 @@
 
 export * from "./browser.js";
 export * from "./chrome.js";
-export { isPlaywrightMissing } from "./playwright-load.js";
+export {
+  isPlaywrightMissing,
+  playwrightChromiumPath,
+} from "./playwright-load.js";
 export { nativeTree, buildNativeTree } from "./native-tree.js";
 export { NativeExcludeError } from "./native-exclude.js";
 export { NativeRootError } from "./native-root.js";

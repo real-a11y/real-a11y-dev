@@ -120,13 +120,65 @@ type ResolveChromeExecutable =
  * missing) > the `real-a11y install` manifest (soft, if any) > `undefined`,
  * which leaves Playwright its own bundled Chromium.
  */
+/**
+ * The one `--verbose` line that names the browser, on every path: a binary
+ * from `--chrome-path`, `REAL_A11Y_CHROME_PATH` or `real-a11y install`,
+ * Playwright's own Chromium when none of those gave one, and none at all over
+ * `--cdp`. Same `<what>: <value> (<where from>)` shape as the `config:` line.
+ *
+ * Written before anything launches, so it is still there when the launch
+ * fails — the fallback's "Executable doesn't exist" is exactly the case it is
+ * for. Over CDP it names no endpoint: one can carry credentials.
+ */
+export function browserLine(
+  choice:
+    | { kind: "cdp" }
+    | { kind: "chosen"; chrome: ResolvedChrome }
+    | { kind: "playwright"; executablePath: string; cacheDir: string },
+): string {
+  switch (choice.kind) {
+    case "cdp":
+      return "browser: the one already running, attached over --cdp (no binary chosen)\n";
+    case "playwright":
+      return `browser: ${choice.executablePath} (Playwright's own Chromium; no real-a11y install in ${choice.cacheDir})\n`;
+    case "chosen":
+      return `browser: ${choice.chrome.executablePath} (${CHROME_SOURCE_LABEL[choice.chrome.source]})\n`;
+  }
+}
+
+type ResolvedChrome = NonNullable<ReturnType<ResolveChromeExecutable>>;
+
+/** Only `installed` is known to be Chrome for Testing: the overrides take any Chromium. */
+const CHROME_SOURCE_LABEL: Record<ResolvedChrome["source"], string> = {
+  flag: "from --chrome-path",
+  env: "from REAL_A11Y_CHROME_PATH",
+  installed: "Chrome for Testing, from real-a11y install",
+};
+
+/** The `browser:` line for this session: what {@link chooseChrome} picked, or what stands in for it. */
+async function describeBrowser(
+  flags: SessionFlags,
+  chrome: ReturnType<ResolveChromeExecutable>,
+  browser: {
+    chromeCacheDir: () => string;
+    playwrightChromiumPath: () => Promise<string>;
+  },
+): Promise<string> {
+  if (flags.cdp) return browserLine({ kind: "cdp" });
+  if (chrome) return browserLine({ kind: "chosen", chrome });
+  return browserLine({
+    kind: "playwright",
+    executablePath: await browser.playwrightChromiumPath(),
+    cacheDir: browser.chromeCacheDir(),
+  });
+}
+
 function chooseChrome(
   flags: SessionFlags,
   resolveChromeExecutable: ResolveChromeExecutable,
 ): ReturnType<ResolveChromeExecutable> {
-  let chrome: ReturnType<ResolveChromeExecutable>;
   try {
-    chrome = resolveChromeExecutable({ explicitPath: flags.chromePath });
+    return resolveChromeExecutable({ explicitPath: flags.chromePath });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     throw new CliError(
@@ -134,12 +186,6 @@ function chooseChrome(
       `re-run: ${installCommand(flags.cwd ?? process.cwd())} — or fix/unset --chrome-path / REAL_A11Y_CHROME_PATH.`,
     );
   }
-  if (chrome && flags.verbose) {
-    process.stderr.write(
-      `using Chrome for Testing at ${chrome.executablePath} (source: ${chrome.source})\n`,
-    );
-  }
-  return chrome;
 }
 
 export async function createSession(
@@ -153,13 +199,25 @@ export async function createSession(
       missingPlaywrightHint(flags.cwd ?? process.cwd()),
     );
   }
-  const { BrowserSession, resolveChromeExecutable } =
-    await import("@real-a11y-dev/browser");
+  const {
+    BrowserSession,
+    chromeCacheDir,
+    playwrightChromiumPath,
+    resolveChromeExecutable,
+  } = await import("@real-a11y-dev/browser");
   const proxy = flags.proxy ?? proxyFromEnv();
   // CDP mode reuses a running browser — there's no binary for us to choose.
   const chrome = flags.cdp
     ? undefined
     : chooseChrome(flags, resolveChromeExecutable);
+  if (flags.verbose) {
+    process.stderr.write(
+      await describeBrowser(flags, chrome, {
+        chromeCacheDir,
+        playwrightChromiumPath,
+      }),
+    );
+  }
   const session = new BrowserSession({
     headless: !flags.headful,
     ...(flags.cdp ? { cdpEndpoint: flags.cdp } : {}),

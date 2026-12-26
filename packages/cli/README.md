@@ -148,7 +148,15 @@ real-a11y install --channel beta            # track a channel
 real-a11y install --version 131.0.6778.87   # pin an exact build
 ```
 
-Downloads [Chrome for Testing](https://developer.chrome.com/blog/chrome-for-testing) — Google's versioned, non-auto-updating Chrome build — into Real A11y's own cache (`~/.cache/real-a11y`, or `REAL_A11Y_BROWSERS_DIR`) and every command uses it from then on. A bare re-run is an instant no-op; prints the resolved path on stdout. Playwright is still the driver — this only replaces the `npx playwright install chromium` browser download, so it sidesteps the "Executable doesn't exist" mismatch a local/global Playwright version skew can cause. `npx playwright install chromium` remains fully supported as the alternative.
+Downloads [Chrome for Testing](https://developer.chrome.com/blog/chrome-for-testing) — Google's versioned, non-auto-updating Chrome build — into Real A11y's own cache and every command uses it from then on. A bare re-run is an instant no-op; prints the resolved path on stdout, and `install --verbose` also prints the cache directory. Playwright is still the driver — this only replaces the `npx playwright install chromium` browser download, so it sidesteps the "Executable doesn't exist" mismatch a local/global Playwright version skew can cause. `npx playwright install chromium` remains fully supported as the alternative.
+
+The cache is `REAL_A11Y_BROWSERS_DIR` when that is set, and otherwise the platform's cache directory:
+
+| Platform | Cache directory                                                  |
+| -------- | ---------------------------------------------------------------- |
+| Linux    | `$XDG_CACHE_HOME/real-a11y` (else `~/.cache/real-a11y`)          |
+| macOS    | `~/Library/Caches/real-a11y`                                     |
+| Windows  | `%LOCALAPPDATA%\real-a11y` (else `~\AppData\Local\real-a11y`) |
 
 Every browser-driving command also takes `--chrome-path <file>` to launch a specific binary directly (ignored with `--cdp`, which reuses a running browser). Resolution order: `--chrome-path` > `REAL_A11Y_CHROME_PATH` env > the `install` cache > Playwright's own bundled Chromium.
 
