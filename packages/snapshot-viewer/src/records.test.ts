@@ -8,6 +8,7 @@ import {
   openingView,
   readableRecords,
   RECORD_VERSION,
+  treeForView,
   type SnapshotRecord,
 } from "./records.js";
 
@@ -134,5 +135,22 @@ describe("fillHint", () => {
     expect(fillHint("/repo/.a11y-trees")).toBe(
       "REAL_A11Y_TREES_DIR=/repo/.a11y-trees vitest run",
     );
+  });
+});
+
+describe("treeForView", () => {
+  const trees = { after: "dom", a11y: "a11y" };
+
+  it("lists the A11Y view from the record's a11y tree", () => {
+    expect(treeForView(trees, "a11y")).toBe("a11y");
+  });
+
+  it("keeps the TAB and DOM views on the tree that holds every stop", () => {
+    expect(treeForView(trees, "tab")).toBe("dom");
+    expect(treeForView(trees, "dom")).toBe("dom");
+  });
+
+  it("uses the one tree of a record that has no a11y tree", () => {
+    expect(treeForView({ after: "dom" }, "a11y")).toBe("dom");
   });
 });

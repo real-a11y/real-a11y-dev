@@ -46,6 +46,9 @@ export type SnapshotTrees =
   | ({
       kind: "tree";
       tree: ExtractionResult;
+      /** The A11Y view's tree, where `tree` is the DOM view's (it keeps
+       *  what AT can't reach, as a tab sequence prints it). */
+      a11yTree?: ExtractionResult;
       view?: SnapshotView;
     } & SnapshotPrinting)
   | ({

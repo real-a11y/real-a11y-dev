@@ -150,6 +150,38 @@ describe("snapshot recorder", () => {
     expect(box.text).toBe('button "Close" [aria-hidden]\nbutton "end"');
   });
 
+  it("keeps the DOM tree for the tab sequence and an a11y tree without aria-hidden controls for the A11Y view", () => {
+    const root = mount(
+      `<div aria-hidden="true"><button>Close</button></div><button>Continue</button>`,
+    );
+    a11ySnapshotSerializer.serialize(boxedTabSequenceSnapshot(root));
+
+    const [record] = records();
+    expect(record!.view).toBe("tab");
+    expect(names(record!.tree!)).toEqual(
+      expect.arrayContaining(["Close", "Continue"]),
+    );
+    expect(names(record!.a11yTree!)).toContain("Continue");
+    expect(names(record!.a11yTree!)).not.toContain("Close");
+  });
+
+  it("applies redact to the a11y tree's attributes as to the tree's", () => {
+    const root = mount(
+      `<button data-token="secret-123">Go</button><button>Next</button>`,
+    );
+    a11ySnapshotSerializer.serialize(
+      boxedTabSequenceSnapshot(root, { redact: [/secret-123/] }),
+    );
+    expect(rawRecords().join("\n")).not.toContain("secret-123");
+  });
+
+  it("writes no separate a11y tree for a snapshot that already read one", () => {
+    a11ySnapshotSerializer.serialize(
+      boxedTreeSnapshot(mount(`<button>Go</button>`)),
+    );
+    expect(records()[0]!.a11yTree).toBeUndefined();
+  });
+
   it("records the tree a boxed snapshot read with exclude, without what it left out", () => {
     document.body.innerHTML = `<main><h1>Orders</h1><button>New order</button></main>
       <aside id="dev-overlay"><button>Switch variant</button></aside>`;
@@ -1095,3 +1127,7 @@ describe.concurrent("concurrent tests", () => {
     warn.mockRestore();
   });
 });
+
+function names(tree: NonNullable<SnapshotRecord["tree"]>): string[] {
+  return tree.nodes.map(([, n]) => n.a11y.name);
+}

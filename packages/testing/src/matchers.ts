@@ -644,15 +644,19 @@ function boxPrinted(
   // Recording: read the page once, now, and print the text from that read,
   // so the record is the tree the text describes even if the page changes
   // before the box is snapshotted.
-  const tree = isTree(root)
-    ? root
-    : extract(root, mode, {
-        redactInput: Boolean(options?.redactInput),
-        exclude: options?.exclude,
-      });
+  const read = (as: "a11y" | "dom") =>
+    extract(root as Element, as, {
+      redactInput: Boolean(options?.redactInput),
+      exclude: options?.exclude,
+    });
+  const tree = isTree(root) ? root : read(mode);
+  // A DOM-view tree keeps what the a11y tree drops (an `aria-hidden` stop),
+  // so the report's A11Y view needs a tree of its own, read now with the page.
+  const a11yTree = !isTree(root) && view === "tab" ? read("a11y") : undefined;
   return boxSnapshot(print(tree, options), () => ({
     kind: "tree",
     tree,
+    ...(a11yTree ? { a11yTree } : {}),
     redact: options?.redact,
     ...(view ? { view } : {}),
   }));
