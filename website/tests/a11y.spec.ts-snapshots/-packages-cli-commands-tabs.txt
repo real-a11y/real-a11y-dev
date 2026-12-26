@@ -521,6 +521,7 @@ generic
 link "--session"
 button "Copy Code"
 generic
+link "--headful"
 link "audit"
 link "snapshot"
 link "Configure once"
