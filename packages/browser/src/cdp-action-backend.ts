@@ -43,7 +43,7 @@ import {
 } from "@real-a11y-dev/core";
 import type { CDPSession } from "playwright";
 
-import { pageClick, pageFocus, pageType } from "./page-actions.js";
+import { PAGE_CLICK_SOURCE, pageFocus, pageType } from "./page-actions.js";
 import type { PageActionMarker } from "./page-actions.js";
 
 /** Actions this backend can dispatch today. Others are rejected, not guessed. */
@@ -151,7 +151,7 @@ export class CdpActionBackend {
       const res = (await this.client.send("Runtime.callFunctionOn", {
         objectId,
         // Returns only a structural marker — never page text.
-        functionDeclaration: String(pageClick),
+        functionDeclaration: PAGE_CLICK_SOURCE,
         ...(exclude.length > 0 ? { arguments: [{ value: exclude }] } : {}),
         returnByValue: true,
       })) as { result?: { value?: PageActionMarker } };

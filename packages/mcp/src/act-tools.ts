@@ -128,7 +128,7 @@ function registerClick(ctx: ActToolContext): void {
         "Dispatch a REAL click against the element matched by role + accessible name in Chromium's accessibility tree — the same view get_semantic_tree prints. Targeting is deliberately role+name only: if a control can't be reached that way, assistive technology can't reach it either, and that is itself an accessibility finding. For the full story call checkpoint_tree FIRST, then this, then diff_tree — the diff answers 'what did that click change for a screen reader?'. THE CLICK IS REAL: it can submit forms, toggle state, and NAVIGATE — if it navigates, diff_tree reports the document was replaced rather than a diff, and you re-checkpoint. If several nodes match, the error lists them; pass nth to pick one. Chromium only. See also type_text and focus_element." +
         EXCLUDE_NOTE +
         TIMELINE_NOTE +
-        " This click is a synthesized pointer sequence and doesn't move focus to what it clicks, as a mouse click would: a focus line means the page moved focus itself.",
+        " This click is a synthesized pointer sequence that moves focus as a mouse click does: to the element, or its nearest focusable ancestor, before the click event, and off whatever had focus when nothing there can take it. So the timeline's first focus line is the click's own; any after it are the page moving focus.",
       inputSchema: {
         role: actRole,
         name: actName,

@@ -88,7 +88,7 @@ import {
 } from "./native-field-values.js";
 import { keyPageRows } from "./native-key-page-rows.js";
 import {
-  pageClick,
+  PAGE_CLICK_SOURCE,
   pageFocus,
   pagePreview,
   pageReveal,
@@ -1167,7 +1167,7 @@ export function pageReadValue(this: Element): PageFieldRead {
 
 /** The in-page source for each action, as `Runtime.callFunctionOn` wants it. */
 export const IN_PAGE_ACTION_SOURCE: Record<NativeAction, string> = {
-  click: String(pageClick),
+  click: PAGE_CLICK_SOURCE,
   focus: String(pageFocus),
   reveal: String(pageReveal),
   preview: String(pagePreview),

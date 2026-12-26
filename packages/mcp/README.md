@@ -94,8 +94,9 @@ focus move and live-region announcement, in order, up to when the action
 returned. `focus     (none)` is focus dropping to the page — the bug a
 before/after `diff_tree` can't see. What `type_text` typed (3 characters or more)
 reads `[REDACTED]` wherever the page reads it back. `click_element` dispatches a synthesized
-pointer sequence and doesn't move focus to what it clicks, so a focus line there
-is always the page moving focus itself.
+pointer sequence that moves focus as a mouse click does, to what it clicks (or
+its nearest focusable ancestor) before the click event, so its first focus line
+is the click's own and any after it are the page's.
 
 **Timeline** — record across calls, for a flow of several steps or an effect that
 comes after an action returns (a timer, a fetch).

@@ -363,7 +363,9 @@ export interface SemanticNavigatorConfig {
    *     same-document panel that pulls focus off the panel button)
    *
    * Other actions (`click`, `toggle`, `submit`, `select`, `type`) are
-   * always dispatched regardless of this flag.
+   * always dispatched regardless of this flag. A `click` moves focus to its
+   * target first, as a real pointer press does, only when this is `true`;
+   * when `false` it clicks and leaves focus where it was.
    */
   focusHostOnActivate?: boolean;
   /**

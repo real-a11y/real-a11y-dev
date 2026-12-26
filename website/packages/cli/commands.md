@@ -850,16 +850,19 @@ real-a11y timeline stop --session s
 ```
 
 ```
+focus     button "Delete draft"
 click     button "Delete draft"
 announce  status "Deleting…"
+focus     (none)
 focus     button "New draft"
 announce  status "Draft deleted."
 ```
 
 A `click` line names what the page received a click on, a `press` line a key
 that types no text (`press     Escape`), and a `type` line the field typing went
-into (`type      textbox "Search"`), never the characters. `click` dispatches its
-pointer sequence without moving focus, so no `focus` line comes before its click.
+into (`type      textbox "Search"`), never the characters. `click` moves focus at
+the press, as a real click does, so its own `focus` line comes before its click.
+Here the button removes itself, and `focus     (none)` is focus dropping to the page.
 A `Space` or `Enter` typed into a field the recorder can't see prints nothing, except inside the closed shadow root of a custom element that takes focus and has a widget role (a `treeitem` hosting a rename field), where it prints: that shows where words and lines broke, never a word. [Lines for what the user did](/packages/testing/flow#lines-for-what-the-user-did) has the rules.
 
 - **`start <url>`** — open the page on the session (or reuse it, as every
@@ -907,10 +910,12 @@ output carries no producer header. It records the page's own document: focus
 moves and announcements inside an `<iframe>` aren't in it, nor are changes
 inside a shadow root as they happen.
 
-The CLI's own [`click`](#click-url-role-role) dispatches its events without
-moving focus to the element, so a timeline around it starts with what the
-click did, not with a focus line for the button. A real user's click focuses
-the button first; [`focus`](#focus-url-role-role) before the click shows that.
+The CLI's own [`click`](#click-url-role-role) moves focus as a real user's
+click does, at the press and before the click event: to the element, or to
+its nearest focusable ancestor, and off whatever had focus when there is none.
+So a timeline around it starts with a focus line for the button, then the
+click line. A page that cancels `mousedown` keeps focus where it was, as it
+does for a real click.
 
 **A recording lives in the page's document.** A navigation ends it — a link the
 click followed, a reload, a form post. `stop` then prints the lines from before

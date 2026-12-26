@@ -5,7 +5,7 @@ import {
   type RawAXNameNode,
   type RawNativeAXNode,
 } from "@real-a11y-dev/core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
   backendNodeIdFrom,
@@ -16,7 +16,6 @@ import {
   IN_PAGE_ACTION_SOURCE,
   IN_PAGE_READ_VALUE_SOURCE,
   nativeRelations,
-  pageClick,
   pageFocus,
   pageReadValue,
   pagePreview,
@@ -38,6 +37,13 @@ import {
   type PageFieldRead,
 } from "./native-core.js";
 import { dropWithheldChoiceLinks } from "./native-field-values.js";
+import { PAGE_CLICK_SOURCE } from "./native-page-actions.js";
+
+/** `pageClick` exactly as the panel sends it, rebuilt from its source text. */
+
+const pageClick = new Function(`return ${PAGE_CLICK_SOURCE}`)() as (
+  this: Element,
+) => { ok?: boolean; reason?: string };
 import {
   cdpPageKeys,
   type CdpDomNode,
@@ -2922,6 +2928,84 @@ describe("in-page actions — click", () => {
     const seen = record(el, ["click"]);
     expect(on(pageClick, el)).toEqual({ ok: true });
     expect(seen).toEqual(["click"]);
+  });
+});
+
+describe("in-page actions — click moves focus", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("focuses the target before its click handler runs", () => {
+    document.body.innerHTML = `<input id="name"><button id="save">Save</button>`;
+    const save = document.getElementById("save") as Element;
+    let activeInClick: Element | null = null;
+    save.addEventListener("click", () => {
+      activeInClick = document.activeElement;
+    });
+    expect(on(pageClick, save)).toEqual({ ok: true });
+    expect(activeInClick).toBe(save);
+  });
+
+  it("focuses the nearest focusable ancestor, or takes focus off a field", () => {
+    document.body.innerHTML = `<input id="name"><h1 id="h">Order</h1><button id="b"><span id="s">go</span></button>`;
+    on(pageClick, document.getElementById("s") as Element);
+    expect(document.activeElement).toBe(document.getElementById("b"));
+    (document.getElementById("name") as HTMLElement).focus();
+    on(pageClick, document.getElementById("h") as Element);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("keeps focus where it is when the page cancels mousedown", () => {
+    document.body.innerHTML = `<input id="name"><button id="opt">One</button>`;
+    const name = document.getElementById("name") as HTMLElement;
+    const opt = document.getElementById("opt") as Element;
+    opt.addEventListener("mousedown", (e) => e.preventDefault());
+    name.focus();
+    on(pageClick, opt);
+    expect(document.activeElement).toBe(name);
+  });
+
+  it("keeps focus where it is when the page cancels pointerdown", () => {
+    // An editor toolbar keeps the editor focused this way (Chromium too).
+    document.body.innerHTML = `<input id="name"><button id="bold">B</button>`;
+    const name = document.getElementById("name") as HTMLElement;
+    const bold = document.getElementById("bold") as Element;
+    bold.addEventListener("pointerdown", (e) => e.preventDefault());
+    const clicked = vi.fn();
+    bold.addEventListener("click", clicked);
+    name.focus();
+    on(pageClick, bold);
+    expect(document.activeElement).toBe(name);
+    expect(clicked).toHaveBeenCalledOnce();
+  });
+
+  it("sees a move between two controls of one shadow root", () => {
+    // That focus event never reaches the document, so a listener there would
+    // miss it and hand focus to the toolbar around them.
+    document.body.innerHTML = `<x-bar></x-bar>`;
+    const shadow = (document.querySelector("x-bar") as Element).attachShadow({
+      mode: "open",
+    });
+    shadow.innerHTML = `<div tabindex="-1"><button id="one">1</button><button id="two">2</button></div>`;
+    (shadow.getElementById("one") as HTMLElement).focus();
+    on(pageClick, shadow.getElementById("two") as Element);
+    expect(shadow.activeElement).toBe(shadow.getElementById("two"));
+  });
+
+  it("moves nothing for an inert target, and leaves a trap's choice", () => {
+    document.body.innerHTML = `<input id="name"><div inert><button id="i">x</button></div><button id="b">go</button>`;
+    const name = document.getElementById("name") as HTMLElement;
+    name.focus();
+    on(pageClick, document.getElementById("i") as Element);
+    expect(document.activeElement).toBe(name);
+    const trap = (e: FocusEvent): void => {
+      if (e.target !== name) name.focus();
+    };
+    document.addEventListener("focusin", trap);
+    onTestFinished(() => document.removeEventListener("focusin", trap));
+    on(pageClick, document.getElementById("b") as Element);
+    expect(document.activeElement).toBe(name);
   });
 });
 
