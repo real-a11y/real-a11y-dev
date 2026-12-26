@@ -152,13 +152,11 @@ describe("readRun", () => {
     const startedAt = 100_000;
     const action = readRun(false, false, startOf(startedAt));
     // The re-read ended 300ms after it started, and opened the follow window.
-    const follow = followAfterRead(
-      NOT_FOLLOWING,
-      "action",
-      startedAt,
-      Infinity,
-      startedAt + 300,
-    );
+    const follow = followAfterRead(NOT_FOLLOWING, "action", {
+      readStartedAt: startedAt,
+      firstUnreadChangeAt: Infinity,
+      now: startedAt + 300,
+    });
     expect(readRun(true, true, startOf(startedAt + 900, follow))).toEqual({
       follows: action.follows,
       announce: true,
