@@ -74,6 +74,7 @@ button "Copy Code"
 generic
 link "--chrome-path"
 link "--cdp"
+table
 link "--channel"
 link "--version"
 link "--force"
@@ -513,7 +514,11 @@ link "--update-baseline"
 link "--baseline"
 link "install"
 link "--verbose"
+link "install"
 link "-q"
+button "Copy Code"
+generic
+link "--session"
 button "Copy Code"
 generic
 link "audit"
