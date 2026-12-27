@@ -195,6 +195,15 @@ real-a11y audit                          # audits every URL in the config
 real-a11y audit http://localhost:3000    # iPhone 13, networkidle, fail-on error — no flags
 ```
 
+To move one config between origins (a second checkout, a preview deploy, a CI
+job on a free port), write the routes relative and set
+[`defaults.baseUrl`](/packages/cli/configuration#baseurl), or pass
+[`--base-url`](/packages/cli/commands#base-url-url) for one run:
+
+```sh
+real-a11y snapshot --base-url http://localhost:4100 -o pr.json   # "/orders" reads http://localhost:4100/orders
+```
+
 It's auto-discovered as `a11y.config.json` (point `--config` elsewhere, or
 `--no-config` to ignore it), fail-closed on a typo'd key, and a flag always wins
 over a config default. Every key — and which command each applies to — is in the

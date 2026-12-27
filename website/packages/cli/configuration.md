@@ -56,7 +56,7 @@ A configured `urls` list drives a bare **`audit`** and **`snapshot`** — run ei
 
 Entry fields:
 
-- **`url`** — the target. Any URL the browser can reach: a public site, a local dev server, staging, or a built file path.
+- **`url`** — the target. Any URL the browser can reach: a public site, a local dev server, staging, or a built file path. With [`baseUrl`](#baseurl) set, a `url` with no scheme (`/orders`) resolves against it instead of being a file path, so one config runs against any origin.
 - **`id`** — the page's **identity**: the join key for diffs, baselines and fingerprints. Defaults to the URL's path, query **and fragment** (`http://localhost:3000/pricing` → `/pricing`), so it is stable across hosts, ports and schemes — base and PR on different servers pair automatically, and renaming a page for readability changes nothing. Set it explicitly only to collapse routes the path separates, or to separate two sites that share one (two homepages both at `/` collide, and that is a hard error naming the fix rather than a silent merge).
 - **`name`** — the **display label**, and nothing more. Free to change without changing what page this is. Defaults to `url`, canonicalized (`http://localhost:3000` is recorded as `http://localhost:3000/`) and stripped of userinfo and secret-looking parameters — in the query **and in the fragment**, which is where OAuth's implicit flow puts its tokens — so a credential in a URL never lands in an artifact. A fragment the redactor cannot read as parameters is truncated from the last separator before the suspect key, which keeps a hash route identifiable while printing none of what follows it.
 - **`rootSelector`** — the element `audit` and `snapshot` read this route at, instead of the whole page (per-page [`root`](#root); a route with none takes `defaults.root`). The first match of the selector in the page's own document; one that matches nothing fails that page. The root is recorded on the page in a snapshot artifact and is **part of the route's identity**: a derived `id` carries it (`/checkout#⟨form⟩`), so a route read at a root never joins the whole page at the same URL in a diff or a baseline, and one URL listed at two roots is two pages. [`diff`](/packages/cli/commands#diff-base-json-pr-json) says so when a root change is why a page stopped matching. A selector that names the document's own `<body>` or `<html>` is the whole page, with the whole page's `id`. An explicit `id` is kept as written. See [`--root`](/packages/cli/commands#root-selector) for what a scoped read holds.
@@ -106,6 +106,30 @@ Extra regex patterns applied to URLs and text before anything is printed or writ
 Every key below maps to one CLI flag. The meta line gives its JSON type, the flag it seeds, the built-in default it overrides, and the commands it reaches — a default only seeds a command that **declares** that flag. Throughout, **the view commands** means `tree` / `outline` / `tabs` / `list`. Order and types are exactly the loader's allowlist; anything outside it is rejected at load.
 
 Three path-valued keys — [`storageState`](#storagestate), [`initScript`](#initscript) and [`baseline`](#baseline) — resolve **relative to the config file's directory**, so a committed config is portable no matter which directory a command runs from.
+
+### `baseUrl`
+
+**`baseUrl: string`** — flag `--base-url` · default: unset · applies to `audit`, `inspect`, the view commands, the act commands, `snapshot`, `timeline start` and `login`
+
+What every target with no scheme of its own resolves against, by the URL Standard, as Playwright's `baseURL` does: with `"baseUrl": "http://localhost:3000"`, a `urls` entry `"/orders"` reads `http://localhost:3000/orders`. It must be an absolute `http:` or `https:` URL, and may carry a path (`http://host/app/`: `/orders` drops it, `orders` keeps it). A target with a scheme is left alone. A typed `--base-url` wins, so CI can point the committed config at whatever port it serves on:
+
+```jsonc
+{
+  "defaults": { "baseUrl": "http://localhost:3000" },
+  "urls": [
+    { "name": "home", "url": "/" },
+    { "name": "orders", "url": "/orders" }
+  ]
+}
+```
+
+```sh
+real-a11y snapshot -o base.json                                    # localhost:3000
+real-a11y snapshot --base-url http://localhost:4100 -o pr.json     # the PR build
+real-a11y diff base.json pr.json                                   # pairs /orders with /orders
+```
+
+While it is set, a target with no scheme is never a file path, even when a file of that name exists: write a local file as a `file:` URL. A relative entry's default `name` is the entry as written (`/orders`), the same on every origin, and its `id` is its path, so artifacts from two origins pair up in `diff`. See [`--base-url`](/packages/cli/commands#base-url-url).
 
 ### `root`
 

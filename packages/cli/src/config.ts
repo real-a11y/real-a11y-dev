@@ -59,6 +59,8 @@ export interface ConfigPage {
 
 /** Project-wide flag defaults. Each key mirrors a CLI flag; see KEY_TO_FLAG. */
 export interface A11yDefaults {
+  /** `--base-url`: what a `url` with no scheme (`/orders`) resolves against. */
+  baseUrl?: string;
   session?: string;
   sessionIdleTimeout?: number;
   root?: string;
@@ -134,6 +136,7 @@ const RULE_SET: ReadonlySet<string> = new Set(ALL_RULES);
 
 // Coarse types validated at load; "rules"/"failOn" get the extra enum check.
 const DEFAULT_TYPES = {
+  baseUrl: "string",
   root: "string",
   exclude: "string[]",
   device: "string",
@@ -519,6 +522,7 @@ export function clearConfigCache(): void {
 
 // Config key → the parseArgs flag name (kebab). Identity for the rest.
 const KEY_TO_FLAG: Record<string, string> = {
+  baseUrl: "base-url",
   waitUntil: "wait-until",
   settleMs: "settle",
   stepSettleMs: "step-settle",

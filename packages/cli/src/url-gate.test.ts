@@ -8,6 +8,7 @@ import { CliError } from "./exit.js";
 import {
   assertAllowedUrl,
   assertFinalUrl,
+  baseUrlOf,
   normalizeTarget,
 } from "./url-gate.js";
 
@@ -104,5 +105,100 @@ describe("assertFinalUrl", () => {
     expect(() => assertFinalUrl("file:///etc/passwd", false)).toThrow(
       /landed on/,
     );
+  });
+});
+
+describe("baseUrlOf", () => {
+  it("is undefined when no base URL is set", () => {
+    expect(baseUrlOf({})).toBeUndefined();
+  });
+
+  it("accepts an http(s) URL, with or without a path", () => {
+    expect(baseUrlOf({ "base-url": "http://localhost:4100" })).toBe(
+      "http://localhost:4100/",
+    );
+    expect(baseUrlOf({ "base-url": "https://preview.example.com/app/" })).toBe(
+      "https://preview.example.com/app/",
+    );
+  });
+
+  it("refuses anything that isn't an absolute http(s) URL, out loud", () => {
+    for (const value of [
+      "localhost:4100",
+      "/orders",
+      "file:///srv/site/",
+      "data:text/html,hi",
+      "",
+    ]) {
+      try {
+        baseUrlOf({ "base-url": value });
+        expect.unreachable();
+      } catch (err) {
+        expect(err).toBeInstanceOf(CliError);
+        expect((err as CliError).message).toContain("--base-url");
+      }
+    }
+  });
+});
+
+describe("normalizeTarget with a base URL", () => {
+  const base = "http://localhost:4100/";
+
+  it("resolves a path-absolute entry against the base origin", () => {
+    expect(normalizeTarget("/orders", base)).toBe(
+      "http://localhost:4100/orders",
+    );
+    expect(normalizeTarget("/", base)).toBe("http://localhost:4100/");
+  });
+
+  it("resolves the way the URL Standard does: a base path is kept only for a relative entry", () => {
+    const app = "https://preview.example.com/app/";
+    expect(normalizeTarget("orders?tab=2", app)).toBe(
+      "https://preview.example.com/app/orders?tab=2",
+    );
+    expect(normalizeTarget("/orders", app)).toBe(
+      "https://preview.example.com/orders",
+    );
+  });
+
+  it("leaves an absolute URL alone", () => {
+    expect(normalizeTarget("https://example.com/x", base)).toBe(
+      "https://example.com/x",
+    );
+    expect(normalizeTarget("data:text/html,hi", base)).toBe(
+      "data:text/html,hi",
+    );
+    expect(normalizeTarget("file:///srv/a.html", base)).toBe(
+      "file:///srv/a.html",
+    );
+  });
+
+  it("resolves a schemeless entry against the base even when a local file has that name", () => {
+    const dir = mkdtempSync(join(tmpdir(), "real-a11y-"));
+    const file = join(dir, "index.html");
+    writeFileSync(file, "<main></main>");
+    expect(normalizeTarget(file, base)).toBe(
+      new URL(file.replaceAll("\\", "/"), base).href,
+    );
+  });
+
+  it("refuses a Windows drive path, which has no meaning against a base URL", () => {
+    try {
+      normalizeTarget("C:\\site\\a.html", base);
+      expect.unreachable();
+    } catch (err) {
+      expect(err).toBeInstanceOf(CliError);
+      expect((err as CliError).hint).toContain("file:");
+    }
+  });
+
+  it("still suggests https:// for host:port shorthand", () => {
+    try {
+      normalizeTarget("localhost:3000/x", base);
+      expect.unreachable();
+    } catch (err) {
+      expect(err).toBeInstanceOf(CliError);
+      expect((err as CliError).hint).toContain("https://localhost:3000/x");
+    }
   });
 });

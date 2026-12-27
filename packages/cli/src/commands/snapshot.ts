@@ -59,7 +59,7 @@ import { renderSnapshotMarkdown } from "../render/md.js";
 import { renderSarif } from "../render/sarif.js";
 
 import { nativeSnapshot, openPage } from "../session.js";
-import { assertAllowedUrl, normalizeTarget } from "../url-gate.js";
+import { assertAllowedUrl, baseUrlOf, normalizeTarget } from "../url-gate.js";
 import { CLI_VERSION } from "../version.js";
 
 import {
@@ -191,8 +191,9 @@ export function resolveSnapshotTargets(
     );
   }
 
+  const baseUrl = baseUrlOf(flags);
   const targets = configPages.map((page) => {
-    const url = normalizeTarget(page.url);
+    const url = normalizeTarget(page.url, baseUrl);
     const fileApproved = assertAllowedUrl(url, {
       // Snapshot treats every file:// target as config-sourced: positional
       // file arguments still require --allow-file, matching pre-refactor behavior.

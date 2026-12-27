@@ -59,15 +59,71 @@ function suggestHttps(input: string): never {
  * scheme "c"), which must win over URL interpretation — the primary dev
  * machine is Windows.
  */
-export function normalizeTarget(input: string): string {
+export function normalizeTarget(input: string, baseUrl?: string): string {
   const scheme = schemeOf(input);
   if (scheme && KNOWN_SCHEMES.has(scheme)) return input;
+  if (baseUrl !== undefined) return resolveAgainstBase(input, scheme, baseUrl);
   if (existsSync(input)) return pathToFileURL(resolve(input)).href;
   if (HOST_PORT_RE.test(input)) suggestHttps(input);
   // A real foreign scheme (ftp:, chrome:) — let the gate name it in its error.
   if (scheme && scheme.length > 1) return input;
   if (!scheme && DOMAINISH_RE.test(input)) suggestHttps(input);
   throw new CliError(`no such file: ${resolve(input)}`);
+}
+
+/**
+ * A target with no scheme of its own, under `--base-url`: resolved against
+ * the base by the URL Standard (`new URL(input, base)`), as Playwright's
+ * `baseURL` does — so `/orders` drops a base path and `orders` keeps it.
+ *
+ * Every schemeless target resolves, a name that happens to exist on disk
+ * included: what a target means never depends on what is in the working
+ * directory. A local file under a base URL is a `file:` URL. A Windows drive
+ * path has no meaning against a web base, so it is refused, not resolved into
+ * `http://host/C:/…`.
+ */
+function resolveAgainstBase(
+  input: string,
+  scheme: string | null,
+  baseUrl: string,
+): string {
+  if (HOST_PORT_RE.test(input)) suggestHttps(input);
+  if (scheme && scheme.length > 1) return input;
+  if (scheme) {
+    throw new CliError(
+      `"${input}" is a local path, and --base-url resolves every target without a scheme against ${baseUrl}`,
+      "pass it as a file: URL (file:///C:/…) to open the file",
+    );
+  }
+  return new URL(input, baseUrl).href;
+}
+
+/**
+ * `--base-url` (or `defaults.baseUrl`), checked: an absolute http(s) URL,
+ * which may carry a path. Undefined when none is set. Checked whether or not
+ * any target needs it, so a typo fails before a browser launches.
+ */
+export function baseUrlOf(flags: {
+  readonly [flag: string]: unknown;
+}): string | undefined {
+  const raw = flags["base-url"];
+  if (raw === undefined) return undefined;
+  const value = typeof raw === "string" ? raw : "";
+  let parsed: URL | undefined;
+  try {
+    parsed = new URL(value);
+  } catch {
+    parsed = undefined;
+  }
+  if (
+    parsed === undefined ||
+    (parsed.protocol !== "http:" && parsed.protocol !== "https:")
+  ) {
+    throw new CliError(
+      `--base-url expects an http(s) URL like http://localhost:3000 — got "${value}"`,
+    );
+  }
+  return parsed.href;
 }
 
 export interface GateOptions {

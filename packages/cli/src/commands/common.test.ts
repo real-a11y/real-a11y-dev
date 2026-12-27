@@ -19,6 +19,7 @@ import {
   sessionFlags,
   resolveAuditTargets,
   resolvePageList,
+  resolveTargets,
   type Target,
 } from "./common.js";
 
@@ -296,6 +297,127 @@ describe("resolveAuditTargets", () => {
     expect(() => resolveAuditTargets([], { "no-config": true })).toThrow(
       CliError,
     );
+  });
+
+  describe("a base URL (--base-url, defaults.baseUrl)", () => {
+    /** The flags run.ts hands a command: the config's defaults merged in. */
+    function flagsFor(
+      config: string,
+      typed: Record<string, string> = {},
+    ): Record<string, string | boolean | string[] | undefined> {
+      const values: Record<string, string | boolean | string[] | undefined> = {
+        config,
+        ...typed,
+      };
+      mergeDefaults(
+        values,
+        resolveConfig({ config })!.config,
+        new Set(["base-url", "storage-state"]),
+      );
+      return values;
+    }
+
+    const relativeConfig = (baseUrl?: string) =>
+      configFile({
+        ...(baseUrl ? { defaults: { baseUrl } } : {}),
+        urls: [
+          { name: "home", url: "/" },
+          "/orders?tab=2",
+          { name: "abs", url: "https://example.com/x" },
+        ],
+      });
+
+    it("resolves each relative url against defaults.baseUrl and leaves an absolute one alone", () => {
+      const targets = resolveAuditTargets(
+        [],
+        flagsFor(relativeConfig("http://localhost:3000")),
+      );
+      expect(targets.map((t) => t.url)).toEqual([
+        "http://localhost:3000/",
+        "http://localhost:3000/orders?tab=2",
+        "https://example.com/x",
+      ]);
+      // The name is the entry as written, the same on every origin.
+      expect(targets.map((t) => t.name)).toEqual([
+        "home",
+        "/orders?tab=2",
+        "abs",
+      ]);
+    });
+
+    it("lets a typed --base-url win over defaults.baseUrl", () => {
+      const targets = resolveAuditTargets(
+        [],
+        flagsFor(relativeConfig("http://localhost:3000"), {
+          "base-url": "http://localhost:4100",
+        }),
+      );
+      expect(targets[1].url).toBe("http://localhost:4100/orders?tab=2");
+    });
+
+    it("gives a page the same identity on two base URLs, so diff pairs them", () => {
+      const config = relativeConfig();
+      const a = resolveAuditTargets(
+        [],
+        flagsFor(config, {
+          "base-url": "http://localhost:3000",
+        }),
+      );
+      const b = resolveAuditTargets(
+        [],
+        flagsFor(config, {
+          "base-url": "https://preview.example.com",
+        }),
+      );
+      expect(a.map((t) => pageIdentityOf(t, t.page))).toEqual(
+        b.map((t) => pageIdentityOf(t, t.page)),
+      );
+    });
+
+    it("pins the base URL's origin under --storage-state", () => {
+      const targets = resolveAuditTargets(
+        [],
+        flagsFor(relativeConfig(), {
+          "base-url": "http://localhost:4100",
+          "storage-state": stateFile(),
+        }),
+      );
+      const cfg = sessionFlags(
+        { "storage-state": stateFile() },
+        targets.slice(0, 2),
+      );
+      expect(cfg.allowedOrigins).toEqual(["http://localhost:4100"]);
+    });
+
+    it("resolves positional and A11Y_PAGES targets too", () => {
+      const flags = { "no-config": true, "base-url": "http://localhost:4100" };
+      expect(resolveTargets(["/cart"], flags)[0].url).toBe(
+        "http://localhost:4100/cart",
+      );
+      const prev = process.env.A11Y_PAGES;
+      process.env.A11Y_PAGES = JSON.stringify([{ name: "cart", url: "/cart" }]);
+      try {
+        expect(resolveAuditTargets([], flags)[0].url).toBe(
+          "http://localhost:4100/cart",
+        );
+      } finally {
+        if (prev === undefined) delete process.env.A11Y_PAGES;
+        else process.env.A11Y_PAGES = prev;
+      }
+    });
+
+    it("without a base URL, a relative url is still a local path", () => {
+      const config = configFile({ urls: ["/no-such-route-863"] });
+      expect(() => resolveAuditTargets([], flagsFor(config))).toThrow(
+        /no such file/,
+      );
+    });
+
+    it("refuses a base URL that isn't http(s) before opening anything", () => {
+      expect(() =>
+        resolveAuditTargets([], flagsFor(relativeConfig("localhost:3000"))),
+      ).toThrow(/--base-url expects an http\(s\) URL/);
+    });
   });
 
   describe("pageIdentityOf — one derivation for every command", () => {
