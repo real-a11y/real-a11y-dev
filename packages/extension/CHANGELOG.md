@@ -32,6 +32,9 @@
 - Internal refactor, no behaviour change: the follow window takes a read's
   three times as one named object
   ([#938](https://github.com/real-a11y/real-a11y-dev/pull/938)).
+- Internal refactor, no behaviour change: the native path's recovery funnel
+  takes its log and its booking options as one object
+  ([#942](https://github.com/real-a11y/real-a11y-dev/pull/942)).
 
 ## 0.1.24
 
