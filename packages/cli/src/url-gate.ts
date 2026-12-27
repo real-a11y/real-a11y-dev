@@ -175,28 +175,32 @@ export function baseUrlOf(flags: {
 const PLACEHOLDER_ORIGIN = "http://relative.invalid";
 
 /**
- * Userinfo in the authority a target starts with (`//user:pw@`, also after a
- * scheme no parser accepted, as in `ftp//user:pw@host`). Anchored before the
- * first `/`, `?` or `#`, so a URL inside a query parameter
+ * Userinfo in the authority a target starts with (`//user:pw@`), also where
+ * no parser reads it as one: after a scheme that didn't parse
+ * (`ftp//user:pw@host`) or behind extra slashes (`foo:///user:pw@host`).
+ * Anchored before the first `?` or `#`, so a URL inside a query parameter
  * (`?next=https://x&email=a@b`) is never mistaken for one.
  */
-const LEADING_USERINFO_RE = /^([^/?#\s]*\/\/)[^/?#@\s]*@/;
+const LEADING_USERINFO_RE = /^([^?#\s]*?\/{2,})[^/?#@\s]*@/;
 
 /**
  * A target as written, redacted as the URL it is or resolves to: userinfo
- * dropped and secret-looking query and fragment parameters masked.
- * `redactUrl` redacts only a string it can parse, so a relative target
- * (`/reset?token=…`, `//user:pw@host/x`) or one that doesn't parse
- * (`ftp//user:pw@host`) would keep its secret. A path stays as written, so
- * the label is the same on every origin.
+ * dropped, secret-looking query and fragment parameters masked, and a
+ * credentialed URL inside a query parameter (`?next=https://u:pw@host`)
+ * redacted too. `redactUrl` redacts only a string it can parse, so a
+ * relative target (`/reset?token=…`, `//user:pw@host/x`) or one that doesn't
+ * parse (`ftp//user:pw@host`) would keep its secret. A path stays as written,
+ * so the label is the same on every origin.
  */
 export function redactTarget(raw: string): string {
-  let target = raw;
+  // Stripped first, whatever follows: a leading `//user:pw@` is a secret
+  // whether or not the rest of the target parses.
+  const target = raw.replace(LEADING_USERINFO_RE, "$1");
   if (/^[a-z][a-z0-9+.-]*:/i.test(target)) {
     try {
       return redactUrl(new URL(target).href);
     } catch {
-      return redactUrl(target.replace(LEADING_USERINFO_RE, "$1"));
+      return redactUrl(target);
     }
   }
   if (target.startsWith("//")) {
@@ -204,19 +208,34 @@ export function redactTarget(raw: string): string {
     try {
       resolved = new URL(target, `${PLACEHOLDER_ORIGIN}/`);
     } catch {
-      return redactUrl(target.replace(LEADING_USERINFO_RE, "$1"));
+      return redactUrl(target);
     }
     return redactUrl(resolved.href).replace(/^http:/, "");
   }
-  // A `//user:pw@` that no parser will read as userinfo is still a secret.
-  target = target.replace(LEADING_USERINFO_RE, "$1");
   const cut = target.search(/[?#]/);
   if (cut < 0) return redactUrl(target);
   const tail = new URL(
     redactUrl(new URL(target.slice(cut), `${PLACEHOLDER_ORIGIN}/`).href),
   );
+  redactNestedUrls(tail.searchParams);
   const kept = target.slice(cut).startsWith("?") ? tail.search || "?" : "";
   return redactUrl(target.slice(0, cut)) + kept + tail.hash;
+}
+
+/** A query parameter whose value is itself a URL with credentials keeps
+ *  everything but them. */
+function redactNestedUrls(params: URLSearchParams): void {
+  for (const [key, value] of [...params]) {
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) continue;
+    let nested: URL;
+    try {
+      nested = new URL(value);
+    } catch {
+      continue;
+    }
+    if (nested.username === "" && nested.password === "") continue;
+    params.set(key, redactUrl(nested.href));
+  }
 }
 
 export interface GateOptions {

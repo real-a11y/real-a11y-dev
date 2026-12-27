@@ -315,3 +315,32 @@ describe("redactTarget leaves query parameters alone", () => {
     }
   });
 });
+
+describe("redactTarget, nested and malformed credentials", () => {
+  it("strips userinfo behind extra slashes in a base URL that doesn't parse as http(s)", () => {
+    for (const value of [
+      "foo:///user:s3cret@host/",
+      "http:///user:s3cret@host/",
+    ]) {
+      try {
+        baseUrlOf({ "base-url": value });
+      } catch (err) {
+        expect((err as CliError).message).not.toContain("s3cret");
+      }
+      expect(redactTarget(value)).not.toContain("s3cret");
+    }
+  });
+
+  it("redacts a credentialed URL inside a query parameter, in the hint and the error", () => {
+    const input = "example.com?next=https://user:s3cret@preview.example/&tab=2";
+    try {
+      normalizeTarget(input, "http://localhost:4100/");
+      expect.unreachable();
+    } catch (err) {
+      expect((err as CliError).message).not.toContain("s3cret");
+      expect((err as CliError).hint).not.toContain("s3cret");
+      expect((err as CliError).hint).toContain("preview.example");
+      expect((err as CliError).hint).toContain("tab=2");
+    }
+  });
+});
