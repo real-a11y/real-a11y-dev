@@ -301,3 +301,17 @@ describe("redactTarget", () => {
     expect(redactTarget("Login")).toBe("Login");
   });
 });
+
+describe("redactTarget leaves query parameters alone", () => {
+  it("keeps a URL and an address inside the query of a bare-domain hint", () => {
+    const input =
+      "example.com?next=https://preview.example&email=alice@example.org";
+    expect(redactTarget(input)).toBe(input);
+    try {
+      normalizeTarget(input, "http://localhost:4100/");
+      expect.unreachable();
+    } catch (err) {
+      expect((err as CliError).hint).toContain(`https://${input}`);
+    }
+  });
+});

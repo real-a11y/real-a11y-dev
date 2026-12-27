@@ -175,6 +175,14 @@ export function baseUrlOf(flags: {
 const PLACEHOLDER_ORIGIN = "http://relative.invalid";
 
 /**
+ * Userinfo in the authority a target starts with (`//user:pw@`, also after a
+ * scheme no parser accepted, as in `ftp//user:pw@host`). Anchored before the
+ * first `/`, `?` or `#`, so a URL inside a query parameter
+ * (`?next=https://x&email=a@b`) is never mistaken for one.
+ */
+const LEADING_USERINFO_RE = /^([^/?#\s]*\/\/)[^/?#@\s]*@/;
+
+/**
  * A target as written, redacted as the URL it is or resolves to: userinfo
  * dropped and secret-looking query and fragment parameters masked.
  * `redactUrl` redacts only a string it can parse, so a relative target
@@ -188,7 +196,7 @@ export function redactTarget(raw: string): string {
     try {
       return redactUrl(new URL(target).href);
     } catch {
-      return redactUrl(target.replace(/\/\/[^/@\s]*@/, "//"));
+      return redactUrl(target.replace(LEADING_USERINFO_RE, "$1"));
     }
   }
   if (target.startsWith("//")) {
@@ -196,12 +204,12 @@ export function redactTarget(raw: string): string {
     try {
       resolved = new URL(target, `${PLACEHOLDER_ORIGIN}/`);
     } catch {
-      return redactUrl(target.replace(/^\/\/[^/@\s]*@/, "//"));
+      return redactUrl(target.replace(LEADING_USERINFO_RE, "$1"));
     }
     return redactUrl(resolved.href).replace(/^http:/, "");
   }
   // A `//user:pw@` that no parser will read as userinfo is still a secret.
-  target = target.replace(/\/\/[^/@\s]*@/, "//");
+  target = target.replace(LEADING_USERINFO_RE, "$1");
   const cut = target.search(/[?#]/);
   if (cut < 0) return redactUrl(target);
   const tail = new URL(
