@@ -34,6 +34,7 @@ h1 Commands & flags
     h3 --cdp <endpoint>
     h3 --chrome-path <file>
     h3 --allow-file
+    h3 --base-url <url>
     h3 --storage-state <file>
     h3 --init-script <file>
     h3 --audit-origin <origin>

@@ -310,6 +310,16 @@ main
   button "Copy Code"
   code "real-a11y audit # audits every URL in the config real-a11y audit http://localhost:3000 # iPhone 13, networkidle, fail-on error — no flags"
   paragraph
+    text "To move one config between origins (a second checkout, a preview deploy, a CI job on a free port), write the routes relative and set"
+    link "defaults.baseUrl"
+      code "defaults.baseUrl"
+    text ", or pass"
+    link "--base-url"
+      code "--base-url"
+    text "for one run:"
+  button "Copy Code"
+  code "real-a11y snapshot --base-url http://localhost:4100 -o pr.json # "/orders" reads http://localhost:4100/orders"
+  paragraph
     text "It's auto-discovered as"
     code "a11y.config.json"
     text "(point"
