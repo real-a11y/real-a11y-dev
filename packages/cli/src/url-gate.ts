@@ -106,22 +106,31 @@ function resolveAgainstBase(
   if (HOST_PORT_RE.test(input)) suggestHttps(input);
   if (scheme && scheme.length > 1) return input;
   const shownBase = redactUrl(baseUrl);
+  const shown = redactTarget(input);
+  // Nothing to resolve: an empty target (an unset "$URL") or a scheme that
+  // didn't parse (`https:`) would otherwise read as the base page itself.
+  if (input.trim() === "" || (!scheme && /^[a-z][a-z0-9+.-]+:/i.test(input))) {
+    throw new CliError(
+      `"${shown}" is not a URL or a path to resolve against ${shownBase}`,
+      "pass a path such as /orders, or a full URL",
+    );
+  }
   if (scheme || input.includes("\\")) {
     throw new CliError(
-      `"${input}" is a local path, and --base-url resolves every target without a scheme against ${shownBase}`,
+      `"${shown}" is a local path, and --base-url resolves every target without a scheme against ${shownBase}`,
       "pass it as a file: URL (file:///C:/…) to open the file",
     );
   }
   if (localFile && isFile(input)) {
     throw new CliError(
-      `"${input}" is a local file, and --base-url would read it as ${redactUrl(new URL(input, baseUrl).href)}`,
+      `"${shown}" is a local file, and --base-url would read it as ${redactUrl(new URL(input, baseUrl).href)}`,
       `pass ${pathToFileURL(resolve(input)).href} to open the file, or the page's full URL`,
     );
   }
-  if (DOMAINISH_RE.test(input)) {
+  if (DOMAINISH_RE.test(input.split(/[?#]/, 1)[0] ?? "")) {
     throw new CliError(
-      `"${input}" reads as a site, not a path on ${shownBase}`,
-      `write https://${input} for the site, or ./${input} for a path under the base URL`,
+      `"${shown}" reads as a site, not a path on ${shownBase}`,
+      `write https://${shown} for the site, or ./${shown} for a path under the base URL`,
     );
   }
   return new URL(input, baseUrl).href;
@@ -157,10 +166,49 @@ export function baseUrlOf(flags: {
     (parsed.protocol !== "http:" && parsed.protocol !== "https:")
   ) {
     throw new CliError(
-      `--base-url expects an http(s) URL like http://localhost:3000 — got "${redactUrl(value)}"`,
+      `--base-url expects an http(s) URL like http://localhost:3000 — got "${redactTarget(value)}"`,
     );
   }
   return parsed.href;
+}
+
+const PLACEHOLDER_ORIGIN = "http://relative.invalid";
+
+/**
+ * A target as written, redacted as the URL it is or resolves to: userinfo
+ * dropped and secret-looking query and fragment parameters masked.
+ * `redactUrl` redacts only a string it can parse, so a relative target
+ * (`/reset?token=…`, `//user:pw@host/x`) or one that doesn't parse
+ * (`ftp//user:pw@host`) would keep its secret. A path stays as written, so
+ * the label is the same on every origin.
+ */
+export function redactTarget(raw: string): string {
+  let target = raw;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(target)) {
+    try {
+      return redactUrl(new URL(target).href);
+    } catch {
+      return redactUrl(target.replace(/\/\/[^/@\s]*@/, "//"));
+    }
+  }
+  if (target.startsWith("//")) {
+    let resolved: URL;
+    try {
+      resolved = new URL(target, `${PLACEHOLDER_ORIGIN}/`);
+    } catch {
+      return redactUrl(target.replace(/^\/\/[^/@\s]*@/, "//"));
+    }
+    return redactUrl(resolved.href).replace(/^http:/, "");
+  }
+  // A `//user:pw@` that no parser will read as userinfo is still a secret.
+  target = target.replace(/\/\/[^/@\s]*@/, "//");
+  const cut = target.search(/[?#]/);
+  if (cut < 0) return redactUrl(target);
+  const tail = new URL(
+    redactUrl(new URL(target.slice(cut), `${PLACEHOLDER_ORIGIN}/`).href),
+  );
+  const kept = target.slice(cut).startsWith("?") ? tail.search || "?" : "";
+  return redactUrl(target.slice(0, cut)) + kept + tail.hash;
 }
 
 export interface GateOptions {

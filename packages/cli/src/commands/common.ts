@@ -29,6 +29,7 @@ import {
   assertFinalUrl,
   baseUrlOf,
   normalizeTarget,
+  redactTarget,
 } from "../url-gate.js";
 
 export interface Target {
@@ -234,27 +235,8 @@ function withSettledName(page: ConfigPage): ConfigPage {
   return {
     ...page,
     name:
-      page.name === page.url
-        ? redactTargetName(page.name)
-        : redactUrl(page.name),
+      page.name === page.url ? redactTarget(page.name) : redactUrl(page.name),
   };
-}
-
-/**
- * A name that defaulted to its target, redacted as the URL it is. `redactUrl`
- * redacts only a string it can parse, so a relative target (`/reset?token=…`,
- * under `--base-url`) would keep its secret: its query and fragment are
- * redacted against a placeholder origin instead, and the path stays as
- * written, the same label on every origin.
- */
-function redactTargetName(name: string): string {
-  const cut = name.search(/[?#]/);
-  if (cut < 0 || /^[a-z][a-z0-9+.-]*:/i.test(name)) return redactUrl(name);
-  const tail = new URL(
-    redactUrl(new URL(name.slice(cut), "http://relative.invalid/").href),
-  );
-  const kept = name.slice(cut).startsWith("?") ? tail.search || "?" : "";
-  return redactUrl(name.slice(0, cut)) + kept + tail.hash;
 }
 
 /**

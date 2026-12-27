@@ -10,6 +10,7 @@ import {
   assertFinalUrl,
   baseUrlOf,
   normalizeTarget,
+  redactTarget,
 } from "./url-gate.js";
 
 describe("normalizeTarget", () => {
@@ -249,5 +250,54 @@ describe("normalizeTarget with a base URL", () => {
       expect(err).toBeInstanceOf(CliError);
       expect((err as CliError).hint).toContain("https://localhost:3000/x");
     }
+  });
+});
+
+describe("base URL review follow-ups", () => {
+  const base = "http://localhost:4100/";
+
+  it("refuses a domain followed straight by a query or fragment", () => {
+    for (const input of ["example.com#pricing", "example.com?tab=2"]) {
+      expect(() => normalizeTarget(input, base)).toThrow(/reads as a site/);
+    }
+  });
+
+  it("refuses an empty target and a scheme with nothing after it", () => {
+    for (const input of ["", "  ", "https:", "http:"]) {
+      expect(() => normalizeTarget(input, base)).toThrow(
+        /is not a URL or a path/,
+      );
+    }
+    // Query- and fragment-only references still resolve.
+    expect(normalizeTarget("?tab=2", base)).toBe(
+      "http://localhost:4100/?tab=2",
+    );
+  });
+
+  it("prints no secret from a refused target or base URL", () => {
+    expect(() => normalizeTarget("site\\a.html?token=s3cret", base)).toThrow(
+      /token=%5BREDACTED%5D|token=\[REDACTED\]/,
+    );
+    try {
+      baseUrlOf({ "base-url": "ftp//user:s3cret@host/" });
+      expect.unreachable();
+    } catch (err) {
+      expect((err as CliError).message).not.toContain("s3cret");
+    }
+  });
+});
+
+describe("redactTarget", () => {
+  it("drops userinfo from a scheme-relative target", () => {
+    expect(redactTarget("//user:s3cret@host/x")).toBe("//host/x");
+  });
+
+  it("masks a secret query parameter in a relative target and keeps the path as written", () => {
+    const out = redactTarget("/reset?token=s3cret&tab=2");
+    expect(out).not.toContain("s3cret");
+    expect(out.startsWith("/reset?token=")).toBe(true);
+    expect(out).toContain("tab=2");
+    expect(redactTarget("/orders")).toBe("/orders");
+    expect(redactTarget("Login")).toBe("Login");
   });
 });
