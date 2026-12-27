@@ -173,13 +173,62 @@ describe("normalizeTarget with a base URL", () => {
     );
   });
 
-  it("resolves a schemeless entry against the base even when a local file has that name", () => {
-    const dir = mkdtempSync(join(tmpdir(), "real-a11y-"));
-    const file = join(dir, "index.html");
-    writeFileSync(file, "<main></main>");
-    expect(normalizeTarget(file, base)).toBe(
-      new URL(file.replaceAll("\\", "/"), base).href,
+  it("resolves a page-list entry against the base even when a local file has that name", () => {
+    // `./package.json` exists in the package directory the tests run from.
+    expect(normalizeTarget("./package.json", base)).toBe(
+      "http://localhost:4100/package.json",
     );
+  });
+
+  it("refuses a typed target that names a local file, so a config's base URL can't reread it", () => {
+    try {
+      normalizeTarget("./package.json", base, true);
+      expect.unreachable();
+    } catch (err) {
+      expect(err).toBeInstanceOf(CliError);
+      expect((err as CliError).message).toContain("is a local file");
+      expect((err as CliError).hint).toMatch(/^pass file:\/\/\//);
+    }
+    // A typed path that is no file resolves as a page.
+    expect(normalizeTarget("/orders", base, true)).toBe(
+      "http://localhost:4100/orders",
+    );
+  });
+
+  it("refuses a bare domain rather than reading it as a path on the base", () => {
+    for (const input of ["www.example.com/pricing", "index.html"]) {
+      try {
+        normalizeTarget(input, base);
+        expect.unreachable();
+      } catch (err) {
+        expect(err).toBeInstanceOf(CliError);
+        expect((err as CliError).hint).toContain(`./${input}`);
+      }
+    }
+    expect(normalizeTarget("./index.html", base)).toBe(
+      "http://localhost:4100/index.html",
+    );
+  });
+
+  it("refuses a backslash path, which an http base would read as another host", () => {
+    for (const input of ["\\\\nas\\site\\index.html", "site\\a.html"]) {
+      expect(() => normalizeTarget(input, base)).toThrow(/is a local path/);
+    }
+  });
+
+  it("never prints a base URL's credentials", () => {
+    try {
+      normalizeTarget("C:\\a.html", "https://user:s3cret@preview.example.com/");
+      expect.unreachable();
+    } catch (err) {
+      expect((err as CliError).message).not.toContain("s3cret");
+    }
+    try {
+      baseUrlOf({ "base-url": "ftp://user:s3cret@host/" });
+      expect.unreachable();
+    } catch (err) {
+      expect((err as CliError).message).not.toContain("s3cret");
+    }
   });
 
   it("refuses a Windows drive path, which has no meaning against a base URL", () => {

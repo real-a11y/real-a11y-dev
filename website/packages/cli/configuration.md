@@ -129,7 +129,7 @@ real-a11y snapshot --base-url http://localhost:4100 -o pr.json     # the PR buil
 real-a11y diff base.json pr.json                                   # pairs /orders with /orders
 ```
 
-While it is set, a target with no scheme is never a file path, even when a file of that name exists: write a local file as a `file:` URL. A relative entry's default `name` is the entry as written (`/orders`), the same on every origin, and its `id` is its path, so artifacts from two origins pair up in `diff`. See [`--base-url`](/packages/cli/commands#base-url-url).
+While it is set, a target with no scheme is never a file path: write a local file as a `file:` URL. An entry that reads as a domain (`www.example.com/x`, `about.html`) is refused, so write a path as `/about.html` or `./about.html`; a path typed on the command line that names an existing file is refused too, rather than fetched from the base URL. A relative entry's default `name` is the entry as written (`/orders`), the same on every origin, and its `id` is its path, so artifacts from two origins pair up in `diff`. See [`--base-url`](/packages/cli/commands#base-url-url).
 
 ### `root`
 

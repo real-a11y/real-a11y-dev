@@ -406,6 +406,17 @@ describe("resolveAuditTargets", () => {
       }
     });
 
+    it("redacts a secret in a relative entry's name, as it would an absolute one's", () => {
+      const config = configFile({
+        defaults: { baseUrl: "http://localhost:3000" },
+        urls: ["/reset?token=s3cr3t&tab=2#access_token=x"],
+      });
+      const [t] = resolveAuditTargets([], flagsFor(config));
+      expect(t.name).not.toContain("s3cr3t");
+      expect(t.name).toMatch(/^\/reset\?token=/);
+      expect(t.name).toContain("tab=2");
+    });
+
     it("without a base URL, a relative url is still a local path", () => {
       const config = configFile({ urls: ["/no-such-route-863"] });
       expect(() => resolveAuditTargets([], flagsFor(config))).toThrow(

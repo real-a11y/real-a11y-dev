@@ -43,6 +43,8 @@ on 4100), with this `a11y.config.json`:
 4. `real-a11y tree /orders --base-url http://localhost:4100 --no-config`
 5. `real-a11y audit --base-url localhost:4100`
 6. `real-a11y diff base.json pr.json --base-url http://localhost:4100`
+7. With the config in place, `real-a11y tree a11y.config.json` (a typed path
+   that names a file), then `real-a11y tree www.example.com`
 
 ## Expected
 
@@ -53,6 +55,9 @@ on 4100), with this `a11y.config.json`:
 - **5** — exit `2`, `--base-url expects an http(s) URL like
   http://localhost:3000 — got "localhost:4100"`, before a browser launches
 - **6** — exit `2`, naming `--base-url`: `diff` opens no page
+- **7** — both exit `2` before a browser launches: the first names the file
+  and its `file:` URL, the second suggests `https://www.example.com` or
+  `./www.example.com`
 
 ## Why this exists
 

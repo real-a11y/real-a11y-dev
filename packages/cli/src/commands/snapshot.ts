@@ -181,6 +181,7 @@ export function resolveSnapshotTargets(
 ): { targets: (Target & { page: ConfigPage })[]; configPath?: string } {
   const {
     pages: configPages,
+    source,
     configPath,
     defaultExclude,
   } = resolvePageList(positionals, flags);
@@ -193,7 +194,7 @@ export function resolveSnapshotTargets(
 
   const baseUrl = baseUrlOf(flags);
   const targets = configPages.map((page) => {
-    const url = normalizeTarget(page.url, baseUrl);
+    const url = normalizeTarget(page.url, baseUrl, source === "arg");
     const fileApproved = assertAllowedUrl(url, {
       // Snapshot treats every file:// target as config-sourced: positional
       // file arguments still require --allow-file, matching pre-refactor behavior.

@@ -453,7 +453,9 @@ To run one config against any server, write the routes relative and set
 `defaults.baseUrl`, or pass `--base-url` for one run (a typed flag wins). A
 `url` with no scheme then resolves against it, by the URL Standard, as in
 Playwright's `baseURL`; an absolute one is left alone. With a base URL set, a
-target with no scheme is never a file path: write a local file as a `file:` URL.
+target with no scheme is never a file path: write a local file as a `file:` URL,
+and a path as `/about.html` or `./about.html` (a bare `about.html` reads as a
+domain and is refused, as is a typed path that names an existing file).
 
 ```json
 {

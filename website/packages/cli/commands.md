@@ -1450,10 +1450,17 @@ real-a11y tree /orders --base-url http://localhost:4100
   `http://host/orders` and `orders` reads `http://host/app/orders`.
 - A target with a scheme (`https:`, `data:`, `file:`) is left alone.
 - Without a base URL nothing changes: a target with no scheme is a local path.
-  **With one, every target with no scheme resolves against it**, even when a
-  file of that name exists, so what a target means never depends on what is on
-  disk. To open a local file in the same run, write it as a `file:` URL. A
-  Windows drive path (`C:\site\a.html`) is refused with that hint.
+  **With one, a target with no scheme is never a local path**: to open a local
+  file in the same run, write it as a `file:` URL. Rather than read a page
+  nobody meant, these are refused (exit `2`) with the fix:
+  - a path you type that names an existing file (`real-a11y tree
+    dist/index.html`), so a config's `defaults.baseUrl` can't turn it into a
+    web request;
+  - a bare domain (`www.example.com/pricing`, `about.html`): write
+    `https://…` for a site, or `./about.html` or `/about.html` for a path
+    under the base URL;
+  - a Windows drive path (`C:\site\a.html`) or any path with a backslash,
+    which an http base would read as a slash, or as another host.
 - Anything but an absolute `http:` or `https:` URL is refused (exit `2`)
   before a browser launches.
 - A page's `id` is its URL's path, so artifacts captured against two base URLs

@@ -147,6 +147,13 @@ describe("a base URL", () => {
     );
   });
 
+  it("refuses a typed path that names a local file rather than fetch it from the base", async () => {
+    const res = await runCli(["tree", "a11y.config.json"], dir);
+    expect(res.code).toBe(2);
+    expect(res.stderr).toContain('"a11y.config.json" is a local file');
+    expect(res.stderr).toContain("file://");
+  });
+
   it("is refused by diff, which opens no page", async () => {
     const res = await runCli(
       ["diff", "base.json", "head.json", "--base-url", pr.url],

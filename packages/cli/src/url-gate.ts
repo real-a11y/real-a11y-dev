@@ -14,9 +14,11 @@
  * not widen the policy silently).
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+
+import { redactUrl } from "@real-a11y-dev/snapshot";
 
 import { CliError } from "./exit.js";
 
@@ -59,10 +61,17 @@ function suggestHttps(input: string): never {
  * scheme "c"), which must win over URL interpretation — the primary dev
  * machine is Windows.
  */
-export function normalizeTarget(input: string, baseUrl?: string): string {
+export function normalizeTarget(
+  input: string,
+  baseUrl?: string,
+  /** The user typed this target (a positional), rather than a page list. */
+  typed = false,
+): string {
   const scheme = schemeOf(input);
   if (scheme && KNOWN_SCHEMES.has(scheme)) return input;
-  if (baseUrl !== undefined) return resolveAgainstBase(input, scheme, baseUrl);
+  if (baseUrl !== undefined) {
+    return resolveAgainstBase(input, scheme, baseUrl, typed);
+  }
   if (existsSync(input)) return pathToFileURL(resolve(input)).href;
   if (HOST_PORT_RE.test(input)) suggestHttps(input);
   // A real foreign scheme (ftp:, chrome:) — let the gate name it in its error.
@@ -76,26 +85,54 @@ export function normalizeTarget(input: string, baseUrl?: string): string {
  * the base by the URL Standard (`new URL(input, base)`), as Playwright's
  * `baseURL` does — so `/orders` drops a base path and `orders` keeps it.
  *
- * Every schemeless target resolves, a name that happens to exist on disk
- * included: what a target means never depends on what is in the working
- * directory. A local file under a base URL is a `file:` URL. A Windows drive
- * path has no meaning against a web base, so it is refused, not resolved into
- * `http://host/C:/…`.
+ * What a target means never depends on what is in the working directory: a
+ * local file under a base URL is a `file:` URL. Three kinds of input are refused
+ * rather than read as a path on the base, because each would open a page
+ * nobody meant and could exit 0 on it:
+ *
+ * - a Windows drive path (`C:\site\a.html`) or anything with a backslash,
+ *   which an http base reads as a slash (`\\nas\site` → `http://nas/site`);
+ * - a bare domain (`www.example.com/pricing`), which would become a path on
+ *   the base origin; write a relative path as `./…` or `/…`;
+ * - a target the user typed (`localFile`) that names an existing file, which
+ *   a config's `defaults.baseUrl` would otherwise turn into a web request.
  */
 function resolveAgainstBase(
   input: string,
   scheme: string | null,
   baseUrl: string,
+  localFile: boolean,
 ): string {
   if (HOST_PORT_RE.test(input)) suggestHttps(input);
   if (scheme && scheme.length > 1) return input;
-  if (scheme) {
+  const shownBase = redactUrl(baseUrl);
+  if (scheme || input.includes("\\")) {
     throw new CliError(
-      `"${input}" is a local path, and --base-url resolves every target without a scheme against ${baseUrl}`,
+      `"${input}" is a local path, and --base-url resolves every target without a scheme against ${shownBase}`,
       "pass it as a file: URL (file:///C:/…) to open the file",
     );
   }
+  if (localFile && isFile(input)) {
+    throw new CliError(
+      `"${input}" is a local file, and --base-url would read it as ${redactUrl(new URL(input, baseUrl).href)}`,
+      `pass ${pathToFileURL(resolve(input)).href} to open the file, or the page's full URL`,
+    );
+  }
+  if (DOMAINISH_RE.test(input)) {
+    throw new CliError(
+      `"${input}" reads as a site, not a path on ${shownBase}`,
+      `write https://${input} for the site, or ./${input} for a path under the base URL`,
+    );
+  }
   return new URL(input, baseUrl).href;
+}
+
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -120,7 +157,7 @@ export function baseUrlOf(flags: {
     (parsed.protocol !== "http:" && parsed.protocol !== "https:")
   ) {
     throw new CliError(
-      `--base-url expects an http(s) URL like http://localhost:3000 — got "${value}"`,
+      `--base-url expects an http(s) URL like http://localhost:3000 — got "${redactUrl(value)}"`,
     );
   }
   return parsed.href;

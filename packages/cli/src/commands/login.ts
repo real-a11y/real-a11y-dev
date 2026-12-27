@@ -105,7 +105,7 @@ export const loginCommand: CommandFn = async (positionals, flags) => {
     );
   }
 
-  const url = normalizeTarget(positionals[0], baseUrlOf(flags));
+  const url = normalizeTarget(positionals[0], baseUrlOf(flags), true);
   const openOptions = parseOpenOptions(flags);
   // Forced headful (you can't log in to a headless window); no device
   // emulation (log in at desktop, emulate at audit time); no auth loaded.
