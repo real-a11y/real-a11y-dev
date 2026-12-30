@@ -417,6 +417,32 @@ main
       code "--cdp"
     text "attach to your own Chrome and never use this binary."
   paragraph
+    text "The cache is"
+    code "REAL_A11Y_BROWSERS_DIR"
+    text "when that is set, and otherwise the platform's cache directory."
+    code "install --verbose"
+    text "prints the one it used."
+  table
+    rowgroup
+      row
+        columnheader "Platform"
+        columnheader "Cache directory"
+    rowgroup
+      row
+        cell "Linux"
+        cell "$XDG_CACHE_HOME/real-a11y (else ~/.cache/real-a11y)"
+          code "$XDG_CACHE_HOME/real-a11y"
+          code "~/.cache/real-a11y"
+      row
+        cell "macOS"
+        cell "~/Library/Caches/real-a11y"
+          code "~/Library/Caches/real-a11y"
+      row
+        cell "Windows"
+        cell "%LOCALAPPDATA%\real-a11y (else ~\AppData\Local\real-a11y)"
+          code "%LOCALAPPDATA%\real-a11y"
+          code "~\AppData\Local\real-a11y"
+  paragraph
     strong "Flags:"
     link "--channel"
       code "--channel"
@@ -3752,7 +3778,11 @@ main
       text "·"
       strong "Commands:"
       text "all"
-  paragraph "Extra diagnostics on stderr: which config was found (below), which Chrome binary was resolved and where it came from, the browser cache directory, and per-page timings."
+  paragraph
+    text "Extra diagnostics on stderr: which config was found (below), which browser binary was resolved and where it came from (below), the browser cache directory on"
+    link "install"
+      code "install"
+    text ", and per-page timings."
   paragraph
     text "Only the timings are progress, so only they are suppressed by"
     link "-q"
@@ -3764,6 +3794,24 @@ main
   button "Copy Code"
   code "config: /work/app/a11y.config.json (auto-discovered) config: skipped (--no-config); built-in defaults only config: none found — looked for /work/app/nested/a11y.config.json auto-discovery checks the directory you run from and does not walk upward, so a config in a parent directory is not picked up. Pass --config <file> to name one."
   paragraph "The last one is the case that costs people time: the config is real, just not in the directory the command ran from, and every default silently reverts to its built-in. The path is absolute on purpose — a relative one tells you nothing you didn't already assume."
+  paragraph
+    text "The other is the browser, printed before it launches, so it is still there when the launch fails. A command that starts a browser prints exactly one of these (on a"
+    link "--session"
+      code "--session"
+    text ", the command that starts it):"
+  button "Copy Code"
+  code "browser: /opt/chrome/chrome (from --chrome-path) browser: /opt/chrome/chrome (from REAL_A11Y_CHROME_PATH) browser: ~/.cache/real-a11y/chrome/linux-151.0.7922.47/chrome-linux64/chrome (Chrome for Testing, from real-a11y install) browser: Playwright 1.63.0's own Chromium headless shell (no real-a11y install in ~/.cache/real-a11y) browser: ~/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome (Playwright 1.63.0's own Chromium; no real-a11y install in ~/.cache/real-a11y) browser: the one already running, attached over --cdp (no binary chosen)"
+  paragraph
+    text "The fourth and fifth are the ones to read when a launch fails with "Executable doesn't exist": nothing was installed in the cache named there, so Playwright launched its own browser, and that browser's revision is fixed by the Playwright version. Headless, Playwright starts its separate headless shell and doesn't say where that is, so the line names the version and no path. With"
+    link "--headful"
+      code "--headful"
+    text "it names the full Chromium's path, downloaded or not."
+    code "real-a11y install"
+    text "sidesteps the question either way. The paths are printed absolute;"
+    code "~"
+    text "here only shortens them. The"
+    code "--cdp"
+    text "line names no endpoint, since one can carry credentials."
   heading "-h, --help" (level 3)
     code "-h, --help"
   list

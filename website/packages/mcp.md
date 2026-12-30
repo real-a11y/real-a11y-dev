@@ -85,7 +85,8 @@ the local install.
 The server picks up an installed browser automatically. To point it at a
 specific binary instead (a system Chrome, say), set `REAL_A11Y_CHROME_PATH`;
 `REAL_A11Y_BROWSERS_DIR` overrides where `real-a11y install` caches its
-download if you don't want the platform default (`~/.cache/real-a11y`). A CDP
+download if you don't want the platform default
+([one per platform](/packages/cli/commands#install)). A CDP
 connection (`REAL_A11Y_MCP_CDP`) ignores both — it reuses whatever browser is
 already running.
 

@@ -71,6 +71,19 @@ export async function loadPlaywright(
   return mod;
 }
 
+/**
+ * The Chromium executable Playwright launches when it is given no
+ * `executablePath`. Playwright names the path it expects whether or not that
+ * revision is downloaded, which is the point: a missing one is the version
+ * mismatch a caller wants to show.
+ */
+export async function playwrightChromiumPath(
+  fromUrl: string = import.meta.url,
+): Promise<string> {
+  const { chromium } = await loadPlaywright(fromUrl);
+  return chromium.executablePath();
+}
+
 function playwrightNamespace(loaded: unknown): typeof Playwright | undefined {
   if (!loaded || typeof loaded !== "object") return undefined;
   const rec = loaded as Record<string, unknown>;

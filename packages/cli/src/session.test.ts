@@ -4,16 +4,25 @@ import {
   rmSync,
   symlinkSync,
   unlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { BrowserSession } from "@real-a11y-dev/browser";
+import {
+  CHROME_MANIFEST_VERSION,
+  type BrowserSession,
+} from "@real-a11y-dev/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CliError } from "./exit.js";
-import { cliPackageRoot, installCommand } from "./playwright-resolve.js";
 import {
+  cliPackageRoot,
+  installCommand,
+  readPlaywrightVersion,
+} from "./playwright-resolve.js";
+import {
+  browserLine,
   createSession,
   nativeTree,
   openPage,
@@ -119,32 +128,168 @@ describe("openPage — error catalog", () => {
     }
   });
 
-  it("names the chosen binary and its source on stderr only under --verbose", async () => {
-    const write = vi
-      .spyOn(process.stderr, "write")
-      .mockImplementation(() => true);
-    // Only this line: a runtime warning on stderr is not what is being pinned.
-    const chromeLines = (): unknown[] =>
-      write.mock.calls
-        .map(([chunk]) => chunk)
-        .filter((chunk) => String(chunk).startsWith("using Chrome"));
-    try {
-      // Any file that exists: nothing launches until a page is opened.
-      const quiet = await createSession({ chromePath: process.execPath });
-      await quiet.close();
-      expect(chromeLines()).toEqual([]);
-
-      const verbose = await createSession({
-        chromePath: process.execPath,
-        verbose: true,
-      });
-      await verbose.close();
-      expect(chromeLines()).toEqual([
-        `using Chrome for Testing at ${process.execPath} (source: flag)\n`,
-      ]);
-    } finally {
-      write.mockRestore();
+  // `--verbose` names the browser on every path, the fallback included: the
+  // fallback is where a Playwright revision mismatch bites, and it used to
+  // print nothing at all.
+  describe("--verbose names the browser", () => {
+    function captureBrowserLines(): {
+      lines: () => unknown[];
+      restore: () => void;
+    } {
+      const write = vi
+        .spyOn(process.stderr, "write")
+        .mockImplementation(() => true);
+      return {
+        // Only this line: a runtime warning on stderr is not what is pinned.
+        lines: () =>
+          write.mock.calls
+            .map(([chunk]) => chunk)
+            .filter((chunk) => String(chunk).startsWith("browser: ")),
+        restore: () => write.mockRestore(),
+      };
     }
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("prints nothing without --verbose", async () => {
+      const stderr = captureBrowserLines();
+      try {
+        // Any file that exists: nothing launches until a page is opened.
+        const quiet = await createSession({ chromePath: process.execPath });
+        await quiet.close();
+        expect(stderr.lines()).toEqual([]);
+      } finally {
+        stderr.restore();
+      }
+    });
+
+    it("names --chrome-path as the source, not Chrome for Testing", async () => {
+      const stderr = captureBrowserLines();
+      try {
+        const session = await createSession({
+          chromePath: process.execPath,
+          verbose: true,
+        });
+        await session.close();
+        expect(stderr.lines()).toEqual([
+          `browser: ${process.execPath} (from --chrome-path)\n`,
+        ]);
+      } finally {
+        stderr.restore();
+      }
+    });
+
+    it("names REAL_A11Y_CHROME_PATH as the source", async () => {
+      vi.stubEnv("REAL_A11Y_CHROME_PATH", process.execPath);
+      const stderr = captureBrowserLines();
+      try {
+        const session = await createSession({ verbose: true });
+        await session.close();
+        expect(stderr.lines()).toEqual([
+          `browser: ${process.execPath} (from REAL_A11Y_CHROME_PATH)\n`,
+        ]);
+      } finally {
+        stderr.restore();
+      }
+    });
+
+    it("names Chrome for Testing when real-a11y install put it there", async () => {
+      const cache = mkdtempSync(join(tmpdir(), "real-a11y-cache-"));
+      writeFileSync(
+        join(cache, "chrome-manifest.json"),
+        JSON.stringify({
+          manifestVersion: CHROME_MANIFEST_VERSION,
+          buildId: "151.0.7922.47",
+          channel: "stable",
+          platform: "linux",
+          // Any file that exists stands in for the downloaded binary.
+          executablePath: process.execPath,
+          installedAt: "2026-12-26T00:00:00.000Z",
+        }),
+      );
+      vi.stubEnv("REAL_A11Y_CHROME_PATH", "");
+      vi.stubEnv("REAL_A11Y_BROWSERS_DIR", cache);
+      const stderr = captureBrowserLines();
+      try {
+        const session = await createSession({ verbose: true });
+        await session.close();
+        expect(stderr.lines()).toEqual([
+          `browser: ${process.execPath} (Chrome for Testing, from real-a11y install)\n`,
+        ]);
+      } finally {
+        stderr.restore();
+        rmSync(cache, { recursive: true, force: true });
+      }
+    });
+
+    it("names Playwright's headless shell and the empty cache when nothing is installed", async () => {
+      const cache = mkdtempSync(join(tmpdir(), "real-a11y-empty-cache-"));
+      vi.stubEnv("REAL_A11Y_CHROME_PATH", "");
+      vi.stubEnv("REAL_A11Y_BROWSERS_DIR", cache);
+      const stderr = captureBrowserLines();
+      try {
+        const session = await createSession({ verbose: true });
+        await session.close();
+        // Headless launches Playwright's headless shell, whose path Playwright
+        // doesn't expose; its version pins the shell's revision instead.
+        expect(stderr.lines()).toEqual([
+          `browser: Playwright ${readPlaywrightVersion()}'s own Chromium headless shell (no real-a11y install in ${cache})\n`,
+        ]);
+      } finally {
+        stderr.restore();
+        rmSync(cache, { recursive: true, force: true });
+      }
+    });
+
+    it("names the Chromium Playwright will launch headful, downloaded or not", async () => {
+      const cache = mkdtempSync(join(tmpdir(), "real-a11y-empty-cache-"));
+      vi.stubEnv("REAL_A11Y_CHROME_PATH", "");
+      vi.stubEnv("REAL_A11Y_BROWSERS_DIR", cache);
+      const stderr = captureBrowserLines();
+      try {
+        const session = await createSession({ verbose: true, headful: true });
+        await session.close();
+        // A missing one is the mismatch this line exists to show.
+        const { chromium } = await import("playwright");
+        expect(stderr.lines()).toEqual([
+          `browser: ${chromium.executablePath()} (Playwright ${readPlaywrightVersion()}'s own Chromium; no real-a11y install in ${cache})\n`,
+        ]);
+      } finally {
+        stderr.restore();
+        rmSync(cache, { recursive: true, force: true });
+      }
+    });
+
+    it("says the path is unknown, rather than failing, when Playwright can't name one", () => {
+      expect(
+        browserLine({
+          kind: "playwright",
+          headless: false,
+          playwrightVersion: "1.63.0",
+          cacheDir: "/cache",
+        }),
+      ).toBe(
+        "browser: Playwright 1.63.0's own Chromium, path unknown (no real-a11y install in /cache)\n",
+      );
+    });
+
+    it("says the browser is attached over --cdp, and never prints the endpoint", async () => {
+      const stderr = captureBrowserLines();
+      try {
+        const session = await createSession({
+          cdp: "http://user:secret@127.0.0.1:9",
+          verbose: true,
+        });
+        await session.close();
+        expect(stderr.lines()).toEqual([
+          "browser: the one already running, attached over --cdp (no binary chosen)\n",
+        ]);
+      } finally {
+        stderr.restore();
+      }
+    });
   });
 
   it("reads that layout from the session's cwd, not the process's", async () => {

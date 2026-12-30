@@ -109,7 +109,10 @@ export const loginCommand: CommandFn = async (positionals, flags) => {
   const openOptions = parseOpenOptions(flags);
   // Forced headful (you can't log in to a headless window); no device
   // emulation (log in at desktop, emulate at audit time); no auth loaded.
-  const session = await createSession({ headful: true });
+  const session = await createSession({
+    headful: true,
+    verbose: flags.verbose === true,
+  });
   try {
     await openPage(session, url, openOptions, false);
     await waitForEnter();

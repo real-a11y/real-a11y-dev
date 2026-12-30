@@ -173,6 +173,15 @@ command then picks it up automatically; see
 launched with [`--cdp`](#cdp-endpoint) attach to your own Chrome and never use
 this binary.
 
+The cache is `REAL_A11Y_BROWSERS_DIR` when that is set, and otherwise the
+platform's cache directory. `install --verbose` prints the one it used.
+
+| Platform | Cache directory                                                  |
+| -------- | ---------------------------------------------------------------- |
+| Linux    | `$XDG_CACHE_HOME/real-a11y` (else `~/.cache/real-a11y`)          |
+| macOS    | `~/Library/Caches/real-a11y`                                     |
+| Windows  | `%LOCALAPPDATA%\real-a11y` (else `~\AppData\Local\real-a11y`) |
+
 **Flags:** [`--channel`](#channel-name) · [`--version`](#version-buildid) ·
 [`--force`](#force) · [Config](#config) · [`-q, --quiet`](#q-quiet) ·
 [`--verbose`](#verbose) · [`-h, --help`](#h-help).
@@ -1637,9 +1646,9 @@ pair, not a contradiction: it drops the per-page noise and keeps the facts.
 
 - **Type:** boolean · **Default:** `false` · **Commands:** all
 
-Extra diagnostics on stderr: which config was found (below), which Chrome binary
-was resolved and where it came from, the browser cache directory, and per-page
-timings.
+Extra diagnostics on stderr: which config was found (below), which browser
+binary was resolved and where it came from (below), the browser cache directory
+on [`install`](#install), and per-page timings.
 
 Only the timings are progress, so only they are suppressed by
 [`-q`](#q-quiet) — the rest describe the run's inputs and survive it. That is
@@ -1661,6 +1670,29 @@ The last one is the case that costs people time: the config is real, just not in
 the directory the command ran from, and every default silently reverts to its
 built-in. The path is absolute on purpose — a relative one tells you nothing you
 didn't already assume.
+
+The other is the browser, printed before it launches, so it is still there when
+the launch fails. A command that starts a browser prints exactly one of these
+(on a [`--session`](#session-name), the command that starts it):
+
+```
+browser: /opt/chrome/chrome (from --chrome-path)
+browser: /opt/chrome/chrome (from REAL_A11Y_CHROME_PATH)
+browser: ~/.cache/real-a11y/chrome/linux-151.0.7922.47/chrome-linux64/chrome (Chrome for Testing, from real-a11y install)
+browser: Playwright 1.63.0's own Chromium headless shell (no real-a11y install in ~/.cache/real-a11y)
+browser: ~/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome (Playwright 1.63.0's own Chromium; no real-a11y install in ~/.cache/real-a11y)
+browser: the one already running, attached over --cdp (no binary chosen)
+```
+
+The fourth and fifth are the ones to read when a launch fails with "Executable
+doesn't exist": nothing was installed in the cache named there, so Playwright
+launched its own browser, and that browser's revision is fixed by the
+Playwright version. Headless, Playwright starts its separate headless shell and
+doesn't say where that is, so the line names the version and no path. With
+[`--headful`](#headful) it names the full Chromium's path, downloaded or not.
+`real-a11y install` sidesteps the question either way. The paths are printed
+absolute; `~` here only shortens them. The `--cdp` line names no endpoint,
+since one can carry credentials.
 
 ### `-h, --help`
 

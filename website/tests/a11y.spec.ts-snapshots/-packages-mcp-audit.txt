@@ -109,7 +109,7 @@ main
     text "overrides where"
     code "real-a11y install"
     text "caches its download if you don't want the platform default ("
-    code "~/.cache/real-a11y"
+    link "one per platform"
     text "). A CDP connection ("
     code "REAL_A11Y_MCP_CDP"
     text ") ignores both — it reuses whatever browser is already running."
