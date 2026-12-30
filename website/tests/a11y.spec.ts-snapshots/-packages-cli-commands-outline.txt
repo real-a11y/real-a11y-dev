@@ -26,6 +26,8 @@ h1 Commands & flags
     h3 --exclude <selector>
     h3 --device <name>
     h3 --viewport <WxH>
+    h3 --locale <tag>
+    h3 --timezone-id <zone>
     h3 --wait-until <state>
     h3 --settle <ms>
     h3 --step-settle <ms>

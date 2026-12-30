@@ -623,6 +623,46 @@ main
     text ". Suppressed, with a warning, when you pass"
     code "--cdp"
     text "."
+  heading "locale" (level 3)
+    code "locale"
+  paragraph
+    strong
+      code "locale: string"
+    text "— flag"
+    code "--locale"
+    text "· default: unset (the browser's language) · applies to"
+    code "audit"
+    text ","
+    code "inspect"
+    text ", the view commands,"
+    code "snapshot"
+  paragraph
+    text "The page's language as a BCP 47 tag, e.g."
+    code ""fr-FR""
+    text ", so dates, numbers and text the page formats for its reader reach the tree as that reader hears them. Suppressed when you pass"
+    code "--cdp"
+    text "(the attached browser keeps its own language), with a warning that names it."
+  heading "timezoneId" (level 3)
+    code "timezoneId"
+  paragraph
+    strong
+      code "timezoneId: string"
+    text "— flag"
+    code "--timezone-id"
+    text "· default: unset (the machine's time zone) · applies to"
+    code "audit"
+    text ","
+    code "inspect"
+    text ", the view commands,"
+    code "snapshot"
+  paragraph
+    text "The page's time zone as an IANA name, e.g."
+    code ""Asia/Tokyo""
+    text ". Suppressed, with a warning, when you pass"
+    code "--cdp"
+    text "."
+  button "Copy Code"
+  code "{ "defaults": { "locale": "fr-FR", "timezoneId": "Asia/Tokyo" } }"
   heading "waitUntil" (level 3)
     code "waitUntil"
   paragraph
