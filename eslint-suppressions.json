@@ -125,9 +125,6 @@
     },
     "max-lines-per-function": {
       "count": 1
-    },
-    "max-nested-callbacks": {
-      "count": 2
     }
   },
   "packages/extension/src/content.ts": {

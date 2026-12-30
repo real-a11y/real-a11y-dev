@@ -19,6 +19,9 @@
 
 ## Unreleased
 
+- Internal refactor, no behaviour change: the cleanup that runs when the last
+  side panel closes now lives in a named function in the background script
+  ([#947](https://github.com/real-a11y/real-a11y-dev/pull/947)).
 - A click from the side panel moves keyboard focus as a real mouse click does:
   to the clicked control, or its nearest focusable ancestor, before the
   `click` event, and off whatever had focus when nothing under the press can

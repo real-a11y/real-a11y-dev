@@ -283,6 +283,22 @@ export function planPanelDisconnectCleanupAllTabs(opts: {
   return out;
 }
 
+/**
+ * Group a plan's message bodies by tab, in plan order, so each tab's frames are
+ * enumerated once rather than once per message.
+ */
+export function groupPlanByTab(
+  plan: PlannedTabMessage[],
+): Map<number, unknown[]> {
+  const byTab = new Map<number, unknown[]>();
+  for (const item of plan) {
+    const list = byTab.get(item.tabId) ?? [];
+    list.push(item.body);
+    byTab.set(item.tabId, list);
+  }
+  return byTab;
+}
+
 // ---- Message-sender trust boundary ----
 
 /**

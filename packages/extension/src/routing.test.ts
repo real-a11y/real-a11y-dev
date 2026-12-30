@@ -18,6 +18,8 @@ import {
   shouldPanelAcceptMessage,
   describeBroadcastDelivery,
   isUnreachablePageResponse,
+  groupPlanByTab,
+  type PlannedTabMessage,
 } from "./routing.js";
 
 describe("prefixNodeId", () => {
@@ -996,5 +998,20 @@ describe("handledByOwnListener", () => {
     ]) {
       expect(handledByOwnListener(message)).toBe(false);
     }
+  });
+});
+
+describe("groupPlanByTab", () => {
+  it("groups message bodies by tab, keeping plan order", () => {
+    const [a, b, c] = ["a", "b", "c"].map((type) => ({ type }));
+    const grouped = groupPlanByTab([
+      { tabId: 1, body: a },
+      { tabId: 2, body: b },
+      { tabId: 1, body: c },
+    ] as PlannedTabMessage[]);
+    expect([...grouped]).toEqual([
+      [1, [a, c]],
+      [2, [b]],
+    ]);
   });
 });
