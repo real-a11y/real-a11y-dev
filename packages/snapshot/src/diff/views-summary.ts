@@ -34,6 +34,7 @@ import {
   focusChange,
   groupByRoleName,
   landmarkDesc,
+  liveTextDesc,
   type Multiset,
   nameDesc,
   NO_HEADINGS,
@@ -80,6 +81,9 @@ export type ViewChangeKind =
   | "tab-order-reordered"
   | "interactive-added"
   | "interactive-removed"
+  | "live-region-removed"
+  | "live-region-added"
+  | "live-region-changed"
   | "state-changed"
   | "other";
 
@@ -93,13 +97,19 @@ export interface ViewChange {
   role?: string;
   /** Raw accessible name, unescaped (page content — escape before markdown). */
   name?: string;
-  /** Level ("h2"), old name, or the old `{…}` states block's contents
+  /** Live-region statements: the quoted string on the region's own line,
+   * unescaped. Absent when the line carries none. Not necessarily an
+   * accessible name: the live roles are named by their author only, and a
+   * tree line shows the text beneath an unnamed region in its place. */
+  text?: string;
+  /** Level ("h2"), old name, a live region's old text, or the old `{…}`
+   * states block's contents
    * (`""` for none), depending on kind. A `state-changed` statement leaves
    * both `from` and `to` out when several same-name lines changed together:
    * its `message` lists each side's blocks then. */
   from?: string;
-  /** Level ("h3"), new name, or the new states block's contents, depending
-   * on kind; see `from`. */
+  /** Level ("h3"), new name, a live region's new text, or the new states
+   * block's contents, depending on kind; see `from`. */
   to?: string;
   /** Tab stops: 1-based position, only when unambiguous. */
   position?: number;
@@ -144,6 +154,9 @@ export const VIEW_CHANGE_ORDER: readonly ViewChangeKind[] = [
   "heading-order-changed",
   "landmark-added",
   "focus-stop-added",
+  "live-region-removed",
+  "live-region-added",
+  "live-region-changed",
   "heading-removed",
   "heading-added",
   "heading-renamed",
@@ -159,6 +172,22 @@ const RANK = new Map(VIEW_CHANGE_ORDER.map((k, i) => [k, i]));
 
 const LANDMARK_ROLES: ReadonlySet<string> = new Set(
   ROLE_FILTER_GROUPS["landmark"] ?? [],
+);
+
+/** The roles that are live regions by default (WAI-ARIA 1.2 §live regions),
+ * with the words a statement uses for each. `<output>` maps to `status`
+ * (HTML-AAM). An `aria-live` region of another role isn't here: a tree line
+ * carries no live property to know it by. */
+const LIVE_REGION_LABELS: ReadonlyMap<string, string> = new Map([
+  ["alert", "Alert"],
+  ["log", "Log"],
+  ["marquee", "Marquee"],
+  ["status", "Status message"],
+  ["timer", "Timer"],
+]);
+
+const LIVE_REGION_ROLES: ReadonlySet<string> = new Set(
+  LIVE_REGION_LABELS.keys(),
 );
 
 /**
@@ -423,6 +452,52 @@ function treeAddRemoveStage(ctx: PipelineCtx): void {
   });
 }
 
+/** 2d: live regions — a message that appears, goes away or changes. Only
+ * the region's own line is read: the multiset carries no position, so a
+ * line added inside a `log` can't be pinned to it without guessing, and is
+ * left to the rollup. The statement names a change between two captures, not
+ * an announcement: whether one was made is the timeline's to say. */
+function liveRegionStage(ctx: PipelineCtx): void {
+  const { m, changes } = ctx;
+  const label = (role: string) => LIVE_REGION_LABELS.get(role) ?? role;
+  for (const { role, before, after } of soleRolePairs(
+    m.treeAdded,
+    m.treeRemoved,
+    LIVE_REGION_ROLES,
+  )) {
+    const from = parseRoleLine(before).name ?? "";
+    const to = parseRoleLine(after).name ?? "";
+    if (from === to) continue; // not a text change: leave it to add/remove
+    take(m.treeRemoved, before);
+    take(m.treeAdded, after);
+    changes.push({
+      kind: "live-region-changed",
+      view: "tree",
+      message: `${label(role)} changed: ${liveTextDesc(from)} → ${liveTextDesc(to)}`,
+      role,
+      from,
+      to,
+    });
+  }
+  const drain = (ms: Multiset, kind: ViewChangeKind, verb: string) => {
+    for (const group of groupByRoleName(ms)) {
+      const { role, name, n } = group;
+      if (!LIVE_REGION_ROLES.has(role)) continue;
+      takeGroup(ms, group);
+      changes.push({
+        kind,
+        view: "tree",
+        message: withCount(`${label(role)} ${verb}: ${liveTextDesc(name)}`, n),
+        role,
+        ...(name !== "" ? { text: name } : {}),
+        ...(n > 1 ? { count: n } : {}),
+      });
+    }
+  };
+  drain(m.treeRemoved, "live-region-removed", "removed");
+  drain(m.treeAdded, "live-region-added", "added");
+}
+
 export function summarizeViews(input: SummarizeViewsInput): ViewChange[] {
   const { views, base, pr, ignore } = input;
   const changes: ViewChange[] = [];
@@ -467,10 +542,11 @@ export function summarizeViews(input: SummarizeViewsInput): ViewChange[] {
   tabRemovedStage(ctx);
   tabAddedStage(ctx);
 
-  // 2 — tree stage: landmarks, then interactive leftovers. Tree lines with
+  // 2 — tree stage: landmarks, then interactive leftovers, then live regions. Tree lines with
   // role `heading` are untouched here — the outline stage owns headings.
   landmarkRenameStage(ctx);
   treeAddRemoveStage(ctx);
+  liveRegionStage(ctx);
 
   // Order matters: each outline stage consumes lines the previous one left.
   outlineLevelChanges(m, changes);

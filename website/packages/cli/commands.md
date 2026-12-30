@@ -1965,6 +1965,24 @@ target, or focus that appeared or vanished). Because focus isn't structure, it's
 excluded from the structural diff — a page where _only_ focus moved shows no
 add/remove churn, just this one statement.
 
+A **live region** gets its own statement when it appears, goes away or changes
+its text: `Status message added: "Order placed."`, `Alert removed: "Payment
+failed."`, `Status message changed: (no text on its line) → "Order placed."`.
+These are the roles that are live regions by default (`alert`, `status` — which
+`<output>` maps to — `log`, `timer`, `marquee`); a tree line carries no
+`aria-live` value, so a region of another role made live with `aria-live`
+stays in the rollup. The quoted text is the string on the region's own line
+(`text` in JSON, `from`/`to` for a change), which isn't always an accessible
+name: Chromium leaves these roles unnamed unless the author names them, and the
+line shows the text beneath. A region whose text sits on child lines (a `log`'s
+entries, an `alert` holding a list) reads `(no text on its line)`, and a line
+added _inside_ a region stays in the rollup, because the diff has no position to
+tie it to one region without guessing. A region "changed" only when it is the
+one region of its role whose line changed on each side; otherwise each side is
+listed. The statement says what differs between the two captures, not that
+anything was announced: a snapshot can't tell, and the timeline is what records
+announcements.
+
 Under [`--only findings`](#only-axis) the statements are inert — the filter
 removes the structure axis they summarize (same as `--max-lines`), so a config
 default of `explain: true` never conflicts with an explicit filter.

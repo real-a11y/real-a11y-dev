@@ -307,6 +307,11 @@ export const controlDesc = (role: string, name: string) =>
 export const headingDesc = (name: string) =>
   name === "" ? "(unnamed heading)" : `"${name}"`;
 
+/** A live region's text as its own line carries it. A bare line can still
+ * hold text on child lines (a `log`'s entries), so it isn't called empty. */
+export const liveTextDesc = (text: string) =>
+  text === "" ? "(no text on its line)" : `"${text}"`;
+
 export const nameDesc = (name: string) =>
   name === "" ? "(unnamed)" : `"${name}"`;
 

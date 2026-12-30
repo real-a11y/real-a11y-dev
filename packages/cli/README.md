@@ -574,8 +574,11 @@ claim the diff can't back up. The statements cover what assistive-tech users
 actually feel: landmarks appearing/disappearing (`main` removal calls out
 broken skip-links), heading level changes and renames, keyboard tab stops
 added/removed — including the dangerous case where an element is *still on the
-page but no longer keyboard-focusable* — and pure reorders of the tab order or
-outline. Anything the taxonomy doesn't recognize degrades to one honest
+page but no longer keyboard-focusable* — pure reorders of the tab order or
+outline, and live regions (`alert`, `status`, `log`, `timer`, `marquee`) that
+appear, go away or change their text (`Status message added: "Order placed."`).
+A live-region statement names a change between the two builds, not an
+announcement: whether a screen reader is told is the timeline's question. Anything the taxonomy doesn't recognize degrades to one honest
 `Other content changed` rollup, never silence. In JSON the statements ship as
 `pages[].structural` (`{ kind, message, … }` — key on `kind`, not the wording)
 alongside the multiset `pages[].views`. Structural changes are **advisory
