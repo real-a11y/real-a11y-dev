@@ -184,19 +184,21 @@ function redactFragment(hash: string): string {
   if (hash === "") return hash;
   const body = hash.slice(1);
 
-  const rebuilt = body.replace(FRAGMENT_PAIR_RE, (...args: string[]) => {
-    const [match = "", separator = "", key = "", assign = "", value = ""] =
-      args;
-    // A valueless key (`#a=1&token`) has nothing to leak; handing it a
-    // fabricated `[REDACTED]` would report a secret that was never there.
-    if (value === "") return match;
-    // `decodeURIComponent` is the identity without a `%`, so only pay for it
-    // when one is present — `#access%5Ftoken=…` is the same key.
-    const secret =
-      SECRET_PARAM_RE.test(key) ||
-      (key.includes("%") && SECRET_PARAM_RE.test(decodeSafe(key)));
-    return secret ? `${separator}${key}${assign}%5BREDACTED%5D` : match;
-  });
+  const rebuilt = body.replace(
+    FRAGMENT_PAIR_RE,
+    (...args: [string, string, string, string, string, ...unknown[]]) => {
+      const [match, separator, key, assign, value] = args;
+      // A valueless key (`#a=1&token`) has nothing to leak; handing it a
+      // fabricated `[REDACTED]` would report a secret that was never there.
+      if (value === "") return match;
+      // `decodeURIComponent` is the identity without a `%`, so only pay for it
+      // when one is present — `#access%5Ftoken=…` is the same key.
+      const secret =
+        SECRET_PARAM_RE.test(key) ||
+        (key.includes("%") && SECRET_PARAM_RE.test(decodeSafe(key)));
+      return secret ? `${separator}${key}${assign}%5BREDACTED%5D` : match;
+    },
+  );
 
   // Fail closed on anything the scan could not tokenize — but keep the route.
   // Replacing the whole fragment erases it, and page identity is derived from
