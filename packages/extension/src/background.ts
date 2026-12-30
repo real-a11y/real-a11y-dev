@@ -25,6 +25,7 @@ import {
   planFrameHello,
   planPanelDisconnectCleanupAllTabs,
   resolvePanelTargetTab,
+  groupPlanByTab,
 } from "./routing.js";
 import {
   type TabState,
@@ -392,6 +393,28 @@ const panelTrees = new Map<number, TreeRequest>();
 // runs only when the LAST panel closes (the panel-driven state below is global).
 const sidepanelPorts = new Set<chrome.runtime.Port>();
 
+/** Tell every frame of every tab to drop what the closed panel was driving:
+ *  the focus tracker, the overlay and any curtain. */
+function cleanUpAllTabs(tabs: chrome.tabs.Tab[]): void {
+  // A panel reconnected while we were querying — leave its fresh state be.
+  if (sidepanelConnected) return;
+
+  // Hydration above matters after a service-worker death: the mirror is
+  // empty on a fresh worker, so without it a curtain painted before the
+  // teardown would never be lifted.
+  const curtainTabs = curtains.takeCurtainTabs();
+
+  const tabIds = tabs
+    .map((t) => t.id)
+    .filter((id): id is number => id !== undefined);
+  const plan = planPanelDisconnectCleanupAllTabs({ tabIds, curtainTabs });
+
+  const byTab = groupPlanByTab(plan);
+  for (const [tabId, messages] of byTab) {
+    void broadcastMessagesToAllFrames(tabId, messages);
+  }
+}
+
 // When the side panel connects, flip the flag. When it disconnects, tear down
 // everything the panel was driving on the page:
 //   1. Disable the focus tracker so `focusin` stops redrawing the overlay.
@@ -446,31 +469,7 @@ chrome.runtime.onConnect.addListener((port) => {
     // never armed simply no-ops on the idempotent messages. `chrome.tabs.query`
     // returns tab ids without the `tabs` permission.
     void Promise.all([chrome.tabs.query({}), curtains.hydrateCurtainState()])
-      .then(([tabs]) => {
-        // A panel reconnected while we were querying — leave its fresh state be.
-        if (sidepanelConnected) return;
-
-        // Hydration above matters after a service-worker death: the mirror is
-        // empty on a fresh worker, so without it a curtain painted before the
-        // teardown would never be lifted.
-        const curtainTabs = curtains.takeCurtainTabs();
-
-        const tabIds = tabs
-          .map((t) => t.id)
-          .filter((id): id is number => id !== undefined);
-        const plan = planPanelDisconnectCleanupAllTabs({ tabIds, curtainTabs });
-
-        // Group by tab so each tab's frames are enumerated once, not per message.
-        const byTab = new Map<number, unknown[]>();
-        for (const item of plan) {
-          const list = byTab.get(item.tabId) ?? [];
-          list.push(item.body);
-          byTab.set(item.tabId, list);
-        }
-        for (const [tabId, messages] of byTab) {
-          void broadcastMessagesToAllFrames(tabId, messages);
-        }
-      })
+      .then(([tabs]) => cleanUpAllTabs(tabs))
       .catch(() => {
         /* window/tab enumeration can fail during teardown; nothing to do */
       });
