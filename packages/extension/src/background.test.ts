@@ -939,6 +939,93 @@ describe("background: the screen curtain across a service-worker restart", () =>
 
     expect(curtainSince(h, before, false)).toEqual([]);
   });
+
+  /** What each frame of the tab was sent since `from`, in the order sent. */
+  function sentPerFrameSince(h: Harness, from: number) {
+    const byFrame = new Map<number | undefined, SentTabMessage["body"][]>();
+    for (const m of h.tabMessages.slice(from)) {
+      if (m.tabId !== TAB_ID) continue;
+      byFrame.set(m.frameId, [...(byFrame.get(m.frameId) ?? []), m.body]);
+    }
+    return byFrame;
+  }
+
+  const STOP_DRIVING = [
+    { type: "SET_OBSERVING", payload: { enabled: false } },
+    { type: "SET_FOCUS_TRACKER", payload: { enabled: false } },
+    { type: "CLEAR_HIGHLIGHT" },
+  ];
+
+  it("tells each frame of the tab to stop, once, when the panel closes", async () => {
+    const h = makeHarness();
+    await bootWorker(h);
+    const panel = openPanel(h);
+    await vi.runAllTimersAsync();
+
+    const before = h.tabMessages.length;
+    panel.close();
+    await vi.runAllTimersAsync();
+
+    expect(sentPerFrameSince(h, before)).toEqual(
+      new Map(PAGE_FRAMES.map((f) => [f.frameId, STOP_DRIVING])),
+    );
+  });
+
+  it("lifts the curtain last, after telling each frame to stop", async () => {
+    const h = makeHarness();
+    await bootWorker(h);
+    const panel = openPanel(h);
+    toggleCurtain(h, true);
+    await vi.runAllTimersAsync();
+
+    const before = h.tabMessages.length;
+    panel.close();
+    await vi.runAllTimersAsync();
+
+    expect(sentPerFrameSince(h, before)).toEqual(
+      new Map(
+        PAGE_FRAMES.map((f) => [
+          f.frameId,
+          [
+            ...STOP_DRIVING,
+            { type: "TOGGLE_CURTAIN", payload: { visible: false } },
+          ],
+        ]),
+      ),
+    );
+  });
+
+  it("stops nothing, and keeps the curtain, when a panel is back before the tabs are listed", async () => {
+    const h = makeHarness();
+    await bootWorker(h);
+    const panel = openPanel(h);
+    toggleCurtain(h, true);
+    await vi.runAllTimersAsync();
+
+    const before = h.tabMessages.length;
+    panel.close();
+    const back = openPanel(h);
+    await vi.runAllTimersAsync();
+
+    expect(
+      [...sentPerFrameSince(h, before).values()]
+        .flat()
+        .filter((body) => STOP_DRIVING.some((s) => s.type === body.type)),
+    ).toEqual([
+      // The returning panel arms the tab again; nothing disarms it.
+      ...PAGE_FRAMES.map(() => ({
+        type: "SET_OBSERVING",
+        payload: { enabled: true },
+      })),
+    ]);
+    expect(curtainSince(h, before, false)).toEqual([]);
+
+    // The curtain is still on record, so the panel's own close lifts it.
+    const later = h.tabMessages.length;
+    back.close();
+    await vi.runAllTimersAsync();
+    expect(curtainSince(h, later, false).length).toBeGreaterThan(0);
+  });
 });
 
 describe("background: a frame whose place in the tree isn't known yet", () => {
