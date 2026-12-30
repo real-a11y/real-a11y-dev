@@ -37,7 +37,7 @@
   ([#942](https://github.com/real-a11y/real-a11y-dev/pull/942)).
 - Internal refactor, no behaviour change: the sweep that stops every tab once
   the last side panel closes is a function of its own in the service worker
-  ([#946](https://github.com/real-a11y/real-a11y-dev/pull/946)).
+  ([#948](https://github.com/real-a11y/real-a11y-dev/pull/948)).
 
 ## 0.1.24
 
