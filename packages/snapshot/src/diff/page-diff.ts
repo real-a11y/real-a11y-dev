@@ -14,6 +14,7 @@ import {
 import { splitStatesBlock } from "@real-a11y-dev/serialize";
 
 import {
+  carriesValues,
   measuredViews,
   SNAPSHOT_VIEWS,
   type SnapshotArtifact,
@@ -303,8 +304,15 @@ const OUTLINE_LINE = /^h\d+(?: |$)/;
 function pairedPage(
   basePage: SnapshotPage,
   prPage: SnapshotPage,
-  ignore: Ignore,
-  compare: ReadonlySet<SnapshotView>,
+  {
+    ignore,
+    compare,
+    values,
+  }: {
+    ignore: Ignore;
+    compare: ReadonlySet<SnapshotView>;
+    values: { base: boolean; pr: boolean };
+  },
 ): PageDiff {
   const views = pageViews(basePage, prPage, ignore, compare);
   const across = acrossSkips(basePage, prPage);
@@ -321,6 +329,7 @@ function pairedPage(
       base: comparable(basePage, compare),
       pr: comparable(prPage, compare),
       ignore,
+      values,
     }),
     viewHunks: pageHunks(basePage, prPage, ignore, compare),
   };
@@ -352,6 +361,9 @@ export function diffArtifacts(
   options: DiffOptions = {},
 ): DiffResult {
   const ignore = ignorePredicate(options.ignoreViewLine ?? []);
+  // Each side's text is read the way it was printed: only a side captured
+  // with values carries a ` = "…"` that isn't part of a name.
+  const values = { base: carriesValues(base), pr: carriesValues(pr) };
   // An axis is comparable only when BOTH sides measured it. Across a producer
   // migration the base is the side that still carries tab order — comparing it
   // against a PR that never measured one is exactly the false "N → 0" this
@@ -401,7 +413,7 @@ export function diffArtifacts(
       });
       continue;
     }
-    pages.push(pairedPage(basePage, prPage, ignore, compare));
+    pages.push(pairedPage(basePage, prPage, { ignore, compare, values }));
   }
 
   for (const basePage of base.pages) {

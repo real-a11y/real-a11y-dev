@@ -182,6 +182,24 @@ describe("renderDiff", () => {
     expect(out).toMatch(/Structural changes/);
   });
 
+  it("reads a live region's text the way each checkpoint printed it", () => {
+    const before = page("home", [], 'status "Total" = "1"');
+    const after = page("home", [], 'status "Total" = "2"');
+    // Captured with values: the region's text didn't change, only its value.
+    const withValues = diffCheckpointPages(before, after, {
+      base: true,
+      head: true,
+    });
+    expect(withValues.pages[0]?.structural.map((c) => c.kind)).toEqual([
+      "other",
+    ]);
+    // Captured without: the whole string is the region's text.
+    const without = diffCheckpointPages(before, after);
+    expect(without.pages[0]?.structural.map((c) => c.kind)).toEqual([
+      "live-region-changed",
+    ]);
+  });
+
   it("reports a FIXED finding", () => {
     const before = page("home", [finding()]);
     const after = page("home", []);

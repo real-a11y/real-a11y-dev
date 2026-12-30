@@ -110,11 +110,20 @@ const DIFF_META = { toolName: "@real-a11y-dev/mcp", toolVersion: "0" } as const;
  * against nothing and report every one as removed — the loudest possible false
  * alarm, on a page where nothing changed. The page is the source of truth here.
  */
-function asArtifact(page: SnapshotPage): SnapshotArtifact {
+function asArtifact(page: SnapshotPage, values = false): SnapshotArtifact {
   return buildArtifact([page], {
     ...DIFF_META,
     views: viewsOfPage(page),
+    // Whether the tree prints field values: the structural summary reads a
+    // trailing ` = "…"` as a value only on a side that does.
+    ...(values ? { values: true } : {}),
   });
+}
+
+/** Whether each side's tree view prints field values. */
+export interface CheckpointValues {
+  base?: boolean;
+  head?: boolean;
 }
 
 /**
@@ -230,8 +239,12 @@ export function differentUrl(
 export function diffCheckpointPages(
   base: SnapshotPage,
   head: SnapshotPage,
+  values: CheckpointValues = {},
 ): DiffResult {
-  return diffArtifacts(asArtifact(base), asArtifact(head));
+  return diffArtifacts(
+    asArtifact(base, values.base === true),
+    asArtifact(head, values.head === true),
+  );
 }
 
 /**
@@ -274,6 +287,7 @@ const NEUTRAL_PAGE_ID = "checkpoint";
 export function diffLabeledCheckpoints(
   base: SnapshotPage,
   head: SnapshotPage,
+  values: CheckpointValues = {},
 ): DiffResult {
   if (idIsLabelFallback(base) && idIsLabelFallback(head)) {
     // Re-key AND re-fingerprint. The id is what `diffArtifacts` joins pages on,
@@ -287,9 +301,9 @@ export function diffLabeledCheckpoints(
       id: NEUTRAL_PAGE_ID,
       findings: fingerprintFindings(NEUTRAL_PAGE_ID, p.findings),
     });
-    return diffCheckpointPages(neutral(base), neutral(head));
+    return diffCheckpointPages(neutral(base), neutral(head), values);
   }
-  return diffCheckpointPages(base, head);
+  return diffCheckpointPages(base, head, values);
 }
 
 // ── rendering ────────────────────────────────────────────────────────────

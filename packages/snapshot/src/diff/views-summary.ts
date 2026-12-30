@@ -34,8 +34,6 @@ import {
   focusChange,
   groupByRoleName,
   landmarkDesc,
-  liveRegionText,
-  liveTextDesc,
   type Multiset,
   nameDesc,
   NO_HEADINGS,
@@ -43,6 +41,7 @@ import {
   outlineHeadings,
   parseRoleLine,
   plural,
+  soleRolePairs,
   tabStops,
   take,
   takeByRoleName,
@@ -50,6 +49,7 @@ import {
   toMultiset,
   withCount,
 } from "./views-summary-lines.js";
+import { liveRegionStage } from "./views-summary-live.js";
 import {
   outlineLeftovers,
   outlineLevelChanges,
@@ -140,6 +140,10 @@ export interface SummarizeViewsInput {
    * skip the same lines, or ignored (volatile) lines resurface as phantom
    * reorders and wrong stop counts. */
   ignore?: (trimmedLine: string) => boolean;
+  /** Whether each side's views print field values (the artifact's
+   * `meta.values`). Only on such a side is a trailing ` = "…"` a value: names
+   * are not escaped, so elsewhere it is part of the name. Default: neither. */
+  values?: { base?: boolean; pr?: boolean };
 }
 
 /** Importance order — most alarming first; removals before additions
@@ -175,59 +179,6 @@ const LANDMARK_ROLES: ReadonlySet<string> = new Set(
   ROLE_FILTER_GROUPS["landmark"] ?? [],
 );
 
-/** The roles that are live regions by default (WAI-ARIA 1.2 §live regions),
- * with the words a statement uses for each. `<output>` maps to `status`
- * (HTML-AAM). An `aria-live` region of another role isn't here: a tree line
- * carries no live property to know it by. */
-const LIVE_REGION_LABELS: ReadonlyMap<string, string> = new Map([
-  ["alert", "Alert"],
-  ["log", "Log"],
-  ["marquee", "Marquee"],
-  ["status", "Status message"],
-  ["timer", "Timer"],
-]);
-
-const LIVE_REGION_ROLES: ReadonlySet<string> = new Set(
-  LIVE_REGION_LABELS.keys(),
-);
-
-/**
- * The 1:1 rename candidates between two multisets: one pair per role that has
- * exactly one distinct added line and one distinct removed line, each present
- * once. Roles outside `roles` (when given) are skipped. Any ambiguity yields no
- * pair, so those lines fall through to add/remove. Reads only; the caller
- * consumes whichever pairs it accepts.
- */
-function soleRolePairs(
-  added: Multiset,
-  removed: Multiset,
-  roles?: ReadonlySet<string>,
-): { role: string; before: string; after: string }[] {
-  const byRole = new Map<string, { added: string[]; removed: string[] }>();
-  const bucket = (role: string) => {
-    let b = byRole.get(role);
-    if (!b) byRole.set(role, (b = { added: [], removed: [] }));
-    return b;
-  };
-  for (const key of added.keys()) {
-    const { role } = parseRoleLine(key);
-    if (!roles || roles.has(role)) bucket(role).added.push(key);
-  }
-  for (const key of removed.keys()) {
-    const { role } = parseRoleLine(key);
-    if (!roles || roles.has(role)) bucket(role).removed.push(key);
-  }
-  const pairs: { role: string; before: string; after: string }[] = [];
-  for (const [role, b] of byRole) {
-    if (b.added.length !== 1 || b.removed.length !== 1) continue;
-    const [after] = b.added;
-    const [before] = b.removed;
-    if (added.get(after) !== 1 || removed.get(before) !== 1) continue;
-    pairs.push({ role, before, after });
-  }
-  return pairs;
-}
-
 // ── the pipeline ─────────────────────────────────────────────────────────────
 
 /** What every stage reads and the changes it appends to. */
@@ -239,6 +190,8 @@ interface PipelineCtx {
   baseStops: ReturnType<typeof tabStops>;
   prStops: ReturnType<typeof tabStops>;
   changes: ViewChange[];
+  /** Whether each side's tree prints field values (`= "…"`). */
+  values: { base: boolean; pr: boolean };
   /** A stop or landmark renamed whose block changed too reports a state
    * change as well; tallied here, pushed once the stages that rename are
    * done. */
@@ -453,72 +406,6 @@ function treeAddRemoveStage(ctx: PipelineCtx): void {
   });
 }
 
-/** 2d: live regions — a message that appears, goes away or changes. Only
- * the region's own line is read: the multiset carries no position, so a
- * line added inside a `log` can't be pinned to it without guessing, and is
- * left to the rollup. The statement names a change between two captures, not
- * an announcement: whether one was made is the timeline's to say. */
-function liveRegionStage(ctx: PipelineCtx): void {
-  const { m, changes } = ctx;
-  const label = (role: string) => LIVE_REGION_LABELS.get(role) ?? role;
-  // A pair whose text is the same differs in something else (a printed
-  // value, a level): not a message change, and not a region that went away
-  // and came back. Set aside so the drains below skip it, then returned for
-  // the rollup.
-  const aside: { before: string; after: string }[] = [];
-  for (const { role, before, after } of soleRolePairs(
-    m.treeAdded,
-    m.treeRemoved,
-    LIVE_REGION_ROLES,
-  )) {
-    const from = liveRegionText(before);
-    const to = liveRegionText(after);
-    take(m.treeRemoved, before);
-    take(m.treeAdded, after);
-    if (from === to) {
-      aside.push({ before, after });
-      continue;
-    }
-    changes.push({
-      kind: "live-region-changed",
-      view: "tree",
-      message: `${label(role)} changed: ${liveTextDesc(from)} → ${liveTextDesc(to)}`,
-      role,
-      from,
-      to,
-    });
-  }
-  const drain = (ms: Multiset, kind: ViewChangeKind, verb: string) => {
-    const groups = new Map<string, { role: string; text: string; n: number }>();
-    for (const [key, n] of ms) {
-      const { role } = parseRoleLine(key);
-      if (!LIVE_REGION_ROLES.has(role)) continue;
-      const text = liveRegionText(key);
-      const id = `${role}\u0000${text}`;
-      const group = groups.get(id) ?? { role, text, n: 0 };
-      group.n += n;
-      groups.set(id, group);
-      take(ms, key, n);
-    }
-    for (const { role, text, n } of groups.values()) {
-      changes.push({
-        kind,
-        view: "tree",
-        message: withCount(`${label(role)} ${verb}: ${liveTextDesc(text)}`, n),
-        role,
-        ...(text !== "" ? { text } : {}),
-        ...(n > 1 ? { count: n } : {}),
-      });
-    }
-  };
-  drain(m.treeRemoved, "live-region-removed", "removed");
-  drain(m.treeAdded, "live-region-added", "added");
-  for (const { before, after } of aside) {
-    m.treeRemoved.set(before, (m.treeRemoved.get(before) ?? 0) + 1);
-    m.treeAdded.set(after, (m.treeAdded.get(after) ?? 0) + 1);
-  }
-}
-
 export function summarizeViews(input: SummarizeViewsInput): ViewChange[] {
   const { views, base, pr, ignore } = input;
   const changes: ViewChange[] = [];
@@ -547,6 +434,10 @@ export function summarizeViews(input: SummarizeViewsInput): ViewChange[] {
     baseStops,
     prStops,
     changes,
+    values: {
+      base: input.values?.base === true,
+      pr: input.values?.pr === true,
+    },
     renameStates: new Map(),
   };
 
@@ -567,7 +458,7 @@ export function summarizeViews(input: SummarizeViewsInput): ViewChange[] {
   // role `heading` are untouched here — the outline stage owns headings.
   landmarkRenameStage(ctx);
   treeAddRemoveStage(ctx);
-  liveRegionStage(ctx);
+  liveRegionStage(m, changes, ctx);
 
   // Order matters: each outline stage consumes lines the previous one left.
   outlineLevelChanges(m, changes);
