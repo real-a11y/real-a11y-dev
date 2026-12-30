@@ -34,6 +34,7 @@ import {
   focusChange,
   groupByRoleName,
   landmarkDesc,
+  liveRegionText,
   liveTextDesc,
   type Multiset,
   nameDesc,
@@ -460,16 +461,24 @@ function treeAddRemoveStage(ctx: PipelineCtx): void {
 function liveRegionStage(ctx: PipelineCtx): void {
   const { m, changes } = ctx;
   const label = (role: string) => LIVE_REGION_LABELS.get(role) ?? role;
+  // A pair whose text is the same differs in something else (a printed
+  // value, a level): not a message change, and not a region that went away
+  // and came back. Set aside so the drains below skip it, then returned for
+  // the rollup.
+  const aside: { before: string; after: string }[] = [];
   for (const { role, before, after } of soleRolePairs(
     m.treeAdded,
     m.treeRemoved,
     LIVE_REGION_ROLES,
   )) {
-    const from = parseRoleLine(before).name ?? "";
-    const to = parseRoleLine(after).name ?? "";
-    if (from === to) continue; // not a text change: leave it to add/remove
+    const from = liveRegionText(before);
+    const to = liveRegionText(after);
     take(m.treeRemoved, before);
     take(m.treeAdded, after);
+    if (from === to) {
+      aside.push({ before, after });
+      continue;
+    }
     changes.push({
       kind: "live-region-changed",
       view: "tree",
@@ -480,22 +489,34 @@ function liveRegionStage(ctx: PipelineCtx): void {
     });
   }
   const drain = (ms: Multiset, kind: ViewChangeKind, verb: string) => {
-    for (const group of groupByRoleName(ms)) {
-      const { role, name, n } = group;
+    const groups = new Map<string, { role: string; text: string; n: number }>();
+    for (const [key, n] of ms) {
+      const { role } = parseRoleLine(key);
       if (!LIVE_REGION_ROLES.has(role)) continue;
-      takeGroup(ms, group);
+      const text = liveRegionText(key);
+      const id = `${role}\u0000${text}`;
+      const group = groups.get(id) ?? { role, text, n: 0 };
+      group.n += n;
+      groups.set(id, group);
+      take(ms, key, n);
+    }
+    for (const { role, text, n } of groups.values()) {
       changes.push({
         kind,
         view: "tree",
-        message: withCount(`${label(role)} ${verb}: ${liveTextDesc(name)}`, n),
+        message: withCount(`${label(role)} ${verb}: ${liveTextDesc(text)}`, n),
         role,
-        ...(name !== "" ? { text: name } : {}),
+        ...(text !== "" ? { text } : {}),
         ...(n > 1 ? { count: n } : {}),
       });
     }
   };
   drain(m.treeRemoved, "live-region-removed", "removed");
   drain(m.treeAdded, "live-region-added", "added");
+  for (const { before, after } of aside) {
+    m.treeRemoved.set(before, (m.treeRemoved.get(before) ?? 0) + 1);
+    m.treeAdded.set(after, (m.treeAdded.get(after) ?? 0) + 1);
+  }
 }
 
 export function summarizeViews(input: SummarizeViewsInput): ViewChange[] {

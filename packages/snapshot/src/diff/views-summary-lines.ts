@@ -307,6 +307,26 @@ export const controlDesc = (role: string, name: string) =>
 export const headingDesc = (name: string) =>
   name === "" ? "(unnamed heading)" : `"${name}"`;
 
+/**
+ * The text on a live region's own line: its quoted string, without the
+ * ` = "value"` that `values` mode prints after it. Names are not escaped but
+ * the value is JSON-escaped, so the suffix is read from the end, and only
+ * when it parses as one JSON string. A line with no quoted string has `""`.
+ */
+export function liveRegionText(line: string): string {
+  const name = parseRoleLine(line).name ?? "";
+  const value = /" = "((?:[^"\\]|\\.)*)$/.exec(name);
+  if (value) {
+    try {
+      JSON.parse(`"${value[1]}"`);
+      return name.slice(0, value.index);
+    } catch {
+      // Not a value suffix: the quote belongs to the name.
+    }
+  }
+  return name;
+}
+
 /** A live region's text as its own line carries it. A bare line can still
  * hold text on child lines (a `log`'s entries), so it isn't called empty. */
 export const liveTextDesc = (text: string) =>

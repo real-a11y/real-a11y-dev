@@ -1062,6 +1062,44 @@ describe("summarizeViews", () => {
       expect(kinds(changes)).toEqual(["other"]);
     });
 
+    it("reads a region's text without the value a values-mode line prints", () => {
+      const changes = summarize(
+        { tree: "main" },
+        { tree: 'main\n  status "Total" = "3"' },
+      );
+      expect(changes).toEqual([
+        {
+          kind: "live-region-added",
+          view: "tree",
+          message: 'Status message added: "Total"',
+          role: "status",
+          text: "Total",
+        },
+      ]);
+    });
+
+    it("leaves a region whose value alone changed to the rollup", () => {
+      // Not a message that went away and came back.
+      for (const [before, after] of [
+        ['status = "1"', 'status = "2"'],
+        ['status "Total" = "1"', 'status "Total" = "2"'],
+      ]) {
+        const changes = summarize({ tree: before }, { tree: after });
+        expect(kinds(changes)).toEqual(["other"]);
+        expect(changes[0]).toMatchObject({ added: 1, removed: 1 });
+      }
+    });
+
+    it('reads a trailing ` = "…"` as the value, which is where values mode puts it', () => {
+      // Names are not escaped, so a name ending in `" = "…` would read the
+      // same; the value is the reading the serializer can produce.
+      const changes = summarize(
+        { tree: "main" },
+        { tree: 'main\n  status "Say "hi" = "there"' },
+      );
+      expect(changes[0]).toMatchObject({ text: 'Say "hi' });
+    });
+
     it("reports a state-only change on a region as a state change", () => {
       const changes = summarize(
         { tree: 'status "Saved" {busy}' },

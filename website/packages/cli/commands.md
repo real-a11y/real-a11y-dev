@@ -1979,7 +1979,9 @@ entries, an `alert` holding a list) reads `(no text on its line)`, and a line
 added _inside_ a region stays in the rollup, because the diff has no position to
 tie it to one region without guessing. A region "changed" only when it is the
 one region of its role whose line changed on each side; otherwise each side is
-listed. The statement says what differs between the two captures, not that
+listed. A field value that `--values` prints on the line
+(`status = "3"`) is not part of the text, and a region whose value alone changed
+stays in the rollup. The statement says what differs between the two captures, not that
 anything was announced: a snapshot can't tell, and the timeline is what records
 announcements.
 
