@@ -16,6 +16,27 @@ ship — [`install`](#install), [`audit`](#audit-url), [`inspect`](#inspect-url)
 own flags.
 
 <!-- surface:begin cli-unreleased -->
+
+::: info Not in the published release yet
+Some of what this page documents is on `main` but not in `@real-a11y-dev/cli` 0.1.0-beta.17, so
+installing from npm today will not have it:
+
+- `audit --base-url`
+- `click --base-url`
+- `focus --base-url`
+- `inspect --base-url`
+- `interact --base-url`
+- `list --base-url`
+- `login --base-url`
+- `outline --base-url`
+- `snapshot --base-url`
+- `tabs --base-url`
+- `timeline --base-url`
+- `tree --base-url`
+- `type --base-url`
+
+:::
+
 <!-- surface:end cli-unreleased -->
 
 Findings and reports go to **stdout**; progress, warnings, and errors go to
@@ -1038,6 +1059,7 @@ Throughout this table, **browser commands** is the eleven that drive a page:
 | [`--cdp`](#cdp-endpoint) | CDP endpoint URL | none | browser commands |
 | [`--chrome-path`](#chrome-path-file) | path to a browser binary | none | browser commands |
 | [`--allow-file`](#allow-file) | boolean | `false` | browser commands |
+| [`--base-url`](#base-url-url) | http(s) URL | none | browser commands · `login` |
 | [`--storage-state`](#storage-state-file) | path to a saved session | none | browser commands |
 | [`--audit-origin`](#audit-origin-origin) | origin (repeatable) | the target's own | browser commands |
 | [`--init-script`](#init-script-file) | path to a JavaScript file | none | browser commands |
@@ -1413,6 +1435,48 @@ Unlock `file:` targets that come from a config file, `A11Y_PAGES`, or the
 is already allowed (you are the authority); `--allow-file` is the gate for
 indirect sources so a PR or environment variable cannot silently point CI at a
 local file.
+
+### `--base-url <url>`
+
+- **Type:** http(s) URL · **Default:** none · **Commands:** audit, inspect,
+  tree, outline, tabs, list, interact, click, type, focus, snapshot, timeline,
+  login
+
+Resolve every target that has no scheme of its own against this URL, so one
+config's page list runs against any server: a second checkout on another
+port, a preview deploy, a CI job on a free port. The config key is
+[`defaults.baseUrl`](/packages/cli/configuration#baseurl); a typed flag wins.
+
+```sh
+real-a11y snapshot --base-url http://localhost:4100 -o pr.json
+real-a11y tree /orders --base-url http://localhost:4100
+```
+
+- It reaches every page source: a positional URL, an `A11Y_PAGES` entry, and a
+  config [`urls`](/packages/cli/configuration#urls) entry.
+- Resolution is the URL Standard's (`new URL(target, base)`), as in
+  Playwright's `baseURL`. Against `http://host/app/`, `/orders` reads
+  `http://host/orders` and `orders` reads `http://host/app/orders`.
+- A target with a scheme (`https:`, `data:`, `file:`) is left alone.
+- Without a base URL nothing changes: a target with no scheme is a local path.
+  **With one, a target with no scheme is never a local path**: to open a local
+  file in the same run, write it as a `file:` URL. Rather than read a page
+  nobody meant, these are refused (exit `2`) with the fix:
+  - a path you type that names an existing file (`real-a11y tree
+    dist/index.html`), so a config's `defaults.baseUrl` can't turn it into a
+    web request;
+  - a bare domain (`www.example.com/pricing`, `about.html`): write
+    `https://…` for a site, or `./about.html` or `/about.html` for a path
+    under the base URL;
+  - a Windows drive path (`C:\site\a.html`) or any path with a backslash,
+    which an http base would read as a slash, or as another host.
+- Anything but an absolute `http:` or `https:` URL is refused (exit `2`)
+  before a browser launches.
+- A page's `id` is its URL's path, so artifacts captured against two base URLs
+  pair up in [`diff`](#diff-base-json-pr-json). Under
+  [`--storage-state`](#storage-state-file), the allowed origin is the base
+  URL's.
+- `diff` opens no page and rejects the flag.
 
 ### `--storage-state <file>`
 

@@ -261,6 +261,10 @@
             "type": "string"
           },
           {
+            "name": "base-url",
+            "type": "string"
+          },
+          {
             "name": "cdp",
             "type": "string"
           },
@@ -383,6 +387,10 @@
           {
             "multiple": true,
             "name": "audit-origin",
+            "type": "string"
+          },
+          {
+            "name": "base-url",
             "type": "string"
           },
           {
@@ -585,6 +593,10 @@
             "type": "string"
           },
           {
+            "name": "base-url",
+            "type": "string"
+          },
+          {
             "name": "cdp",
             "type": "string"
           },
@@ -711,6 +723,10 @@
           {
             "multiple": true,
             "name": "audit-origin",
+            "type": "string"
+          },
+          {
+            "name": "base-url",
             "type": "string"
           },
           {
@@ -890,6 +906,10 @@
             "type": "string"
           },
           {
+            "name": "base-url",
+            "type": "string"
+          },
+          {
             "name": "cdp",
             "type": "string"
           },
@@ -1008,6 +1028,10 @@
             "type": "string"
           },
           {
+            "name": "base-url",
+            "type": "string"
+          },
+          {
             "name": "cdp",
             "type": "string"
           },
@@ -1116,6 +1140,10 @@
       {
         "flags": [
           {
+            "name": "base-url",
+            "type": "string"
+          },
+          {
             "name": "config",
             "type": "string"
           },
@@ -1164,6 +1192,10 @@
           {
             "multiple": true,
             "name": "audit-origin",
+            "type": "string"
+          },
+          {
+            "name": "base-url",
             "type": "string"
           },
           {
@@ -1368,6 +1400,10 @@
             "type": "string"
           },
           {
+            "name": "base-url",
+            "type": "string"
+          },
+          {
             "name": "baseline",
             "type": "string"
           },
@@ -1508,6 +1544,10 @@
             "type": "string"
           },
           {
+            "name": "base-url",
+            "type": "string"
+          },
+          {
             "name": "cdp",
             "type": "string"
           },
@@ -1629,6 +1669,10 @@
             "type": "string"
           },
           {
+            "name": "base-url",
+            "type": "string"
+          },
+          {
             "name": "cdp",
             "type": "string"
           },
@@ -1734,6 +1778,10 @@
           {
             "multiple": true,
             "name": "audit-origin",
+            "type": "string"
+          },
+          {
+            "name": "base-url",
             "type": "string"
           },
           {
@@ -1855,6 +1903,10 @@
           {
             "multiple": true,
             "name": "audit-origin",
+            "type": "string"
+          },
+          {
+            "name": "base-url",
             "type": "string"
           },
           {

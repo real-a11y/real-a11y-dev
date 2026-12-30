@@ -457,6 +457,26 @@ real-a11y audit                       # audits every URL in the config
 real-a11y audit https://example.com   # a one-off — the list is ignored
 ```
 
+To run one config against any server, write the routes relative and set
+`defaults.baseUrl`, or pass `--base-url` for one run (a typed flag wins). A
+`url` with no scheme then resolves against it, by the URL Standard, as in
+Playwright's `baseURL`; an absolute one is left alone. With a base URL set, a
+target with no scheme is never a file path: write a local file as a `file:` URL,
+and a path as `/about.html` or `./about.html` (a bare `about.html` reads as a
+domain and is refused, as is a typed path that names an existing file).
+
+```json
+{
+  "defaults": { "baseUrl": "http://localhost:3000" },
+  "urls": [{ "name": "home", "url": "/" }, { "name": "orders", "url": "/orders" }]
+}
+```
+
+```sh
+real-a11y snapshot -o base.json                                 # localhost:3000
+real-a11y snapshot --base-url http://localhost:4100 -o pr.json  # the PR build, paired by path
+```
+
 The config is auto-discovered in the current directory (`--config <file>` to
 point elsewhere) and strict — a typo'd key or bad value is a hard error, so it
 can't silently un-gate CI. Both blocks are optional — a `defaults`-only config

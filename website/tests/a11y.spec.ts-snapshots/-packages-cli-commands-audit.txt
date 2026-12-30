@@ -78,6 +78,40 @@ main
     text ". Run"
     code "real-a11y <command> --help"
     text "for a command's own flags."
+  paragraph "Not in the published release yet"
+  paragraph
+    text "Some of what this page documents is on"
+    code "main"
+    text "but not in"
+    code "@real-a11y-dev/cli"
+    text "0.1.0-beta.17, so installing from npm today will not have it:"
+  list
+    listitem
+      code "audit --base-url"
+    listitem
+      code "click --base-url"
+    listitem
+      code "focus --base-url"
+    listitem
+      code "inspect --base-url"
+    listitem
+      code "interact --base-url"
+    listitem
+      code "list --base-url"
+    listitem
+      code "login --base-url"
+    listitem
+      code "outline --base-url"
+    listitem
+      code "snapshot --base-url"
+    listitem
+      code "tabs --base-url"
+    listitem
+      code "timeline --base-url"
+    listitem
+      code "tree --base-url"
+    listitem
+      code "type --base-url"
   paragraph
     text "Findings and reports go to"
     strong "stdout"
@@ -2311,6 +2345,14 @@ main
           code "false"
         cell "browser commands"
       row
+        cell "--base-url"
+          link "--base-url"
+            code "--base-url"
+        cell "http(s) URL"
+        cell "none"
+        cell "browser commands · login"
+          code "login"
+      row
         cell "--storage-state"
           link "--storage-state"
             code "--storage-state"
@@ -3351,6 +3393,107 @@ main
     text "URL you type directly on the command line is already allowed (you are the authority);"
     code "--allow-file"
     text "is the gate for indirect sources so a PR or environment variable cannot silently point CI at a local file."
+  heading "--base-url <url>" (level 3)
+    code "--base-url <url>"
+  list
+    listitem
+      strong "Type:"
+      text "http(s) URL ·"
+      strong "Default:"
+      text "none ·"
+      strong "Commands:"
+      text "audit, inspect, tree, outline, tabs, list, interact, click, type, focus, snapshot, timeline, login"
+  paragraph
+    text "Resolve every target that has no scheme of its own against this URL, so one config's page list runs against any server: a second checkout on another port, a preview deploy, a CI job on a free port. The config key is"
+    link "defaults.baseUrl"
+      code "defaults.baseUrl"
+    text "; a typed flag wins."
+  button "Copy Code"
+  code "real-a11y snapshot --base-url http://localhost:4100 -o pr.json real-a11y tree /orders --base-url http://localhost:4100"
+  list
+    listitem
+      text "It reaches every page source: a positional URL, an"
+      code "A11Y_PAGES"
+      text "entry, and a config"
+      link "urls"
+        code "urls"
+      text "entry."
+    listitem
+      text "Resolution is the URL Standard's ("
+      code "new URL(target, base)"
+      text "), as in Playwright's"
+      code "baseURL"
+      text ". Against"
+      code "http://host/app/"
+      text ","
+      code "/orders"
+      text "reads"
+      code "http://host/orders"
+      text "and"
+      code "orders"
+      text "reads"
+      code "http://host/app/orders"
+      text "."
+    listitem
+      text "A target with a scheme ("
+      code "https:"
+      text ","
+      code "data:"
+      text ","
+      code "file:"
+      text ") is left alone."
+    listitem
+      text "Without a base URL nothing changes: a target with no scheme is a local path."
+      strong "With one, a target with no scheme is never a local path"
+      text ": to open a local file in the same run, write it as a"
+      code "file:"
+      text "URL. Rather than read a page nobody meant, these are refused (exit"
+      code "2"
+      text ") with the fix:"
+      list
+        listitem
+          text "a path you type that names an existing file ("
+          code "real-a11y tree dist/index.html"
+          text "), so a config's"
+          code "defaults.baseUrl"
+          text "can't turn it into a web request;"
+        listitem
+          text "a bare domain ("
+          code "www.example.com/pricing"
+          text ","
+          code "about.html"
+          text "): write"
+          code "https://…"
+          text "for a site, or"
+          code "./about.html"
+          text "or"
+          code "/about.html"
+          text "for a path under the base URL;"
+        listitem
+          text "a Windows drive path ("
+          code "C:\site\a.html"
+          text ") or any path with a backslash, which an http base would read as a slash, or as another host."
+    listitem
+      text "Anything but an absolute"
+      code "http:"
+      text "or"
+      code "https:"
+      text "URL is refused (exit"
+      code "2"
+      text ") before a browser launches."
+    listitem
+      text "A page's"
+      code "id"
+      text "is its URL's path, so artifacts captured against two base URLs pair up in"
+      link "diff"
+        code "diff"
+      text ". Under"
+      link "--storage-state"
+        code "--storage-state"
+      text ", the allowed origin is the base URL's."
+    listitem
+      code "diff"
+      text "opens no page and rejects the flag."
   heading "--storage-state <file>" (level 3)
     code "--storage-state <file>"
   list

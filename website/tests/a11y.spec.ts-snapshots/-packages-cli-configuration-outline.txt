@@ -5,6 +5,7 @@ h1 a11y.config.json
     h3 defaults
     h3 redact
   h2 defaults keys
+    h3 baseUrl
     h3 root
     h3 exclude
     h3 device

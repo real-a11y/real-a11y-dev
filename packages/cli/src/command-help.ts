@@ -377,6 +377,7 @@ Examples:
 
 Flags:
   --save <file>          Where to write the session          (required)
+  --base-url <url>       Resolve a <url> with no scheme (/login) against it
   --wait-until <state>   load|domcontentloaded|networkidle|commit (default: load)
   --settle <ms>          Extra wait after load               (default: 0)
   --timeout <ms>         Navigation timeout                  (default: 30000)

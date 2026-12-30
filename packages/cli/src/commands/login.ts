@@ -17,7 +17,7 @@ import { CliError, EXIT } from "../exit.js";
 import { writeFileAtomic } from "../output.js";
 import { readPlaywrightVersion } from "../playwright-resolve.js";
 import { createSession, openPage } from "../session.js";
-import { normalizeTarget } from "../url-gate.js";
+import { baseUrlOf, normalizeTarget } from "../url-gate.js";
 
 /** Playwright ≥1.51 captures IndexedDB; older versions silently ignore the flag. */
 function playwrightSupportsIndexedDB(): boolean {
@@ -105,7 +105,7 @@ export const loginCommand: CommandFn = async (positionals, flags) => {
     );
   }
 
-  const url = normalizeTarget(positionals[0]);
+  const url = normalizeTarget(positionals[0], baseUrlOf(flags), true);
   const openOptions = parseOpenOptions(flags);
   // Forced headful (you can't log in to a headless window); no device
   // emulation (log in at desktop, emulate at audit time); no auth loaded.
