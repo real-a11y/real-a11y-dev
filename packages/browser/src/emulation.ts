@@ -35,9 +35,9 @@ export function emulationKeyFor(emu: Emulation): string {
 
 /**
  * Throw, with what to pass instead, on a `locale` that isn't a BCP 47 language
- * tag or a `timezoneId` that isn't an IANA time zone. Checked here, before a
- * context is torn down, so a typo never costs the session its page — and in
- * words that say what to pass, where Playwright's own error names neither.
+ * tag or an empty `timezoneId`. Checked before any context is built, in words
+ * that say what to pass, where Playwright's own error names neither. Whether a
+ * time zone exists is left to Chromium (see {@link refusedEmulation}).
  */
 export function assertEmulationValues(emu: Emulation): void {
   if (emu.locale !== undefined) {
@@ -53,18 +53,13 @@ export function assertEmulationValues(emu: Emulation): void {
       );
     }
   }
-  if (emu.timezoneId !== undefined) {
-    let valid = emu.timezoneId.trim() !== "";
-    try {
-      if (valid) new Intl.DateTimeFormat("en-US", { timeZone: emu.timezoneId });
-    } catch {
-      valid = false;
-    }
-    if (!valid) {
-      throw new Error(
-        `Unknown time zone "${emu.timezoneId}". ${TIME_ZONE_HINT}`,
-      );
-    }
+  // Only an empty time zone is refused here. Which names exist is
+  // Chromium's to say, not Node's: the two ship different tz databases (Node
+  // 22.12's predates zones Chromium knows, such as America/Coyhaique), and
+  // Chromium refuses an unknown one as it creates the page, which
+  // `refusedEmulation` puts in the same words.
+  if (emu.timezoneId !== undefined && emu.timezoneId.trim() === "") {
+    throw new Error(`Unknown time zone "${emu.timezoneId}". ${TIME_ZONE_HINT}`);
   }
 }
 
@@ -96,8 +91,9 @@ export function emulationOptions(
 
 /**
  * `err` as {@link assertEmulationValues} would have put it, when it is
- * Chromium refusing a time zone that `Intl` let through (`asia/tokyo`,
- * `+09:00`); any other error as it is.
+ * Chromium refusing a time zone (`Mars/Base`, and `asia/tokyo` or `+09:00`,
+ * which it matches case-sensitively and doesn't take as offsets); any other
+ * error as it is.
  */
 export function refusedEmulation(err: unknown, emu: Emulation): unknown {
   if (

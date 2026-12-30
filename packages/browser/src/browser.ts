@@ -835,9 +835,8 @@ export class BrowserSession implements A11ySession {
 
     // Emulation changed (or first open) → rebuild the context with it. The
     // new context and its page come first, and the old context goes only once
-    // they exist: Chromium checks a time zone only when it creates the page
-    // (case-sensitively, so `asia/tokyo` and `+09:00` pass `Intl` and fail
-    // here), and a refused value must leave the session as it was.
+    // they exist: Chromium checks a time zone only when it creates the page,
+    // and a refused value must leave the session as it was.
     const fresh = await this.browser.newContext(ctxOpts);
     let page: Page;
     try {

@@ -234,6 +234,12 @@ describe("parseOpenOptions", () => {
     ).toThrow(/--cdp/);
   });
 
+  it("lets an empty --device stand beside --cdp, as it always has", () => {
+    expect(() =>
+      parseOpenOptions({ cdp: "http://localhost:9222", device: "" }),
+    ).not.toThrow();
+  });
+
   it("passes --locale and --timezone-id through as given", () => {
     expect(
       parseOpenOptions({ locale: "fr-FR", "timezone-id": "Asia/Tokyo" }),

@@ -288,8 +288,8 @@ describe("ensurePage on a launched browser", () => {
       'Invalid locale "". Use a BCP 47 language tag such as "fr-FR", "de-DE", or "ja-JP".',
     ],
     [
-      { timezoneId: "Mars/Base" },
-      'Unknown time zone "Mars/Base". Use an IANA time zone name such as "Europe/Paris", "Asia/Tokyo", or "America/New_York".',
+      { timezoneId: " " },
+      'Unknown time zone " ". Use an IANA time zone name such as "Europe/Paris", "Asia/Tokyo", or "America/New_York".',
     ],
   ])(
     "refuses %o without tearing down the current context",
@@ -306,7 +306,7 @@ describe("ensurePage on a launched browser", () => {
     },
   );
 
-  it("keeps the current context when Chromium refuses a time zone Intl let through", async () => {
+  it("keeps the current context when Chromium refuses a time zone", async () => {
     const browser = fakeBrowser();
     playwright.chromium.launch.mockResolvedValue(browser);
     const session = new BrowserSession();

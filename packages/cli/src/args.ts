@@ -587,7 +587,11 @@ export function parseOpenOptions(flags: FlagValues): OpenOptions {
 
   if (
     typeof flags.cdp === "string" &&
-    (flags.headful || Object.keys(emulation).length > 0)
+    (flags.headful ||
+      emulation.device ||
+      emulation.viewport ||
+      emulation.locale !== undefined ||
+      emulation.timezoneId !== undefined)
   ) {
     throw new CliError(
       "--cdp reuses a running browser — it can't be combined with --headful, --device, --viewport, --locale, or --timezone-id.",
