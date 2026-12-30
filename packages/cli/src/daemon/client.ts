@@ -34,6 +34,17 @@ import {
 import { isSocketPresent } from "./socket-probe.js";
 import { tightenWindowsTokenAcl } from "./windows-acl.js";
 
+/** One command for a session's daemon to run: `DaemonClient.run`'s request. */
+export interface DaemonRunRequest {
+  session: string;
+  command: string;
+  positionals: string[];
+  flags: FlagValues;
+  cwd?: string;
+  idleTimeoutMs?: number;
+  env?: Record<string, string | undefined | null>;
+}
+
 export interface DaemonRunResult {
   exitCode: number;
   stdout: string;
@@ -76,15 +87,15 @@ export class DaemonClient {
     this.tokenFile = options.tokenFile;
   }
 
-  async run(
-    session: string,
-    command: string,
-    positionals: string[],
-    flags: FlagValues,
-    cwd?: string,
-    idleTimeoutMs?: number,
-    env?: Record<string, string | undefined | null>,
-  ): Promise<DaemonRunResult> {
+  async run({
+    session,
+    command,
+    positionals,
+    flags,
+    cwd,
+    idleTimeoutMs,
+    env,
+  }: DaemonRunRequest): Promise<DaemonRunResult> {
     // `run` may mutate the page, so a connection that closes after the request
     // was dispatched cannot be safely retried. `request` will surface that as a
     // non-retryable `CliError` instead of a `DaemonTransportError`.

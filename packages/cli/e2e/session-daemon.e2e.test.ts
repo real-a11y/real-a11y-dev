@@ -59,25 +59,40 @@ describe("session daemon", () => {
     const client = new DaemonClient({ socketPath, tokenFile });
 
     try {
-      const tree1 = await client.run("demo", "tree", [fileUrl(fixture)], {
-        "allow-file": true,
-        quiet: true,
+      const tree1 = await client.run({
+        session: "demo",
+        command: "tree",
+        positionals: [fileUrl(fixture)],
+        flags: {
+          "allow-file": true,
+          quiet: true,
+        },
       });
       expect(tree1.exitCode).toBe(0);
       expect(tree1.stdout).toContain('paragraph "off"');
 
-      const click = await client.run("demo", "click", [fileUrl(fixture)], {
-        "allow-file": true,
-        quiet: true,
-        role: "button",
-        name: "Toggle",
+      const click = await client.run({
+        session: "demo",
+        command: "click",
+        positionals: [fileUrl(fixture)],
+        flags: {
+          "allow-file": true,
+          quiet: true,
+          role: "button",
+          name: "Toggle",
+        },
       });
       expect(click.exitCode).toBe(0);
       expect(click.stdout).toContain('paragraph "on"');
 
-      const tree2 = await client.run("demo", "tree", [fileUrl(fixture)], {
-        "allow-file": true,
-        quiet: true,
+      const tree2 = await client.run({
+        session: "demo",
+        command: "tree",
+        positionals: [fileUrl(fixture)],
+        flags: {
+          "allow-file": true,
+          quiet: true,
+        },
       });
       expect(tree2.exitCode).toBe(0);
       expect(tree2.stdout).toContain('paragraph "on"');
