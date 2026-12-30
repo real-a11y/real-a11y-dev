@@ -130,7 +130,9 @@ main
       row
         cell ".click()"
           code ".click()"
-        cell "Dispatch a click action on the current node."
+        cell "Dispatch a click action on the current node. Like a real click, it moves focus to the node (or its nearest focusable ancestor) first, so the diff after it ends with a focus: line; a node that cancels mousedown keeps focus where it was."
+          code "focus:"
+          code "mousedown"
       row
         cell ".submit()"
           code ".submit()"

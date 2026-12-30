@@ -27,7 +27,9 @@ import { validateStorageStatePath } from "../storage-state.js";
 import {
   assertAllowedUrl,
   assertFinalUrl,
+  baseUrlOf,
   normalizeTarget,
+  redactTarget,
 } from "../url-gate.js";
 
 export interface Target {
@@ -100,8 +102,9 @@ export function resolveTargets(
       "usage: real-a11y <command> <url> — see --help",
     );
   }
+  const baseUrl = baseUrlOf(flags);
   const targets = positionals.map((input) => {
-    const url = normalizeTarget(input);
+    const url = normalizeTarget(input, baseUrl, true);
     const fileApproved = assertAllowedUrl(url, {
       source: "arg",
       allowFile: flags["allow-file"] === true,
@@ -229,7 +232,11 @@ function envPagePaths(
  * baselines under `name`, beside a carefully redacted `url`.
  */
 function withSettledName(page: ConfigPage): ConfigPage {
-  return { ...page, name: redactUrl(page.name) };
+  return {
+    ...page,
+    name:
+      page.name === page.url ? redactTarget(page.name) : redactUrl(page.name),
+  };
 }
 
 /**
@@ -312,8 +319,9 @@ export function resolveAuditTargets(
       "pass a URL (real-a11y audit <url>) or add `urls` to a11y.config.json",
     );
   }
+  const baseUrl = baseUrlOf(flags);
   const targets = pages.map((page) => {
-    const url = normalizeTarget(page.url);
+    const url = normalizeTarget(page.url, baseUrl, source === "arg");
     const fileApproved = assertAllowedUrl(url, {
       source,
       allowFile: flags["allow-file"] === true,

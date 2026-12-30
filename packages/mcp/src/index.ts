@@ -29,7 +29,10 @@
  *                                Chromium (e.g. a system Chrome). Ignored under CDP. A bad path
  *                                refuses to start rather than silently falling back.
  *   REAL_A11Y_BROWSERS_DIR       Cache directory `real-a11y install` downloaded Chrome for
- *                                Testing into, if not the platform default (~/.cache/real-a11y).
+ *                                Testing into, if not the platform default: on Linux
+ *                                $XDG_CACHE_HOME/real-a11y (else ~/.cache/real-a11y), on macOS
+ *                                ~/Library/Caches/real-a11y, on Windows %LOCALAPPDATA%\\real-a11y
+ *                                (else ~\\AppData\\Local\\real-a11y).
  *   REAL_A11Y_MCP_MAX_SESSIONS   Cap on concurrently live named sessions (default 4) so an
  *                                agent typo in `session` can't accumulate browsers.
  *   REAL_A11Y_MCP_SESSION_IDLE_TIMEOUT_MS

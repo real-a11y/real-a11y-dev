@@ -160,7 +160,7 @@ describe("flow().expectChanges with project defaults", () => {
     await flow(withAdd())
       .findByRole("button", { name: "Add" })
       .click()
-      .expectChanges('+ option "Spain"');
+      .expectChanges('+ option "Spain"\nfocus: (none) → button "Add"');
   });
 
   it("prints a ChangeSpec failure's diff with them", async () => {

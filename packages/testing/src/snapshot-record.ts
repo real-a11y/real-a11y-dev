@@ -64,6 +64,9 @@ export interface SnapshotRecord {
   text: string;
   recordedAt: string;
   tree?: RecordedTree;
+  /** The tree the A11Y view lists, where `tree` is the DOM view's (a tab
+   *  sequence's). A record without one uses `tree` for every view. */
+  a11yTree?: RecordedTree;
   /** The view a tree opens on, for a snapshot of its tab sequence or its
    *  outline; left out for one of the whole tree, and where that view
    *  wouldn't list what the text printed (`listsAsPrinted`). */
@@ -340,7 +343,14 @@ function toRecord(
       trees.view && listsAsPrinted(trees.view, trees.tree, recorded)
         ? trees.view
         : undefined;
-    return { ...base, tree: recorded, ...(view ? { view } : {}) };
+    return {
+      ...base,
+      tree: recorded,
+      ...(trees.a11yTree
+        ? { a11yTree: toRecordedTree(trees.a11yTree).recorded }
+        : {}),
+      ...(view ? { view } : {}),
+    };
   }
   const before = toRecordedTree(trees.before);
   const after = toRecordedTree(trees.after);
@@ -416,7 +426,12 @@ const STRUCTURAL_KEYS = new Set([
 function redactedJson(record: SnapshotRecord, redact: RegExp[]): string {
   if (redact.length === 0) return JSON.stringify(record);
   const keyed = new WeakSet<object>();
-  for (const tree of [record.tree, record.before, record.after]) {
+  for (const tree of [
+    record.tree,
+    record.a11yTree,
+    record.before,
+    record.after,
+  ]) {
     for (const [, node] of tree?.nodes ?? []) {
       // Guarded: a WeakSet throws on anything that isn't an object.
       if (node.dom?.attributes) keyed.add(node.dom.attributes);

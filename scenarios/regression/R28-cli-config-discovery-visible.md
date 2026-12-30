@@ -74,7 +74,7 @@ Four details are each load-bearing, and each fails silently if dropped:
   **A run with a url positional does not exercise this**, because the second call
   never happens; step 6 has no positional on purpose.
 - **`-q` does not silence it** (7). Two of the three other `--verbose` writes bypass
-  `-q` already (the resolved Chrome binary, the browser cache directory); the one
+  `-q` already (the `browser:` line, and `install`'s cache directory); the one
   that respects it is a per-page timing, which is progress. A reviewer read the new
   line as a divergence from that pattern, which is how the split came to be written
   down — so the step exists to keep it that way.

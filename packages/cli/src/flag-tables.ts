@@ -24,6 +24,9 @@ export const PAGE_FLAGS: Options = {
   cdp: { type: "string" },
   "chrome-path": { type: "string" },
   "allow-file": { type: "boolean" },
+  // Resolves every target without a scheme (`/orders`) against one origin,
+  // so a config's page list runs against any server (`url-gate.ts`).
+  "base-url": { type: "string" },
   "storage-state": { type: "string" },
   "audit-origin": { type: "string", multiple: true },
   "init-script": { type: "string" },
@@ -176,6 +179,7 @@ export const INSTALL_FLAGS: Options = {
 export const LOGIN_FLAGS: Options = {
   ...CONFIG_FLAGS,
   save: { type: "string" },
+  "base-url": { type: "string" },
   "wait-until": { type: "string" },
   settle: { type: "string" },
   timeout: { type: "string" },
@@ -266,6 +270,8 @@ export const SHARED_FLAG_HELP_PAGE = `  --device <name>        Emulate a device,
   --wait-until <state>   load|domcontentloaded|networkidle|commit (default: load)
   --settle <ms>          Extra wait after load            (default: 0)
   --timeout <ms>         Navigation timeout               (default: 30000)
+  --base-url <url>       Resolve every target with no scheme (/orders)
+                         against this http(s) URL, e.g. http://localhost:3000
   -f, --format <fmt>     pretty | json                    (default: pretty)
   -o, --output <file>    Write the report to a file (progress stays on stderr)
   --headful              Show the browser window

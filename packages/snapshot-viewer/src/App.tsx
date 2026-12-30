@@ -17,6 +17,7 @@ import {
   readableRecords,
   splitTestName,
   toExtraction,
+  treeForView,
   type FileGroup,
   type SnapshotRecord,
 } from "./records.js";
@@ -27,6 +28,8 @@ type Side = "after" | "before";
 interface Trees {
   after: ExtractionResult;
   before: ExtractionResult | null;
+  /** What the A11Y view lists, where `after` is the DOM view's. */
+  a11y?: ExtractionResult;
 }
 
 const NO_RECORDS: SnapshotRecord[] = [];
@@ -270,7 +273,11 @@ function Counts({ counts }: { counts: ReturnType<typeof countLines> }) {
 function useTrees(record: SnapshotRecord): Trees | null {
   return useMemo(() => {
     if (record.kind === "tree" && record.tree) {
-      return { after: toExtraction(record.tree), before: null };
+      return {
+        after: toExtraction(record.tree),
+        before: null,
+        ...(record.a11yTree ? { a11y: toExtraction(record.a11yTree) } : {}),
+      };
     }
     if (record.before && record.after) {
       return {
@@ -340,7 +347,10 @@ function RecordView({
   if (!trees) {
     return <p class="sv-empty">This record holds no tree.</p>;
   }
-  const shown = side === "before" && trees.before ? trees.before : trees.after;
+  const shown =
+    side === "before" && trees.before
+      ? trees.before
+      : treeForView(trees, viewMode);
 
   return (
     <article class="sv-record-view" aria-labelledby="sv-title">
@@ -356,7 +366,7 @@ function RecordView({
       <div class="sv-body">
         <section class="sv-panel" aria-label="Tree">
           <TreePanel
-            key={`${record.id}:${side}`}
+            key={`${record.id}:${side}:${shown === trees.a11y ? "a11y" : "tree"}`}
             treeData={shown}
             viewMode={viewMode}
             onViewModeChange={setViewMode}

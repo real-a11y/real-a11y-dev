@@ -28,9 +28,12 @@ function fakeSession(
   detachReason?: string,
 ) {
   const records: DogfoodEvent[] = [];
+  // The options each withDebugger() call was handed, in order.
+  const booked: unknown[] = [];
   let call = 0;
   const session = {
-    async withDebugger() {
+    async withDebugger(_tabId: number, _fn: unknown, opts: unknown) {
+      booked.push(opts);
       const b = behaviors[Math.min(call, behaviors.length - 1)];
       call++;
       if (b.throw) throw new Error("connection dropped");
@@ -48,7 +51,7 @@ function fakeSession(
       };
     },
   };
-  return { session, records, calls: () => call };
+  return { session, records, booked, calls: () => call };
 }
 
 const run = (s: ReturnType<typeof fakeSession>) =>
@@ -150,7 +153,7 @@ describe("withRecovery after the user's Cancel on Chrome's bar", () => {
 
 describe("withRecovery with retryDrop: false (a pick)", () => {
   const runNoDropRetry = (s: ReturnType<typeof fakeSession>) =>
-    withRecovery(s.session as any, 1, async () => "picked", undefined, {
+    withRecovery(s.session as any, 1, async () => "picked", {
       retryDrop: false,
     });
 
@@ -190,12 +193,9 @@ describe("withRecovery as the one funnel", () => {
     // click. Both go through here now.
     stubTab("chrome://extensions/");
     const s = fakeSession([{ outcome: { ok: true } }]);
-    const res = await withRecovery(
-      s.session as any,
-      1,
-      async () => "tree",
-      s.session.dogfoodLog() as any,
-    );
+    const res = await withRecovery(s.session as any, 1, async () => "tree", {
+      log: s.session.dogfoodLog() as any,
+    });
     expect(res.outcome.error).toBe("unavailable");
     expect(res.outcome.reason).toBe("browser-ui");
     expect(s.calls()).toBe(0); // never attached, so never flashed the banner
@@ -206,14 +206,33 @@ describe("withRecovery as the one funnel", () => {
     expect(s.records[0].reason).toBe("browser-ui");
   });
 
+  it("hands each attempt the booking options, and never the log", async () => {
+    const s = fakeSession([
+      { outcome: { ok: false, error: "connection-lost" } },
+      { outcome: { ok: true } },
+    ]);
+    const stillWanted = () => true;
+    await withRecovery(s.session as any, 1, async () => "tree", {
+      log: s.session.dogfoodLog() as any,
+      pick: true,
+      respectCancel: true,
+      stillWanted,
+    });
+    const options = { pick: true, respectCancel: true, stillWanted };
+    expect(s.booked).toEqual([options, options]);
+  });
+
+  it("hands an attempt empty options when the caller gave none", async () => {
+    const s = fakeSession([{ outcome: { ok: true } }]);
+    await run(s);
+    expect(s.booked).toEqual([{}]);
+  });
+
   it("translates an attach refusal into the same vocabulary", async () => {
     const s = fakeSession([{ outcome: { ok: false, error: "conflict" } }]);
-    const res = await withRecovery(
-      s.session as any,
-      1,
-      async () => "tree",
-      s.session.dogfoodLog() as any,
-    );
+    const res = await withRecovery(s.session as any, 1, async () => "tree", {
+      log: s.session.dogfoodLog() as any,
+    });
     expect(res.outcome.reason).toBe("devtools-conflict");
     expect(s.records.map((r) => r.kind)).toEqual(["unavailable"]);
   });

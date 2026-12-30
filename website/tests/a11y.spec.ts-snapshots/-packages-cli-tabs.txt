@@ -44,6 +44,10 @@ button "Copy Code"
 generic
 button "Copy Code"
 generic
+link "defaults.baseUrl"
+link "--base-url"
+button "Copy Code"
+generic
 link "configuration reference"
 button "Copy Code"
 generic

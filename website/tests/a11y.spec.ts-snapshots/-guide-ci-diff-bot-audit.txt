@@ -170,11 +170,19 @@ main
       text "."
     listitem
       strong "Another port"
-      text ": change the URLs in"
-      code "a11y.config.json"
-      text "and in the"
+      text ": change the port in the"
       code "wait-on"
-      text "step."
+      text "step, and either the URLs in"
+      code "a11y.config.json"
+      text "or, with relative URLs ("
+      code "/orders"
+      text ") in the config, pass"
+      code "--base-url http://localhost:<port>"
+      text "to"
+      code "snapshot"
+      text "(or set"
+      code "defaults.baseUrl"
+      text ")."
   heading "Fail the PR on new findings" (level 2)
   paragraph
     code "--fail-on never"

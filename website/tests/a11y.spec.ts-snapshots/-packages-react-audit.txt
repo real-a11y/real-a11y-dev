@@ -143,7 +143,10 @@ main
           code "boolean"
         cell "false"
           code "false"
-        cell "Focus host element on action activation."
+        cell "Focus host element on action activation; a click then moves focus to its target first, as a real click does. When false, a click leaves focus on the panel."
+          code "click"
+          code "false"
+          code "click"
       row
         cell "enablePicker"
           code "enablePicker"

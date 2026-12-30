@@ -24,6 +24,7 @@ import { CliError, EXIT } from "../exit.js";
 import { CLI_VERSION } from "../version.js";
 
 import {
+  type RpcError,
   type RpcRequest,
   type RpcResponse,
   createLineReader,
@@ -32,6 +33,17 @@ import {
 } from "./protocol.js";
 import { isSocketPresent } from "./socket-probe.js";
 import { tightenWindowsTokenAcl } from "./windows-acl.js";
+
+/** One command for a session's daemon to run: `DaemonClient.run`'s request. */
+export interface DaemonRunRequest {
+  session: string;
+  command: string;
+  positionals: string[];
+  flags: FlagValues;
+  cwd?: string;
+  idleTimeoutMs?: number;
+  env?: Record<string, string | undefined | null>;
+}
 
 export interface DaemonRunResult {
   exitCode: number;
@@ -75,15 +87,15 @@ export class DaemonClient {
     this.tokenFile = options.tokenFile;
   }
 
-  async run(
-    session: string,
-    command: string,
-    positionals: string[],
-    flags: FlagValues,
-    cwd?: string,
-    idleTimeoutMs?: number,
-    env?: Record<string, string | undefined | null>,
-  ): Promise<DaemonRunResult> {
+  async run({
+    session,
+    command,
+    positionals,
+    flags,
+    cwd,
+    idleTimeoutMs,
+    env,
+  }: DaemonRunRequest): Promise<DaemonRunResult> {
     // `run` may mutate the page, so a connection that closes after the request
     // was dispatched cannot be safely retried. `request` will surface that as a
     // non-retryable `CliError` instead of a `DaemonTransportError`.
@@ -244,17 +256,7 @@ export class DaemonClient {
               return;
             case "error":
               clear();
-              if (response.error.code === "ESHUTDOWN") {
-                reject(new DaemonTransportError(response.error.message));
-              } else {
-                reject(
-                  new CliError(
-                    response.error.message,
-                    response.error.hint,
-                    response.error.exitCode,
-                  ),
-                );
-              }
+              reject(answeredError(response.error));
               socket.destroy();
               return;
           }
@@ -271,6 +273,18 @@ export class DaemonClient {
       });
     });
   }
+}
+
+/**
+ * The error the daemon answered a request with. One from a daemon that is
+ * shutting down is safe to retry, so a `DaemonTransportError`; any other is
+ * the command's own failure, with its hint and exit code.
+ */
+function answeredError(error: RpcError["error"]): CliError {
+  if (error.code === "ESHUTDOWN") {
+    return new DaemonTransportError(error.message);
+  }
+  return new CliError(error.message, error.hint, error.exitCode);
 }
 
 /**

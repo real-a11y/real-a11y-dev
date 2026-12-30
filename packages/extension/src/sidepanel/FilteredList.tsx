@@ -2,14 +2,16 @@ import type { ActionType, RoleFilter } from "@real-a11y-dev/core";
 import { ROLE_FILTER_GROUPS, getPrimaryAction } from "@real-a11y-dev/core";
 import {
   createTypeAheadBuffer,
-  findTypeAheadIndex,
-  isTypeAheadKey,
   resolveStepperKeyAction,
 } from "@real-a11y-dev/semantic-navigator-ui";
 import type { MutableRef } from "preact/hooks";
 import { useState, useRef, useCallback, useEffect } from "preact/hooks";
 
-import { listNavIndex } from "./list-nav.js";
+import {
+  activateListRow,
+  listNavIndex,
+  typeAheadRowIndex,
+} from "./list-nav.js";
 import { handleListScopeKey } from "./scope.js";
 
 // Filters whose items have meaningful activate actions
@@ -170,21 +172,18 @@ export function FilteredListView({
           typeAhead.current.clear();
           if (selectedItem) {
             if (INTERACTIVE_FILTERS.has(roleFilter)) {
-              const step = resolveStepperKeyAction(e, selectedItem.actions);
-              const action = step ?? getPrimaryAction(selectedItem.actions);
-              if (action) {
-                if (!activateDisabled) {
-                  onActivate(selectedItem.id, step ?? undefined);
-                }
-              } else if (onHighlight) {
-                onHighlight(selectedItem.id);
-              } else {
+              activateListRow(
+                e,
+                selectedItem,
+                (id, action) => {
+                  if (!activateDisabled) onActivate(id, action);
+                },
                 // Nothing to activate and no page highlight (a `listbox`
                 // under a producer with no page follow): open its tree row
                 // instead, the same place a double-click already goes, so
                 // Enter is never a dead key.
-                onGoToTree(selectedItem.id);
-              }
+                onHighlight ?? onGoToTree,
+              );
             } else {
               onGoToTree(selectedItem.id);
             }
@@ -208,11 +207,11 @@ export function FilteredListView({
               break;
             }
           }
-          if (!isTypeAheadKey(e) || items.length === 0) break;
-          e.preventDefault();
-          const buffer = typeAhead.current.push(e.key);
-          const labels = items.map((item) => item.label);
-          const next = findTypeAheadIndex(labels, buffer, selectedIndex);
+          const next = typeAheadRowIndex(e, typeAhead.current, {
+            rows: items,
+            labelOf: (item) => item.label,
+            current: selectedIndex,
+          });
           if (next >= 0) selectAt(next);
           break;
         }

@@ -261,6 +261,10 @@
             "type": "string"
           },
           {
+            "name": "base-url",
+            "type": "string"
+          },
+          {
             "name": "cdp",
             "type": "string"
           },
@@ -383,6 +387,10 @@
           {
             "multiple": true,
             "name": "audit-origin",
+            "type": "string"
+          },
+          {
+            "name": "base-url",
             "type": "string"
           },
           {
@@ -585,6 +593,10 @@
             "type": "string"
           },
           {
+            "name": "base-url",
+            "type": "string"
+          },
+          {
             "name": "cdp",
             "type": "string"
           },
@@ -711,6 +723,10 @@
           {
             "multiple": true,
             "name": "audit-origin",
+            "type": "string"
+          },
+          {
+            "name": "base-url",
             "type": "string"
           },
           {
@@ -890,6 +906,10 @@
             "type": "string"
           },
           {
+            "name": "base-url",
+            "type": "string"
+          },
+          {
             "name": "cdp",
             "type": "string"
           },
@@ -1008,6 +1028,10 @@
             "type": "string"
           },
           {
+            "name": "base-url",
+            "type": "string"
+          },
+          {
             "name": "cdp",
             "type": "string"
           },
@@ -1116,6 +1140,10 @@
       {
         "flags": [
           {
+            "name": "base-url",
+            "type": "string"
+          },
+          {
             "name": "config",
             "type": "string"
           },
@@ -1164,6 +1192,10 @@
           {
             "multiple": true,
             "name": "audit-origin",
+            "type": "string"
+          },
+          {
+            "name": "base-url",
             "type": "string"
           },
           {
@@ -1368,6 +1400,10 @@
             "type": "string"
           },
           {
+            "name": "base-url",
+            "type": "string"
+          },
+          {
             "name": "baseline",
             "type": "string"
           },
@@ -1508,6 +1544,10 @@
             "type": "string"
           },
           {
+            "name": "base-url",
+            "type": "string"
+          },
+          {
             "name": "cdp",
             "type": "string"
           },
@@ -1629,6 +1669,10 @@
             "type": "string"
           },
           {
+            "name": "base-url",
+            "type": "string"
+          },
+          {
             "name": "cdp",
             "type": "string"
           },
@@ -1734,6 +1778,10 @@
           {
             "multiple": true,
             "name": "audit-origin",
+            "type": "string"
+          },
+          {
+            "name": "base-url",
             "type": "string"
           },
           {
@@ -1855,6 +1903,10 @@
           {
             "multiple": true,
             "name": "audit-origin",
+            "type": "string"
+          },
+          {
+            "name": "base-url",
             "type": "string"
           },
           {
@@ -2261,7 +2313,7 @@
           "openWorldHint": true,
           "readOnlyHint": false
         },
-        "description": "Dispatch a REAL click against the element matched by role + accessible name in Chromium's accessibility tree — the same view get_semantic_tree prints. Targeting is deliberately role+name only: if a control can't be reached that way, assistive technology can't reach it either, and that is itself an accessibility finding. For the full story call checkpoint_tree FIRST, then this, then diff_tree — the diff answers 'what did that click change for a screen reader?'. THE CLICK IS REAL: it can submit forms, toggle state, and NAVIGATE — if it navigates, diff_tree reports the document was replaced rather than a diff, and you re-checkpoint. If several nodes match, the error lists them; pass nth to pick one. Chromium only. See also type_text and focus_element. Pass the `exclude` your reads were given to find the target in the same tree: one inside what it leaves out is refused. The result also lists the timeline the action caused, after the first line: the click, key or typing the page received (`click     button \"Save\"`), then each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned. For an effect that comes later (a timer, a fetch), or a flow of several steps, use start_timeline / stop_timeline. This click is a synthesized pointer sequence and doesn't move focus to what it clicks, as a mouse click would: a focus line means the page moved focus itself.",
+        "description": "Dispatch a REAL click against the element matched by role + accessible name in Chromium's accessibility tree — the same view get_semantic_tree prints. Targeting is deliberately role+name only: if a control can't be reached that way, assistive technology can't reach it either, and that is itself an accessibility finding. For the full story call checkpoint_tree FIRST, then this, then diff_tree — the diff answers 'what did that click change for a screen reader?'. THE CLICK IS REAL: it can submit forms, toggle state, and NAVIGATE — if it navigates, diff_tree reports the document was replaced rather than a diff, and you re-checkpoint. If several nodes match, the error lists them; pass nth to pick one. Chromium only. See also type_text and focus_element. Pass the `exclude` your reads were given to find the target in the same tree: one inside what it leaves out is refused. The result also lists the timeline the action caused, after the first line: the click, key or typing the page received (`click     button \"Save\"`), then each focus move (`focus     (none)` when focus dropped to the page) and live-region announcement, in order, up to when the action returned. For an effect that comes later (a timer, a fetch), or a flow of several steps, use start_timeline / stop_timeline. This click is a synthesized pointer sequence that moves focus as a mouse click does: to the element, or its nearest focusable ancestor, before the click event, and off whatever had focus when nothing there can take it. So the timeline's first focus line is the click's own; any after it are the page moving focus.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "properties": {

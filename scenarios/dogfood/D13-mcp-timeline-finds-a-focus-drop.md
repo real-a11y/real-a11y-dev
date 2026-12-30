@@ -90,6 +90,7 @@ tool descriptions actually finds one.
 
 ## Notes
 
-`click_element` dispatches a synthesized pointer sequence and never moves focus to what it
-clicks, as a mouse click would. So in its timeline a focus line is always the page moving
-focus itself — step 1 focuses the button first to give the drop somewhere to drop from.
+Up to mcp 0.1.0-beta.17, `click_element` dispatched a synthesized pointer sequence that never
+moved focus to what it clicked, so step 1 focuses the button first to give the drop somewhere
+to drop from. From mcp 0.1.0-beta.18 the click focuses its target as a mouse click does; the
+button already has focus here, so the expected lines are the same on both.

@@ -15,10 +15,15 @@ import {
 
 export const HELP_INSTALL = `Usage: real-a11y install [flags]
 
-Download the Chrome for Testing browser into Real A11y's own cache
-(~/.cache/real-a11y, or REAL_A11Y_BROWSERS_DIR) and use it for every launched
-session from then on. Run it once — re-runs are instant no-ops. Prints the
-resolved executable path on stdout.
+Download the Chrome for Testing browser into Real A11y's own cache and use it
+for every launched session from then on. Run it once — re-runs are instant
+no-ops. Prints the resolved executable path on stdout; --verbose also prints
+the cache directory.
+
+The cache is REAL_A11Y_BROWSERS_DIR when set, else:
+  Linux    $XDG_CACHE_HOME/real-a11y (else ~/.cache/real-a11y)
+  macOS    ~/Library/Caches/real-a11y
+  Windows  %LOCALAPPDATA%\\real-a11y (else ~\\AppData\\Local\\real-a11y)
 
 Playwright (the npm package) is still the driver — this only replaces the
 'npx playwright install chromium' browser download. Sessions launched with
@@ -372,6 +377,7 @@ Examples:
 
 Flags:
   --save <file>          Where to write the session          (required)
+  --base-url <url>       Resolve a <url> with no scheme (/login) against it
   --wait-until <state>   load|domcontentloaded|networkidle|commit (default: load)
   --settle <ms>          Extra wait after load               (default: 0)
   --timeout <ms>         Navigation timeout                  (default: 30000)

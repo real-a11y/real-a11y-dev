@@ -47,7 +47,9 @@ page.
 ## Expected
 
 - **1** — exit `0`; a diff naming the change (`~ heading: "closed" → "open"`), not just
-  "something changed"
+  "something changed". From cli 0.1.0-beta.18 it also ends `focus: (none) → button "Open menu"`:
+  the click focuses what it clicks, as a real click does. Earlier releases print no focus
+  line for a click
 - **2** — both effects in **one** diff; steps run in the order given and stop at the
   first failure. From cli 0.1.0-beta.7 the diff also reports what the field now holds —
   `~ textbox "Email": a11y.value (unset) → "hi"` — while the step echo stays

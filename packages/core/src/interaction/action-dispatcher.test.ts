@@ -18,6 +18,154 @@ describe("ActionDispatcher", () => {
     document.body.innerHTML = "";
   });
 
+  describe("click moves focus as a real press does", () => {
+    it("focuses the target before its click handler runs", () => {
+      document.body.innerHTML = `<input id="name"><button id="save">Save</button>`;
+      const save = document.getElementById("save") as Element;
+      refs.set("n1", save);
+      let activeInClick: Element | null = null;
+      save.addEventListener("click", () => {
+        activeInClick = document.activeElement;
+      });
+      expect(dispatcher.dispatch({ nodeId: "n1", action: "click" })).toEqual({
+        success: true,
+      });
+      expect(activeInClick).toBe(save);
+    });
+
+    it("focuses the nearest focusable ancestor of the target", () => {
+      document.body.innerHTML = `<button id="b"><span id="s">go</span></button>`;
+      refs.set("n1", document.getElementById("s") as Element);
+      dispatcher.dispatch({ nodeId: "n1", action: "click" });
+      expect(document.activeElement).toBe(document.getElementById("b"));
+    });
+
+    it("takes focus off a field when nothing under the press can take it", () => {
+      document.body.innerHTML = `<input id="name"><h1 id="h">Order</h1>`;
+      (document.getElementById("name") as HTMLElement).focus();
+      refs.set("n1", document.getElementById("h") as Element);
+      dispatcher.dispatch({ nodeId: "n1", action: "click" });
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it("keeps focus where it is when the page cancels mousedown", () => {
+      document.body.innerHTML = `<input id="name"><button id="opt">One</button>`;
+      const name = document.getElementById("name") as HTMLElement;
+      const opt = document.getElementById("opt") as Element;
+      opt.addEventListener("mousedown", (e) => e.preventDefault());
+      name.focus();
+      refs.set("n1", opt);
+      dispatcher.dispatch({ nodeId: "n1", action: "click" });
+      expect(document.activeElement).toBe(name);
+    });
+
+    it("focuses the control a composite wrapper's click goes to", () => {
+      document.body.innerHTML = `<div role="tab" id="t"><a href="#x" id="x">X</a></div>`;
+      refs.set("n1", document.getElementById("t") as Element);
+      dispatcher.dispatch({ nodeId: "n1", action: "click" });
+      expect(document.activeElement).toBe(document.getElementById("x"));
+    });
+
+    it("focuses the slotted target's focusable ancestor across a shadow root", () => {
+      document.body.innerHTML = `<x-card><span id="s">go</span></x-card>`;
+      const host = document.querySelector("x-card") as Element;
+      const shadow = host.attachShadow({ mode: "open" });
+      shadow.innerHTML = `<button id="inner"><slot></slot></button>`;
+      refs.set("n1", document.getElementById("s") as Element);
+      dispatcher.dispatch({ nodeId: "n1", action: "click" });
+      expect(shadow.activeElement).toBe(shadow.getElementById("inner"));
+    });
+
+    it("climbs past a form whose controls shadow parentNode and focus", () => {
+      document.body.innerHTML = `<div tabindex="-1" id="outer"><form>
+        <input name="parentNode"><input name="focus"><input name="assignedSlot">
+        <span id="s">text</span></form></div>`;
+      refs.set("n1", document.getElementById("s") as Element);
+      dispatcher.dispatch({ nodeId: "n1", action: "click" });
+      expect(document.activeElement).toBe(document.getElementById("outer"));
+    });
+
+    it("leaves focus where a focus trap sends it back", () => {
+      document.body.innerHTML = `<input id="name"><div tabindex="-1"><button id="b">go</button></div>`;
+      const name = document.getElementById("name") as HTMLElement;
+      name.focus();
+      const trap = (e: FocusEvent): void => {
+        if (e.target !== name) name.focus();
+      };
+      document.addEventListener("focusin", trap);
+      refs.set("n1", document.getElementById("b") as Element);
+      dispatcher.dispatch({ nodeId: "n1", action: "click" });
+      document.removeEventListener("focusin", trap);
+      expect(document.activeElement).toBe(name);
+    });
+
+    it("moves nothing for a target no pointer can reach (inert)", () => {
+      document.body.innerHTML = `<input id="name"><div inert><button id="b">go</button></div>`;
+      const name = document.getElementById("name") as HTMLElement;
+      name.focus();
+      refs.set("n1", document.getElementById("b") as Element);
+      dispatcher.dispatch({ nodeId: "n1", action: "click" });
+      expect(document.activeElement).toBe(name);
+    });
+
+    it("takes focus off the deepest holder, inside a shadow root", () => {
+      document.body.innerHTML = `<x-field></x-field><h1 id="h">Order</h1>`;
+      const shadow = (
+        document.querySelector("x-field") as Element
+      ).attachShadow({ mode: "open" });
+      shadow.innerHTML = `<input id="inner">`;
+      (shadow.getElementById("inner") as HTMLElement).focus();
+      refs.set("n1", document.getElementById("h") as Element);
+      dispatcher.dispatch({ nodeId: "n1", action: "click" });
+      expect(shadow.activeElement).toBeNull();
+    });
+
+    it("keeps focus where it is when the page cancels pointerdown", () => {
+      // An editor toolbar keeps the editor focused this way (Chromium too).
+      document.body.innerHTML = `<input id="name"><button id="bold">B</button>`;
+      const name = document.getElementById("name") as HTMLElement;
+      const bold = document.getElementById("bold") as Element;
+      bold.addEventListener("pointerdown", (e) => e.preventDefault());
+      const clicked = vi.fn();
+      bold.addEventListener("click", clicked);
+      name.focus();
+      refs.set("n1", bold);
+      dispatcher.dispatch({ nodeId: "n1", action: "click" });
+      expect(document.activeElement).toBe(name);
+      expect(clicked).toHaveBeenCalledOnce();
+    });
+
+    it("sees a move between two controls of one shadow root", () => {
+      // That focus event never reaches the document, so a listener there would
+      // miss it and hand focus to the toolbar around them.
+      document.body.innerHTML = `<x-bar></x-bar>`;
+      const shadow = (document.querySelector("x-bar") as Element).attachShadow({
+        mode: "open",
+      });
+      shadow.innerHTML = `<div tabindex="-1"><button id="one">1</button><button id="two">2</button></div>`;
+      (shadow.getElementById("one") as HTMLElement).focus();
+      refs.set("n1", shadow.getElementById("two") as Element);
+      dispatcher.dispatch({ nodeId: "n1", action: "click" });
+      expect(shadow.activeElement).toBe(shadow.getElementById("two"));
+    });
+
+    it("leaves focus alone with moveFocusOnClick: false, and still clicks", () => {
+      document.body.innerHTML = `<input id="name"><button id="save">Save</button>`;
+      const name = document.getElementById("name") as HTMLElement;
+      const save = document.getElementById("save") as Element;
+      const clicked = vi.fn();
+      save.addEventListener("click", clicked);
+      name.focus();
+      refs.set("n1", save);
+      new ActionDispatcher(refs, { moveFocusOnClick: false }).dispatch({
+        nodeId: "n1",
+        action: "click",
+      });
+      expect(clicked).toHaveBeenCalledOnce();
+      expect(document.activeElement).toBe(name);
+    });
+  });
+
   describe("click action", () => {
     it("fires the full pointer/mouse/click sequence in order", () => {
       // Regression: handleClick used to dispatch only a synthetic

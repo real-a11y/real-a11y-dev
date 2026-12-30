@@ -78,6 +78,40 @@ main
     text ". Run"
     code "real-a11y <command> --help"
     text "for a command's own flags."
+  paragraph "Not in the published release yet"
+  paragraph
+    text "Some of what this page documents is on"
+    code "main"
+    text "but not in"
+    code "@real-a11y-dev/cli"
+    text "0.1.0-beta.17, so installing from npm today will not have it:"
+  list
+    listitem
+      code "audit --base-url"
+    listitem
+      code "click --base-url"
+    listitem
+      code "focus --base-url"
+    listitem
+      code "inspect --base-url"
+    listitem
+      code "interact --base-url"
+    listitem
+      code "list --base-url"
+    listitem
+      code "login --base-url"
+    listitem
+      code "outline --base-url"
+    listitem
+      code "snapshot --base-url"
+    listitem
+      code "tabs --base-url"
+    listitem
+      code "timeline --base-url"
+    listitem
+      code "tree --base-url"
+    listitem
+      code "type --base-url"
   paragraph
     text "Findings and reports go to"
     strong "stdout"
@@ -416,6 +450,32 @@ main
     link "--cdp"
       code "--cdp"
     text "attach to your own Chrome and never use this binary."
+  paragraph
+    text "The cache is"
+    code "REAL_A11Y_BROWSERS_DIR"
+    text "when that is set, and otherwise the platform's cache directory."
+    code "install --verbose"
+    text "prints the one it used."
+  table
+    rowgroup
+      row
+        columnheader "Platform"
+        columnheader "Cache directory"
+    rowgroup
+      row
+        cell "Linux"
+        cell "$XDG_CACHE_HOME/real-a11y (else ~/.cache/real-a11y)"
+          code "$XDG_CACHE_HOME/real-a11y"
+          code "~/.cache/real-a11y"
+      row
+        cell "macOS"
+        cell "~/Library/Caches/real-a11y"
+          code "~/Library/Caches/real-a11y"
+      row
+        cell "Windows"
+        cell "%LOCALAPPDATA%\real-a11y (else ~\AppData\Local\real-a11y)"
+          code "%LOCALAPPDATA%\real-a11y"
+          code "~\AppData\Local\real-a11y"
   paragraph
     strong "Flags:"
     link "--channel"
@@ -1802,7 +1862,7 @@ main
   button "Copy Code"
   code "real-a11y timeline start http://localhost:3000 --session s --root main real-a11y click http://localhost:3000 --session s --role button --name "Delete draft" real-a11y timeline stop --session s"
   button "Copy Code"
-  code "click button "Delete draft" announce status "Deleting…" focus button "New draft" announce status "Draft deleted.""
+  code "focus button "Delete draft" click button "Delete draft" announce status "Deleting…" focus (none) focus button "New draft" announce status "Draft deleted.""
   paragraph
     text "A"
     code "click"
@@ -1816,9 +1876,11 @@ main
     code "type textbox "Search""
     text "), never the characters."
     code "click"
-    text "dispatches its pointer sequence without moving focus, so no"
+    text "moves focus at the press, as a real click does, so its own"
     code "focus"
-    text "line comes before its click. A"
+    text "line comes before its click. Here the button removes itself, and"
+    code "focus (none)"
+    text "is focus dropping to the page. A"
     code "Space"
     text "or"
     code "Enter"
@@ -1940,10 +2002,9 @@ main
     text "The CLI's own"
     link "click"
       code "click"
-    text "dispatches its events without moving focus to the element, so a timeline around it starts with what the click did, not with a focus line for the button. A real user's click focuses the button first;"
-    link "focus"
-      code "focus"
-    text "before the click shows that."
+    text "moves focus as a real user's click does, at the press and before the click event: to the element, or to its nearest focusable ancestor, and off whatever had focus when there is none. So a timeline around it starts with a focus line for the button, then the click line. A page that cancels"
+    code "mousedown"
+    text "keeps focus where it was, as it does for a real click."
   paragraph
     strong "A recording lives in the page's document."
     text "A navigation ends it — a link the click followed, a reload, a form post."
@@ -2283,6 +2344,14 @@ main
         cell "false"
           code "false"
         cell "browser commands"
+      row
+        cell "--base-url"
+          link "--base-url"
+            code "--base-url"
+        cell "http(s) URL"
+        cell "none"
+        cell "browser commands · login"
+          code "login"
       row
         cell "--storage-state"
           link "--storage-state"
@@ -3324,6 +3393,107 @@ main
     text "URL you type directly on the command line is already allowed (you are the authority);"
     code "--allow-file"
     text "is the gate for indirect sources so a PR or environment variable cannot silently point CI at a local file."
+  heading "--base-url <url>" (level 3)
+    code "--base-url <url>"
+  list
+    listitem
+      strong "Type:"
+      text "http(s) URL ·"
+      strong "Default:"
+      text "none ·"
+      strong "Commands:"
+      text "audit, inspect, tree, outline, tabs, list, interact, click, type, focus, snapshot, timeline, login"
+  paragraph
+    text "Resolve every target that has no scheme of its own against this URL, so one config's page list runs against any server: a second checkout on another port, a preview deploy, a CI job on a free port. The config key is"
+    link "defaults.baseUrl"
+      code "defaults.baseUrl"
+    text "; a typed flag wins."
+  button "Copy Code"
+  code "real-a11y snapshot --base-url http://localhost:4100 -o pr.json real-a11y tree /orders --base-url http://localhost:4100"
+  list
+    listitem
+      text "It reaches every page source: a positional URL, an"
+      code "A11Y_PAGES"
+      text "entry, and a config"
+      link "urls"
+        code "urls"
+      text "entry."
+    listitem
+      text "Resolution is the URL Standard's ("
+      code "new URL(target, base)"
+      text "), as in Playwright's"
+      code "baseURL"
+      text ". Against"
+      code "http://host/app/"
+      text ","
+      code "/orders"
+      text "reads"
+      code "http://host/orders"
+      text "and"
+      code "orders"
+      text "reads"
+      code "http://host/app/orders"
+      text "."
+    listitem
+      text "A target with a scheme ("
+      code "https:"
+      text ","
+      code "data:"
+      text ","
+      code "file:"
+      text ") is left alone."
+    listitem
+      text "Without a base URL nothing changes: a target with no scheme is a local path."
+      strong "With one, a target with no scheme is never a local path"
+      text ": to open a local file in the same run, write it as a"
+      code "file:"
+      text "URL. Rather than read a page nobody meant, these are refused (exit"
+      code "2"
+      text ") with the fix:"
+      list
+        listitem
+          text "a path you type that names an existing file ("
+          code "real-a11y tree dist/index.html"
+          text "), so a config's"
+          code "defaults.baseUrl"
+          text "can't turn it into a web request;"
+        listitem
+          text "a bare domain ("
+          code "www.example.com/pricing"
+          text ","
+          code "about.html"
+          text "): write"
+          code "https://…"
+          text "for a site, or"
+          code "./about.html"
+          text "or"
+          code "/about.html"
+          text "for a path under the base URL;"
+        listitem
+          text "a Windows drive path ("
+          code "C:\site\a.html"
+          text ") or any path with a backslash, which an http base would read as a slash, or as another host."
+    listitem
+      text "Anything but an absolute"
+      code "http:"
+      text "or"
+      code "https:"
+      text "URL is refused (exit"
+      code "2"
+      text ") before a browser launches."
+    listitem
+      text "A page's"
+      code "id"
+      text "is its URL's path, so artifacts captured against two base URLs pair up in"
+      link "diff"
+        code "diff"
+      text ". Under"
+      link "--storage-state"
+        code "--storage-state"
+      text ", the allowed origin is the base URL's."
+    listitem
+      code "diff"
+      text "opens no page and rejects the flag."
   heading "--storage-state <file>" (level 3)
     code "--storage-state <file>"
   list
@@ -3751,7 +3921,11 @@ main
       text "·"
       strong "Commands:"
       text "all"
-  paragraph "Extra diagnostics on stderr: which config was found (below), which Chrome binary was resolved and where it came from, the browser cache directory, and per-page timings."
+  paragraph
+    text "Extra diagnostics on stderr: which config was found (below), which browser binary was resolved and where it came from (below), the browser cache directory on"
+    link "install"
+      code "install"
+    text ", and per-page timings."
   paragraph
     text "Only the timings are progress, so only they are suppressed by"
     link "-q"
@@ -3763,6 +3937,24 @@ main
   button "Copy Code"
   code "config: /work/app/a11y.config.json (auto-discovered) config: skipped (--no-config); built-in defaults only config: none found — looked for /work/app/nested/a11y.config.json auto-discovery checks the directory you run from and does not walk upward, so a config in a parent directory is not picked up. Pass --config <file> to name one."
   paragraph "The last one is the case that costs people time: the config is real, just not in the directory the command ran from, and every default silently reverts to its built-in. The path is absolute on purpose — a relative one tells you nothing you didn't already assume."
+  paragraph
+    text "The other is the browser, printed before it launches, so it is still there when the launch fails. A command that starts a browser prints exactly one of these (on a"
+    link "--session"
+      code "--session"
+    text ", the command that starts it):"
+  button "Copy Code"
+  code "browser: /opt/chrome/chrome (from --chrome-path) browser: /opt/chrome/chrome (from REAL_A11Y_CHROME_PATH) browser: ~/.cache/real-a11y/chrome/linux-151.0.7922.47/chrome-linux64/chrome (Chrome for Testing, from real-a11y install) browser: Playwright 1.63.0's own Chromium headless shell (no real-a11y install in ~/.cache/real-a11y) browser: ~/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome (Playwright 1.63.0's own Chromium; no real-a11y install in ~/.cache/real-a11y) browser: the one already running, attached over --cdp (no binary chosen)"
+  paragraph
+    text "The fourth and fifth are the ones to read when a launch fails with "Executable doesn't exist": nothing was installed in the cache named there, so Playwright launched its own browser, and that browser's revision is fixed by the Playwright version. Headless, Playwright starts its separate headless shell and doesn't say where that is, so the line names the version and no path. With"
+    link "--headful"
+      code "--headful"
+    text "it names the full Chromium's path, downloaded or not."
+    code "real-a11y install"
+    text "sidesteps the question either way. The paths are printed absolute;"
+    code "~"
+    text "here only shortens them. The"
+    code "--cdp"
+    text "line names no endpoint, since one can carry credentials."
   heading "-h, --help" (level 3)
     code "-h, --help"
   list

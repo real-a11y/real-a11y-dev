@@ -238,6 +238,77 @@ describe("NativeTreeView — TAB view", () => {
     expect(selected()).toBe("Two");
   });
 
+  it("runs a stop's action on Enter and the stepper keys, and types ahead on the rest", () => {
+    host.innerHTML = `
+      <div role="slider" tabindex="0" aria-label="Volume" aria-valuenow="5"></div>
+      <div tabindex="0">Plain stop</div>
+      <button>Accept</button>
+    `;
+    const order = tabOrder();
+    // The walk gives every stop an action; the list still handles one without.
+    const plain = [...order.nodes.values()].find(
+      (n) => n.dom?.textContent?.trim() === "Plain stop",
+    )!;
+    plain.interaction!.actions = [];
+    mount({ tabOrder: order, onViewChange: vi.fn(), view: "tab" });
+    const press = (key: string, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      vi.mocked(order.onActivate).mockClear();
+      vi.mocked(order.onHighlight).mockClear();
+      act(() => {
+        list()!.dispatchEvent(event);
+      });
+      return {
+        claimed: event.defaultPrevented,
+        activated: vi.mocked(order.onActivate).mock.calls,
+        highlighted: vi.mocked(order.onHighlight).mock.calls,
+      };
+    };
+    const volume = idOf(order, "Volume");
+    const accept = idOf(order, "Accept");
+
+    // Plain Enter names no action; the stepper keys name their step.
+    expect(press("Enter")).toEqual({
+      claimed: true,
+      activated: [[volume, undefined]],
+      highlighted: [],
+    });
+    expect(press("Enter", { shiftKey: true }).activated).toEqual([
+      [volume, "decrement"],
+    ]);
+    expect(press("+")).toEqual({
+      claimed: true,
+      activated: [[volume, "increment"]],
+      highlighted: [],
+    });
+
+    // Type-ahead claims a key that matches no stop, and leaves one held with
+    // a modifier to the browser.
+    const untouched = { activated: [], highlighted: [] };
+    expect(press("a", { ctrlKey: true })).toEqual({
+      claimed: false,
+      ...untouched,
+    });
+    expect(press("z")).toEqual({ claimed: true, ...untouched });
+    press("Home");
+    expect(press("a").highlighted).toEqual([[accept]]);
+
+    // A stop with no name is found by its text, and one with nothing to do is
+    // highlighted on Enter.
+    press("Home");
+    expect(press("p").highlighted).toEqual([[plain.id]]);
+    expect(press("Enter")).toEqual({
+      claimed: true,
+      activated: [],
+      highlighted: [[plain.id]],
+    });
+  });
+
   it("acts on nothing for Ctrl+Enter, the tree's scope key", () => {
     // The tab order covers the whole page, so there is nothing to scope to,
     // and the key must not fall through to Enter and click the stop.

@@ -34,6 +34,8 @@ export interface SnapshotRecord {
   text: string;
   recordedAt: string;
   tree?: RecordedTree;
+  /** The tree the A11Y view lists, where `tree` is the DOM view's. */
+  a11yTree?: RecordedTree;
   /** A tree's view, for a snapshot of its tab sequence or its outline. A
    *  record written before there was one has none. */
   view?: "tab" | "headings";
@@ -106,6 +108,15 @@ export function toExtraction(recorded: RecordedTree): ExtractionResult {
     focusedId: recorded.focusedId,
     source: recorded.source,
   };
+}
+
+/** The tree a view draws: the A11Y view takes the record's own a11y tree
+ *  where it has one, the TAB and DOM views the tree that keeps every stop. */
+export function treeForView<T>(
+  trees: { after: T; a11y?: T },
+  viewMode: TreeViewMode,
+): T {
+  return viewMode === "a11y" && trees.a11y ? trees.a11y : trees.after;
 }
 
 export interface LineCounts {

@@ -931,12 +931,9 @@ describe("NativeDebuggerSession picker", () => {
 
       // Through `withRecovery` with its default retry, so a retry is still
       // possible here: the reason classification is what has to stop it.
-      const result = withRecovery(
-        session,
-        7,
-        (t) => session.runPick(7, t),
-        session.dogfoodLog(),
-      );
+      const result = withRecovery(session, 7, (t) => session.runPick(7, t), {
+        log: session.dogfoodLog(),
+      });
       await settleAttach();
       expect(attach).toHaveBeenCalledTimes(1); // armed
 

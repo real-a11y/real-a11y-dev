@@ -10,8 +10,6 @@ import {
 } from "@real-a11y-dev/core";
 import {
   createTypeAheadBuffer,
-  findTypeAheadIndex,
-  isTypeAheadKey,
   resolveStepperKeyAction,
 } from "@real-a11y-dev/semantic-navigator-ui";
 import type { MutableRef } from "preact/hooks";
@@ -23,7 +21,11 @@ import {
   useEffect,
 } from "preact/hooks";
 
-import { listNavIndex } from "./list-nav.js";
+import {
+  activateListRow,
+  listNavIndex,
+  typeAheadRowIndex,
+} from "./list-nav.js";
 import { handleListScopeKey } from "./scope.js";
 
 function tabindexOf(node: DomSemanticNode): number | null {
@@ -146,16 +148,9 @@ export function TabSequenceView({
           e.preventDefault();
           typeAhead.current.clear();
           if (selectedNode) {
-            // Shift+Enter decrements a slider/spinbutton; plain Enter keeps
-            // going through getPrimaryAction (increment for steppers).
-            const step = resolveStepperKeyAction(
-              e,
-              selectedNode.interaction.actions,
-            );
-            const action =
-              step ?? getPrimaryAction(selectedNode.interaction.actions);
-            if (action) onActivate(selectedNode.id, step ?? undefined);
-            else onHighlight(selectedNode.id);
+            const { id, interaction } = selectedNode;
+            const row = { id, actions: interaction.actions };
+            activateListRow(e, row, onActivate, onHighlight);
           }
           break;
         }
@@ -180,14 +175,12 @@ export function TabSequenceView({
               break;
             }
           }
-          if (!isTypeAheadKey(e) || items.length === 0) break;
-          e.preventDefault();
-          const buffer = typeAhead.current.push(e.key);
-          const labels = items.map(
-            (n) =>
+          const next = typeAheadRowIndex(e, typeAhead.current, {
+            rows: items,
+            labelOf: (n) =>
               n.a11y.name || n.dom.textContent?.trim() || n.a11y.role || "",
-          );
-          const next = findTypeAheadIndex(labels, buffer, selectedIndex);
+            current: selectedIndex,
+          });
           if (next >= 0) selectAt(next);
           break;
         }

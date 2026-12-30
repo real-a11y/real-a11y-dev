@@ -16,6 +16,27 @@ ship — [`install`](#install), [`audit`](#audit-url), [`inspect`](#inspect-url)
 own flags.
 
 <!-- surface:begin cli-unreleased -->
+
+::: info Not in the published release yet
+Some of what this page documents is on `main` but not in `@real-a11y-dev/cli` 0.1.0-beta.17, so
+installing from npm today will not have it:
+
+- `audit --base-url`
+- `click --base-url`
+- `focus --base-url`
+- `inspect --base-url`
+- `interact --base-url`
+- `list --base-url`
+- `login --base-url`
+- `outline --base-url`
+- `snapshot --base-url`
+- `tabs --base-url`
+- `timeline --base-url`
+- `tree --base-url`
+- `type --base-url`
+
+:::
+
 <!-- surface:end cli-unreleased -->
 
 Findings and reports go to **stdout**; progress, warnings, and errors go to
@@ -172,6 +193,15 @@ command then picks it up automatically; see
 [`--chrome-path`](#chrome-path-file) for the full resolution order. Sessions
 launched with [`--cdp`](#cdp-endpoint) attach to your own Chrome and never use
 this binary.
+
+The cache is `REAL_A11Y_BROWSERS_DIR` when that is set, and otherwise the
+platform's cache directory. `install --verbose` prints the one it used.
+
+| Platform | Cache directory                                                  |
+| -------- | ---------------------------------------------------------------- |
+| Linux    | `$XDG_CACHE_HOME/real-a11y` (else `~/.cache/real-a11y`)          |
+| macOS    | `~/Library/Caches/real-a11y`                                     |
+| Windows  | `%LOCALAPPDATA%\real-a11y` (else `~\AppData\Local\real-a11y`) |
 
 **Flags:** [`--channel`](#channel-name) · [`--version`](#version-buildid) ·
 [`--force`](#force) · [Config](#config) · [`-q, --quiet`](#q-quiet) ·
@@ -850,16 +880,19 @@ real-a11y timeline stop --session s
 ```
 
 ```
+focus     button "Delete draft"
 click     button "Delete draft"
 announce  status "Deleting…"
+focus     (none)
 focus     button "New draft"
 announce  status "Draft deleted."
 ```
 
 A `click` line names what the page received a click on, a `press` line a key
 that types no text (`press     Escape`), and a `type` line the field typing went
-into (`type      textbox "Search"`), never the characters. `click` dispatches its
-pointer sequence without moving focus, so no `focus` line comes before its click.
+into (`type      textbox "Search"`), never the characters. `click` moves focus at
+the press, as a real click does, so its own `focus` line comes before its click.
+Here the button removes itself, and `focus     (none)` is focus dropping to the page.
 A `Space` or `Enter` typed into a field the recorder can't see prints nothing, except inside the closed shadow root of a custom element that takes focus and has a widget role (a `treeitem` hosting a rename field), where it prints: that shows where words and lines broke, never a word. [Lines for what the user did](/packages/testing/flow#lines-for-what-the-user-did) has the rules.
 
 - **`start <url>`** — open the page on the session (or reuse it, as every
@@ -907,10 +940,12 @@ output carries no producer header. It records the page's own document: focus
 moves and announcements inside an `<iframe>` aren't in it, nor are changes
 inside a shadow root as they happen.
 
-The CLI's own [`click`](#click-url-role-role) dispatches its events without
-moving focus to the element, so a timeline around it starts with what the
-click did, not with a focus line for the button. A real user's click focuses
-the button first; [`focus`](#focus-url-role-role) before the click shows that.
+The CLI's own [`click`](#click-url-role-role) moves focus as a real user's
+click does, at the press and before the click event: to the element, or to
+its nearest focusable ancestor, and off whatever had focus when there is none.
+So a timeline around it starts with a focus line for the button, then the
+click line. A page that cancels `mousedown` keeps focus where it was, as it
+does for a real click.
 
 **A recording lives in the page's document.** A navigation ends it — a link the
 click followed, a reload, a form post. `stop` then prints the lines from before
@@ -1024,6 +1059,7 @@ Throughout this table, **browser commands** is the eleven that drive a page:
 | [`--cdp`](#cdp-endpoint) | CDP endpoint URL | none | browser commands |
 | [`--chrome-path`](#chrome-path-file) | path to a browser binary | none | browser commands |
 | [`--allow-file`](#allow-file) | boolean | `false` | browser commands |
+| [`--base-url`](#base-url-url) | http(s) URL | none | browser commands · `login` |
 | [`--storage-state`](#storage-state-file) | path to a saved session | none | browser commands |
 | [`--audit-origin`](#audit-origin-origin) | origin (repeatable) | the target's own | browser commands |
 | [`--init-script`](#init-script-file) | path to a JavaScript file | none | browser commands |
@@ -1400,6 +1436,48 @@ is already allowed (you are the authority); `--allow-file` is the gate for
 indirect sources so a PR or environment variable cannot silently point CI at a
 local file.
 
+### `--base-url <url>`
+
+- **Type:** http(s) URL · **Default:** none · **Commands:** audit, inspect,
+  tree, outline, tabs, list, interact, click, type, focus, snapshot, timeline,
+  login
+
+Resolve every target that has no scheme of its own against this URL, so one
+config's page list runs against any server: a second checkout on another
+port, a preview deploy, a CI job on a free port. The config key is
+[`defaults.baseUrl`](/packages/cli/configuration#baseurl); a typed flag wins.
+
+```sh
+real-a11y snapshot --base-url http://localhost:4100 -o pr.json
+real-a11y tree /orders --base-url http://localhost:4100
+```
+
+- It reaches every page source: a positional URL, an `A11Y_PAGES` entry, and a
+  config [`urls`](/packages/cli/configuration#urls) entry.
+- Resolution is the URL Standard's (`new URL(target, base)`), as in
+  Playwright's `baseURL`. Against `http://host/app/`, `/orders` reads
+  `http://host/orders` and `orders` reads `http://host/app/orders`.
+- A target with a scheme (`https:`, `data:`, `file:`) is left alone.
+- Without a base URL nothing changes: a target with no scheme is a local path.
+  **With one, a target with no scheme is never a local path**: to open a local
+  file in the same run, write it as a `file:` URL. Rather than read a page
+  nobody meant, these are refused (exit `2`) with the fix:
+  - a path you type that names an existing file (`real-a11y tree
+    dist/index.html`), so a config's `defaults.baseUrl` can't turn it into a
+    web request;
+  - a bare domain (`www.example.com/pricing`, `about.html`): write
+    `https://…` for a site, or `./about.html` or `/about.html` for a path
+    under the base URL;
+  - a Windows drive path (`C:\site\a.html`) or any path with a backslash,
+    which an http base would read as a slash, or as another host.
+- Anything but an absolute `http:` or `https:` URL is refused (exit `2`)
+  before a browser launches.
+- A page's `id` is its URL's path, so artifacts captured against two base URLs
+  pair up in [`diff`](#diff-base-json-pr-json). Under
+  [`--storage-state`](#storage-state-file), the allowed origin is the base
+  URL's.
+- `diff` opens no page and rejects the flag.
+
 ### `--storage-state <file>`
 
 - **Type:** path to a saved session · **Default:** none · **Commands:** audit,
@@ -1632,9 +1710,9 @@ pair, not a contradiction: it drops the per-page noise and keeps the facts.
 
 - **Type:** boolean · **Default:** `false` · **Commands:** all
 
-Extra diagnostics on stderr: which config was found (below), which Chrome binary
-was resolved and where it came from, the browser cache directory, and per-page
-timings.
+Extra diagnostics on stderr: which config was found (below), which browser
+binary was resolved and where it came from (below), the browser cache directory
+on [`install`](#install), and per-page timings.
 
 Only the timings are progress, so only they are suppressed by
 [`-q`](#q-quiet) — the rest describe the run's inputs and survive it. That is
@@ -1656,6 +1734,29 @@ The last one is the case that costs people time: the config is real, just not in
 the directory the command ran from, and every default silently reverts to its
 built-in. The path is absolute on purpose — a relative one tells you nothing you
 didn't already assume.
+
+The other is the browser, printed before it launches, so it is still there when
+the launch fails. A command that starts a browser prints exactly one of these
+(on a [`--session`](#session-name), the command that starts it):
+
+```
+browser: /opt/chrome/chrome (from --chrome-path)
+browser: /opt/chrome/chrome (from REAL_A11Y_CHROME_PATH)
+browser: ~/.cache/real-a11y/chrome/linux-151.0.7922.47/chrome-linux64/chrome (Chrome for Testing, from real-a11y install)
+browser: Playwright 1.63.0's own Chromium headless shell (no real-a11y install in ~/.cache/real-a11y)
+browser: ~/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome (Playwright 1.63.0's own Chromium; no real-a11y install in ~/.cache/real-a11y)
+browser: the one already running, attached over --cdp (no binary chosen)
+```
+
+The fourth and fifth are the ones to read when a launch fails with "Executable
+doesn't exist": nothing was installed in the cache named there, so Playwright
+launched its own browser, and that browser's revision is fixed by the
+Playwright version. Headless, Playwright starts its separate headless shell and
+doesn't say where that is, so the line names the version and no path. With
+[`--headful`](#headful) it names the full Chromium's path, downloaded or not.
+`real-a11y install` sidesteps the question either way. The paths are printed
+absolute; `~` here only shortens them. The `--cdp` line names no endpoint,
+since one can carry credentials.
 
 ### `-h, --help`
 

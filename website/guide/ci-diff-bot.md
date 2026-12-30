@@ -173,7 +173,7 @@ Only the steps that build and start the app differ between projects:
 - **Other static sites** (Astro, Eleventy, SvelteKit's static adapter): `npx serve <output folder> -l 3000 &`.
 - **A dev server**: skip the build and start it in the background, for example `npx next dev -p 3000 &`. Its first requests compile, so keep the `wait-on` timeout generous.
 - **pnpm**: add `pnpm/action-setup` before `setup-node`, then use `cache: pnpm`, `pnpm install --frozen-lockfile` and `pnpm exec real-a11y`. In a monorepo, build and start the app the config points at, for example `pnpm --filter web build` and `pnpm --filter web start &`.
-- **Another port**: change the URLs in `a11y.config.json` and in the `wait-on` step.
+- **Another port**: change the port in the `wait-on` step, and either the URLs in `a11y.config.json` or, with relative URLs (`/orders`) in the config, pass `--base-url http://localhost:<port>` to `snapshot` (or set `defaults.baseUrl`).
 
 ## Fail the PR on new findings
 

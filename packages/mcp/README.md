@@ -64,7 +64,8 @@ Diffing prod against a preview is the headline workflow, so only the **origin** 
 allowed to differ. When the two sides are different pages — a different path,
 query or fragment — the diff tools say so and drop the advisory structural
 summary, which across unrelated routes describes a rewrite rather than a
-regression. Findings still match by fingerprint.
+regression. The findings are not compared either: on two different pages the
+base's are reported fixed and this side's new.
 
 **Tree checkpoints** — capture the tree, interact, then see exactly what an interaction changed for a screen reader. Held outside the page, so a navigation is reported as a replaced document rather than silently losing the baseline.
 
@@ -93,8 +94,9 @@ focus move and live-region announcement, in order, up to when the action
 returned. `focus     (none)` is focus dropping to the page — the bug a
 before/after `diff_tree` can't see. What `type_text` typed (3 characters or more)
 reads `[REDACTED]` wherever the page reads it back. `click_element` dispatches a synthesized
-pointer sequence and doesn't move focus to what it clicks, so a focus line there
-is always the page moving focus itself.
+pointer sequence that moves focus as a mouse click does, to what it clicks (or
+its nearest focusable ancestor) before the click event, so its first focus line
+is the click's own and any after it are the page's.
 
 **Timeline** — record across calls, for a flow of several steps or an effect that
 comes after an action returns (a timer, a fetch).

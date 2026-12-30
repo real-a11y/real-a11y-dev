@@ -93,7 +93,7 @@ The two libraries see different things. RTL sees what *sighted users using a mou
 | Step | Description |
 |---|---|
 | `.findByRole(role, opts?)` | Move the cursor to the first matching node. Throws if not found. |
-| `.click()` | Dispatch a click action on the current node. |
+| `.click()` | Dispatch a click action on the current node. Like a real click, it moves focus to the node (or its nearest focusable ancestor) first, so the diff after it ends with a `focus:` line; a node that cancels `mousedown` keeps focus where it was. |
 | `.submit()` | Dispatch a submit action (form). |
 | `.toggle()` | Dispatch a toggle action (`<details>`/`<summary>`; falls back to click for ARIA disclosures). |
 | `.select(value)` | Dispatch a select action with the given value (native `<select>`). |
