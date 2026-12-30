@@ -213,6 +213,27 @@ function idOf(node: RawNativeAXNode): string {
 }
 
 /**
+ * The node `raw` is kept as, with the role and name it prints. It has no
+ * children until they are visited.
+ */
+function keptNode(
+  raw: RawNativeAXNode,
+  role: string,
+  name: string,
+  depth: number,
+): NativeAXNode {
+  return {
+    id: idOf(raw),
+    role,
+    name,
+    depth,
+    backendDOMNodeId:
+      typeof raw.backendDOMNodeId === "number" ? raw.backendDOMNodeId : null,
+    childIds: [],
+  };
+}
+
+/**
  * Whether Chromium reports a value for `node` — in which case the text inside
  * it is that value, not its name, and name promotion leaves it alone. (It is
  * also what keeps a role-less editor in the tree — see `isKept`.)
@@ -496,6 +517,17 @@ export function normalizeNativeAX(
     // dropped for it.
     return promotionSource(parentRaw, byId)?.parentId ?? null;
   };
+  // Visits `raw`'s children, in order, as children of `parent` at `depth`.
+  const visitChildren = (
+    raw: RawNativeAXNode,
+    depth: number,
+    parent: NativeAXNode | null,
+    owned: boolean,
+  ): void => {
+    for (const childId of raw.childIds ?? []) {
+      visit(childId, depth, parent, owned);
+    }
+  };
   const visit = (
     nodeId: string,
     depth: number,
@@ -512,20 +544,15 @@ export function normalizeNativeAX(
     if (!kept && !block) {
       // Flattened: children re-parent to the nearest kept ancestor,
       // at the same depth.
-      for (const childId of raw.childIds ?? []) {
-        visit(childId, depth, parent, owned);
-      }
+      visitChildren(raw, depth, parent, owned);
       return;
     }
-    const node: NativeAXNode = {
-      id: idOf(raw),
-      role: printedRole(raw),
-      name: block ? text : collapseWhitespace(raw.name?.value ?? ""),
+    const node = keptNode(
+      raw,
+      printedRole(raw),
+      block ? text : collapseWhitespace(raw.name?.value ?? ""),
       depth,
-      backendDOMNodeId:
-        typeof raw.backendDOMNodeId === "number" ? raw.backendDOMNodeId : null,
-      childIds: [],
-    };
+    );
     out.push(node);
     rawOf.set(node, raw);
     parent?.childIds.push(node.id);
@@ -533,9 +560,7 @@ export function normalizeNativeAX(
       visitTextRuns(raw, node, depth + 1, owned);
       return;
     }
-    for (const childId of raw.childIds ?? []) {
-      visit(childId, depth + 1, node, owned);
-    }
+    visitChildren(raw, depth + 1, node, owned);
   };
 
   // Whether `raw` has a kept node below it that every view prints: anything
@@ -599,17 +624,7 @@ export function normalizeNativeAX(
     const endRun = (at: number, childAt: number): void => {
       const name = collapseWhitespace(run);
       if (name !== "" && first !== undefined) {
-        const row: NativeAXNode = {
-          id: idOf(first),
-          role: TEXT_RUN_ROLE,
-          name,
-          depth,
-          backendDOMNodeId:
-            typeof first.backendDOMNodeId === "number"
-              ? first.backendDOMNodeId
-              : null,
-          childIds: [],
-        };
+        const row = keptNode(first, TEXT_RUN_ROLE, name, depth);
         out.splice(at, 0, row);
         node.childIds.splice(childAt, 0, row.id);
       }
