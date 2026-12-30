@@ -29,12 +29,7 @@
  * activation go through the content script. App holds which view shows.
  */
 
-import {
-  indexControlLinks,
-  type ActionType,
-  type ControlLinkSource,
-  type RoleFilter,
-} from "@real-a11y-dev/core";
+import { type ActionType, type RoleFilter } from "@real-a11y-dev/core";
 import {
   CHANGE_KEYSHORTCUTS,
   changeRowClass,
@@ -53,7 +48,6 @@ import {
   useTreeChanges,
   useVirtualTree,
   type JumpCycle,
-  type TreeChangesProp,
 } from "@real-a11y-dev/semantic-navigator-ui";
 import {
   useCallback,
@@ -64,10 +58,7 @@ import {
   useState,
 } from "preact/hooks";
 
-import {
-  explainUnavailable,
-  type TabCapability,
-} from "../native/capability.js";
+import { explainUnavailable } from "../native/capability.js";
 import {
   isSelectableRole,
   isSteppableRole,
@@ -77,7 +68,7 @@ import { searchNativeTree } from "../native/native-search.js";
 import { nativeParentIndex } from "../native/native-tree-utils.js";
 
 import { JUMP_FLASH_MS } from "./ControlsChip.js";
-import { FilteredListView, type FilteredListItem } from "./FilteredList.js";
+import { FilteredListView } from "./FilteredList.js";
 import { findNativeModalDialog } from "./native-feedback.js";
 import {
   NATIVE_FOLLOW_DEBOUNCE_MS,
@@ -88,16 +79,17 @@ import {
   nativeActions,
   nativeSelectIds,
   primaryLabel,
-  toListItem,
   typeAheadLabel,
 } from "./native-rows.js";
+import type { NativeTreeViewProps } from "./native-tree-view-types.js";
+import {
+  controlsIndexOf,
+  filteredListItems,
+  visibleRows,
+} from "./native-tree-walks.js";
 import { NativeRowActions } from "./NativeRowActions.js";
 import { NativeRowLabel } from "./NativeRowLabel.js";
-import {
-  useTabMatchLabel,
-  type NativeTabOrder,
-  type NativeView,
-} from "./NativeTabView.js";
+import { useTabMatchLabel } from "./NativeTabView.js";
 import { NativeRoleFilterBar, NativeToolbar } from "./NativeToolbar.js";
 import {
   arrowLeftStopsAtScopeRoot,
@@ -109,109 +101,15 @@ import {
   scopePath,
 } from "./scope.js";
 import { ScopeBar } from "./ScopeBar.js";
-import { DialogIndicator, SendKeyBar, type SendKey } from "./SendKeyBar.js";
+import { DialogIndicator, SendKeyBar } from "./SendKeyBar.js";
 import { TabSequenceView } from "./TabSequenceView.js";
 import { useDwellTimer } from "./use-dwell-timer.js";
 import { useTreeExpansion } from "./use-tree-expansion.js";
 
-/** A native pick to reveal. `nonce` changes on every pick result, even a
- *  repeated pick of the same node, so the reveal runs again rather than
- *  bailing out on an unchanged `nodeId`. */
-export interface NativeReveal {
-  nodeId: string;
-  /**
-   * Nearest-first fallback chain — the picked node's own DOM ancestors — for
-   * when `nodeId` itself was never kept in the AX tree (an unnamed wrapper,
-   * padding inside a labelled group). Tried in order; the first one present
-   * in `nodes` wins.
-   */
-  ancestorIds?: string[];
-  nonce: number;
-}
-
-export interface NativeTreeViewProps {
-  nodes: Map<string, NativeNode>;
-  rootId: string;
-  busy: boolean;
-  /** Set only while native cannot attach here — see `capability.ts`. */
-  capability: TabCapability | undefined;
-  /** One line: node count on success, or an error/refusal description. */
-  status: string;
-  onRefresh: () => void;
-  onActivate: (
-    node: NativeNode,
-    explicitAction?: "increment" | "decrement" | "select",
-  ) => void;
-  /** A native pick just resolved: reveal and select that node. */
-  reveal?: NativeReveal;
-  /** The pick resolved to nothing in this tree: the page changed since the
-   *  last read, or the element sits where the native read doesn't reach. */
-  onRevealMiss?: () => void;
-  /**
-   * Focus sync: the page's focus moved to this row's element. The row is
-   * selected and brought into view, and nothing is done on the page: focus is already there. `nonce` changes on every
-   * report, so focusing the same element again after scrolling away brings
-   * its row back. `ancestorIds` is unused.
-   */
-  pageFocus?: NativeReveal;
-  /**
-   * The user settled on this node as the selection (a click, arrow keys, a
-   * pick, the role-filter list): App reveals it on the page, with the
-   * outline a TAB row's selection draws too. Optional, so a host that doesn't
-   * care about the page can leave it out.
-   */
-  onSelectionReveal?: (nodeId: string) => void;
-  /**
-   * The pointer is resting on this row (after a short dwell), or `null` once
-   * it has left one — App.tsx outlines the row's element on the page in
-   * place, a hover preview. Optional for the same reason as
-   * `onSelectionReveal`.
-   */
-  onHoverPreview?: (nodeId: string | null) => void;
-  /**
-   * The subtree the tree is scoped to, or null for the whole tree. Held by
-   * App.tsx (Copy exports the same subtree) and changed through `onScope`:
-   * double-click on a row with children that has no action of its own,
-   * `Ctrl`/`Cmd`+`Enter` on any row with children, and the breadcrumb bar.
-   * An id this tree doesn't have is treated as no scope.
-   */
-  scopedRootId?: string | null;
-  onScope?: (id: string | null) => void;
-  /** A pick is armed: Escape belongs to cancelling it, not to leaving scope. */
-  pickArmed?: boolean;
-  /**
-   * Send a key to the page — the keyboard bar under the tree. Left out
-   * without it.
-   */
-  onSendKey?: SendKey;
-  /** The dialog indicator's **Press ESC**, for the open modal dialog with
-   *  this id. The indicator is left out without it. */
-  onDialogEscape?: (dialogId: string) => void;
-  /** The "Follow page changes" setting: whether the tree reads itself again
-   *  after every burst of page changes, not only after a navigation. The
-   *  toggle is left out without `onToggleFollowPageChanges`. */
-  followPageChanges?: boolean;
-  onToggleFollowPageChanges?: () => void;
-  /** The "Show full names" setting: a long name widens the tree, rather than
-   *  ending in an ellipsis with the tree fitting the panel. */
-  showFullNames?: boolean;
-  /**
-   * The page's tab order, from the page's own walk. With it and
-   * `onViewChange`, the toolbar offers A11Y and TAB, and TAB shows the tab
-   * order in the tree's place.
-   */
-  tabOrder?: NativeTabOrder;
-  /** Which of the two shows. */
-  view?: NativeView;
-  onViewChange?: (view: NativeView) => void;
-  /**
-   * What the read on screen found new, changed or removed since the read
-   * before it, marked on the rows (the ui package's `tree-changes.ts`), and
-   * which document it is of. Left out, nothing is marked, and every read is
-   * taken to be of one document.
-   */
-  changes?: TreeChangesProp;
-}
+export type {
+  NativeReveal,
+  NativeTreeViewProps,
+} from "./native-tree-view-types.js";
 
 export function NativeTreeView({
   nodes,
@@ -397,24 +295,7 @@ export function NativeTreeView({
   // `aria-haspopup` heuristic infers for a trigger with none. The heuristic
   // pairs by document order, so the walk is a pre-order one from the root.
   const controlsIndex = useMemo(() => {
-    const links: ControlLinkSource[] = [];
-    const stack = rootId ? [rootId] : [];
-    while (stack.length > 0) {
-      const node = nodes.get(stack.pop()!);
-      if (!node) continue;
-      links.push({
-        id: node.id,
-        role: node.role,
-        controls: (node.relations?.controls ?? []).filter((t) => nodes.has(t)),
-        haspopup: node.properties?.["haspopup"],
-        expanded: node.states?.["expanded"] === true,
-        // A native tree holds only what Chromium exposes.
-        hidden: false,
-      });
-      const children = node.childIds ?? [];
-      for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]!);
-    }
-    return indexControlLinks(links);
+    return controlsIndexOf(nodes, rootId);
   }, [nodes, rootId]);
 
   // The row a jump chip just landed on, flashed briefly.
@@ -470,17 +351,7 @@ export function NativeTreeView({
   // match count reports.
   const listItems = useMemo(() => {
     if (roleFilter === null) return [];
-    const items: FilteredListItem[] = [];
-    const stack = walkRoot ? [walkRoot] : [];
-    while (stack.length > 0) {
-      const id = stack.pop()!;
-      const node = nodes.get(id);
-      if (!node) continue;
-      if (search.directIds.has(id)) items.push(toListItem(node, selects(node)));
-      const children = node.childIds ?? [];
-      for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]!);
-    }
-    return items;
+    return filteredListItems(nodes, walkRoot, search.directIds, selects);
   }, [nodes, walkRoot, roleFilter, search, selects]);
 
   // What the last read found changed (the ui package's `useTreeChanges`),
@@ -513,23 +384,12 @@ export function NativeTreeView({
   // `dom-extractor.ts`'s `expanded: depth < 2`) rather than something native
   // does worse.
   const { visibleIds, visiblePositions } = useMemo(() => {
-    const ids: string[] = [];
-    const positions = new Map<string, { posinset: number; setsize: number }>();
-    function walk(id: string, posinset: number, setsize: number) {
-      const node = nodes.get(id);
-      if (!node) return;
-      if (hasFilter && !search.visibleIds.has(id)) return;
-      ids.push(id);
-      positions.set(id, { posinset, setsize });
-      if (expanded.has(id)) {
-        const children = (node.childIds ?? []).filter(
-          (childId) => !hasFilter || search.visibleIds.has(childId),
-        );
-        children.forEach((childId, i) => walk(childId, i + 1, children.length));
-      }
-    }
-    if (walkRoot) walk(walkRoot, 1, 1);
-    return { visibleIds: ids, visiblePositions: positions };
+    return visibleRows(
+      nodes,
+      walkRoot,
+      expanded,
+      hasFilter ? search.visibleIds : null,
+    );
   }, [nodes, walkRoot, expanded, hasFilter, search]);
   const hidden = useHiddenChanges(changeView, visibleIds, parentOf);
 
