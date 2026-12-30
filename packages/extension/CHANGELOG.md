@@ -35,6 +35,7 @@
 - Internal refactor, no behaviour change: the native path's recovery funnel
   takes its log and its booking options as one object
   ([#942](https://github.com/real-a11y/real-a11y-dev/pull/942)).
+- Internal refactor, no behaviour change: the native read's per-field in-page reads move from `native-core.ts` to `native-field-reads.ts` ([#935](https://github.com/real-a11y/real-a11y-dev/pull/935)).
 
 ## 0.1.24
 
