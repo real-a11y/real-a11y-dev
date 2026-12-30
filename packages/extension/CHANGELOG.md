@@ -35,6 +35,9 @@
 - Internal refactor, no behaviour change: the native path's recovery funnel
   takes its log and its booking options as one object
   ([#942](https://github.com/real-a11y/real-a11y-dev/pull/942)).
+- Internal: the background script's frame-send helpers moved into their own
+  module. No behaviour change
+  ([#946](https://github.com/real-a11y/real-a11y-dev/pull/946)).
 
 ## 0.1.24
 
