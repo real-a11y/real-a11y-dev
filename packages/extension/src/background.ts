@@ -23,9 +23,9 @@ import {
   parseNodeId,
   planFrameAnnouncementResponse,
   planFrameHello,
+  groupPlanByTab,
   planPanelDisconnectCleanupAllTabs,
   resolvePanelTargetTab,
-  groupPlanByTab,
 } from "./routing.js";
 import {
   type TabState,
@@ -394,12 +394,13 @@ const panelTrees = new Map<number, TreeRequest>();
 const sidepanelPorts = new Set<chrome.runtime.Port>();
 
 /** Tell every frame of every tab to drop what the closed panel was driving:
- *  the focus tracker, the overlay and any curtain. */
+ *  the focus tracker, the overlay and any curtain. Call it only after
+ *  `curtains.hydrateCurtainState()` has resolved. */
 function cleanUpAllTabs(tabs: chrome.tabs.Tab[]): void {
   // A panel reconnected while we were querying — leave its fresh state be.
   if (sidepanelConnected) return;
 
-  // Hydration above matters after a service-worker death: the mirror is
+  // The caller's `hydrateCurtainState()` matters after a service-worker death: the mirror is
   // empty on a fresh worker, so without it a curtain painted before the
   // teardown would never be lifted.
   const curtainTabs = curtains.takeCurtainTabs();
