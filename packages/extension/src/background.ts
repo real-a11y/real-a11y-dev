@@ -294,8 +294,6 @@ function scheduleMerge(tabId: number) {
   }, 200);
 }
 
-// ---- Side panel lifecycle ----
-
 // ---- Side-panel connection state ----
 // Tracked as the source of truth for whether the focus tracker should be
 // enabled in content scripts. Every time a frame's content script announces

@@ -15,7 +15,7 @@ import type { PlannedTabMessage } from "./routing.js";
  * Chrome does. `frameId` selects one frame *instead of all frames in the
  * tab*, so a frameId-less send already fans out and this enumeration is
  * redundant with it. Left in place here rather than removed as a drive-by:
- * the frameId-less sends elsewhere in this file were written under the same
+ * the frameId-less sends elsewhere in background.ts were written under the same
  * wrong assumption, so which of the two forms each call site wants is worth
  * settling deliberately, not inside an unrelated fix.
  */
