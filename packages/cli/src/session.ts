@@ -382,6 +382,10 @@ export async function openPage(
         'device names come from Playwright\'s registry — e.g. "iPhone 13", "Pixel 7".',
       );
     }
+    // Each already says what to pass instead.
+    if (/^(Invalid locale|Unknown time zone) "/.test(raw)) {
+      throw new CliError(message);
+    }
     if (/emulation is not supported over a CDP/i.test(raw)) {
       throw new CliError(message);
     }

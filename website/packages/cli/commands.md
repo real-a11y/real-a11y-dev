@@ -22,18 +22,42 @@ Some of what this page documents is on `main` but not in `@real-a11y-dev/cli` 0.
 installing from npm today will not have it:
 
 - `audit --base-url`
+- `audit --locale`
+- `audit --timezone-id`
 - `click --base-url`
+- `click --locale`
+- `click --timezone-id`
 - `focus --base-url`
+- `focus --locale`
+- `focus --timezone-id`
 - `inspect --base-url`
+- `inspect --locale`
+- `inspect --timezone-id`
 - `interact --base-url`
+- `interact --locale`
+- `interact --timezone-id`
 - `list --base-url`
+- `list --locale`
+- `list --timezone-id`
 - `login --base-url`
 - `outline --base-url`
+- `outline --locale`
+- `outline --timezone-id`
 - `snapshot --base-url`
+- `snapshot --locale`
+- `snapshot --timezone-id`
 - `tabs --base-url`
+- `tabs --locale`
+- `tabs --timezone-id`
 - `timeline --base-url`
+- `timeline --locale`
+- `timeline --timezone-id`
 - `tree --base-url`
+- `tree --locale`
+- `tree --timezone-id`
 - `type --base-url`
+- `type --locale`
+- `type --timezone-id`
 
 :::
 
@@ -1051,6 +1075,8 @@ Throughout this table, **browser commands** is the eleven that drive a page:
 | [`--exclude`](#exclude-selector) | CSS selector (repeatable) | none | `audit`, `inspect`, `tree`, `outline`, `list`, `tabs`, the act commands <sup>‡</sup> |
 | [`--device`](#device-name) | Playwright device name | none | browser commands |
 | [`--viewport`](#viewport-wxh) | `WIDTHxHEIGHT` | none | browser commands |
+| [`--locale`](#locale-tag) | BCP 47 language tag | the browser's | browser commands |
+| [`--timezone-id`](#timezone-id-zone) | IANA time zone name | the machine's | browser commands |
 | [`--wait-until`](#wait-until-state) | `load \| domcontentloaded \| networkidle \| commit` | `load` | browser commands · `login` |
 | [`--settle`](#settle-ms) | ms | `0` | browser commands · `login` |
 | [`--step-settle`](#step-settle-ms) | ms | `200` | the act commands |
@@ -1328,6 +1354,34 @@ real-a11y audit http://localhost:3000 --device "iPhone 13"
 Explicit viewport size. Must match `^\d+x\d+$`, e.g. `1280x800`. Can't be
 combined with [`--cdp`](#cdp-endpoint).
 
+### `--locale <tag>`
+
+- **Type:** BCP 47 language tag · **Default:** the browser's · **Commands:**
+  audit, inspect, tree, outline, tabs, list, interact, click, type, focus,
+  snapshot, timeline
+
+The page's language, e.g. `fr-FR`. It sets `navigator.language`, the
+`Accept-Language` header and the default of every `Intl` formatter, so dates,
+numbers and text the page formats for its reader reach the tree as that
+reader hears them. Chromium's own control names (a date field's "Day",
+"Month", "Year") stay in the browser's language. A tag that isn't BCP 47 is
+refused before the page opens. Can't be combined with [`--cdp`](#cdp-endpoint).
+
+```sh
+real-a11y tree http://localhost:3000/booking --locale fr-FR --timezone-id Asia/Tokyo
+```
+
+### `--timezone-id <zone>`
+
+- **Type:** IANA time zone name · **Default:** the machine's · **Commands:**
+  audit, inspect, tree, outline, tabs, list, interact, click, type, focus,
+  snapshot, timeline
+
+The page's time zone, e.g. `Asia/Tokyo`, so a time the page formats reads as it
+does for a reader there rather than wherever the command runs. A name that isn't
+an IANA time zone is refused before the page opens. Can't be combined with
+[`--cdp`](#cdp-endpoint).
+
 ### `--wait-until <state>`
 
 - **Type:** `load | domcontentloaded | networkidle | commit` · **Default:**
@@ -1405,8 +1459,9 @@ machine; a remote endpoint is a credential — see
 [A browser on another machine](/guide/authenticated-pages#a-browser-on-another-machine).
 No emulation over CDP: can't be combined with
 [`--headful`](#headful), [`--device`](#device-name),
-[`--viewport`](#viewport-wxh), [`--storage-state`](#storage-state-file), or
-[`--chrome-path`](#chrome-path-file).
+[`--viewport`](#viewport-wxh), [`--locale`](#locale-tag),
+[`--timezone-id`](#timezone-id-zone), [`--storage-state`](#storage-state-file),
+or [`--chrome-path`](#chrome-path-file).
 
 ### `--chrome-path <file>`
 

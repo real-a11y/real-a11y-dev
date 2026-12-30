@@ -95,8 +95,9 @@ opt out.
 
 Every command takes `--format json` for a stable machine envelope
 (`schemaVersion: 1`, `pages[].findings[]` with stable `v1:` fingerprints),
-`--device "iPhone 13"`, `--output <file>`, and more — see
-`real-a11y <command> --help`.
+`--device "iPhone 13"`, `--locale fr-FR` / `--timezone-id Asia/Tokyo` (read
+the page as a reader in that language and time zone hears it),
+`--output <file>`, and more — see `real-a11y <command> --help`.
 
 ### Reuse a page across invocations with `--session`
 

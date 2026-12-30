@@ -21,14 +21,14 @@ import type {
   ExtractionResult,
 } from "@real-a11y-dev/core";
 
-import type {
-  Browser,
-  BrowserContext,
-  BrowserContextOptions,
-  BrowserType,
-  Page,
-} from "playwright";
+import type { Browser, BrowserContext, BrowserType, Page } from "playwright";
 
+import {
+  emulationKeyFor,
+  emulationOptions,
+  refusedEmulation,
+  type Emulation,
+} from "./emulation.js";
 import { reuseTab, InitScriptTab, type InitScript } from "./init-script.js";
 import { actOnNativeNode, type ActOptions } from "./native-act.js";
 import {
@@ -153,26 +153,6 @@ function bundleExpression(): string {
   return cachedExpr;
 }
 
-/** The emulation a page is opened under — see {@link OpenOptions}. */
-type Emulation = Pick<OpenOptions, "device" | "viewport">;
-
-/**
- * Context options for `emu`: the named device's descriptor, with an explicit
- * viewport layered on top. Throws on a device Playwright doesn't know.
- */
-function emulationOptions(
-  devices: Readonly<Record<string, BrowserContextOptions>>,
-  emu: Emulation,
-): BrowserContextOptions {
-  const descriptor = emu.device ? devices[emu.device] : {};
-  if (!descriptor) {
-    throw new Error(
-      `Unknown device "${emu.device}". Use a Playwright device name such as "iPhone 13", "Pixel 7", or "iPad Pro 11".`,
-    );
-  }
-  return emu.viewport ? { ...descriptor, viewport: emu.viewport } : descriptor;
-}
-
 export interface BrowserSessionOptions {
   /** Launch headless (default true). Ignored when `cdpEndpoint` is set. */
   headless?: boolean;
@@ -261,6 +241,23 @@ export interface OpenOptions {
    * top of `device` when both are given.
    */
   viewport?: { width: number; height: number };
+  /**
+   * The page's language, as a BCP 47 tag — e.g. `"fr-FR"`. Sets
+   * `navigator.language`, the `Accept-Language` header and the default of
+   * every `Intl` formatter, so text a page formats for its reader (dates,
+   * numbers, currency) reaches the tree as that reader would hear it. It does
+   * not translate Chromium's own control names (a date field's "Day",
+   * "Month", "Year"): those follow the browser's UI language. Changing it
+   * between calls rebuilds the browser context, like `device`. Not supported
+   * over a `cdpEndpoint`.
+   */
+  locale?: string;
+  /**
+   * The page's time zone, as an IANA name — e.g. `"Asia/Tokyo"`. Changing it
+   * between calls rebuilds the browser context, like `device`. Not supported
+   * over a `cdpEndpoint`.
+   */
+  timezoneId?: string;
   /** Navigation timeout in ms. Default is Playwright's 30s. */
   timeoutMs?: number;
   /**
@@ -280,11 +277,20 @@ export interface OpenOptions {
  * {@link BrowserSession} in production and faked in unit tests, so the server
  * wiring can be exercised without launching a browser.
  */
+/**
+ * What {@link A11ySession.open} reports: the page's title and the URL it
+ * landed on, and `contextRebuilt` when a changed emulation made it throw the
+ * session's browser context away (cookies, storage and the page with them)
+ * and start a fresh one.
+ */
+export interface OpenResult {
+  title: string;
+  url: string;
+  contextRebuilt?: boolean;
+}
+
 export interface A11ySession {
-  open(
-    url: string,
-    options?: OpenOptions,
-  ): Promise<{ title: string; url: string }>;
+  open(url: string, options?: OpenOptions): Promise<OpenResult>;
   call<T>(fn: string, rootSelector: string, args?: unknown[]): Promise<T>;
   snapshot(
     rootSelector: string,
@@ -348,6 +354,8 @@ export class BrowserSession implements A11ySession {
   private page?: Page;
   /** Signature of the current context's emulation, to detect device changes. */
   private emulationKey = "";
+  /** Whether the last `ensurePage` replaced a context that existed. */
+  private contextRebuilt = false;
   /** Over CDP: whether we created `page` (so `close()` only closes our tab). */
   private ownsPage = false;
   /** The recording `startTimeline` started, until it is stopped. */
@@ -389,21 +397,17 @@ export class BrowserSession implements A11ySession {
   }
 
   /** Navigate to `url`, settle, then confirm the bundle initialized. */
-  async open(
-    url: string,
-    options: OpenOptions = {},
-  ): Promise<{ title: string; url: string }> {
+  async open(url: string, options: OpenOptions = {}): Promise<OpenResult> {
     return this.run(async () => {
       assertOpenableUrl(url);
       const {
         waitUntil = "load",
         settleMs = 0,
-        device,
-        viewport,
         timeoutMs,
         allowedOrigins,
       } = options;
-      const page = await this.ensurePage({ device, viewport });
+      // Its device, viewport, locale and time zone: `ensurePage` reads only those.
+      const page = await this.ensurePage(options);
       this.initScripts.reset();
       try {
         await page.goto(url, {
@@ -433,7 +437,11 @@ export class BrowserSession implements A11ySession {
       await this.initScripts.assertRan(page);
       await this.injectBundle(page);
       await this.verifyReady(page);
-      return { title: await page.title(), url: page.url() };
+      return {
+        title: await page.title(),
+        url: page.url(),
+        ...(this.contextRebuilt ? { contextRebuilt: true } : {}),
+      };
     });
   }
 
@@ -745,8 +753,8 @@ export class BrowserSession implements A11ySession {
   }
 
   /**
-   * CDP: attach to the running browser's context. Device emulation can't be
-   * applied to an already-open browser, so reject it explicitly.
+   * CDP: attach to the running browser's context. Emulation can't be applied
+   * to an already-open browser, so reject it explicitly.
    */
   private async attachOverCdp(
     chromium: BrowserType,
@@ -756,6 +764,14 @@ export class BrowserSession implements A11ySession {
     if (emu.device || emu.viewport) {
       throw new Error(
         "Device / viewport emulation is not supported over a CDP connection — it reuses the running browser's own context.",
+      );
+    }
+    // Not applied per tab with `Emulation.setLocaleOverride` either: that
+    // would change the user's own browser behind their back, and the attached
+    // browser's locale and time zone are already the user's real ones.
+    if (emu.locale !== undefined || emu.timezoneId !== undefined) {
+      throw new Error(
+        "Locale / time zone emulation is not supported over a CDP connection — it reuses the running browser's own context, with that browser's language and time zone.",
       );
     }
     if (this.page && !this.page.isClosed()) return this.page;
@@ -786,10 +802,8 @@ export class BrowserSession implements A11ySession {
     // Reuse the current page only when it's live and the emulation is
     // unchanged — or, when an init script's refusal closed it, a fresh tab in
     // the same context, so the run's cookies and storage survive (`reuseTab`).
-    const key = JSON.stringify({
-      device: emu.device ?? null,
-      viewport: emu.viewport ?? null,
-    });
+    this.contextRebuilt = false;
+    const key = emulationKeyFor(emu);
     const reused = await reuseTab(
       { page: this.page, context: this.context, browser: this.browser },
       key === this.emulationKey,
@@ -809,8 +823,9 @@ export class BrowserSession implements A11ySession {
       });
     }
 
-    // Resolve the device descriptor BEFORE tearing down the old context, so a
-    // mistyped device name doesn't destroy the current session.
+    // Resolve the device descriptor, and check the locale and time zone,
+    // BEFORE tearing down the old context, so a mistyped value doesn't destroy
+    // the current session.
     let ctxOpts = emulationOptions(devices, emu);
     // Load the session into every launched context — including this one when a
     // device change rebuilds it, so auth is never silently dropped by emulation.
@@ -818,17 +833,28 @@ export class BrowserSession implements A11ySession {
       ctxOpts = { ...ctxOpts, storageState: this.opts.storageState };
     }
 
-    // Emulation changed (or first open) → rebuild the context with it.
+    // Emulation changed (or first open) → rebuild the context with it. The
+    // new context and its page come first, and the old context goes only once
+    // they exist: Chromium checks a time zone only when it creates the page
+    // (case-sensitively, so `asia/tokyo` and `+09:00` pass `Intl` and fail
+    // here), and a refused value must leave the session as it was.
+    const fresh = await this.browser.newContext(ctxOpts);
+    let page: Page;
+    try {
+      page = await fresh.newPage();
+    } catch (err) {
+      await fresh.close().catch(() => {});
+      throw refusedEmulation(err, emu);
+    }
     if (this.context) {
       await this.context.close().catch(() => {});
-      this.context = undefined;
-      this.page = undefined;
+      this.contextRebuilt = true;
     }
-    this.context = await this.browser.newContext(ctxOpts);
-    this.page = await this.context.newPage();
-    await this.initScripts.prepare(this.page);
+    this.context = fresh;
+    this.page = page;
+    await this.initScripts.prepare(page);
     this.emulationKey = key;
-    return this.page;
+    return page;
   }
 
   /** Evaluate the bundle in the page (CSP / Trusted-Types-safe via CDP). */

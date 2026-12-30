@@ -68,6 +68,10 @@ export interface A11yDefaults {
   exclude?: string[];
   device?: string;
   viewport?: string;
+  /** `--locale`: the page's language, a BCP 47 tag such as `"fr-FR"`. */
+  locale?: string;
+  /** `--timezone-id`: the page's time zone, an IANA name such as `"Asia/Tokyo"`. */
+  timezoneId?: string;
   waitUntil?: string;
   settleMs?: number;
   stepSettleMs?: number;
@@ -141,6 +145,8 @@ const DEFAULT_TYPES = {
   exclude: "string[]",
   device: "string",
   viewport: "string",
+  locale: "string",
+  timezoneId: "string",
   waitUntil: "string",
   settleMs: "number",
   stepSettleMs: "number",
@@ -527,6 +533,7 @@ const KEY_TO_FLAG: Record<string, string> = {
   settleMs: "settle",
   stepSettleMs: "step-settle",
   timeoutMs: "timeout",
+  timezoneId: "timezone-id",
   storageState: "storage-state",
   initScript: "init-script",
   auditOrigins: "audit-origin",
@@ -563,7 +570,15 @@ const EXCLUDED_BY: Record<string, readonly string[]> = {
   // `init-script` is the odd one: a typed one runs fine beside `--cdp`, in the
   // tab it opens. A config's doesn't, so a committed config can't choose
   // script to run in the user's own signed-in browser.
-  cdp: ["device", "viewport", "headful", "storage-state", "init-script"],
+  cdp: [
+    "device",
+    "viewport",
+    "locale",
+    "timezone-id",
+    "headful",
+    "storage-state",
+    "init-script",
+  ],
   md: ["format"],
   "update-baseline": ["format"],
 };
@@ -575,6 +590,8 @@ const EXCLUDED_BY: Record<string, readonly string[]> = {
 const CDP_REUSES: Record<string, CdpDroppedDefault["reuses"]> = {
   device: "window",
   viewport: "window",
+  locale: "language",
+  "timezone-id": "time zone",
   headful: "window",
   "storage-state": "session",
   "init-script": "nothing",
@@ -676,7 +693,7 @@ export interface CdpDroppedDefault {
   /** As the config names it — e.g. `"storageState"`. */
   key: string;
   /** What the attached browser supplies in its place. */
-  reuses: "window" | "session" | "nothing";
+  reuses: "window" | "language" | "time zone" | "session" | "nothing";
 }
 
 /**

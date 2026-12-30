@@ -234,6 +234,25 @@ describe("parseOpenOptions", () => {
     ).toThrow(/--cdp/);
   });
 
+  it("passes --locale and --timezone-id through as given", () => {
+    expect(
+      parseOpenOptions({ locale: "fr-FR", "timezone-id": "Asia/Tokyo" }),
+    ).toMatchObject({ locale: "fr-FR", timezoneId: "Asia/Tokyo" });
+    expect(parseOpenOptions({})).not.toHaveProperty("locale");
+    expect(parseOpenOptions({})).not.toHaveProperty("timezoneId");
+  });
+
+  it.each([{ locale: "fr-FR" }, { "timezone-id": "Asia/Tokyo" }])(
+    "rejects %o over --cdp, naming both flags",
+    (flag) => {
+      expect(() =>
+        parseOpenOptions({ cdp: "http://localhost:9222", ...flag }),
+      ).toThrow(
+        "--cdp reuses a running browser — it can't be combined with --headful, --device, --viewport, --locale, or --timezone-id.",
+      );
+    },
+  );
+
   it("rejects --chrome-path combined with --cdp", () => {
     expect(() =>
       parseOpenOptions({

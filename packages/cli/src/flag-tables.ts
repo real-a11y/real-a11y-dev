@@ -17,6 +17,8 @@ type Options = NonNullable<ParseArgsConfig["options"]>;
 export const PAGE_FLAGS: Options = {
   device: { type: "string" },
   viewport: { type: "string" },
+  locale: { type: "string" },
+  "timezone-id": { type: "string" },
   "wait-until": { type: "string" },
   settle: { type: "string" },
   timeout: { type: "string" },
@@ -267,6 +269,9 @@ export type ListCategory = (typeof LIST_CATEGORIES)[number];
 // scoping that never applies.
 export const SHARED_FLAG_HELP_PAGE = `  --device <name>        Emulate a device, e.g. "iPhone 13"
   --viewport <WxH>       e.g. 1280x800
+  --locale <tag>         The page's language, e.g. fr-FR (dates, numbers and
+                         text it formats read as that reader hears them)
+  --timezone-id <zone>   The page's time zone, e.g. Asia/Tokyo
   --wait-until <state>   load|domcontentloaded|networkidle|commit (default: load)
   --settle <ms>          Extra wait after load            (default: 0)
   --timeout <ms>         Navigation timeout               (default: 30000)

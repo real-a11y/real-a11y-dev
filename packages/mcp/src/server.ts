@@ -307,6 +307,18 @@ export function buildServer(
           .describe(
             "Explicit viewport override, e.g. { width: 375, height: 812 }. Layered on top of `device`.",
           ),
+        locale: z
+          .string()
+          .optional()
+          .describe(
+            "The page's language, as a BCP 47 tag, e.g. 'fr-FR'. Sets navigator.language, Accept-Language and the default of every Intl formatter, so dates, numbers and text the page formats for its reader reach the tree as that reader hears them. Chromium's own control names (a date field's 'Day', 'Month', 'Year') stay in the browser's language. Omit for the browser's default. Changing it rebuilds the session's context, like `device`. Refused when the server is attached over REAL_A11Y_MCP_CDP.",
+          ),
+        timezoneId: z
+          .string()
+          .optional()
+          .describe(
+            "The page's time zone, as an IANA name, e.g. 'Asia/Tokyo'. Omit for the time zone of the machine running the server. Changing it rebuilds the session's context, like `device`. Refused when the server is attached over REAL_A11Y_MCP_CDP.",
+          ),
         session: sessionParam,
       },
       annotations: {
@@ -323,6 +335,8 @@ export function buildServer(
       timeoutMs,
       device,
       viewport,
+      locale,
+      timezoneId,
       session,
     }) =>
       withSession(session, async (rec) => {
@@ -335,8 +349,14 @@ export function buildServer(
           timeoutMs,
           device,
           viewport,
+          locale,
+          timezoneId,
         });
         rec.openedUrl = info.url;
+        // A changed emulation threw the session's context away and started a
+        // fresh one. The agent has to hear it: what it did on the earlier
+        // page (cookies, storage, a form half filled in) went with it.
+        const rebuilt = info.contextRebuilt === true;
         // The tree checkpoint is deliberately NOT dropped here. It is now
         // Node-side data, and `diffNativeCheckpoint` detects a replaced
         // document on its own — from the document identity each native tree
@@ -364,6 +384,14 @@ export function buildServer(
           // stripping. The question was never which URLs print raw — it is
           // which page-realm strings do.
           `Opened ${redactUrl(info.url)}${emu}\nTitle: ${pageTitle(info.title)}` +
+            // Only when asked for: without them the page runs in the
+            // server's own language and time zone, as it always has.
+            (locale !== undefined ? `\nLocale: ${locale}` : "") +
+            (timezoneId !== undefined ? `\nTime zone: ${timezoneId}` : "") +
+            (rebuilt
+              ? "\nContext: rebuilt for the new emulation — cookies, storage and page state from earlier calls in this session are gone" +
+                (authenticated ? " (the storage state is loaded again)" : "")
+              : "") +
             `\nBrowser: ${browserMode}` +
             (authenticated
               ? "\n(authenticated session: storage state loaded)"

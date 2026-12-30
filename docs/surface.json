@@ -308,6 +308,10 @@
             "type": "string"
           },
           {
+            "name": "locale",
+            "type": "string"
+          },
+          {
             "name": "no-annotate",
             "type": "boolean"
           },
@@ -355,6 +359,10 @@
           },
           {
             "name": "timeout",
+            "type": "string"
+          },
+          {
+            "name": "timezone-id",
             "type": "string"
           },
           {
@@ -433,6 +441,10 @@
             "type": "string"
           },
           {
+            "name": "locale",
+            "type": "string"
+          },
+          {
             "name": "name",
             "type": "string"
           },
@@ -488,6 +500,10 @@
           },
           {
             "name": "timeout",
+            "type": "string"
+          },
+          {
+            "name": "timezone-id",
             "type": "string"
           },
           {
@@ -636,6 +652,10 @@
             "type": "string"
           },
           {
+            "name": "locale",
+            "type": "string"
+          },
+          {
             "name": "name",
             "type": "string"
           },
@@ -691,6 +711,10 @@
           },
           {
             "name": "timeout",
+            "type": "string"
+          },
+          {
+            "name": "timezone-id",
             "type": "string"
           },
           {
@@ -777,6 +801,10 @@
             "type": "string"
           },
           {
+            "name": "locale",
+            "type": "string"
+          },
+          {
             "name": "no-annotate",
             "type": "boolean"
           },
@@ -828,6 +856,10 @@
           },
           {
             "name": "timeout",
+            "type": "string"
+          },
+          {
+            "name": "timezone-id",
             "type": "string"
           },
           {
@@ -949,6 +981,10 @@
             "type": "string"
           },
           {
+            "name": "locale",
+            "type": "string"
+          },
+          {
             "name": "no-config",
             "type": "boolean"
           },
@@ -993,6 +1029,10 @@
           },
           {
             "name": "timeout",
+            "type": "string"
+          },
+          {
+            "name": "timezone-id",
             "type": "string"
           },
           {
@@ -1075,6 +1115,10 @@
             "type": "string"
           },
           {
+            "name": "locale",
+            "type": "string"
+          },
+          {
             "name": "no-config",
             "type": "boolean"
           },
@@ -1114,6 +1158,10 @@
           },
           {
             "name": "timeout",
+            "type": "string"
+          },
+          {
+            "name": "timezone-id",
             "type": "string"
           },
           {
@@ -1242,6 +1290,10 @@
             "type": "string"
           },
           {
+            "name": "locale",
+            "type": "string"
+          },
+          {
             "name": "no-config",
             "type": "boolean"
           },
@@ -1281,6 +1333,10 @@
           },
           {
             "name": "timeout",
+            "type": "string"
+          },
+          {
+            "name": "timezone-id",
             "type": "string"
           },
           {
@@ -1450,6 +1506,10 @@
             "type": "string"
           },
           {
+            "name": "locale",
+            "type": "string"
+          },
+          {
             "name": "md",
             "type": "boolean"
           },
@@ -1501,6 +1561,10 @@
           },
           {
             "name": "timeout",
+            "type": "string"
+          },
+          {
+            "name": "timezone-id",
             "type": "string"
           },
           {
@@ -1591,6 +1655,10 @@
             "type": "string"
           },
           {
+            "name": "locale",
+            "type": "string"
+          },
+          {
             "name": "no-config",
             "type": "boolean"
           },
@@ -1634,6 +1702,10 @@
           },
           {
             "name": "timeout",
+            "type": "string"
+          },
+          {
+            "name": "timezone-id",
             "type": "string"
           },
           {
@@ -1707,6 +1779,10 @@
             "type": "string"
           },
           {
+            "name": "locale",
+            "type": "string"
+          },
+          {
             "name": "no-config",
             "type": "boolean"
           },
@@ -1746,6 +1822,10 @@
           },
           {
             "name": "timeout",
+            "type": "string"
+          },
+          {
+            "name": "timezone-id",
             "type": "string"
           },
           {
@@ -1828,6 +1908,10 @@
             "type": "string"
           },
           {
+            "name": "locale",
+            "type": "string"
+          },
+          {
             "name": "no-config",
             "type": "boolean"
           },
@@ -1871,6 +1955,10 @@
           },
           {
             "name": "timeout",
+            "type": "string"
+          },
+          {
+            "name": "timezone-id",
             "type": "string"
           },
           {
@@ -1949,6 +2037,10 @@
             "type": "string"
           },
           {
+            "name": "locale",
+            "type": "string"
+          },
+          {
             "name": "name",
             "type": "string"
           },
@@ -2004,6 +2096,10 @@
           },
           {
             "name": "timeout",
+            "type": "string"
+          },
+          {
+            "name": "timezone-id",
             "type": "string"
           },
           {
@@ -2854,6 +2950,10 @@
               "description": "Emulate a device so the tree reflects the mobile/tablet layout. A Playwright device name, e.g. 'iPhone 13', 'Pixel 7', 'iPad Pro 11'. Omit for desktop.",
               "type": "string"
             },
+            "locale": {
+              "description": "The page's language, as a BCP 47 tag, e.g. 'fr-FR'. Sets navigator.language, Accept-Language and the default of every Intl formatter, so dates, numbers and text the page formats for its reader reach the tree as that reader hears them. Chromium's own control names (a date field's 'Day', 'Month', 'Year') stay in the browser's language. Omit for the browser's default. Changing it rebuilds the session's context, like `device`. Refused when the server is attached over REAL_A11Y_MCP_CDP.",
+              "type": "string"
+            },
             "session": {
               "default": "default",
               "description": "Named browser session to use (1-32 characters from A-Z, a-z, 0-9, _ and -). Separate names are independent live pages with their own checkpoints; calls within one session run one at a time, different sessions run in parallel. Omit for the default session.",
@@ -2871,6 +2971,10 @@
               "maximum": 120000,
               "minimum": 0,
               "type": "integer"
+            },
+            "timezoneId": {
+              "description": "The page's time zone, as an IANA name, e.g. 'Asia/Tokyo'. Omit for the time zone of the machine running the server. Changing it rebuilds the session's context, like `device`. Refused when the server is attached over REAL_A11Y_MCP_CDP.",
+              "type": "string"
             },
             "url": {
               "description": "Absolute URL to open.",

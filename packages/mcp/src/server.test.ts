@@ -814,6 +814,61 @@ describe("MCP server wiring", () => {
     expect(textOf(res)).toMatch(/\[iPhone 13\]/);
   });
 
+  it("open_page forwards a locale and time zone and names each one", async () => {
+    const client = await connect(session);
+    const res = await client.callTool({
+      name: "open_page",
+      arguments: {
+        url: "https://example.com/",
+        locale: "fr-FR",
+        timezoneId: "Asia/Tokyo",
+      },
+    });
+    expect(session.opened[0]?.options).toMatchObject({
+      locale: "fr-FR",
+      timezoneId: "Asia/Tokyo",
+    });
+    expect(textOf(res)).toMatch(
+      /\nTitle: Fake Title\nLocale: fr-FR\nTime zone: Asia\/Tokyo\nBrowser: /,
+    );
+  });
+
+  it("open_page says so when a new emulation rebuilt the session's context", async () => {
+    // Stands in for BrowserSession: a context exists after the first open,
+    // and a different locale replaces it.
+    let locale: string | undefined | null = null;
+    const keyed = Object.assign(session, {
+      open: async (url: string, options?: OpenOptions) => {
+        const contextRebuilt = locale !== null && locale !== options?.locale;
+        locale = options?.locale;
+        return { title: "Fake Title", url, contextRebuilt };
+      },
+    });
+    const client = await connect(keyed);
+    const open = async (args: Record<string, unknown>) =>
+      textOf(
+        await client.callTool({
+          name: "open_page",
+          arguments: { url: "https://example.com/", ...args },
+        }),
+      );
+    // The first open has nothing to lose, and the same emulation reuses it.
+    expect(await open({ locale: "fr-FR" })).not.toMatch(/Context:/);
+    expect(await open({ locale: "fr-FR" })).not.toMatch(/Context:/);
+    expect(await open({ locale: "de-DE" })).toMatch(
+      /\nContext: rebuilt for the new emulation — cookies, storage and page state from earlier calls in this session are gone\n/,
+    );
+  });
+
+  it("open_page prints no locale or time zone line when none was asked for", async () => {
+    const client = await connect(session);
+    const res = await client.callTool({
+      name: "open_page",
+      arguments: { url: "https://example.com/" },
+    });
+    expect(textOf(res)).not.toMatch(/Locale:|Time zone:/);
+  });
+
   it("audit_page forwards the rule subset to the native audit", async () => {
     // Violates BOTH rules: h1 → h3 skips a level, and the button is unlabeled.
     session.nativeTreeResponse = nativeTree([

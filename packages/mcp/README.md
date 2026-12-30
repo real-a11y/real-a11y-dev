@@ -265,6 +265,11 @@ Chromium only.
   the tree users on that device actually get — a responsive site can differ
   substantially from desktop (hamburger nav, hidden content, touch-only
   controls). Open the same URL at desktop and `device: "iPhone 13"` to diff them.
+- **`open_page`'s `locale` / `timezoneId`** (`"fr-FR"`, `"Asia/Tokyo"`) open the
+  page in its readers' language and time zone, so a date or price the page
+  formats in the browser reaches the tree as they hear it, not as it renders on
+  the machine running the server. Changing either rebuilds the session's
+  context, like `device`.
 
 ## How it works
 

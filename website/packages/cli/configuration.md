@@ -185,6 +185,22 @@ Emulate a Playwright device profile — `"iPhone 13"`, `"Pixel 7"` — to audit 
 
 Explicit viewport as `WIDTHxHEIGHT`, e.g. `"1280x800"`. Suppressed, with a warning, when you pass `--cdp`.
 
+### `locale`
+
+**`locale: string`** — flag `--locale` · default: unset (the browser's language) · applies to `audit`, `inspect`, the view commands, `snapshot`
+
+The page's language as a BCP 47 tag, e.g. `"fr-FR"`, so dates, numbers and text the page formats for its reader reach the tree as that reader hears them. Suppressed when you pass `--cdp` (the attached browser keeps its own language), with a warning that names it.
+
+### `timezoneId`
+
+**`timezoneId: string`** — flag `--timezone-id` · default: unset (the machine's time zone) · applies to `audit`, `inspect`, the view commands, `snapshot`
+
+The page's time zone as an IANA name, e.g. `"Asia/Tokyo"`. Suppressed, with a warning, when you pass `--cdp`.
+
+```json
+{ "defaults": { "locale": "fr-FR", "timezoneId": "Asia/Tokyo" } }
+```
+
 ### `waitUntil`
 
 **`waitUntil: string`** — flag `--wait-until` · default `load` · applies to `audit`, `inspect`, the view commands, `snapshot`, `login`
