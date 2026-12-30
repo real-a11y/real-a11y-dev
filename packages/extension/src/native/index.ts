@@ -288,8 +288,7 @@ export function registerNativeMode(): void {
               session,
               tabId,
               (t) => readNativeTreeChecked(t, options),
-              log,
-              { retryDrop: !message.auto, respectCancel: message.auto },
+              { log, retryDrop: !message.auto, respectCancel: message.auto },
             );
             if (!outcome.ok || !value) {
               // An automatic read the user's Cancel cut short says so, so the
@@ -467,8 +466,8 @@ export function registerNativeMode(): void {
                   await arm(false);
                 }
               },
-              log,
               {
+                log,
                 ...(isOverlay && message.requestId !== undefined
                   ? {
                       stillWanted: () =>
@@ -539,14 +538,13 @@ export function registerNativeMode(): void {
                       timedOut = true;
                     },
                   }),
-                log,
                 // Never re-arm a pick on our own after Chrome detached it. A
                 // detach whose reason `detachEndsPick` knows ends the pick as
                 // a cancel, armed or still being armed. What still arrives as
                 // a drop is an unknown reason, or a setup the session dropped
                 // under with no reason ever coming. Attaching again undoes
                 // neither, and could re-attach over the user's Cancel.
-                { pick: true, retryDrop: false },
+                { log, pick: true, retryDrop: false },
               );
               // Kept apart all the way to the panel: a failure to attach or
               // arm (`outcome.ok === false`) is not the user pressing Escape
@@ -605,6 +603,12 @@ export function registerNativeMode(): void {
   });
 }
 
+/** How {@link withRecovery} books one operation, and where it records a
+ *  refusal: with no `log`, a refusal is returned unrecorded. */
+interface RecoveryOptions extends OperationOptions {
+  log?: DogfoodLog;
+}
+
 /**
  * The single funnel every native operation passes through: capability
  * pre-flight, attach with one retry, and the reattach accounting.
@@ -624,8 +628,7 @@ export async function withRecovery<T>(
   session: NativeDebuggerSession,
   tabId: number,
   fn: (t: import("./native-core.js").CdpTransport) => Promise<T>,
-  log?: DogfoodLog,
-  opts: OperationOptions = {},
+  { log, ...opts }: RecoveryOptions = {},
 ): Promise<{
   outcome: { ok: boolean; error?: string; reason?: NativeUnavailableReason };
   value?: T;
