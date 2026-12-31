@@ -36,6 +36,37 @@ interface OverlayAnswer {
   reason?: string;
 }
 
+/** Whether an overlay may be drawn now: a tree was read, and nothing is in
+ *  the way (see the file comment). */
+function canDraw(
+  s: NativeOverlayInputs,
+): s is NativeOverlayInputs & { tabId: number } {
+  return (
+    s.tabId !== undefined && !s.busy && !s.curtainOn && !s.userOpInFlight()
+  );
+}
+
+/** Ask the service worker for one overlay. No answer, or a send that failed,
+ *  reads as an empty answer: the overlay drew nothing. */
+function sendOverlay(request: {
+  tabId: number;
+  nodeId: string;
+  action: "reveal" | "preview";
+  requestId: number;
+}): Promise<OverlayAnswer> {
+  return chrome.runtime
+    .sendMessage({
+      type: "NATIVE_ACT",
+      tabId: request.tabId,
+      nodeId: request.nodeId,
+      action: request.action,
+      silent: true,
+      requestId: request.requestId,
+    })
+    .then((r: OverlayAnswer | undefined) => r ?? {})
+    .catch((): OverlayAnswer => ({}));
+}
+
 export function useNativeOverlay(inputs: NativeOverlayInputs) {
   // Read at call time, so the callbacks below keep one identity: the tree
   // view calls them from timers, and a fresh identity there would reveal
@@ -60,25 +91,9 @@ export function useNativeOverlay(inputs: NativeOverlayInputs) {
   const outlineTab = useRef<number | null>(null);
   const leaves = useRef(0);
 
-  const canDraw = (
-    s: NativeOverlayInputs,
-  ): s is NativeOverlayInputs & {
-    tabId: number;
-  } => s.tabId !== undefined && !s.busy && !s.curtainOn && !s.userOpInFlight();
-
   const ask = (tabId: number, nodeId: string, action: "reveal" | "preview") => {
     const requestId = ++lastRequest.current;
-    const answer = chrome.runtime
-      .sendMessage({
-        type: "NATIVE_ACT",
-        tabId,
-        nodeId,
-        action,
-        silent: true,
-        requestId,
-      })
-      .then((r: OverlayAnswer | undefined) => r ?? {})
-      .catch((): OverlayAnswer => ({}));
+    const answer = sendOverlay({ tabId, nodeId, action, requestId });
     return { requestId, answer };
   };
 

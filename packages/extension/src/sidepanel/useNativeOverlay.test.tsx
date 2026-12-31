@@ -88,6 +88,63 @@ describe("useNativeOverlay", () => {
     expect(acts()).toEqual([]);
   });
 
+  it.each([
+    ["no tree has been read", { tabId: undefined }],
+    ["the panel is busy", { busy: true }],
+    ["Screen Curtain is on", { curtainOn: true }],
+    ["the user's read or action is in flight", { userOpInFlight: () => true }],
+  ] as const)("reveals nothing while %s", (_why, over) => {
+    mount(over);
+    overlay.reveal("ax-dom-5");
+    expect(sent).toEqual([]);
+  });
+
+  it("sends each overlay request silent, with its tab, row and request id", () => {
+    mount();
+    overlay.reveal("ax-dom-5");
+    overlay.preview("ax-dom-6");
+    expect(acts()).toEqual([
+      {
+        type: "NATIVE_ACT",
+        tabId: 7,
+        nodeId: "ax-dom-5",
+        action: "reveal",
+        silent: true,
+        requestId: 1,
+      },
+      {
+        type: "NATIVE_ACT",
+        tabId: 7,
+        nodeId: "ax-dom-6",
+        action: "preview",
+        silent: true,
+        requestId: 2,
+      },
+    ]);
+  });
+
+  it.each([
+    ["no answer", () => Promise.resolve(undefined)],
+    ["a failed send", () => Promise.reject(new Error("no receiver"))],
+  ])("reads %s as an overlay that drew nothing", async (_what, reply) => {
+    mount();
+    chrome.runtime.sendMessage = vi.fn((message: Record<string, unknown>) => {
+      sent.push(message);
+      return message.type === "NATIVE_ACT" ? reply() : Promise.resolve();
+    }) as unknown as typeof chrome.runtime.sendMessage;
+    overlay.reveal("ax-dom-5");
+    overlay.preview("ax-dom-6");
+    overlay.preview(null);
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    // The leave clears, and so does the preview that settled after it, as
+    // any late preview does. The reveal, not a success, clears nothing.
+    expect(clears()).toEqual([
+      { type: "CLEAR_HIGHLIGHT", tabId: 7 },
+      { type: "CLEAR_HIGHLIGHT", tabId: 7 },
+    ]);
+    expect(announce).not.toHaveBeenCalled();
+  });
+
   it("previews nothing for a row with no backing element", () => {
     mount();
     overlay.preview("ax-12");
