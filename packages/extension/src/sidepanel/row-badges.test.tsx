@@ -46,6 +46,7 @@ describe("nativeStateBadges: keys read from the page", () => {
         setsize: "20",
         placeholder: "Search",
       },
+      { placeholderShown: true },
     );
     expect(badges.map((b) => b.label)).toEqual([
       "current=page",
