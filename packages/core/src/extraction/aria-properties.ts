@@ -216,9 +216,7 @@ const AUTOCOMPLETE_ROLES: ReadonlySet<string> = new Set([
 ]);
 
 function token(element: Element, name: string): string | null {
-  const raw = safeGetAttribute(element, name);
-  const t = raw === null ? "" : raw.trim().toLowerCase();
-  return t === "" ? null : t;
+  return attributeToken((attr) => safeGetAttribute(element, attr), name);
 }
 
 function textProperties(element: Element, role: string) {

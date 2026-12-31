@@ -53,6 +53,10 @@ describe("nativeStateBadges: keys read from the page", () => {
       "posinset=3",
       "setsize=20",
     ]);
+    // A row that does not show the hint keeps the badge.
+    expect(
+      nativeStateBadges({}, { placeholder: "Search" }).map((b) => b.label),
+    ).toEqual(["placeholder=Search"]);
     expect(badges[0]).toMatchObject({
       keyState: true,
       field: "states.current",

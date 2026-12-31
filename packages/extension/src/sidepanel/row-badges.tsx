@@ -35,9 +35,22 @@ export function stateBadgeClass(key: string, value: string | boolean): string {
 }
 
 /** A property the row shows another way: a heading's level (its `H2`
- *  badge) and a field's placeholder (the hint `NativeRowLabel` shows). */
-function hasOwnBadge(key: string, headingLevel: string | undefined): boolean {
-  return key === "placeholder" || (key === "level" && !!headingLevel);
+ *  badge) and, when the row shows its hint, a field's placeholder. */
+function hasOwnBadge(
+  key: string,
+  { headingLevel, placeholderShown }: BadgeOptions,
+): boolean {
+  return (
+    (key === "placeholder" && placeholderShown === true) ||
+    (key === "level" && !!headingLevel)
+  );
+}
+
+/** What else on the row says what a badge would. */
+interface BadgeOptions {
+  headingLevel?: string;
+  /** The row shows the field's placeholder hint (`NativeRowLabel`). */
+  placeholderShown?: boolean;
 }
 
 /**
@@ -51,7 +64,7 @@ function hasOwnBadge(key: string, headingLevel: string | undefined): boolean {
 export function nativeStateBadges(
   states: Record<string, string | boolean> | undefined,
   properties: Record<string, string> | undefined,
-  { headingLevel }: { headingLevel?: string } = {},
+  options: BadgeOptions = {},
 ): StateBadge[] {
   const badges: StateBadge[] = [];
   for (const [key, value] of Object.entries(states ?? {})) {
@@ -77,7 +90,7 @@ export function nativeStateBadges(
   // (`multiselectable=false` on every listbox, `atomic=false` on a log) is
   // Chromium's default and says nothing, as a false state doesn't.
   for (const [key, value] of Object.entries(properties ?? {})) {
-    if (value === "false" || hasOwnBadge(key, headingLevel)) continue;
+    if (value === "false" || hasOwnBadge(key, options)) continue;
     badges.push({
       label: `${key}=${value}`,
       cls: "sn-state--info",
