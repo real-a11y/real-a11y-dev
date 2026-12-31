@@ -22,9 +22,11 @@
  *                                before the page's own scripts, on each load (e.g. to set the
  *                                sessionStorage a dev-only layer reads). Operator-set, never a
  *                                tool parameter. A missing or unparsable file refuses to start.
- *   REAL_A11Y_MCP_ALLOWED_ORIGINS  Comma-separated origins extraction is restricted to when a
- *                                storage state is loaded (origin pinning). Strongly recommended
+ *   REAL_A11Y_MCP_ALLOWED_ORIGINS  Comma-separated origins extraction is restricted to (origin
+ *                                pinning), with or without a storage state. Strongly recommended
  *                                with STORAGE_STATE so a redirect can't audit an unintended site.
+ *
+ * The startup banner on stderr names the browser and the audit origins on every start.
  *   REAL_A11Y_CHROME_PATH        Launch this Chrome binary instead of Playwright's bundled
  *                                Chromium (e.g. a system Chrome). Ignored under CDP. A bad path
  *                                refuses to start rather than silently falling back.
@@ -49,10 +51,20 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 
 import {
   BrowserSession,
+  browserLine,
+  chromeCacheDir,
+  playwrightChromiumPath,
+  playwrightVersion,
   readInitScript,
   resolveChromeExecutable,
 } from "@real-a11y-dev/browser";
 
+import {
+  bannerText,
+  describeBrowser,
+  type BannerFacts,
+  type BrowserFacts,
+} from "./banner.js";
 import {
   assertValidStorageState,
   envFlag,
@@ -156,8 +168,10 @@ async function main(): Promise<void> {
   const transport = new StdioServerTransport();
   await server.connect(transport);
 
-  writeBanner({
+  await writeBanner({
+    cdpEndpoint,
     chrome,
+    headful,
     redactInput,
     initScriptPath,
     storageState,
@@ -166,48 +180,23 @@ async function main(): Promise<void> {
 }
 
 /** The operator-facing startup lines, on stderr (stdout is the protocol). */
-function writeBanner({
+async function writeBanner({
+  cdpEndpoint,
   chrome,
-  redactInput,
-  initScriptPath,
-  storageState,
-  allowedOrigins,
-}: {
-  chrome: ReturnType<typeof resolveChromeExecutable>;
-  redactInput: boolean;
-  initScriptPath: string | undefined;
-  storageState: string | undefined;
-  allowedOrigins: readonly string[];
-}): void {
-  // stdout is the protocol channel — log to stderr only.
-  process.stderr.write("real-a11y MCP server running on stdio\n");
-  if (chrome) {
-    process.stderr.write(
-      `  browser: ${chrome.executablePath} (${chrome.source})\n`,
-    );
-  }
-  if (redactInput) {
-    process.stderr.write(
-      "  strict mode (REAL_A11Y_REDACT_INPUT): field values and rich-text editor content are withheld from every result\n",
-    );
-  }
-  if (initScriptPath) {
-    process.stderr.write(
-      `  init script: ${initScriptPath} runs in every page before its own scripts\n`,
-    );
-  }
-  if (storageState) {
-    // Operator-facing: confirm the session is armed. The path is fine to log;
-    // the file's contents (tokens) never are.
-    process.stderr.write(
-      `  authenticated session: storage state loaded from ${storageState}\n`,
-    );
-    process.stderr.write(
-      allowedOrigins.length
-        ? `  audit origins restricted to: ${allowedOrigins.join(", ")}\n`
-        : `  warning: no REAL_A11Y_MCP_ALLOWED_ORIGINS set — audits aren't origin-pinned; a redirect could audit another site with this session.\n`,
-    );
-  }
+  headful,
+  ...rest
+}: Omit<BannerFacts, "browser"> &
+  Pick<BrowserFacts, "cdpEndpoint" | "chrome" | "headful">): Promise<void> {
+  const browser = await describeBrowser({
+    cdpEndpoint,
+    chrome,
+    headful,
+    browserLine,
+    playwrightVersion,
+    chromeCacheDir,
+    playwrightChromiumPath,
+  });
+  process.stderr.write(bannerText({ browser, ...rest }));
 }
 
 main().catch((err) => {

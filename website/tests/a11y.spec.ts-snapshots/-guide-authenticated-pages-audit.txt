@@ -114,7 +114,7 @@ main
     code "2"
     text ") rather than silently auditing wherever it landed:"
   button "Copy Code"
-  code "real-a11y: error: Refusing to audit https://elsewhere.example: not an allowed audit origin under an authenticated session (a redirect may have left the intended site). hint: the page redirected off the audited origin; pass --audit-origin <origin> if that's expected."
+  code "real-a11y: error: Refusing to audit https://elsewhere.example: not an allowed audit origin (a redirect may have left the intended site). hint: the page redirected off the audited origin; pass --audit-origin <origin> if that's expected."
   paragraph "This is a safeguard: a saved session carries live cookies, and a stray or hostile redirect to another cookie-matching origin could otherwise pull an unintended authenticated page into your report. If the redirect is legitimate — an SSO bounce that ends on a second origin — allow it explicitly:"
   button "Copy Code"
   code "real-a11y audit https://app.example.com/dashboard \ --storage-state auth.json --audit-origin https://auth.example.com"

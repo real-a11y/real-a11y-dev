@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  browserLine,
   CHROME_MANIFEST_VERSION,
   type BrowserSession,
 } from "@real-a11y-dev/browser";
@@ -22,7 +23,6 @@ import {
   readPlaywrightVersion,
 } from "./playwright-resolve.js";
 import {
-  browserLine,
   createSession,
   nativeTree,
   openPage,

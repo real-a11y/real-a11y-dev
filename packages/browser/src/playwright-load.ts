@@ -72,6 +72,23 @@ export async function loadPlaywright(
 }
 
 /**
+ * The installed Playwright's version, resolved the same way as
+ * {@link loadPlaywright}, or `undefined` when there is none to load.
+ */
+export function playwrightVersion(
+  fromUrl: string = import.meta.url,
+): string | undefined {
+  try {
+    const pkg = createRequire(fromUrl)("playwright/package.json") as {
+      version?: string;
+    };
+    return pkg.version;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * The Chromium executable Playwright launches when it is given no
  * `executablePath`. Playwright names the path it expects whether or not that
  * revision is downloaded, which is the point: a missing one is the version
