@@ -270,7 +270,11 @@ function registerDiffFindings(
           base.states !== true && !otherPage
             ? `Note: checkpoint "${name}" carries no {…} states blocks (captured with states: false, or imported from an artifact from before them), so the current page was read without them too, and the structural summary compares no states: a checkbox that flipped or a disclosure that collapsed does not show. A checkpoint captured with states on compares them.`
             : undefined;
-        const result = diffCheckpointPages(base.page, head);
+        // The re-read printed values exactly when it was asked to, above.
+        const result = diffCheckpointPages(base.page, head, {
+          base: base.values === true,
+          head: base.values === true && !redactInput,
+        });
         // A check skipped on either side (a modal dialog open) was left out of
         // both by the diff, so its finding reads as neither fixed nor new.
         const skipNote = notComparedNote(result, {
@@ -330,7 +334,10 @@ function registerCheckpointDiffs(
         // Two different routes get no structural summary, so the states note,
         // which explains tree lines, would describe nothing in the output.
         const otherPage = differentUrl(b.page, h.page);
-        const result = diffLabeledCheckpoints(b.page, h.page);
+        const result = diffLabeledCheckpoints(b.page, h.page, {
+          base: b.values === true,
+          head: h.values === true,
+        });
         const mismatch = excludeMismatch(b.page, h.page);
         const note = [
           // One list for both sides, or a note naming the two.

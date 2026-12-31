@@ -41,6 +41,7 @@ import {
   outlineHeadings,
   parseRoleLine,
   plural,
+  soleRolePairs,
   tabStops,
   take,
   takeByRoleName,
@@ -48,6 +49,7 @@ import {
   toMultiset,
   withCount,
 } from "./views-summary-lines.js";
+import { liveRegionStage } from "./views-summary-live.js";
 import {
   outlineLeftovers,
   outlineLevelChanges,
@@ -80,6 +82,9 @@ export type ViewChangeKind =
   | "tab-order-reordered"
   | "interactive-added"
   | "interactive-removed"
+  | "live-region-removed"
+  | "live-region-added"
+  | "live-region-changed"
   | "state-changed"
   | "other";
 
@@ -93,13 +98,19 @@ export interface ViewChange {
   role?: string;
   /** Raw accessible name, unescaped (page content — escape before markdown). */
   name?: string;
-  /** Level ("h2"), old name, or the old `{…}` states block's contents
+  /** Live-region statements: the quoted string on the region's own line,
+   * unescaped. Absent when the line carries none. Not necessarily an
+   * accessible name: the live roles are named by their author only, and a
+   * tree line shows the text beneath an unnamed region in its place. */
+  text?: string;
+  /** Level ("h2"), old name, a live region's old text, or the old `{…}`
+   * states block's contents
    * (`""` for none), depending on kind. A `state-changed` statement leaves
    * both `from` and `to` out when several same-name lines changed together:
    * its `message` lists each side's blocks then. */
   from?: string;
-  /** Level ("h3"), new name, or the new states block's contents, depending
-   * on kind; see `from`. */
+  /** Level ("h3"), new name, a live region's new text, or the new states
+   * block's contents, depending on kind; see `from`. */
   to?: string;
   /** Tab stops: 1-based position, only when unambiguous. */
   position?: number;
@@ -129,6 +140,10 @@ export interface SummarizeViewsInput {
    * skip the same lines, or ignored (volatile) lines resurface as phantom
    * reorders and wrong stop counts. */
   ignore?: (trimmedLine: string) => boolean;
+  /** Whether each side's views print field values (the artifact's
+   * `meta.values`). Only on such a side is a trailing ` = "…"` a value: names
+   * are not escaped, so elsewhere it is part of the name. Default: neither. */
+  values?: { base?: boolean; pr?: boolean };
 }
 
 /** Importance order — most alarming first; removals before additions
@@ -144,6 +159,9 @@ export const VIEW_CHANGE_ORDER: readonly ViewChangeKind[] = [
   "heading-order-changed",
   "landmark-added",
   "focus-stop-added",
+  "live-region-removed",
+  "live-region-added",
+  "live-region-changed",
   "heading-removed",
   "heading-added",
   "heading-renamed",
@@ -161,43 +179,6 @@ const LANDMARK_ROLES: ReadonlySet<string> = new Set(
   ROLE_FILTER_GROUPS["landmark"] ?? [],
 );
 
-/**
- * The 1:1 rename candidates between two multisets: one pair per role that has
- * exactly one distinct added line and one distinct removed line, each present
- * once. Roles outside `roles` (when given) are skipped. Any ambiguity yields no
- * pair, so those lines fall through to add/remove. Reads only; the caller
- * consumes whichever pairs it accepts.
- */
-function soleRolePairs(
-  added: Multiset,
-  removed: Multiset,
-  roles?: ReadonlySet<string>,
-): { role: string; before: string; after: string }[] {
-  const byRole = new Map<string, { added: string[]; removed: string[] }>();
-  const bucket = (role: string) => {
-    let b = byRole.get(role);
-    if (!b) byRole.set(role, (b = { added: [], removed: [] }));
-    return b;
-  };
-  for (const key of added.keys()) {
-    const { role } = parseRoleLine(key);
-    if (!roles || roles.has(role)) bucket(role).added.push(key);
-  }
-  for (const key of removed.keys()) {
-    const { role } = parseRoleLine(key);
-    if (!roles || roles.has(role)) bucket(role).removed.push(key);
-  }
-  const pairs: { role: string; before: string; after: string }[] = [];
-  for (const [role, b] of byRole) {
-    if (b.added.length !== 1 || b.removed.length !== 1) continue;
-    const [after] = b.added;
-    const [before] = b.removed;
-    if (added.get(after) !== 1 || removed.get(before) !== 1) continue;
-    pairs.push({ role, before, after });
-  }
-  return pairs;
-}
-
 // ── the pipeline ─────────────────────────────────────────────────────────────
 
 /** What every stage reads and the changes it appends to. */
@@ -209,6 +190,8 @@ interface PipelineCtx {
   baseStops: ReturnType<typeof tabStops>;
   prStops: ReturnType<typeof tabStops>;
   changes: ViewChange[];
+  /** Whether each side's tree prints field values (`= "…"`). */
+  values: { base: boolean; pr: boolean };
   /** A stop or landmark renamed whose block changed too reports a state
    * change as well; tallied here, pushed once the stages that rename are
    * done. */
@@ -451,6 +434,10 @@ export function summarizeViews(input: SummarizeViewsInput): ViewChange[] {
     baseStops,
     prStops,
     changes,
+    values: {
+      base: input.values?.base === true,
+      pr: input.values?.pr === true,
+    },
     renameStates: new Map(),
   };
 
@@ -467,10 +454,11 @@ export function summarizeViews(input: SummarizeViewsInput): ViewChange[] {
   tabRemovedStage(ctx);
   tabAddedStage(ctx);
 
-  // 2 — tree stage: landmarks, then interactive leftovers. Tree lines with
+  // 2 — tree stage: landmarks, then interactive leftovers, then live regions. Tree lines with
   // role `heading` are untouched here — the outline stage owns headings.
   landmarkRenameStage(ctx);
   treeAddRemoveStage(ctx);
+  liveRegionStage(m, changes, ctx);
 
   // Order matters: each outline stage consumes lines the previous one left.
   outlineLevelChanges(m, changes);

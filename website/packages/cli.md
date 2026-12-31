@@ -264,7 +264,9 @@ $ real-a11y diff base.json pr.json --explain
 ```
 
 `--explain` is opt-in because the statements are an interpretive layer; the
-default never makes a claim the diff can't back up. Anything the taxonomy doesn't
+default never makes a claim the diff can't back up. A live region (`alert`,
+`status`, `log`, `timer`, `marquee`) that appears, goes away or changes its text
+gets its own statement, such as `Alert added: "Payment failed."`. Anything the taxonomy doesn't
 recognize degrades to one honest `Other content changed` rollup — never silence.
 Structural changes are **advisory only**: they never affect the exit code.
 

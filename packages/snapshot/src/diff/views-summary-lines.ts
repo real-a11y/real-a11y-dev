@@ -147,6 +147,43 @@ export function takeGroup(ms: Multiset, group: RoleNameGroup): void {
   for (const key of group.keys) take(ms, key, ms.get(key) ?? 0);
 }
 
+/**
+ * The 1:1 rename candidates between two multisets: one pair per role that has
+ * exactly one distinct added line and one distinct removed line, each present
+ * once. Roles outside `roles` (when given) are skipped. Any ambiguity yields no
+ * pair, so those lines fall through to add/remove. Reads only; the caller
+ * consumes whichever pairs it accepts.
+ */
+export function soleRolePairs(
+  added: Multiset,
+  removed: Multiset,
+  roles?: ReadonlySet<string>,
+): { role: string; before: string; after: string }[] {
+  const byRole = new Map<string, { added: string[]; removed: string[] }>();
+  const bucket = (role: string) => {
+    let b = byRole.get(role);
+    if (!b) byRole.set(role, (b = { added: [], removed: [] }));
+    return b;
+  };
+  for (const key of added.keys()) {
+    const { role } = parseRoleLine(key);
+    if (!roles || roles.has(role)) bucket(role).added.push(key);
+  }
+  for (const key of removed.keys()) {
+    const { role } = parseRoleLine(key);
+    if (!roles || roles.has(role)) bucket(role).removed.push(key);
+  }
+  const pairs: { role: string; before: string; after: string }[] = [];
+  for (const [role, b] of byRole) {
+    if (b.added.length !== 1 || b.removed.length !== 1) continue;
+    const [after] = b.added;
+    const [before] = b.removed;
+    if (added.get(after) !== 1 || removed.get(before) !== 1) continue;
+    pairs.push({ role, before, after });
+  }
+  return pairs;
+}
+
 // ── raw-text scans ───────────────────────────────────────────────────────────
 
 export function rawLines(text: string, ignore: Ignore): string[] {
@@ -306,6 +343,34 @@ export const controlDesc = (role: string, name: string) =>
 
 export const headingDesc = (name: string) =>
   name === "" ? "(unnamed heading)" : `"${name}"`;
+
+/**
+ * The text on a live region's own line: its quoted string, without the
+ * ` = "value"` that `values` mode prints after it. Only a line printed with
+ * values (`values`) can carry one: names are not escaped, so on any other
+ * line a trailing `" = "…` is part of the text. The value is JSON-escaped,
+ * so it is read from the end, and only when it parses as one JSON string. A
+ * line with no quoted string has `""`.
+ */
+export function liveRegionText(line: string, values: boolean): string {
+  const name = parseRoleLine(line).name ?? "";
+  if (!values) return name;
+  const value = /" = "((?:[^"\\]|\\.)*)$/.exec(name);
+  if (value) {
+    try {
+      JSON.parse(`"${value[1]}"`);
+      return name.slice(0, value.index);
+    } catch {
+      // Not a value suffix: the quote belongs to the name.
+    }
+  }
+  return name;
+}
+
+/** A live region's text as its own line carries it. A bare line can still
+ * hold text on child lines (a `log`'s entries), so it isn't called empty. */
+export const liveTextDesc = (text: string) =>
+  text === "" ? "(no text on its line)" : `"${text}"`;
 
 export const nameDesc = (name: string) =>
   name === "" ? "(unnamed)" : `"${name}"`;

@@ -16,6 +16,7 @@ function summarize(
   base: Partial<RawViews>,
   pr: Partial<RawViews>,
   ignore?: (line: string) => boolean,
+  values?: { base?: boolean; pr?: boolean },
 ): ViewChange[] {
   const b: RawViews = { tree: "", outline: "", tabs: "", ...base };
   const p: RawViews = { tree: "", outline: "", tabs: "", ...pr };
@@ -24,7 +25,7 @@ function summarize(
     outline: diffViews(b.outline, p.outline, undefined, ignore),
     tabs: diffViews(b.tabs, p.tabs, stripTabIndex, ignore),
   };
-  return summarizeViews({ views, base: b, pr: p, ignore });
+  return summarizeViews({ views, base: b, pr: p, ignore, values });
 }
 
 const messages = (changes: ViewChange[]) => changes.map((c) => c.message);
@@ -935,6 +936,215 @@ describe("summarizeViews", () => {
       expect(kinds(changes)).not.toContain("state-changed");
       expect(kinds(changes)).toContain("interactive-removed");
       expect(kinds(changes)).toContain("interactive-added");
+    });
+  });
+
+  describe("live regions", () => {
+    // The tree text as both producers print it: a region's own line carries a
+    // quoted string only when its text sits on it (Chromium promotes a leaf's
+    // text; the DOM producer prints the same), so `log` or an `alert` holding
+    // a list prints bare, with its content on child lines.
+    const page = (extra: string) =>
+      `main\n  heading "Order" (level 1)\n  button "Place order"${extra}`;
+
+    it("names a status message that appears, with its text", () => {
+      const changes = summarize(
+        { tree: page("") },
+        { tree: page('\n  status "Order placed."') },
+      );
+      expect(changes).toEqual([
+        {
+          kind: "live-region-added",
+          view: "tree",
+          message: 'Status message added: "Order placed."',
+          role: "status",
+          text: "Order placed.",
+        },
+      ]);
+    });
+
+    it("names each live role in its own words", () => {
+      const changes = summarize(
+        { tree: page("") },
+        {
+          tree: page(
+            '\n  alert "Payment failed."\n  log\n  timer "1:00"\n  marquee "Sale"',
+          ),
+        },
+      );
+      expect(messages(changes)).toEqual([
+        'Alert added: "Payment failed."',
+        "Log added: (no text on its line)",
+        'Marquee added: "Sale"',
+        'Timer added: "1:00"',
+      ]);
+      expect(changes.find((c) => c.role === "log")).not.toHaveProperty("text");
+    });
+
+    it("names a message that goes away", () => {
+      const changes = summarize(
+        { tree: page('\n  status "Order placed."') },
+        { tree: page("") },
+      );
+      expect(changes).toEqual([
+        {
+          kind: "live-region-removed",
+          view: "tree",
+          message: 'Status message removed: "Order placed."',
+          role: "status",
+          text: "Order placed.",
+        },
+      ]);
+    });
+
+    it("pairs a region whose text changed, when it is the only one of its role that did", () => {
+      const changes = summarize(
+        { tree: page("\n  status") },
+        { tree: page('\n  status "Order placed."') },
+      );
+      expect(changes).toEqual([
+        {
+          kind: "live-region-changed",
+          view: "tree",
+          message:
+            'Status message changed: (no text on its line) → "Order placed."',
+          role: "status",
+          from: "",
+          to: "Order placed.",
+        },
+      ]);
+    });
+
+    it("does not guess which of several regions became which", () => {
+      const changes = summarize(
+        { tree: page('\n  status "Saving…"\n  status "Draft"') },
+        { tree: page('\n  status "Saved."\n  status "Published"') },
+      );
+      expect(kinds(changes)).toEqual([
+        "live-region-removed",
+        "live-region-removed",
+        "live-region-added",
+        "live-region-added",
+      ]);
+    });
+
+    it("coalesces identical regions with a count", () => {
+      const changes = summarize(
+        { tree: page("") },
+        { tree: page('\n  alert "Required"\n  alert "Required"') },
+      );
+      expect(changes).toEqual([
+        {
+          kind: "live-region-added",
+          view: "tree",
+          message: 'Alert added: "Required" (×2)',
+          role: "alert",
+          text: "Required",
+          count: 2,
+        },
+      ]);
+    });
+
+    it("leaves content inside a region to the rollup, which still counts it", () => {
+      // A multiset line carries no position, so a paragraph can't be pinned
+      // to the log it joined without guessing.
+      const changes = summarize(
+        { tree: 'log\n  paragraph "Hi"' },
+        { tree: 'log\n  paragraph "Hi"\n  paragraph "Hello there"' },
+      );
+      expect(kinds(changes)).toEqual(["other"]);
+    });
+
+    it("leaves alertdialog and plain generics alone", () => {
+      const changes = summarize(
+        { tree: "main" },
+        { tree: 'main\n  alertdialog "Delete?"\n  generic "Saved"' },
+      );
+      expect(kinds(changes)).toEqual(["other"]);
+    });
+
+    const bothValues = { base: true, pr: true };
+
+    it("reads a region's text without the value a values-mode line prints", () => {
+      const changes = summarize(
+        { tree: "main" },
+        { tree: 'main\n  status "Total" = "3"' },
+        undefined,
+        bothValues,
+      );
+      expect(changes).toEqual([
+        {
+          kind: "live-region-added",
+          view: "tree",
+          message: 'Status message added: "Total"',
+          role: "status",
+          text: "Total",
+        },
+      ]);
+    });
+
+    it('keeps a trailing ` = "…"` as text on a side captured without values', () => {
+      // Names are not escaped, so without values it can only be the text.
+      const changes = summarize(
+        { tree: 'status "Formula: "total" = "4"' },
+        { tree: 'status "Formula: "total" = "5"' },
+      );
+      expect(changes).toEqual([
+        {
+          kind: "live-region-changed",
+          view: "tree",
+          message:
+            'Status message changed: "Formula: "total" = "4" → "Formula: "total" = "5"',
+          role: "status",
+          from: 'Formula: "total" = "4',
+          to: 'Formula: "total" = "5',
+        },
+      ]);
+    });
+
+    it("leaves a region whose value alone changed to the rollup", () => {
+      // Not a message that went away and came back.
+      for (const [before, after] of [
+        ['status = "1"', 'status = "2"'],
+        ['status "Total" = "1"', 'status "Total" = "2"'],
+      ]) {
+        const changes = summarize(
+          { tree: before },
+          { tree: after },
+          undefined,
+          bothValues,
+        );
+        expect(kinds(changes)).toEqual(["other"]);
+        expect(changes[0]).toMatchObject({ added: 1, removed: 1 });
+      }
+    });
+
+    it("leaves a value-only change to the rollup when another region of the role appears", () => {
+      const changes = summarize(
+        { tree: 'main\n  log "Chat" = "Draft"' },
+        { tree: 'main\n  log "Chat" = "Sent"\n  log "Activity"' },
+        undefined,
+        bothValues,
+      );
+      expect(kinds(changes)).toEqual(["live-region-added", "other"]);
+      expect(changes[0]).toMatchObject({ text: "Activity" });
+      expect(changes[1]).toMatchObject({ added: 1, removed: 1 });
+    });
+
+    it("reports a state change that came with the text change", () => {
+      const changes = summarize(
+        { tree: 'status "Saving…" {busy}' },
+        { tree: 'status "Saved."' },
+      );
+      expect(kinds(changes)).toEqual(["live-region-changed", "state-changed"]);
+    });
+
+    it("reports a state-only change on a region as a state change", () => {
+      const changes = summarize(
+        { tree: 'status "Saved" {busy}' },
+        { tree: 'status "Saved"' },
+      );
+      expect(kinds(changes)).toEqual(["state-changed"]);
     });
   });
 
