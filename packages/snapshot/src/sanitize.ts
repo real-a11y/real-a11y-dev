@@ -186,7 +186,8 @@ function redactFragment(hash: string): string {
 
   const rebuilt = body.replace(
     FRAGMENT_PAIR_RE,
-    (match, separator: string, key: string, assign: string, value: string) => {
+    (...args: [string, string, string, string, string, ...unknown[]]) => {
+      const [match, separator, key, assign, value] = args;
       // A valueless key (`#a=1&token`) has nothing to leak; handing it a
       // fabricated `[REDACTED]` would report a secret that was never there.
       if (value === "") return match;

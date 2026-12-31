@@ -262,11 +262,6 @@
       "count": 1
     }
   },
-  "packages/snapshot/src/sanitize.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "packages/storybook-addon/src/manager.tsx": {
     "max-lines-per-function": {
       "count": 1
