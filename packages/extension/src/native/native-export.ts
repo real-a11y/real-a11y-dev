@@ -41,6 +41,9 @@ export function nativeToExtractionResult(
   // values out of anything posted, which also means a sensitive field can't
   // leak through an export. The DOM producer's export leaves them out too.
   for (const node of nodes.values()) {
+    // `properties` carries a field's `placeholder` (read from the page, like
+    // the DOM producer's): it stays out of the copied report too.
+    const { placeholder: _placeholder, ...properties } = node.properties ?? {};
     semanticNodes.set(node.id, {
       id: node.id,
       parentId: parentOf.get(node.id) ?? null,
@@ -51,7 +54,7 @@ export function nativeToExtractionResult(
         name: node.name,
         description: node.description ?? "",
         states: node.states ?? {},
-        properties: node.properties ?? {},
+        properties,
         isExposedToAT: true,
       },
     });

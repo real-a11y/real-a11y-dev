@@ -272,7 +272,7 @@ const KEYS = new Map<string, KeyRule>([
   ],
   [
     "current",
-    { kind: TOKEN_KIND, read: (a) => a.states["current"], producers: "dom" },
+    { kind: TOKEN_KIND, read: (a) => a.states["current"], producers: "both" },
   ],
   [
     "disabled",

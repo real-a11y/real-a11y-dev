@@ -11,6 +11,7 @@ import {
   domChoiceReads,
   domLabels,
   LOCATOR_BOUNDARY,
+  nativePageAttributes,
   opensFieldInternals,
   PANEL_HOST_ATTRIBUTE,
 } from "@real-a11y-dev/core";
@@ -166,6 +167,7 @@ export async function enrichFromDom(
   ): string | undefined => {
     if (!node.nodeName) return undefined;
     const ariaValueText = attributeOf(node, "aria-valuetext");
+    const pageAttributes = nativePageAttributes(node.attributes ?? []);
     const labels = labelsOf(id) ?? [];
     const path = buildCssPath(node, locators.adapter);
     const locator =
@@ -179,6 +181,7 @@ export async function enrichFromDom(
       attributes: allowlistAttributes(node.attributes ?? []),
       locator,
       ...(ariaValueText !== null ? { ariaValueText } : {}),
+      ...(pageAttributes ? { pageAttributes } : {}),
       ...(host !== undefined ? { fieldHost: host } : {}),
       ...(labels.length > 0 ? { labels } : {}),
     });

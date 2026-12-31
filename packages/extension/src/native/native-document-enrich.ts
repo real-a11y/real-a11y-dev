@@ -7,6 +7,7 @@
 
 import {
   indexNativeAX,
+  nativePageFacets,
   normalizeNativeAX,
   sensitiveChoiceRoots,
   withholdSensitiveFieldNames,
@@ -96,6 +97,18 @@ export function enrichDocumentNodes(
       ? axFacets(raw)
       : { states: {}, properties: {}, description: "" };
     const relations = raw ? nativeRelations(raw, keptIds) : undefined;
+    // What CDP never sends, from the DOM walk this read already made,
+    // decoded against the role the tree prints. Before the withholding
+    // below: `current` is a choice state.
+    const read =
+      raw && node.backendDOMNodeId !== null
+        ? internals?.pageReadOf(node.backendDOMNodeId)
+        : undefined;
+    if (read) {
+      const page = nativePageFacets(read.attributes, read.tag, node.role);
+      Object.assign(states, page.states);
+      Object.assign(properties, page.properties);
+    }
     return {
       ...node,
       states,

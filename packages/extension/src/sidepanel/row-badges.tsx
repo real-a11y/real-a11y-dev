@@ -34,6 +34,12 @@ export function stateBadgeClass(key: string, value: string | boolean): string {
   return "sn-state--info";
 }
 
+/** A property the row shows another way: a heading's level (its `H2`
+ *  badge) and a field's placeholder (the hint `NativeRowLabel` shows). */
+function hasOwnBadge(key: string, headingLevel: string | undefined): boolean {
+  return key === "placeholder" || (key === "level" && !!headingLevel);
+}
+
 /**
  * Chrome's tree's state badges: every state the read kept but a false one,
  * then every AX property (heading level, haspopup, value bounds, …) as
@@ -71,8 +77,7 @@ export function nativeStateBadges(
   // (`multiselectable=false` on every listbox, `atomic=false` on a log) is
   // Chromium's default and says nothing, as a false state doesn't.
   for (const [key, value] of Object.entries(properties ?? {})) {
-    if (key === "level" && headingLevel) continue;
-    if (value === "false") continue;
+    if (value === "false" || hasOwnBadge(key, headingLevel)) continue;
     badges.push({
       label: `${key}=${value}`,
       cls: "sn-state--info",

@@ -5,6 +5,10 @@
  * the same markup through the injected page bundle and through Chromium's own
  * tree, and asserts that every property key both carry has the same value.
  *
+ * `posinset`, `setsize`, `sort`, the col/row keys, `placeholder` and
+ * `states.current` are never sent over CDP: native reads them from the page,
+ * and they are compared wherever both trees give an element the same role.
+ *
  * Exempt, each with its reason:
  * - `<select>`'s `haspopup`: Chromium says `menu`, the combobox default is
  *   `listbox` (B-8).
@@ -165,35 +169,13 @@ describe("ARIA properties, against Chromium", () => {
     expect(dom["s"]?.["haspopup"]).toBe("listbox");
   });
 
-  it("carries posinset, setsize, sort, the col/row keys and placeholder in the DOM tree only (CDP never sends them)", async () => {
-    await page.setContent(`
-      <div role="tree" aria-label="t">
-        <div id="ti" role="treeitem" aria-level="2" aria-posinset="3" aria-setsize="5">x</div>
-      </div>
-      <table><tr><th id="th" aria-sort="ascending">H</th></tr></table>
-      <div id="g" role="grid" aria-label="g" aria-colcount="4" aria-rowcount="-1">
-        <div id="r" role="row" aria-rowindex="2">
-          <div id="c" role="gridcell" aria-colindex="3" aria-colspan="2" aria-rowspan="1">c</div>
-        </div>
-      </div>
-      <input id="ph" placeholder="Search">
-      <div id="aph" role="textbox" tabindex="0" aria-label="a" aria-placeholder="Type"></div>
-    `);
-    const { dom, native } = await propsById();
-    expect(dom["ti"]).toMatchObject({ posinset: "3", setsize: "5" });
-    expect(dom["th"]?.["sort"]).toBe("ascending");
-    expect(dom["g"]).toMatchObject({ colcount: "4", rowcount: "-1" });
-    expect(dom["r"]?.["rowindex"]).toBe("2");
-    expect(dom["c"]).toMatchObject({
-      colindex: "3",
-      colspan: "2",
-      rowspan: "1",
-    });
-    expect(dom["ph"]?.["placeholder"]).toBe("Search");
-    expect(dom["aph"]?.["placeholder"]).toBe("Type");
-    // Chromium sends none of these over CDP, so native carries none: the
-    // spec-correct side of the gap, not a parity regression.
-    const DOM_ONLY = [
+  it("carries posinset, setsize, sort, the col/row keys, placeholder and current in both trees, equal where the roles agree", async () => {
+    type Row = {
+      role: string;
+      properties: Record<string, string>;
+      current: string | boolean | undefined;
+    };
+    const KEYS = [
       "posinset",
       "setsize",
       "sort",
@@ -205,12 +187,140 @@ describe("ARIA properties, against Chromium", () => {
       "rowspan",
       "placeholder",
     ];
-    for (const props of Object.values(native)) {
-      for (const key of DOM_ONLY) expect(props).not.toHaveProperty(key);
+    await page.setContent(`
+      <div role="tree" aria-label="t">
+        <div id="ti" role="treeitem" aria-level="2" aria-posinset="3" aria-setsize="5">x</div>
+      </div>
+      <ul><li id="li" aria-posinset="7" aria-setsize="20">seven</li></ul>
+      <div role="listbox" aria-label="l">
+        <div id="opt" role="option" aria-posinset="4" aria-setsize="-1">o</div>
+      </div>
+      <table><thead><tr><th id="th" aria-sort="ascending">H</th><th id="th-none" aria-sort="none">N</th><th id="th-bad" aria-sort="up">B</th></tr></thead><tbody><tr><td>c</td><td>d</td><td>e</td></tr></tbody></table>
+      <div id="g" role="grid" aria-label="g" aria-colcount="4" aria-rowcount="-1">
+        <div id="r" role="row" aria-rowindex="2">
+          <div id="c" role="gridcell" aria-colindex="3" aria-colspan="2" aria-rowspan="0">c</div>
+          <div id="c-bad" role="gridcell" aria-colindex="0" aria-colspan="x">d</div>
+        </div>
+      </div>
+      <input id="ph" placeholder="html ph">
+      <input id="ph-both" placeholder="html ph" aria-placeholder="aria ph" role="textbox">
+      <div id="aph" role="textbox" contenteditable aria-label="a" aria-placeholder="aria ph"></div>
+      <input id="ph-empty" aria-label="e" placeholder="">
+      <a id="cur-page" href="/a" aria-current="page">a</a>
+      <a id="cur-PAGE" href="/b" aria-current="PAGE">b</a>
+      <a id="cur-garbage" href="/c" aria-current="garbage">c</a>
+      <a id="cur-false" href="/d" aria-current="false">d</a>
+      <a id="cur-empty" href="/e" aria-current="">e</a>
+      <a id="cur-true" href="/f" aria-current="true">f</a>
+      <a id="cur-step" href="/g" aria-current="step">g</a>
+    `);
+    await page.addScriptTag({ content: pageBundleSource() });
+    const dom = await page.evaluate(() => {
+      const ra = (globalThis as Record<string, unknown>).__realA11y__ as {
+        extractA11yTree(root: Element): {
+          nodes: Map<
+            string,
+            {
+              dom?: { attributes: Record<string, string> };
+              a11y: {
+                role: string;
+                properties: Record<string, string>;
+                states: Record<string, string | boolean>;
+              };
+            }
+          >;
+        };
+      };
+      const out: Record<string, Row> = {};
+      for (const node of ra.extractA11yTree(document.body).nodes.values()) {
+        const id = node.dom?.attributes["id"];
+        if (id) {
+          out[id] = {
+            role: node.a11y.role,
+            properties: node.a11y.properties,
+            current: node.a11y.states["current"],
+          };
+        }
+      }
+      return out;
+    });
+    const native: Record<string, Row> = {};
+    for (const node of (await nativeTree(page)).nodes.values()) {
+      const id = node.dom?.attributes["id"];
+      if (id) {
+        native[id] = {
+          role: node.a11y.role,
+          properties: node.a11y.properties,
+          current: node.a11y.states["current"],
+        };
+      }
     }
-    for (const props of Object.values(dom)) {
-      expect(props).not.toHaveProperty("valuenow");
-      expect(props).not.toHaveProperty("valuetext");
+    // The DOM tree says what the author wrote.
+    expect(dom["ti"]?.properties).toMatchObject({
+      posinset: "3",
+      setsize: "5",
+    });
+    expect(dom["li"]?.properties).toMatchObject({
+      posinset: "7",
+      setsize: "20",
+    });
+    expect(dom["opt"]?.properties).toMatchObject({
+      posinset: "4",
+      setsize: "-1",
+    });
+    expect(dom["th"]?.properties["sort"]).toBe("ascending");
+    expect(dom["g"]?.properties).toMatchObject({
+      colcount: "4",
+      rowcount: "-1",
+    });
+    expect(dom["r"]?.properties["rowindex"]).toBe("2");
+    expect(dom["c"]?.properties).toMatchObject({
+      colindex: "3",
+      colspan: "2",
+      rowspan: "0",
+    });
+    expect(dom["ph"]?.properties["placeholder"]).toBe("html ph");
+    expect(dom["ph-both"]?.properties["placeholder"]).toBe("html ph");
+    expect(dom["aph"]?.properties["placeholder"]).toBe("aria ph");
+    expect(dom["cur-page"]?.current).toBe("page");
+    // For every element the two trees give the same role, each key and the
+    // current state are equal. At least these must be compared.
+    const compared: string[] = [];
+    for (const [id, d] of Object.entries(dom)) {
+      const n = native[id];
+      if (!n || n.role !== d.role) continue;
+      compared.push(id);
+      for (const key of KEYS) {
+        expect(n.properties[key], `${id}.${key}`).toBe(d.properties[key]);
+      }
+      expect(n.current, `${id}.current`).toBe(d.current);
+    }
+    expect(compared).toEqual(
+      expect.arrayContaining([
+        "ti",
+        "li",
+        "opt",
+        "th",
+        "g",
+        "r",
+        "c",
+        "ph",
+        "aph",
+        "cur-page",
+        "cur-PAGE",
+        "cur-garbage",
+        "cur-false",
+        "cur-empty",
+        "cur-true",
+        "cur-step",
+      ]),
+    );
+    expect(native["cur-page"]?.current).toBe("page");
+    expect(native["th"]?.properties["sort"]).toBe("ascending");
+    expect(native["th-none"]?.properties["sort"]).toBeUndefined();
+    for (const props of [...Object.values(dom), ...Object.values(native)]) {
+      expect(props.properties).not.toHaveProperty("valuenow");
+      expect(props.properties).not.toHaveProperty("valuetext");
     }
   });
 

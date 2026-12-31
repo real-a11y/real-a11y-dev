@@ -362,7 +362,7 @@ describe("unprintableToken", () => {
 
   it("says which producer reads a key", () => {
     expect(tokenProducers("checked=false")).toBe("both");
-    expect(tokenProducers("current=page")).toBe("dom");
+    expect(tokenProducers("current=page")).toBe("both");
     expect(tokenProducers("haspopup=menu")).toBe("both");
     expect(tokenProducers('roledescription="slide"')).toBe("both");
     expect(tokenProducers("constructor")).toBeUndefined();

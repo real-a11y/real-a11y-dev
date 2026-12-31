@@ -10,6 +10,7 @@ import {
   domChoiceReads,
   domLabels,
   isSensitiveFieldAttributes,
+  nativePageAttributes,
   opensFieldInternals,
   type FieldHostOf,
   type LabelsOf,
@@ -131,6 +132,14 @@ export interface FieldInternals {
    */
   inputTypeOf: (backendDOMNodeId: number) => string | undefined;
   /**
+   * The attributes CDP never sends as properties (core's
+   * `NATIVE_PAGE_ATTRIBUTES`) and the tag of an element that has any, for
+   * core's `nativePageFacets`. Read into the `a11y` facet only.
+   */
+  pageReadOf: (
+    backendDOMNodeId: number,
+  ) => { tag: string; attributes: Record<string, string> } | undefined;
+  /**
    * Core's `FieldHostOf` over this walk: for a node in a form control's own
    * internals, that control; `null` for any other node the walk saw; and
    * `undefined` for one it never saw.
@@ -151,6 +160,21 @@ function recordInputType(
       inputTypes.set(node.backendNodeId, attributes[i + 1]);
       return;
     }
+  }
+}
+
+/** Record the attributes of `node` that core's `nativePageFacets` reads, as
+ *  `DOM.getDocument` describes them, in `pageReads`. */
+function recordPageRead(
+  node: CdpDomNode,
+  pageReads: Map<number, { tag: string; attributes: Record<string, string> }>,
+): void {
+  const attributes = nativePageAttributes(node.attributes ?? []);
+  if (attributes) {
+    pageReads.set(node.backendNodeId, {
+      tag: (node.localName ?? "").toLowerCase(),
+      attributes,
+    });
   }
 }
 
@@ -231,6 +255,10 @@ async function fieldInternals(
   const hosts = new Map<number, number>();
   const sensitive = new Set<number>();
   const inputTypes = new Map<number, string>();
+  const pageReads = new Map<
+    number,
+    { tag: string; attributes: Record<string, string> }
+  >();
   // What each node sits in as Chromium lays it out: its parent, a shadow
   // root's host, and the `<slot>` that shows it. A frame's document sits in
   // nothing here: its fields are its own.
@@ -244,6 +272,7 @@ async function fieldInternals(
     seen.add(id);
     if (isSensitiveMarkup(node)) sensitive.add(id);
     recordInputType(node, inputTypes);
+    recordPageRead(node, pageReads);
     if (host !== undefined) hosts.set(id, host);
     // eslint-disable-next-line no-restricted-properties -- a field of CDP's plain object, not the element's: nothing on the page shadows it
     const slot = node.assignedSlot;
@@ -273,6 +302,7 @@ async function fieldInternals(
     chosen: reads.chosen,
     choiceItems: reads.items,
     inputTypeOf: (id) => inputTypes.get(id),
+    pageReadOf: (id) => pageReads.get(id),
     hostOf: (id) => hosts.get(id) ?? (seen.has(id) ? null : undefined),
   };
 }

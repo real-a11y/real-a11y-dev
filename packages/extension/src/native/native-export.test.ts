@@ -44,6 +44,26 @@ function buildTree(): Map<string, NativeNode> {
 }
 
 describe("nativeToExtractionResult", () => {
+  it("keeps a field's placeholder out of the copied report, and the other keys in", () => {
+    const nodes = buildTree();
+    nodes.set("field", {
+      id: "field",
+      role: "textbox",
+      name: "Search",
+      depth: 2,
+      properties: { placeholder: "Find a thing", keyshortcuts: "/" },
+      states: { current: "page" },
+    });
+    nodes.get("main")!.childIds = ["heading", "button", "field"];
+    const tree = nativeToExtractionResult(nodes, "root");
+    const field = tree.nodes.get("field")!;
+    expect(field.a11y.properties).toEqual({ keyshortcuts: "/" });
+    expect(field.a11y.states).toEqual({ current: "page" });
+    expect(JSON.stringify([...tree.nodes.values()])).not.toContain(
+      "Find a thing",
+    );
+  });
+
   it("stamps the native producer", () => {
     const tree = nativeToExtractionResult(buildTree(), "root");
     expect(tree.source).toEqual({ producer: "native" });
