@@ -95,8 +95,7 @@ silently auditing wherever it landed:
 
 ```
 real-a11y: error: Refusing to audit https://elsewhere.example: not an allowed
-audit origin under an authenticated session (a redirect may have left the
-intended site).
+audit origin (a redirect may have left the intended site).
   hint: the page redirected off the audited origin; pass --audit-origin <origin>
   if that's expected.
 ```

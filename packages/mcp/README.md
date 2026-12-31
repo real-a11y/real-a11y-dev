@@ -315,6 +315,20 @@ To pin the version instead, add it to your project (`pnpm add -D
 
 ### Environment
 
+On every start the server names the browser and the audit origins on stderr
+(stdout carries the protocol), so the client's MCP log shows how it was set up:
+
+```
+real-a11y MCP server running on stdio
+  browser: Playwright 1.66.1's own Chromium headless shell (no real-a11y install in /home/you/.cache/real-a11y)
+  audit origins: https://app.example.com
+```
+
+The `browser:` line is worded like the CLI's `--verbose` one. Over
+`REAL_A11Y_MCP_CDP` it says `the one already running, attached over
+REAL_A11Y_MCP_CDP (no binary chosen)` and never prints the endpoint.
+`audit origins: any (REAL_A11Y_MCP_ALLOWED_ORIGINS not set)` means no pin.
+
 | Var | Effect |
 | --- | --- |
 | `REAL_A11Y_MCP_CDP` | Attach to a running Chrome over CDP (e.g. `http://localhost:9222`, or a `ws://` / `wss://` endpoint, which can be remote) instead of launching one — audit pages behind a login you're already signed into. A remote endpoint is a credential; see [Authenticated pages](https://real-a11y.dev/guide/authenticated-pages#a-browser-on-another-machine). |
@@ -322,7 +336,7 @@ To pin the version instead, add it to your project (`pnpm add -D
 | `REAL_A11Y_MCP_ALLOW_FILE` | `1` permits auditing `file://` URLs. Off by default: an LLM-driven server that can open `file:///…/.env` and read the DOM back is a local-file exfiltration primitive. |
 | `REAL_A11Y_MCP_STORAGE_STATE` | Path to a Playwright storage-state file — audit pages behind a login as that saved session. Create it out-of-band (e.g. `real-a11y login`); it's never a tool parameter, so session tokens never enter the agent's context. The server refuses to start if the file is missing or malformed. |
 | `REAL_A11Y_MCP_INIT_SCRIPT` | Path to a JavaScript file run in every page before the page's own scripts, on each load — for state your tests set up before navigating that a saved session can't carry (a `sessionStorage` key, say). Operator configuration, never a tool parameter. The server refuses to start if the file is missing or doesn't parse, and `open_page` fails, naming it, if it throws in the page. |
-| `REAL_A11Y_MCP_ALLOWED_ORIGINS` | Comma-separated origins that auditing is restricted to when a storage state is loaded (origin pinning). **Strongly recommended** alongside `STORAGE_STATE`: without it, a redirect could audit an unintended site with your session. The pin covers the page's iframes too: a frame from another origin isn't read. |
+| `REAL_A11Y_MCP_ALLOWED_ORIGINS` | Comma-separated origins that auditing is restricted to (origin pinning), with or without a storage state; the startup banner names them, or says `any` when the variable isn't set. **Strongly recommended** alongside `STORAGE_STATE`: without it, a redirect could audit an unintended site with your session. The pin covers the page's iframes too: a frame from another origin isn't read. |
 | `REAL_A11Y_MCP_MAX_SESSIONS` | Cap on concurrently live named sessions (default 4) — each session is its own browser, so this keeps a `session` typo from accumulating Chromiums. |
 | `REAL_A11Y_MCP_SESSION_IDLE_TIMEOUT_MS` | Idle ms before all sessions close (default 900000 = 15 min; 0 disables; capped at 1 hour). The server stays up, the next call relaunches, and saved findings checkpoints survive — only `close_browser` discards those. |
 | `REAL_A11Y_REDACT_INPUT` | `1` is the strict mode: no field value and no rich-text editor content in any tool result. By default fields show what they hold (sensitive ones as `[redacted]`), so ordinary field contents and composer drafts reach the agent's context. Any value other than `1`/`true`/`0`/`false` refuses to start. |

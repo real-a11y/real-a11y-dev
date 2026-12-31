@@ -731,7 +731,7 @@ export class BrowserSession implements A11ySession {
     }
     if (!allowed.has(origin)) {
       throw new Error(
-        `Refusing to audit ${origin}: not an allowed audit origin under an authenticated session (a redirect may have left the intended site).`,
+        `Refusing to audit ${origin}: not an allowed audit origin (a redirect may have left the intended site).`,
       );
     }
   }

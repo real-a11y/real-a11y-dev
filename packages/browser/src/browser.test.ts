@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { assertOpenableUrl } from "./browser.js";
+import { assertOpenableUrl, BrowserSession } from "./browser.js";
 
 describe("assertOpenableUrl", () => {
   const original = process.env.REAL_A11Y_MCP_ALLOW_FILE;
@@ -35,5 +35,21 @@ describe("assertOpenableUrl", () => {
 
   it("rejects a string that isn't an absolute URL", () => {
     expect(() => assertOpenableUrl("not a url")).toThrow(/valid absolute URL/);
+  });
+});
+
+describe("assertAllowedOrigin", () => {
+  // The pin applies whether or not a storage state is loaded, so the refusal
+  // can't claim there is an authenticated session.
+  it("refuses an origin off the pin without claiming a signed-in session", () => {
+    const session = new BrowserSession({
+      allowedOrigins: ["http://127.0.0.1:4542"],
+    });
+    expect(() => session.assertAllowedOrigin("http://localhost:4542/")).toThrow(
+      "Refusing to audit http://localhost:4542: not an allowed audit origin (a redirect may have left the intended site).",
+    );
+    expect(() =>
+      session.assertAllowedOrigin("http://127.0.0.1:4542/page"),
+    ).not.toThrow();
   });
 });

@@ -90,6 +90,24 @@ download if you don't want the platform default
 connection (`REAL_A11Y_MCP_CDP`) ignores both — it reuses whatever browser is
 already running.
 
+Your client's MCP log shows which one it chose. On every start the server
+prints a banner on stderr (stdout carries the protocol), naming the browser and
+the origins it will audit:
+
+```
+real-a11y MCP server running on stdio
+  browser: Playwright 1.66.1's own Chromium headless shell (no real-a11y install in /home/you/.cache/real-a11y)
+  audit origins: any (REAL_A11Y_MCP_ALLOWED_ORIGINS not set)
+```
+
+The `browser:` line reads the same as the CLI's `--verbose` one: a path from
+`REAL_A11Y_CHROME_PATH` or `real-a11y install`, Playwright's own Chromium when
+neither gave one, or `the one already running, attached over REAL_A11Y_MCP_CDP`,
+which never prints the endpoint since one can carry credentials. If Playwright
+itself is missing, it says `browser: none` and how to add it. `audit origins:`
+lists the pin from `REAL_A11Y_MCP_ALLOWED_ORIGINS`, or `any` when the variable
+isn't set, so a misspelled name shows up here.
+
 ## Your first audit
 
 Once it's connected, ask in plain language — the assistant picks the tools:

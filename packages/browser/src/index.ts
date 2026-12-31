@@ -12,9 +12,12 @@
 
 export * from "./browser.js";
 export * from "./chrome.js";
+export { browserLine } from "./browser-line.js";
+export type { BrowserChoice, BrowserLineLabels } from "./browser-line.js";
 export {
   isPlaywrightMissing,
   playwrightChromiumPath,
+  playwrightVersion,
 } from "./playwright-load.js";
 export { nativeTree, buildNativeTree } from "./native-tree.js";
 export { NativeExcludeError } from "./native-exclude.js";
