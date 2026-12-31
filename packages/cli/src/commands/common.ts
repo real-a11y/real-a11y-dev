@@ -1,7 +1,7 @@
 /** Shared target/flag plumbing for the browser-driving commands. */
 
 import type { BrowserSession, InitScript } from "@real-a11y-dev/browser";
-import { readInitScript } from "@real-a11y-dev/browser";
+import { emulationKeyFor, readInitScript } from "@real-a11y-dev/browser";
 import {
   DEFAULT_ROOT,
   pageIdOf,
@@ -608,7 +608,8 @@ function sameUrl(a: string, b: string): boolean {
  * Open `target.url` only when the session is not already on it with the same
  * emulation. Used by both the one-shot commands and the daemon's session-aware
  * runners so repeated invocations against the same session do not reload the
- * page, while a changed `--device` or `--viewport` still rebuilds the context.
+ * page, while a changed `--device`, `--viewport`, `--locale` or `--timezone-id`
+ * still rebuilds the context.
  */
 export async function ensurePageOpen(
   session: BrowserSession,
@@ -636,10 +637,7 @@ export async function ensurePageOpen(
     ? pin.allowedOrigins && [...pin.allowedOrigins]
     : sessionFlags(flags, [target]).allowedOrigins;
   const authenticated = pin ? pin.authenticated : isAuthenticated(flags);
-  const requestedKey = JSON.stringify({
-    device: options.device ?? null,
-    viewport: options.viewport ?? null,
-  });
+  const requestedKey = emulationKeyFor(options);
   // A CDP session never records an emulation key (emulation is rejected over
   // CDP), so an empty key means "nothing to compare", not a mismatch.
   const emulationKey = session.currentEmulationKey();

@@ -111,6 +111,8 @@ Parameters:
 - **`timeoutMs`** — integer, 0–120000 — optional (default `30000`) — navigation timeout.
 - **`device`** — string — optional — a Playwright device name (`"iPhone 13"`, `"Pixel 7"`, `"iPad Pro 11"`) to emulate. Omit for desktop. Not supported over [`REAL_A11Y_MCP_CDP`](#real-a11y-mcp-cdp).
 - **`viewport`** — object `{ width: integer, height: integer }` (both positive) — optional — explicit viewport override, layered on top of `device`.
+- **`locale`** — string (BCP 47 language tag) — optional — the page's language, e.g. `"fr-FR"`. Sets `navigator.language`, `Accept-Language` and the default of every `Intl` formatter, so dates, numbers and text the page formats for its reader reach the tree as that reader hears them. Chromium's own control names (a date field's "Day", "Month", "Year") stay in the browser's language. Omit for the browser's default. A tag that isn't BCP 47 is refused before the page opens. Not supported over [`REAL_A11Y_MCP_CDP`](#real-a11y-mcp-cdp).
+- **`timezoneId`** — string (IANA time zone name) — optional — the page's time zone, e.g. `"Asia/Tokyo"`. Omit for the time zone of the machine running the server. A name that isn't an IANA time zone is refused before the page opens. Not supported over [`REAL_A11Y_MCP_CDP`](#real-a11y-mcp-cdp).
 - **`session`** — string, `1–32` characters from `A–Z a–z 0–9 _ -` — optional (default `"default"`) — the named session to open the page in. Every page tool takes this parameter with the same meaning; it is documented once here.
 
 An agent calls this before any other tool, e.g. to open a signup flow's mobile layout before auditing it:
@@ -119,7 +121,7 @@ An agent calls this before any other tool, e.g. to open a signup flow's mobile l
 { "url": "https://example.com/signup", "waitUntil": "networkidle", "settleMs": 500, "device": "iPhone 13" }
 ```
 
-The reply reports the resolved URL — **redacted**, like every URL this server prints, since a redirect chain can end on a one-time token — the page title, sanitized because it is page-controlled, any device/viewport emulation, and the **browser mode** — headless is the default, so without that line a human watching for a window concludes the browser never opened; over a CDP attach it reports the attach instead, since the window belongs to the browser it joined.
+The reply reports the resolved URL — **redacted**, like every URL this server prints, since a redirect chain can end on a one-time token — the page title, sanitized because it is page-controlled, any device/viewport emulation, a `Locale:` and a `Time zone:` line when you passed those, a `Context:` line when a changed `device`, `viewport`, `locale` or `timezoneId` rebuilt the session's browser context (cookies, storage and page state from earlier calls are gone; a configured storage state is loaded again), and the **browser mode** — headless is the default, so without that line a human watching for a window concludes the browser never opened; over a CDP attach it reports the attach instead, since the window belongs to the browser it joined.
 
 The tool description also states the **session** state, because an agent that can't tell whether it's looking at a logged-out page will either try to log in or misreport what it audited. Three cases:
 
@@ -779,7 +781,7 @@ Set these on the server process — most clients accept an `"env"` object alongs
 
 *string (URL) · optional.*
 
-Attach to an already-running Chrome over the DevTools protocol (e.g. `http://localhost:9222`, or a `ws://` / `wss://` browser endpoint, which can be on another machine) instead of launching a fresh browser — the interactive way to audit a login. A remote endpoint is a credential: keep it out of a committed client config — see [A browser on another machine](/guide/authenticated-pages#a-browser-on-another-machine). Device/viewport emulation is **not** available over CDP (it reuses the running browser's own context). Use a throwaway profile, not your everyday Chrome:
+Attach to an already-running Chrome over the DevTools protocol (e.g. `http://localhost:9222`, or a `ws://` / `wss://` browser endpoint, which can be on another machine) instead of launching a fresh browser — the interactive way to audit a login. A remote endpoint is a credential: keep it out of a committed client config — see [A browser on another machine](/guide/authenticated-pages#a-browser-on-another-machine). Device/viewport, locale and time zone emulation are **not** available over CDP (it reuses the running browser's own context). Use a throwaway profile, not your everyday Chrome:
 
 ```sh
 chrome --remote-debugging-port=9222 --user-data-dir=/tmp/a11y-cdp

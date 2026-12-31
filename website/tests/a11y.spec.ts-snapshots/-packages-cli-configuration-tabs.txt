@@ -54,6 +54,8 @@ generic
 link "exclude"
 button "Copy Code"
 generic
+button "Copy Code"
+generic
 link "waitUntil"
 link "urls"
 link "--init-script"

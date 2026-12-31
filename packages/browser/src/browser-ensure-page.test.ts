@@ -79,6 +79,8 @@ vi.mock("./playwright-load.js", () => ({
 type Emulation = {
   device?: string;
   viewport?: { width: number; height: number };
+  locale?: string;
+  timezoneId?: string;
 };
 
 // The private method, not `open()`: `open()` injects the page bundle, which
@@ -110,6 +112,17 @@ describe("ensurePage over CDP", () => {
     );
     expect(playwright.chromium.connectOverCDP).not.toHaveBeenCalled();
   });
+
+  it.each<Emulation>([{ locale: "fr-FR" }, { timezoneId: "Asia/Tokyo" }])(
+    "refuses a locale or time zone before connecting (%o)",
+    async (emu) => {
+      const session = new BrowserSession(cdp);
+      await expect(ensurePage(session, emu)).rejects.toThrow(
+        "Locale / time zone emulation is not supported over a CDP connection — it reuses the running browser's own context, with that browser's language and time zone.",
+      );
+      expect(playwright.chromium.connectOverCDP).not.toHaveBeenCalled();
+    },
+  );
 
   it("opens its own tab in the running browser's first context, then reuses it", async () => {
     const theirs = fakeContext();
@@ -215,6 +228,107 @@ describe("ensurePage on a launched browser", () => {
       viewport: { width: 800, height: 600 },
     });
     expect(playwright.chromium.launch).toHaveBeenCalledTimes(1);
+  });
+
+  it("builds the context with the locale and time zone, on top of the device", async () => {
+    const browser = fakeBrowser();
+    playwright.chromium.launch.mockResolvedValue(browser);
+    const session = new BrowserSession();
+
+    await ensurePage(session, {
+      device: "Pixel 7",
+      locale: "fr-FR",
+      timezoneId: "Asia/Tokyo",
+    });
+    expect(browser.created[0]?.options).toEqual({
+      userAgent: "pixel-ua",
+      viewport: { width: 412, height: 839 },
+      isMobile: true,
+      locale: "fr-FR",
+      timezoneId: "Asia/Tokyo",
+    });
+    expect(session.currentEmulationKey()).toBe(
+      JSON.stringify({
+        device: "Pixel 7",
+        viewport: null,
+        locale: "fr-FR",
+        timezoneId: "Asia/Tokyo",
+      }),
+    );
+  });
+
+  it("rebuilds the context when only the locale or time zone changes", async () => {
+    const browser = fakeBrowser();
+    playwright.chromium.launch.mockResolvedValue(browser);
+    const session = new BrowserSession();
+
+    const page = await ensurePage(session, { locale: "fr-FR" });
+    expect(await ensurePage(session, { locale: "fr-FR" })).toBe(page);
+    const german = await ensurePage(session, { locale: "de-DE" });
+    expect(german).not.toBe(page);
+    const tokyo = await ensurePage(session, {
+      locale: "de-DE",
+      timezoneId: "Asia/Tokyo",
+    });
+    expect(tokyo).not.toBe(german);
+    expect(browser.created.map((c) => c.options)).toEqual([
+      { locale: "fr-FR" },
+      { locale: "de-DE" },
+      { locale: "de-DE", timezoneId: "Asia/Tokyo" },
+    ]);
+  });
+
+  it.each<[Emulation, string]>([
+    [
+      { locale: "fr_FR!" },
+      'Invalid locale "fr_FR!". Use a BCP 47 language tag such as "fr-FR", "de-DE", or "ja-JP".',
+    ],
+    [
+      { locale: "" },
+      'Invalid locale "". Use a BCP 47 language tag such as "fr-FR", "de-DE", or "ja-JP".',
+    ],
+    [
+      { timezoneId: " " },
+      'Unknown time zone " ". Use an IANA time zone name such as "Europe/Paris", "Asia/Tokyo", or "America/New_York".',
+    ],
+  ])(
+    "refuses %o without tearing down the current context",
+    async (emu, message) => {
+      const browser = fakeBrowser();
+      playwright.chromium.launch.mockResolvedValue(browser);
+      const session = new BrowserSession();
+
+      await ensurePage(session);
+      await expect(ensurePage(session, emu)).rejects.toThrow(message);
+      expect(browser.created[0]?.closed).toBe(false);
+      expect(browser.newContext).toHaveBeenCalledTimes(1);
+      expect(session.hasPage()).toBe(true);
+    },
+  );
+
+  it("keeps the current context when Chromium refuses a time zone", async () => {
+    const browser = fakeBrowser();
+    playwright.chromium.launch.mockResolvedValue(browser);
+    const session = new BrowserSession();
+
+    const page = await ensurePage(session);
+    // Chromium checks a time zone only as it creates the page.
+    browser.newContext.mockImplementationOnce(async (options?: unknown) => {
+      const context = fakeContext(options);
+      context.newPage.mockRejectedValueOnce(
+        new Error("browserContext.newPage: Invalid timezone ID: asia/tokyo"),
+      );
+      browser.created.push(context);
+      return context;
+    });
+    await expect(
+      ensurePage(session, { timezoneId: "asia/tokyo" }),
+    ).rejects.toThrow(
+      'Unknown time zone "asia/tokyo". Use an IANA time zone name such as "Europe/Paris", "Asia/Tokyo", or "America/New_York".',
+    );
+    expect(browser.created[0]?.closed).toBe(false);
+    expect(browser.created[1]?.closed).toBe(true);
+    expect(await ensurePage(session)).toBe(page);
   });
 
   it("refuses an unknown device without tearing down the current context", async () => {

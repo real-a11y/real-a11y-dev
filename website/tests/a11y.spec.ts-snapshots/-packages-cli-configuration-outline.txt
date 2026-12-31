@@ -10,6 +10,8 @@ h1 a11y.config.json
     h3 exclude
     h3 device
     h3 viewport
+    h3 locale
+    h3 timezoneId
     h3 waitUntil
     h3 settleMs
     h3 stepSettleMs

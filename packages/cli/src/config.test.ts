@@ -509,6 +509,31 @@ describe("droppedByCdp", () => {
     ]);
   });
 
+  it("names a config's locale and timezoneId, which the attached browser has its own of", () => {
+    const values: Record<string, unknown> = { cdp: CDP };
+    const cfg = config({ locale: "fr-FR", timezoneId: "Asia/Tokyo" });
+    mergeDefaults(values, cfg, ALL);
+    expect(values.locale).toBeUndefined();
+    expect(values["timezone-id"]).toBeUndefined();
+    expect(droppedByCdp(values, cfg, ALL)).toEqual([
+      { key: "locale", reuses: "language" },
+      { key: "timezoneId", reuses: "time zone" },
+    ]);
+  });
+
+  it("seeds --locale and --timezone-id from a config's defaults", () => {
+    const values: Record<string, unknown> = {};
+    mergeDefaults(
+      values,
+      config({ locale: "fr-FR", timezoneId: "Asia/Tokyo" }),
+      ALL,
+    );
+    expect(values).toMatchObject({
+      locale: "fr-FR",
+      "timezone-id": "Asia/Tokyo",
+    });
+  });
+
   it("is empty without --cdp, or with an empty one (refused later)", () => {
     const cfg = config({ device: "iPhone 13", storageState: "auth.json" });
     expect(droppedByCdp({}, cfg, ALL)).toEqual([]);
@@ -532,6 +557,8 @@ describe("droppedByCdp", () => {
     const typed: Record<string, unknown> = {
       device: "iPhone 13",
       viewport: "1280x800",
+      locale: "fr-FR",
+      "timezone-id": "Asia/Tokyo",
       headful: true,
       "storage-state": "auth.json",
       "chrome-path": "/usr/bin/chrome",
@@ -625,6 +652,21 @@ describe("cdpDroppedDefaultsWarning", () => {
       ),
     ).toBe(
       "real-a11y: warning: --cdp ignores `device`, `viewport` and `headful` from ci.config.json — it uses the attached browser's own window.\n",
+    );
+  });
+
+  it("names the language and time zone the attached browser keeps", () => {
+    expect(
+      cdpDroppedDefaultsWarning(
+        [
+          { key: "timezoneId", reuses: "time zone" },
+          { key: "device", reuses: "window" },
+          { key: "locale", reuses: "language" },
+        ],
+        "a11y.config.json",
+      ),
+    ).toBe(
+      "real-a11y: warning: --cdp ignores `timezoneId`, `device` and `locale` from a11y.config.json — it uses the attached browser's own window, language and time zone.\n",
     );
   });
 

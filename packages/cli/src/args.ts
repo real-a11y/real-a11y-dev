@@ -517,6 +517,38 @@ const WAIT_STATES = [
   "commit",
 ] as const;
 
+/**
+ * `--device`, `--viewport`, `--locale` and `--timezone-id`: what the page is
+ * emulated as. Only the ones passed, so an empty object means none. The
+ * locale and time zone are checked where the browser applies them, which
+ * refuses a bad one before the page opens and says what to pass instead.
+ */
+function parseEmulation(
+  flags: FlagValues,
+): Pick<OpenOptions, "device" | "viewport" | "locale" | "timezoneId"> {
+  const emulation: Pick<
+    OpenOptions,
+    "device" | "viewport" | "locale" | "timezoneId"
+  > = {};
+  if (typeof flags.device === "string") emulation.device = flags.device;
+  const viewport = flags.viewport;
+  if (viewport !== undefined) {
+    const match = /^(\d+)x(\d+)$/.exec(String(viewport));
+    if (!match) {
+      throw new CliError("--viewport expects WIDTHxHEIGHT, e.g. 1280x800");
+    }
+    emulation.viewport = {
+      width: Number(match[1]),
+      height: Number(match[2]),
+    };
+  }
+  if (typeof flags.locale === "string") emulation.locale = flags.locale;
+  if (typeof flags["timezone-id"] === "string") {
+    emulation.timezoneId = flags["timezone-id"];
+  }
+  return emulation;
+}
+
 /** Build the engine's OpenOptions from raw flags, validating each. */
 export function parseOpenOptions(flags: FlagValues): OpenOptions {
   const options: OpenOptions = {};
@@ -539,19 +571,8 @@ export function parseOpenOptions(flags: FlagValues): OpenOptions {
   });
   if (timeout !== undefined) options.timeoutMs = timeout;
 
-  if (typeof flags.device === "string") options.device = flags.device;
-
-  const viewport = flags.viewport;
-  if (viewport !== undefined) {
-    const match = /^(\d+)x(\d+)$/.exec(String(viewport));
-    if (!match) {
-      throw new CliError("--viewport expects WIDTHxHEIGHT, e.g. 1280x800");
-    }
-    options.viewport = {
-      width: Number(match[1]),
-      height: Number(match[2]),
-    };
-  }
+  const emulation = parseEmulation(flags);
+  Object.assign(options, emulation);
 
   // An empty endpoint used to read as "no --cdp" when the session launched (a
   // fresh local browser), after the flag had already kept the config's device
@@ -566,10 +587,14 @@ export function parseOpenOptions(flags: FlagValues): OpenOptions {
 
   if (
     typeof flags.cdp === "string" &&
-    (flags.headful || options.device || options.viewport)
+    (flags.headful ||
+      emulation.device ||
+      emulation.viewport ||
+      emulation.locale !== undefined ||
+      emulation.timezoneId !== undefined)
   ) {
     throw new CliError(
-      "--cdp reuses a running browser — it can't be combined with --headful, --device, or --viewport.",
+      "--cdp reuses a running browser — it can't be combined with --headful, --device, --viewport, --locale, or --timezone-id.",
     );
   }
 

@@ -65,6 +65,8 @@ link "focus_element"
 link "overview"
 link "REAL_A11Y_MCP_ALLOW_FILE=1"
 link "REAL_A11Y_MCP_CDP"
+link "REAL_A11Y_MCP_CDP"
+link "REAL_A11Y_MCP_CDP"
 button "Copy Code"
 generic
 table

@@ -11,6 +11,7 @@
  */
 
 export * from "./browser.js";
+export { emulationKeyFor, type Emulation } from "./emulation.js";
 export * from "./chrome.js";
 export {
   isPlaywrightMissing,

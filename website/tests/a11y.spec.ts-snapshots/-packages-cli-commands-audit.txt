@@ -89,29 +89,77 @@ main
     listitem
       code "audit --base-url"
     listitem
+      code "audit --locale"
+    listitem
+      code "audit --timezone-id"
+    listitem
       code "click --base-url"
+    listitem
+      code "click --locale"
+    listitem
+      code "click --timezone-id"
     listitem
       code "focus --base-url"
     listitem
+      code "focus --locale"
+    listitem
+      code "focus --timezone-id"
+    listitem
       code "inspect --base-url"
+    listitem
+      code "inspect --locale"
+    listitem
+      code "inspect --timezone-id"
     listitem
       code "interact --base-url"
     listitem
+      code "interact --locale"
+    listitem
+      code "interact --timezone-id"
+    listitem
       code "list --base-url"
+    listitem
+      code "list --locale"
+    listitem
+      code "list --timezone-id"
     listitem
       code "login --base-url"
     listitem
       code "outline --base-url"
     listitem
+      code "outline --locale"
+    listitem
+      code "outline --timezone-id"
+    listitem
       code "snapshot --base-url"
+    listitem
+      code "snapshot --locale"
+    listitem
+      code "snapshot --timezone-id"
     listitem
       code "tabs --base-url"
     listitem
+      code "tabs --locale"
+    listitem
+      code "tabs --timezone-id"
+    listitem
       code "timeline --base-url"
+    listitem
+      code "timeline --locale"
+    listitem
+      code "timeline --timezone-id"
     listitem
       code "tree --base-url"
     listitem
+      code "tree --locale"
+    listitem
+      code "tree --timezone-id"
+    listitem
       code "type --base-url"
+    listitem
+      code "type --locale"
+    listitem
+      code "type --timezone-id"
   paragraph
     text "Findings and reports go to"
     strong "stdout"
@@ -2279,6 +2327,20 @@ main
         cell "none"
         cell "browser commands"
       row
+        cell "--locale"
+          link "--locale"
+            code "--locale"
+        cell "BCP 47 language tag"
+        cell "the browser's"
+        cell "browser commands"
+      row
+        cell "--timezone-id"
+          link "--timezone-id"
+            code "--timezone-id"
+        cell "IANA time zone name"
+        cell "the machine's"
+        cell "browser commands"
+      row
         cell "--wait-until"
           link "--wait-until"
             code "--wait-until"
@@ -3197,6 +3259,48 @@ main
     link "--cdp"
       code "--cdp"
     text "."
+  heading "--locale <tag>" (level 3)
+    code "--locale <tag>"
+  list
+    listitem
+      strong "Type:"
+      text "BCP 47 language tag ·"
+      strong "Default:"
+      text "the browser's ·"
+      strong "Commands:"
+      text "audit, inspect, tree, outline, tabs, list, interact, click, type, focus, snapshot, timeline"
+  paragraph
+    text "The page's language, e.g."
+    code "fr-FR"
+    text ". It sets"
+    code "navigator.language"
+    text ", the"
+    code "Accept-Language"
+    text "header and the default of every"
+    code "Intl"
+    text "formatter, so dates, numbers and text the page formats for its reader reach the tree as that reader hears them. Chromium's own control names (a date field's "Day", "Month", "Year") stay in the browser's language. A tag that isn't BCP 47 is refused before the page opens. Can't be combined with"
+    link "--cdp"
+      code "--cdp"
+    text "."
+  button "Copy Code"
+  code "real-a11y tree http://localhost:3000/booking --locale fr-FR --timezone-id Asia/Tokyo"
+  heading "--timezone-id <zone>" (level 3)
+    code "--timezone-id <zone>"
+  list
+    listitem
+      strong "Type:"
+      text "IANA time zone name ·"
+      strong "Default:"
+      text "the machine's ·"
+      strong "Commands:"
+      text "audit, inspect, tree, outline, tabs, list, interact, click, type, focus, snapshot, timeline"
+  paragraph
+    text "The page's time zone, e.g."
+    code "Asia/Tokyo"
+    text ", so a time the page formats reads as it does for a reader there rather than wherever the command runs. A name that isn't an IANA time zone is refused before the page opens. Can't be combined with"
+    link "--cdp"
+      code "--cdp"
+    text "."
   heading "--wait-until <state>" (level 3)
     code "--wait-until <state>"
   list
@@ -3337,6 +3441,12 @@ main
     text ","
     link "--viewport"
       code "--viewport"
+    text ","
+    link "--locale"
+      code "--locale"
+    text ","
+    link "--timezone-id"
+      code "--timezone-id"
     text ","
     link "--storage-state"
       code "--storage-state"

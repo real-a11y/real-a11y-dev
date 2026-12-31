@@ -24,19 +24,26 @@ function cdpReusedWarning(
   dropped: readonly CdpDroppedDefault[],
   file: string,
 ): string {
-  const named = dropped.map((d) => `\`${d.key}\``);
-  const list =
-    named.length === 1
-      ? named[0]
-      : `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`;
-  const window = dropped.some((d) => d.reuses === "window");
+  const list = listed(dropped.map((d) => `\`${d.key}\``));
   const session = dropped.some((d) => d.reuses === "session");
-  const own =
-    window && session ? "window and session" : window ? "window" : "session";
+  // In this order whatever order the config sets them in, so one set of
+  // dropped defaults always prints one line.
+  const own = listed(
+    (["window", "language", "time zone", "session"] as const).filter((kind) =>
+      dropped.some((d) => d.reuses === kind),
+    ),
+  );
   let text = `real-a11y: warning: --cdp ignores ${list} from ${file} — it uses the attached browser's own ${own}.\n`;
   if (session) {
     text +=
       "  a browser that isn't signed in (a fresh remote one, say) audits the logged-out page.\n";
   }
   return text;
+}
+
+/** `a`, `a and b`, `a, b and c`. */
+function listed(items: readonly string[]): string {
+  return items.length === 1
+    ? items[0]!
+    : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
