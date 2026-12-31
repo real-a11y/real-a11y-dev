@@ -231,11 +231,6 @@
       "count": 1
     }
   },
-  "packages/extension/src/sidepanel/useNativeOverlay.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "packages/inspector/src/index.ts": {
     "max-lines-per-function": {
       "count": 1

@@ -19,6 +19,9 @@
 
 ## Unreleased
 
+- Internal refactor, no behaviour change: the page outline's hook checks
+  whether it may draw, and sends its request, in a function each
+  ([#955](https://github.com/real-a11y/real-a11y-dev/pull/955)).
 - Internal refactor, no behaviour change: `NativeTreeView`'s prop types and
   its tree walks moved into two sibling modules
   ([#949](https://github.com/real-a11y/real-a11y-dev/pull/949)).
