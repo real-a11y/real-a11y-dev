@@ -579,6 +579,40 @@ describe("a node's own text (direct StaticText children)", () => {
     });
   });
 
+  it("gives a row and a kept node with no DOM node a null one, and an id from the AX node", () => {
+    const nodes = normalizeNativeAX([
+      raw("1", "paragraph", { childIds: ["2", "3"] }),
+      raw("2", "StaticText", { parentId: "1", name: "See " }),
+      raw("3", "link", { parentId: "1", name: "x" }),
+    ]);
+    expect(nodes).toEqual([
+      {
+        id: "ax-1",
+        role: "paragraph",
+        name: "",
+        depth: 0,
+        backendDOMNodeId: null,
+        childIds: ["ax-2", "ax-3"],
+      },
+      {
+        id: "ax-2",
+        role: "text",
+        name: "See",
+        depth: 1,
+        backendDOMNodeId: null,
+        childIds: [],
+      },
+      {
+        id: "ax-3",
+        role: "link",
+        name: "x",
+        depth: 1,
+        backendDOMNodeId: null,
+        childIds: [],
+      },
+    ]);
+  });
+
   it("still names a paragraph whose only kept children are generics", () => {
     // `<p>Kept <span title="t">title</span> out</p>`: Chromium names the span
     // from its `title`, so it is kept, but no view prints a `generic` unless
