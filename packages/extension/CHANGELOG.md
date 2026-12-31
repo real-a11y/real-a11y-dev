@@ -25,7 +25,7 @@
   Chrome's accessibility tree leaves them out, so the panel now reads them
   from the DOM walk each read already makes, with no new permission. A field's
   placeholder stays out of the copied report
-  ([#PR](https://github.com/real-a11y/real-a11y-dev/pull/PR)).
+  ([#954](https://github.com/real-a11y/real-a11y-dev/pull/954)).
 - Internal refactor, no behaviour change: `NativeTreeView`'s prop types and
   its tree walks moved into two sibling modules
   ([#949](https://github.com/real-a11y/real-a11y-dev/pull/949)).
