@@ -216,9 +216,7 @@ const AUTOCOMPLETE_ROLES: ReadonlySet<string> = new Set([
 ]);
 
 function token(element: Element, name: string): string | null {
-  const raw = safeGetAttribute(element, name);
-  const t = raw === null ? "" : raw.trim().toLowerCase();
-  return t === "" ? null : t;
+  return attributeToken((attr) => safeGetAttribute(element, attr), name);
 }
 
 function textProperties(element: Element, role: string) {
@@ -429,50 +427,107 @@ const INTEGER_PROPERTIES: ReadonlyArray<{
 const INTEGER = /^[+-]?\d+$/;
 
 /**
+ * Reads one attribute of an element by its content-attribute name, or `null`
+ * when it has none. The DOM producer reads the live element; a native
+ * transport reads the attribute list CDP gave it.
+ */
+export type AttributeReader = (name: string) => string | null | undefined;
+
+/**
  * A text field's placeholder: the HTML `placeholder` of an `<input>` or
  * `<textarea>` when not empty, else `aria-placeholder` on a textbox or
- * searchbox, which are the roles ARIA 1.2 lists for it. The IDL property is
- * read on those two tags only, and only when it is a string: a custom element
- * with `role="textbox"` may expose any `placeholder` it likes.
+ * searchbox, which are the roles ARIA 1.2 lists for it. The HTML attribute is
+ * read on those two tags only: a custom element with `role="textbox"` may
+ * expose any `placeholder` it likes.
  */
-function placeholderProperty(element: Element, role: string): string {
-  const tag = safeTagName(element);
+function placeholderProperty(
+  attr: AttributeReader,
+  tag: string,
+  role: string,
+): string {
   if (tag === "input" || tag === "textarea") {
-    const html = (element as HTMLInputElement).placeholder;
+    const html = attr("placeholder");
     // A non-empty attribute wins even when it is only whitespace
     // (HTML-AAM), so test it before trimming.
     if (typeof html === "string" && html !== "") return html.trim();
   }
   if (role !== "textbox" && role !== "searchbox") return "";
-  return safeGetAttribute(element, "aria-placeholder")?.trim() ?? "";
+  return attr("aria-placeholder")?.trim() ?? "";
+}
+
+function attributeToken(attr: AttributeReader, name: string): string | null {
+  const raw = attr(name);
+  const t = raw === null || raw === undefined ? "" : raw.trim().toLowerCase();
+  return t === "" ? null : t;
 }
 
 /**
- * The properties CDP never sends, which only the DOM producer carries:
- * authored positions and spans, `sort`, and `placeholder`. Anything that is
- * not an integer at or above its minimum, or not on a role that supports it,
- * is absent.
+ * The attributes {@link pageProperties} reads, plus `aria-current`: what a
+ * native transport records from its page walk, since CDP never sends them.
  */
-function domOnlyProperties(element: Element, role: string) {
+export const PAGE_READ_ATTRIBUTES: readonly string[] = [
+  "aria-current",
+  "aria-sort",
+  "aria-posinset",
+  "aria-setsize",
+  "aria-colindex",
+  "aria-colcount",
+  "aria-colspan",
+  "aria-rowindex",
+  "aria-rowcount",
+  "aria-rowspan",
+  "aria-placeholder",
+  "placeholder",
+];
+
+/**
+ * The properties CDP never sends: authored positions and spans, `sort`, and
+ * `placeholder`. Anything that is not an integer at or above its minimum, or
+ * not on a role that supports it, is absent. One decoder for both producers:
+ * the DOM producer reads the element, a native transport the attributes its
+ * page walk recorded.
+ */
+export function pageProperties(
+  attr: AttributeReader,
+  tag: string,
+  role: string,
+): Record<string, string> {
   const out: Record<string, string> = {};
   for (const { key, roles, min } of INTEGER_PROPERTIES) {
     if (!roles.has(role)) continue;
-    const raw = safeGetAttribute(element, `aria-${key}`)?.trim();
+    const raw = attr(`aria-${key}`)?.trim();
     if (raw === undefined || !INTEGER.test(raw)) continue;
     const n = Number(raw);
     if (Number.isSafeInteger(n) && n >= min) out[key] = String(n);
   }
   if (SORT_ROLES.has(role)) {
-    const t = token(element, "aria-sort");
+    const t = attributeToken(attr, "aria-sort");
     if (t === "ascending" || t === "descending" || t === "other") {
       out["sort"] = t;
     }
   }
   if (PLACEHOLDER_ROLES.has(role)) {
-    const placeholder = placeholderProperty(element, role);
+    const placeholder = placeholderProperty(attr, tag, role);
     if (placeholder !== "") out["placeholder"] = placeholder;
   }
   return out;
+}
+
+/** {@link pageProperties} for a live element. */
+function domOnlyProperties(element: Element, role: string) {
+  const tag = safeTagName(element);
+  return pageProperties(
+    (name) => {
+      // The IDL property of `<input>`/`<textarea>`, as before the split.
+      if (name === "placeholder") {
+        const html = (element as HTMLInputElement).placeholder;
+        return typeof html === "string" ? html : null;
+      }
+      return safeGetAttribute(element, name);
+    },
+    tag,
+    role,
+  );
 }
 
 /**

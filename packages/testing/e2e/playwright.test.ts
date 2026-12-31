@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "@playwright/test";
 import { pageBundleSource } from "@real-a11y-dev/browser";
 
+import { verifyContract } from "../src/contract.js";
 import { attach } from "../src/playwright.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -508,6 +509,19 @@ test.describe("native tree", () => {
     await expect(
       (await attach(page, { tree: "native" })).assertNoUnlabeledInteractive(),
     ).resolves.toBeUndefined();
+  });
+
+  test("a contract line with {current=page} matches attach()'s native default tree", async ({
+    page,
+  }) => {
+    await page.setContent(
+      '<nav aria-label="Main"><a href="/" aria-current="page">x</a><a href="/b">y</a></nav>',
+    );
+    const sn = await attach(page);
+    const text = await sn.treeSnapshot();
+    expect(text).toContain('link "x" {current=page}');
+    expect(verifyContract('link "x" {current=page}', text).pass).toBe(true);
+    expect(verifyContract('link "y" {current=page}', text).pass).toBe(false);
   });
 
   test("outlineSnapshot captures heading structure", async ({ page }) => {

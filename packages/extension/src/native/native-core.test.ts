@@ -7216,3 +7216,212 @@ describe("readNativeTree's file input", () => {
     expect(names).toEqual(new Set(["", "Upload CV"]));
   });
 });
+
+describe("readNativeTree's keys CDP never sends, from the DOM walk", () => {
+  const html = (...children: CdpDomNode[]): CdpDomNode => ({
+    nodeType: 9,
+    backendNodeId: 1,
+    children: [
+      {
+        nodeType: 1,
+        backendNodeId: 3,
+        localName: "html",
+        children: [
+          { nodeType: 1, backendNodeId: 4, localName: "body", children },
+        ],
+      },
+    ],
+  });
+  const element = (
+    backendNodeId: number,
+    localName: string,
+    attributes: string[],
+  ): CdpDomNode => ({ nodeType: 1, backendNodeId, localName, attributes });
+
+  const read = async (raw: RawNativeAXNode[], root: CdpDomNode) => {
+    const t = new FakeTransport((method) => {
+      if (method === "Accessibility.getFullAXTree") return { nodes: raw };
+      if (method === "DOM.getDocument") return { root };
+      return {};
+    });
+    return (await readNativeTree(t)).nodes;
+  };
+  const rootWith = (...rows: RawNativeAXNode[]): RawNativeAXNode[] => [
+    {
+      nodeId: "1",
+      backendDOMNodeId: 5,
+      role: { value: "RootWebArea" },
+      childIds: rows.map((r) => r.nodeId),
+    },
+    ...rows.map((r) => ({ ...r, parentId: "1" })),
+  ];
+
+  it.each([
+    ["page", "page"],
+    ["PAGE", "page"],
+    ["garbage", true],
+    ["false", false],
+    ["true", true],
+    ["", undefined],
+  ])("gives aria-current=%j the state %j", async (value, expected) => {
+    const nodes = await read(
+      rootWith({
+        nodeId: "2",
+        backendDOMNodeId: 20,
+        role: { value: "link" },
+        name: { value: "Home" },
+      }),
+      html(element(20, "a", ["href", "/", "aria-current", value])),
+    );
+    expect(findNative(nodes, "link", "Home")?.states["current"]).toBe(expected);
+  });
+
+  it("reads sort, position, index, count and placeholder against the printed role", async () => {
+    const nodes = await read(
+      rootWith(
+        {
+          nodeId: "2",
+          backendDOMNodeId: 20,
+          role: { value: "columnheader" },
+          name: { value: "Name" },
+        },
+        {
+          nodeId: "3",
+          backendDOMNodeId: 30,
+          role: { value: "listitem" },
+          name: { value: "Seven" },
+        },
+        {
+          nodeId: "4",
+          backendDOMNodeId: 40,
+          role: { value: "grid" },
+          name: { value: "Data" },
+        },
+        {
+          nodeId: "5",
+          backendDOMNodeId: 50,
+          role: { value: "cell" },
+          name: { value: "Cell" },
+        },
+      ),
+      html(
+        element(20, "th", ["aria-sort", "ascending"]),
+        element(30, "li", ["aria-posinset", "7", "aria-setsize", "20"]),
+        element(40, "div", ["aria-colcount", "10", "aria-rowcount", "-1"]),
+        // A header Chromium reads as a plain cell has no sort.
+        element(50, "th", ["aria-sort", "ascending", "aria-colindex", "2"]),
+      ),
+    );
+    expect(findNative(nodes, "columnheader", "Name")?.properties).toEqual({
+      sort: "ascending",
+    });
+    expect(findNative(nodes, "listitem", "Seven")?.properties).toMatchObject({
+      posinset: "7",
+      setsize: "20",
+    });
+    expect(findNative(nodes, "grid", "Data")?.properties).toMatchObject({
+      colcount: "10",
+      rowcount: "-1",
+    });
+    expect(findNative(nodes, "cell", "Cell")?.properties).toEqual({
+      colindex: "2",
+    });
+  });
+
+  it("reads a field's placeholder into properties", async () => {
+    const nodes = await read(
+      rootWith({
+        nodeId: "2",
+        backendDOMNodeId: 20,
+        role: { value: "textbox" },
+        name: { value: "Search" },
+      }),
+      html(element(20, "input", ["type", "text", "placeholder", "html ph"])),
+    );
+    expect(findNative(nodes, "textbox", "Search")?.properties).toEqual({
+      placeholder: "html ph",
+    });
+  });
+
+  it("withholds a sensitive popup's option marked only by aria-current", async () => {
+    const raw = [
+      {
+        nodeId: "1",
+        backendDOMNodeId: 5,
+        role: { value: "RootWebArea" },
+        childIds: ["2"],
+      },
+      {
+        nodeId: "2",
+        parentId: "1",
+        backendDOMNodeId: 10,
+        role: { value: "combobox" },
+        name: { value: "Expiry" },
+        childIds: ["3"],
+        properties: [
+          {
+            name: "controls",
+            value: {
+              type: "idrefList",
+              relatedNodes: [{ backendDOMNodeId: 50 }],
+            },
+          },
+        ],
+      },
+      {
+        nodeId: "3",
+        parentId: "2",
+        backendDOMNodeId: 50,
+        role: { value: "listbox" },
+        childIds: ["4"],
+      },
+      {
+        nodeId: "4",
+        parentId: "3",
+        backendDOMNodeId: 60,
+        role: { value: "option" },
+        name: { value: "May" },
+      },
+    ];
+    const tree = (autocomplete: string) =>
+      html(
+        element(10, "input", [
+          "autocomplete",
+          autocomplete,
+          "aria-controls",
+          "l",
+        ]),
+        {
+          ...element(50, "div", ["id", "l", "role", "listbox"]),
+          children: [
+            element(60, "div", ["role", "option", "aria-current", "true"]),
+          ],
+        },
+      );
+    const read2 = async (autocomplete: string) => {
+      const t = new FakeTransport((method, params) => {
+        if (method === "Accessibility.getFullAXTree") return { nodes: raw };
+        if (method === "DOM.getDocument") return { root: tree(autocomplete) };
+        if (method === "DOM.resolveNode") {
+          const id = (params as { backendNodeId: number }).backendNodeId;
+          return { object: { objectId: `obj-${id}` } };
+        }
+        if (method === "Runtime.callFunctionOn") {
+          const { objectId } = params as { objectId: string };
+          return {
+            result: {
+              value:
+                objectId === "obj-10" && autocomplete === "cc-exp"
+                  ? { classified: true, sensitive: true, redacted: true }
+                  : { classified: true },
+            },
+          };
+        }
+        return {};
+      });
+      return findNative((await readNativeTree(t)).nodes, "option")?.states;
+    };
+    expect(await read2("cc-exp")).not.toHaveProperty("current");
+    expect(await read2("off")).toHaveProperty("current", true);
+  });
+});

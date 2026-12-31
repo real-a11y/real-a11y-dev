@@ -247,6 +247,11 @@ export {
   nativeAXFacets,
 } from "./native/ax-facets.js";
 export {
+  nativePageAttributes,
+  nativePageFacets,
+  NATIVE_PAGE_ATTRIBUTES,
+} from "./native/page-facets.js";
+export {
   nativeAXRelations,
   nativeAXRelatedIds,
 } from "./native/ax-relations.js";

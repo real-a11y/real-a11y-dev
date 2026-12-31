@@ -24,6 +24,12 @@ export interface A11yPropertyInfo {
   readonly aria: string | null;
   /** The producers that write it today. */
   readonly producers: A11yPropertyProducers;
+  /**
+   * Where the native producer reads it from: `"cdp"` (Chromium's accessibility
+   * properties, the default) or `"page"` (the attributes its page walk
+   * records, for the keys CDP never sends).
+   */
+  readonly nativeSource?: "cdp" | "page";
 }
 
 /** Every key `a11y.properties` carries, with the producers that write it. */
@@ -41,17 +47,64 @@ export const A11Y_PROPERTIES: readonly A11yPropertyInfo[] = [
   { key: "atomic", aria: "aria-atomic", producers: "both" },
   { key: "relevant", aria: "aria-relevant", producers: "both" },
   { key: "multiselectable", aria: "aria-multiselectable", producers: "both" },
-  // CDP never sends these, so only the DOM producer carries them.
-  { key: "posinset", aria: "aria-posinset", producers: "dom" },
-  { key: "setsize", aria: "aria-setsize", producers: "dom" },
-  { key: "sort", aria: "aria-sort", producers: "dom" },
-  { key: "colindex", aria: "aria-colindex", producers: "dom" },
-  { key: "colcount", aria: "aria-colcount", producers: "dom" },
-  { key: "colspan", aria: "aria-colspan", producers: "dom" },
-  { key: "rowindex", aria: "aria-rowindex", producers: "dom" },
-  { key: "rowcount", aria: "aria-rowcount", producers: "dom" },
-  { key: "rowspan", aria: "aria-rowspan", producers: "dom" },
-  { key: "placeholder", aria: "aria-placeholder", producers: "dom" },
+  // CDP never sends these, so native reads them from the page walk each
+  // transport already makes (`nativePageFacets`), and decodes them as the DOM
+  // producer does.
+  {
+    key: "posinset",
+    aria: "aria-posinset",
+    producers: "both",
+    nativeSource: "page",
+  },
+  {
+    key: "setsize",
+    aria: "aria-setsize",
+    producers: "both",
+    nativeSource: "page",
+  },
+  { key: "sort", aria: "aria-sort", producers: "both", nativeSource: "page" },
+  {
+    key: "colindex",
+    aria: "aria-colindex",
+    producers: "both",
+    nativeSource: "page",
+  },
+  {
+    key: "colcount",
+    aria: "aria-colcount",
+    producers: "both",
+    nativeSource: "page",
+  },
+  {
+    key: "colspan",
+    aria: "aria-colspan",
+    producers: "both",
+    nativeSource: "page",
+  },
+  {
+    key: "rowindex",
+    aria: "aria-rowindex",
+    producers: "both",
+    nativeSource: "page",
+  },
+  {
+    key: "rowcount",
+    aria: "aria-rowcount",
+    producers: "both",
+    nativeSource: "page",
+  },
+  {
+    key: "rowspan",
+    aria: "aria-rowspan",
+    producers: "both",
+    nativeSource: "page",
+  },
+  {
+    key: "placeholder",
+    aria: "aria-placeholder",
+    producers: "both",
+    nativeSource: "page",
+  },
   { key: "captions", aria: null, producers: "dom" },
 ];
 
@@ -90,7 +143,11 @@ export function nativePropertyKey(cdpName: string): string | undefined {
     ? CDP_PROPERTY_KEYS[cdpName]!
     : cdpName;
   const row = BY_KEY.get(key);
-  return row && row.producers !== "dom" ? key : undefined;
+  // A `"page"` key is read from the page, never from CDP: if a later Chromium
+  // starts sending one, the page read still decides.
+  return row && row.producers !== "dom" && row.nativeSource !== "page"
+    ? key
+    : undefined;
 }
 
 /**

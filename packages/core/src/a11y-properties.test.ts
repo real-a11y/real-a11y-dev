@@ -46,5 +46,23 @@ describe("the a11y.properties key table", () => {
     expect(ariaAttributeOfProperty("captions")).toBeNull();
     expect(ariaAttributeOfProperty("nonsense")).toBeNull();
     expect(a11yPropertyInfo("captions")?.producers).toBe("dom");
+    // The ten CDP never sends are carried by both, native from the page.
+    for (const key of [
+      "posinset",
+      "setsize",
+      "sort",
+      "colindex",
+      "colcount",
+      "colspan",
+      "rowindex",
+      "rowcount",
+      "rowspan",
+      "placeholder",
+    ]) {
+      expect(a11yPropertyInfo(key)).toMatchObject({
+        producers: "both",
+        nativeSource: "page",
+      });
+    }
   });
 });

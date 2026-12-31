@@ -55,6 +55,8 @@ export function NativeRowLabel({
     node.role === "heading" ? node.properties?.["level"] : undefined;
   const badges = nativeStateBadges(node.states, node.properties, {
     headingLevel,
+    // `RowDetails` shows the hint of a field that holds no value.
+    placeholderShown: node.value === undefined && !!node.placeholder,
   });
   const keyBadges = badges.filter((b) => b.keyState);
   const changed = marks.changes && new Set(marks.changes.map((c) => c.field));

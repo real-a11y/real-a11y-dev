@@ -114,7 +114,6 @@ tree of the same page can differ by these tokens:
 - only the native producer (Chromium's own tree) reads a description from a
   table caption, an SVG `<desc>` or ruby text, `readonly` on a read-only grid's cells, and `checked=false` on an
   ARIA checkbox with no `aria-checked`;
-- only the DOM producer reads `current`;
 - on a pristine required checkbox, radio or `<select>`, the DOM producer
   prints `required` and `invalid` only after interaction (`:user-invalid`, as
   HTML-AAM says), while Chromium reports `invalid` from the start and no

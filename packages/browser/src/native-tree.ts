@@ -64,6 +64,7 @@ import {
   isChoiceState,
   normalizeNativeAX,
   nativeAXFacets,
+  nativePageFacets,
   CHOICE_CONTAINER_ROLES,
   nativeAXRelations,
   RELATION_KEYS,
@@ -516,6 +517,17 @@ export function buildNativeTree(
       source && nn.backendDOMNodeId !== null
         ? source.document.enrichment.get(nn.backendDOMNodeId)
         : undefined;
+    // What CDP never sends, from the same walk, decoded against the role the
+    // tree prints. Before `dropChoiceStates`: `current` is a choice state.
+    if (raw && enriched?.pageAttributes) {
+      const page = nativePageFacets(
+        enriched.pageAttributes,
+        enriched.tagName,
+        nn.role,
+      );
+      Object.assign(states, page.states);
+      Object.assign(properties, page.properties);
+    }
 
     const withheld = source
       ? choiceWithheld(source, nn.role, states, enriched)

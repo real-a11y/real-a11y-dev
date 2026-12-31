@@ -36,6 +36,36 @@ describe("stateBadgeClass", () => {
   });
 });
 
+describe("nativeStateBadges: keys read from the page", () => {
+  it("badges current as a key state, the authored sort and position, and no placeholder", () => {
+    const badges = nativeStateBadges(
+      { current: "page" },
+      {
+        sort: "ascending",
+        posinset: "3",
+        setsize: "20",
+        placeholder: "Search",
+      },
+      { placeholderShown: true },
+    );
+    expect(badges.map((b) => b.label)).toEqual([
+      "current=page",
+      "sort=ascending",
+      "posinset=3",
+      "setsize=20",
+    ]);
+    // A row that does not show the hint keeps the badge.
+    expect(
+      nativeStateBadges({}, { placeholder: "Search" }).map((b) => b.label),
+    ).toEqual(["placeholder=Search"]);
+    expect(badges[0]).toMatchObject({
+      keyState: true,
+      field: "states.current",
+    });
+    expect(nativeStateBadges({ current: true }, {})[0]?.label).toBe("current");
+  });
+});
+
 describe("nativeStateBadges", () => {
   it("shows every state but a false one, then each property as key=value", () => {
     expect(

@@ -74,6 +74,15 @@ export interface NativeDomInfo {
    */
   ariaValueText?: string;
   /**
+   * The raw strings of the attributes CDP never sends as properties
+   * (core's `NATIVE_PAGE_ATTRIBUTES`: `aria-current`, `aria-sort`, the
+   * position, index, count and span attributes, `placeholder` and
+   * `aria-placeholder`), decoded by core's `nativePageFacets` into
+   * `a11y.states.current` and `a11y.properties`. Read only into the `a11y`
+   * facet, never onto the `dom` facet (whose allowlist is the R1 gate).
+   */
+  pageAttributes?: Record<string, string>;
+  /**
    * The backend id of the `<input>`, `<textarea>` or `<select>` whose
    * user-agent shadow root holds the node, where the control draws what it
    * holds (core's `opensFieldInternals`). Its text never reaches the tree
